@@ -47,7 +47,7 @@ import type {
   Value,
   ZoomRead,
 } from "./Css.ts";
-import type { shadowNotes } from "./internal/cond.ts";
+import type { shadowNotes, shadowStates } from "./internal/cond.ts";
 import type {
   Checked as CheckedNumber,
   CompareNumber,
@@ -1525,6 +1525,16 @@ type PacedWay<F, W> = {
 type PacedCheck<F, W, K> =
   CheckedDeclarations<PacedWay<F, W>> extends infer C ? (K extends keyof C ? C[K] : C) : never;
 
+// The keys of an animation a part of a view transition takes no value of, as `Motion.animate`
+// takes no option of them: the transition ends when its parts' animations end, and one that is
+// paused or follows a scroll never ends (round keys1 finding 21).
+interface PartUntimed {
+  readonly animationComposition: "a frame added to or accumulated with the part's own value draws a value neither states: write the value the frame draws";
+  readonly animationTimeline: "a part of a view transition runs in time, as the document changes once: one along a scroll or a view never ends, and holds the transition, and the page, on its snapshots";
+  readonly animationRangeStart: "a part of a view transition runs in time, and takes no range of a timeline";
+  readonly animationRangeEnd: "a part of a view transition runs in time, and takes no range of a timeline";
+}
+
 /**
  * What a part of a view transition says of its declarations: as `CheckedDeclarations`, each way
  * it is drawn, and a value by condition only by `Cond.reducedMotion` or its negation.
@@ -1539,15 +1549,28 @@ export type CheckedPart<F> = string extends keyof F
     : {
         readonly [K in keyof F]: K extends Exclude<Constructed, `animation${string}`>
           ? Wrong<`"${K}" ${ConstructedBy[K]}, on an element`>
-          : K extends "animationIterationCount"
-            ? [Exclude<Leaves<F[K]>, 1>] extends [never]
-              ? F[K]
-              : Wrong<'"animationIterationCount": a part of a view transition plays once, as the document changes once, and a count of more repeats its frames as flashes (WCAG 2.2 2.3.1): leave it out, or write 1'>
-            : F[K] extends Leaf
-              ? PacedCheck<F, "rest", K>
-              : [Exclude<keyof F[K], Paced>] extends [never]
-                ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
-                : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
+          : K extends keyof PartUntimed
+            ? Wrong<`"${K}": ${PartUntimed[K]}`>
+            : K extends "animationPlayState"
+              ? [Exclude<Leaves<F[K]>, "running">] extends [never]
+                ? F[K]
+                : Wrong<'"animationPlayState": a part of a view transition runs: one that is paused never ends, and holds the transition, and the page, on its snapshots'>
+              : K extends "animationDelay"
+                ? [
+                    | Exclude<Leaves<F[K]>, `${number}${"s" | "ms"}`>
+                    | Extract<Leaves<F[K]>, `-${string}`>,
+                  ] extends [never]
+                  ? F[K]
+                  : Wrong<'"animationDelay": a part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms'>
+                : K extends "animationIterationCount"
+                  ? [Exclude<Leaves<F[K]>, 1>] extends [never]
+                    ? F[K]
+                    : Wrong<'"animationIterationCount": a part of a view transition plays once, as the document changes once, and a count of more repeats its frames as flashes (WCAG 2.2 2.3.1): leave it out, or write 1'>
+                  : F[K] extends Leaf
+                    ? PacedCheck<F, "rest", K>
+                    : [Exclude<keyof F[K], Paced>] extends [never]
+                      ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
+                      : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
       };
 
 /**
@@ -1993,9 +2016,26 @@ export type Unshadowed<F, S extends string> = [StateNames<S>] extends [never]
     unknown
   : ReadLiterals<F> extends infer L
     ? [Extract<StateNames<S>, Cond.ShadowedBy<L>>] extends [never]
-      ? unknown
+      ? MarkPromises<F, S>
       : Shadow<L, Extract<StateNames<S>, Cond.ShadowedBy<L>>>
     : never;
+
+// The states that shadow a condition of their name.
+type Shadowing = (typeof shadowStates)[keyof typeof shadowStates][number];
+
+// A mark drawn on a part promises the part's states that shadow a condition, so that a look that
+// reads the mark is held to them where it is written: `Cond.within(mark, Cond.disabled)` of a
+// mark that promises `disabled` is a type error, as `Cond.disabled` on the part itself is.
+type MarkPromises<F, S extends string> = F extends {
+  readonly mark: Cond.Mark<string, infer M extends string>;
+}
+  ? [Exclude<Extract<StateNames<S>, Shadowing>, StateNames<M>>] extends [never]
+    ? unknown
+    : WrongKeys<
+        `this part marks "${Exclude<Extract<StateNames<S>, Shadowing>, StateNames<M>>}" itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state`,
+        "mark"
+      >
+  : unknown;
 
 /**
  * What two looks must not share to be drawn at once: a longhand, one token, one property of a
@@ -2180,6 +2220,18 @@ type DecorInked<M> = M extends {
         InkedKeys<M>
       >
   : unknown;
+
+/**
+ * The keys of a look's fields that color or draw text where the fields also state
+ * `Surface.decor`, or `never`: what `Recipe.make` asks of the base under each case, and of two
+ * variants' cases together, as `Look.merge` asks of two looks.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type DecorText<M> = M extends { readonly surface: Surface.Brand<"decor", string> }
+  ? InkedKeys<M>
+  : never;
 
 // The keys that color an element's own text or draw it, and the pseudo-elements that do on it.
 type InkedKeys<M> =
@@ -2708,23 +2760,14 @@ export type CheckedFrames<F> = [keyof F] extends [never]
         : Wrong<`"${S & string}" is no stop: from, to, or 0% to 100%`>;
     };
 
-// The keys of a mask a frame changes: the element that runs the keyframes holds Surface.mask, which
-// the build asks of it.
-type MaskKey =
-  | "maskImage"
-  | "maskClip"
-  | "maskComposite"
-  | "maskMode"
-  | "maskOrigin"
-  | "maskPosition"
-  | "maskRepeat"
-  | "maskSize";
-
+// A frame of a mask is Surface.scrollFade's alone, which fades a scroller's edges by its scroll.
 type CheckedKeys<F> = {
-  readonly [K in keyof F]: K extends Exclude<Constructed, MaskKey>
+  readonly [K in keyof F]: K extends Constructed
     ? K extends "backgroundColor" | "backgroundImage"
       ? Wrong<`"${K}" in a frame: ${FrameFill}`>
-      : Wrong<`"${K}" ${ConstructedBy[K]}`>
+      : K extends `mask${string}`
+        ? Wrong<`"${K}" in a frame: a mask that changes is Surface.scrollFade({ axis, size }), which fades a scroller's edges by its scroll`>
+        : Wrong<`"${K}" ${ConstructedBy[K]}`>
     : K extends "fontSize"
       ? Wrong<"keyframes change no text size: the check reads the sizes an element is drawn in. Change it by a condition, with a size of a type scale in each branch">
       : K extends Key

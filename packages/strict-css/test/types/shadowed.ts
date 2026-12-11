@@ -228,3 +228,56 @@ holds<Equal<Cond.ShadowedBy<":hover">, never>>();
 holds<Equal<Cond.ShadowedBy<":focus-visible">, never>>();
 
 holds<Equal<Cond.ShadowedBy<":any-link">, never>>();
+
+// A mark read through a condition its part's state shadows: the marked element is another, and
+// the state the mark promises holds there where the condition may not.
+
+const rowFacts = Part.facts({ states: { disabled: true, selected: true } });
+
+const row = Cond.mark("shadowedRow", rowFacts);
+
+// @ts-expect-error -- :disabled never holds of a row the part disables with aria-disabled
+Look.make({ cursor: { rest: "pointer", [Cond.within(row, Cond.disabled)]: "not-allowed" } });
+
+// @ts-expect-error -- :enabled is the opposite, and the part says which holds
+Look.make({ cursor: { rest: "default", [Cond.has(row, Cond.enabled)]: "pointer" } });
+
+// @ts-expect-error -- negated too
+Look.make({ cursor: { rest: "default", [Cond.beside(row, Cond.not(Cond.disabled))]: "pointer" } });
+
+Look.make({
+  cursor: { rest: "pointer", [Cond.within(row, rowFacts.states.disabled)]: "not-allowed" },
+});
+
+// A state of interaction, and a state the table does not name, shadow nothing.
+Look.make({ cursor: { rest: "default", [Cond.within(row, Cond.hover)]: "pointer" } });
+
+// A mark with no facts promises no state, and is read as written.
+const plainRow = Cond.mark("shadowedPlainRow");
+
+Look.make({ cursor: { rest: "pointer", [Cond.within(plainRow, Cond.disabled)]: "not-allowed" } });
+
+// A mark drawn on a part that marks such a state promises it, so its readers meet the state.
+
+const disabledRow = Part.make(Part.facts({ states: { disabled: true, selected: true } }));
+
+Recipe.make(disabledRow, {
+  // @ts-expect-error -- the part marks disabled, and a mark of no facts would let a reader read
+  // :disabled of it
+  base: Look.make({ mark: plainRow }),
+});
+
+Recipe.make(disabledRow, { base: Look.make({ mark: row }) });
+
+Recipe.make(disabledRow, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- a flag's mark is drawn on the part too
+    marked: Recipe.flag(Look.make({ mark: plainRow })),
+  },
+});
+
+// A part whose states shadow nothing takes a mark of no facts.
+Recipe.make(Part.make(Part.facts({ states: { selected: true, active: true } })), {
+  base: Look.make({ mark: plainRow }),
+});

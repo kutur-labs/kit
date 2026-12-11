@@ -42,8 +42,6 @@ const indicatorMark = Cond.mark("tabsIndicator");
 // it. It says `not(forced)`, so it and `forced` never both hold: a property may name both.
 const indicated = Cond.beside(indicatorMark, Cond.not(Cond.hidden));
 
-const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
-
 const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.states;
 
 const measured = Facts.tabs.indicator.vars;
@@ -105,44 +103,6 @@ export const root = Recipe.make(free, {
 
 // --- List --------------------------------------------------------------------------------------
 
-// The stops of the list's mask along its scroll: whole at an end it has reached, and fading at
-// an end tabs lie past.
-const fades = (to: "left" | "right") => {
-  const between = Css.linearGradient(
-    to,
-    ["transparent", "1px"],
-    ["#000", fade],
-    ["#000", Css.minus("100%", fade)],
-    ["transparent", Css.minus("100%", "1px")],
-  );
-
-  return Motion.keyframes(
-    {
-      "0%": {
-        maskImage: Css.linearGradient(
-          to,
-          ["#000", Css.minus("100%", fade)],
-          ["transparent", Css.minus("100%", "1px")],
-        ),
-      },
-      "1%": { maskImage: between },
-      "99%": { maskImage: between },
-      "100%": { maskImage: Css.linearGradient(to, ["transparent", "1px"], ["#000", fade]) },
-    },
-    // Under reduced motion the list draws no fade, and scrolls as it is.
-    { reduced: "none" },
-  );
-};
-
-// The fade runs along the list's own scroll, where an engine reads a timeline of one.
-const fading = (to: "left" | "right") =>
-  Motion.animate(fades(to), {
-    duration: "1ms",
-    fill: "both",
-    easing: "linear",
-    timeline: Css.scroll("self", "inline"),
-  });
-
 export const list = Recipe.make(parts.list, {
   base: Look.merge(
     Look.make({
@@ -156,14 +116,8 @@ export const list = Recipe.make(parts.list, {
       overflowInline: "auto",
       scrollbarWidth: "none",
     }),
-    Surface.mask({
-      because: "the list fades the tabs scrolled past its edges, which scroll into view whole",
-      clip: "no-clip",
-      position: Css.xy("-1px", 0),
-      repeat: "repeat-y",
-      size: Css.xy(Css.plus("100%", "2px"), "100%"),
-    }),
-    Motion.animations({ [timelines]: { rest: [fading("right")], [rtl]: [fading("left")] } }),
+    // The list fades the tabs scrolled past its edges, along its own scroll.
+    Surface.scrollFade({ axis: "inline", size: fade }),
   ),
   variants: {
     variant: Recipe.like(variant, {

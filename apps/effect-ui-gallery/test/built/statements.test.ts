@@ -37,17 +37,14 @@ describe("the statements' report", () => {
     const report = reportOf();
 
     // effect-ui's mark box, which states why it draws no text while it is off, the gallery's
-    // swatch, and effect-ui's masks: a stacked avatar's cut and the tabs list's faded edges.
+    // swatch, and a stacked avatar's cut. The tabs list fades its edges with Surface.scrollFade,
+    // which states nothing.
     expect(report.map(({ by, because }) => [by, because])).toEqual([
       ["Contrast.nothing", "unchecked, the box draws its edge alone"],
       ["Forced.keep", "a swatch shows the theme's own accent"],
       [
         "Surface.mask",
         "it cuts the edge of an avatar the next one lies over, and leaves its initials whole",
-      ],
-      [
-        "Surface.mask",
-        "the list fades the tabs scrolled past its edges, which scroll into view whole",
       ],
     ]);
 

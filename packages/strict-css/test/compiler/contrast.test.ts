@@ -660,7 +660,9 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
           return {
             ground,
             raised,
-            zone: Recipe.make(part, {
+            // The types refuse the decor beside the region's ink (test/types/neon.ts): the
+            // build holds it too.
+            zone: untyped(Recipe.make)(part, {
               base: raised,
               variants: {
                 over: Recipe.flag(Surface.decor({ fill: "#dde8f4" })),
@@ -3915,7 +3917,7 @@ describe("what a statement says, held where the row says otherwise", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/d.css.ts": () => ({
-            cased: Recipe.make(Part.make(Part.noFacts), {
+            cased: untyped(Recipe.make)(Part.make(Part.noFacts), {
               base: Surface.decor({ fill: "#eeeeee" }),
               variants: { tone: { plain: Look.empty, pale: Look.make({ color: "#dddddd" }) } },
             }),
@@ -4303,39 +4305,21 @@ describe("what a statement says, held where the row says otherwise", () => {
     }),
   );
 
-  it.effect("refuses keyframes of a mask on an element that states none, and takes one", () =>
+  // C9 and S5: a mask that changes is a scroller's fade, which follows its scroll, so the text
+  // under a faded edge scrolls out of it whole; the build takes it over text with no statement.
+  it.effect("takes a scroller's fade over its text, with no statement", () =>
     Effect.gen(function* () {
-      const fades = () =>
-        Motion.keyframes(
-          {
-            from: { maskImage: Css.linearGradient("bottom", "#000000", "transparent") },
-            to: { maskImage: Css.linearGradient("bottom", "#000000", "#000000") },
-          },
-          { reduced: "none" },
-        );
-
-      const run = () => Motion.animations(Motion.animate(fades(), { duration: "200ms" }));
-
-      // C9: the mask is the author's statement, which keyframes do not make by themselves.
-      expect(
-        yield* said({
-          "/app/page.css.ts": page,
-          "/app/m.css.ts": () => ({ list: run() }),
-        }),
-      ).toEqual([
-        "SC114 Unresolved: m.css.ts list, where it runs its keyframes: the text under maskImage of its keyframes reads a mask, which the check does not read, with no statement of why it cuts nothing a reader needs, so the build cannot know the ratio. State the mask with Surface.mask({ because, ... }) in the element's look.",
-      ]);
-
       expect(
         yield* said({
           "/app/page.css.ts": page,
           "/app/m.css.ts": () => ({
             list: Look.merge(
-              Surface.mask({
-                because: "it fades the items scrolled past the list's edges",
-                repeat: "no-repeat",
-              }),
-              run(),
+              Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+              Look.make({ color: "#111111", overflowInline: "auto" }),
+            ),
+            column: Look.merge(
+              Surface.scrollFade({ axis: "block", size: "2rem" }),
+              Look.make({ color: "#111111", overflowBlock: "auto" }),
             ),
           }),
         }),

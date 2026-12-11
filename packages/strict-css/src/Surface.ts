@@ -11,6 +11,8 @@
  * - `Surface.decor` is a fill that holds no text: a scrim, a track, a separator, an image.
  * - `Surface.clear` paints nothing, for an element the engine would fill.
  * - `Surface.textFill` paints text in one color, as `background-clip: text` would.
+ * - `Surface.scrollFade` fades the edges of a scroller past which its content lies.
+ * - `Surface.mask` cuts what an element draws, with the reason it cuts nothing a reader needs.
  *
  * ```ts
  * import * as Surface from "@kutur-kit/strict-css/Surface"
@@ -33,20 +35,24 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
-import type { Alpha, Value } from "./Css.ts";
+import type { Alpha, In, Value } from "./Css.ts";
 import type * as Forced from "./Forced.ts";
 import type { Fields, Slot } from "./internal/look.ts";
 import type { Marked } from "./internal/mark.ts";
+import type { Printed } from "./internal/printed.ts";
 import type { Constructed } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { type Branched, type Entry, isBranched } from "./internal/branches.ts";
+import * as Cond from "./Cond.ts";
+import * as Css from "./Css.ts";
+import { type Branched, type Entry, expanding, isBranched } from "./internal/branches.ts";
 import { inconsistent, literals } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { drawnAs, roleOf, roles } from "./internal/forced.ts";
+import { keyframesOf } from "./internal/keyframes.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
 import { running } from "./internal/makers.ts";
 import {
@@ -60,7 +66,8 @@ import {
   unnamed,
 } from "./internal/statement.ts";
 import { opaquePaint } from "./internal/table.ts";
-import { isComposed, Ref } from "./internal/value.ts";
+import { framed, framesOf, isComposed, Ref } from "./internal/value.ts";
+import * as Motion from "./Motion.ts";
 import * as Token from "./Token.ts";
 
 /**
@@ -1065,17 +1072,15 @@ type MaskChecked<F> =
 
 /**
  * A mask of what an element draws, and the reason it cuts nothing a reader needs, which the
- * build's report lists: a list that fades the items scrolled past its edges, an avatar cut back
- * where the next one lies over it. It is the only way to write the `mask` longhands. The build
- * reads no mask: a mask that fades text the reader needs draws it at a contrast nothing checks
- * (a gradient mask of alpha 0.1 drew #111111 on white at 1.24:1). Keyframes that change a mask
- * run on an element whose look holds one.
+ * build's report lists: an avatar cut back where the next one lies over it. The build reads no
+ * mask: a mask that fades text the reader needs draws it at a contrast nothing checks (a gradient
+ * mask of alpha 0.1 drew #111111 on white at 1.24:1). A scroller's faded edges are
+ * `Surface.scrollFade`, which needs no statement, and a mask changes by no keyframes but its.
  *
  * ```ts
  * Surface.mask({
- *   because: "the list fades the tabs scrolled past its edges, which scroll into view whole",
- *   size: Css.xy(Css.plus("100%", "2px"), "100%"),
- *   repeat: "repeat-y",
+ *   because: "it cuts the edge of an avatar the next one lies over, and leaves its initials whole",
+ *   image: { [Cond.within(stack)]: { rest: cut, [Cond.last]: "none" } },
  * })
  * ```
  *
@@ -1133,6 +1138,184 @@ export const mask = <
   // that holds one holds the statement, and two looks of one element may each hold a part of a
   // mask, as a recipe's base its image and a case its size.
   return lookOf(painted("Surface.mask", Object.fromEntries(fields) as never, maskWrites));
+};
+
+// Toward the end of an axis, in the direction a scroll's progress runs.
+type Toward = "right" | "left" | "bottom";
+
+// The stops of a mask along a scroll: whole at an end the scroller has reached, and fading at an
+// end its content lies past. The 1px at each end lies outside the box, as the mask is drawn 1px
+// past it, so an edge that is whole draws no faint line.
+const fadeFrames = (to: Toward, size: In["length"]) => {
+  const between = Css.linearGradient(
+    to,
+    ["transparent", "1px"],
+    ["#000", size],
+    ["#000", Css.minus("100%", size)],
+    ["transparent", Css.minus("100%", "1px")],
+  );
+
+  const id = framesOf(
+    keyframesOf(
+      "Surface.scrollFade",
+      {
+        "0%": {
+          maskImage: Css.linearGradient(
+            to,
+            ["#000", Css.minus("100%", size)],
+            ["transparent", Css.minus("100%", "1px")],
+          ),
+        },
+        "1%": { maskImage: between },
+        "99%": { maskImage: between },
+        "100%": { maskImage: Css.linearGradient(to, ["transparent", "1px"], ["#000", size]) },
+      },
+      undefined,
+      true,
+    ),
+  );
+
+  if (id === undefined) {
+    throw new InvalidValue({
+      where: "Surface.scrollFade",
+      value: shown(size),
+      takes: "It takes a length for size.",
+    });
+  }
+
+  // Under reduced motion the scroller draws no fade, and scrolls as it is: what
+  // `Motion.keyframes(frames, { reduced: "none" })` writes.
+  // SAFETY: the keyframes and their answer, as `Motion.keyframes` gives them.
+  return expanding("Motion.keyframes", {
+    rest: framed(id) as never,
+    "@reduced-motion": "none",
+  }) as never;
+};
+
+// The fade along the scroller's own scroll: its keyframes run from the start of the scroll to its
+// end, and no longer than it.
+const fading = (to: Toward, axis: "inline" | "block", size: In["length"]) =>
+  Motion.animate(fadeFrames(to, size), {
+    duration: "1ms",
+    fill: "both",
+    easing: "linear",
+    timeline: Css.scroll("self", axis),
+  });
+
+/**
+ * What `Surface.scrollFade` draws: a mask of the scroller's box, which keyframes along its own
+ * scroll change.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ScrollFade = Look.Look<
+  {
+    readonly maskClip: Motion.Written;
+    readonly maskPosition: Motion.Written;
+    readonly maskRepeat: Motion.Written;
+    readonly maskSize: Motion.Written;
+  } & Motion.Animations<Motion.Keyframes<"maskImage", never, "none">, never, string>
+>;
+
+/**
+ * A scroller whose edges fade where its content lies past them: the end edge fades while there
+ * is more to scroll toward it, the start edge once the scroller is scrolled from its start, and
+ * neither where it has no more to scroll. The fade follows the scroll itself (a scroll-driven
+ * animation of its mask), so what lies under a faded edge scrolls out of it whole: the build
+ * knows the mask, and the element owes no statement. `axis` is the axis it scrolls along:
+ * `"inline"` fades the start and the end of a line, turned over on a right-to-left element, and
+ * `"block"` the top and the bottom. `size` is the length of each fade.
+ *
+ * An engine that runs no animation along a scroll, and a reader who asks for less motion, see
+ * no fade. The element scrolls by its own `overflow`, which this does not write.
+ *
+ * ```ts
+ * const list = Look.merge(
+ *   Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+ *   Look.make({ display: "flex", overflowInline: "auto" }),
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const scrollFade = <const S extends In["length"]>(options: {
+  readonly axis: "inline" | "block";
+  readonly size: S & Printed<"Surface.scrollFade", S>;
+}): ScrollFade => {
+  const where = "Surface.scrollFade";
+
+  if (!Predicate.isObject(options) || Array.isArray(options)) {
+    throw new InvalidValue({
+      where,
+      value: shown(options),
+      takes: 'It takes { axis, size }: "inline" or "block", and a length.',
+    });
+  }
+
+  const extra = Object.keys(options).filter((key) => key !== "axis" && key !== "size");
+
+  if (extra.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: `the key ${JSON.stringify(extra[0])}`,
+      takes: "It takes axis and size.",
+    });
+  }
+
+  const { axis } = options;
+
+  if (axis !== "inline" && axis !== "block") {
+    throw new InvalidValue({
+      where,
+      value: shown(axis),
+      takes: 'Its axis is "inline" or "block".',
+    });
+  }
+
+  // The types hold the size to a length; `Css.minus` reads it again in each frame and refuses
+  // another kind.
+  const size: In["length"] = options.size;
+
+  // The engines that run an animation along a scroll: elsewhere a scroller fades no edge. Asked
+  // where the style module that calls this runs, which holds the query's declaration.
+  const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
+
+  // SAFETY: the lists by condition `Motion.animations` takes, of animations `Motion.animate` made;
+  // the run reads them again.
+  const animations =
+    axis === "inline"
+      ? Motion.animations({
+          [timelines]: {
+            rest: [fading("right", axis, size)],
+            [Cond.rtl]: [fading("left", axis, size)],
+          },
+        } as never)
+      : Motion.animations({ [timelines]: [fading("bottom", axis, size)] } as never);
+
+  // The mask is drawn 1px past the box at each end of the axis, whose image the keyframes change.
+  // SAFETY: values of the mask's longhands, which `fromFields` reads again.
+  const box = painted(
+    where,
+    (axis === "inline"
+      ? {
+          maskClip: "no-clip",
+          maskPosition: Css.xy("-1px", 0),
+          maskRepeat: "repeat-y",
+          maskSize: Css.xy(Css.plus("100%", "2px"), "100%"),
+        }
+      : {
+          maskClip: "no-clip",
+          maskPosition: Css.xy(0, "-1px"),
+          maskRepeat: "repeat-x",
+          maskSize: Css.xy("100%", Css.plus("100%", "2px")),
+        }) as never,
+    maskWrites,
+  );
+
+  // SAFETY: the fields of a mask and of animations, which the look's type names.
+  return lookOf(merged(where, [box, heldBy(where, animations)])) as never;
 };
 
 /**

@@ -2302,8 +2302,37 @@ Look.make({ color: "initial" });
 // expect: "color": a browser draws a visited link's color with the alpha of its color where it is not visited, a mix the check does not read: make the color outside Cond.visited opaque
 Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.58), [Cond.visited]: "#005fcc" } });
 
-// expect: "maskImage" is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs
+// expect: "maskImage" is written by Surface.scrollFade({ axis, size }), which fades a scroller's edges by its scroll, or by Surface.mask({ because, ... })
 Look.make({ maskImage: Css.linearGradient("bottom", "#000000", "transparent") });
+
+// expect: "animationTimeline": a part of a view transition runs in time, as the document changes once: one along a scroll or a view never ends
+ViewTransition.make("errsScrolledPart", {
+  group: {
+    animationName: Motion.keyframes({ from: { opacity: 0 } }),
+    animationDuration: "1s",
+    animationTimeline: Css.scroll(),
+  },
+});
+
+// expect: "animationDelay": a part of a view transition starts at a moment the build knows: a time literal of 0s or more
+ViewTransition.make("errsEarlyPart", { group: { animationDuration: "1s", animationDelay: "-1s" } });
+
+// expect: in a case of "tone" over the base, ::after colors or draws text, and Surface.decor states that its element holds no text
+Recipe.make(Part.make(Part.noFacts), {
+  base: Surface.decor({ fill: "#eeeeee" }),
+  variants: {
+    tone: {
+      badge: Look.make({ "::after": { content: Css.content([Css.str("Sale")], { alt: "Sale" }) } }),
+      plain: Look.empty,
+    },
+  },
+});
+
+// expect: "maskImage" in a frame: a mask that changes is Surface.scrollFade({ axis, size }), which fades a scroller's edges by its scroll
+Motion.keyframes(
+  { from: { maskImage: Css.linearGradient("bottom", "#000000", "transparent") } },
+  { reduced: "none" },
+);
 
 // expect: display: contents draws no box for this element, which takes focus: no ring is drawn around it
 Style.on(
@@ -2387,6 +2416,22 @@ Look.merge(
 
 // expect: Surface.mask takes at least one field of a mask beside because
 Surface.mask({ because: "a probe of a mask that cuts nothing" });
+
+// expect: the marked part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that of the mark
+Look.make({
+  cursor: {
+    rest: "pointer",
+    [Cond.within(
+      Cond.mark("errsMarkedRow", Part.facts({ states: { disabled: true } })),
+      Cond.disabled,
+    )]: "not-allowed",
+  },
+});
+
+// expect: this part marks "disabled" itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark
+Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+  base: Look.make({ mark: Cond.mark("errsPlainRow") }),
+});
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that
 Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {

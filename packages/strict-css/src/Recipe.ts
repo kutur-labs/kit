@@ -32,6 +32,7 @@ import type { Key, PropName, Sets } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Known, OverrideOf, Part, Rule as Grant } from "./Part.ts";
+import type * as Surface from "./Surface.ts";
 import type { Assigned, Dynamic } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -423,6 +424,71 @@ type EvenAcross<Bf, V> = [Touching<V>] extends [never]
       }
     : unknown;
 
+// --- A decor and text in one combination -------------------------------------------------------
+//
+// A decor states that its element holds no text, so the build reads no color of its row: a case
+// that colors or draws text over a decor the base or another variant draws is text at a contrast
+// nothing reads (round gemini1 D1, D3, and the types gap the build alone refused). The base under
+// each choice of a variant, and two variants' choices together, are every combination where a
+// decor and text can meet; a recipe that states no decor is not read further.
+
+// The choices of a variant, each the fields it draws, in a tuple.
+type Picks<A> =
+  A extends Flag<infer F>
+    ? readonly [F] | readonly [{}]
+    : A extends Optional<infer C>
+      ? CasePicks<C> | readonly [{}]
+      : A extends Default<infer C, unknown>
+        ? CasePicks<C>
+        : CasePicks<A>;
+
+type CasePicks<C> = { readonly [N in keyof C]: readonly [Look.FieldsOf<C[N]>] }[keyof C];
+
+type PickedDecor<Ch> = Ch extends readonly [infer F]
+  ? F extends { readonly surface: Surface.Brand<"decor", string> }
+    ? true
+    : never
+  : never;
+
+// Whether the base or a choice of a variant states a decor.
+type StatesDecor<Bf, V> = Bf extends { readonly surface: Surface.Brand<"decor", string> }
+  ? true
+  : true extends { readonly [A in keyof V]: PickedDecor<Picks<V[A]>> }[keyof V]
+    ? true
+    : false;
+
+type DecorEach<Bf, Ch> = Ch extends readonly [infer F] ? Look.DecorText<Over<Bf, F>> : never;
+
+type DecorBoth<Bf, Ch, Dh> = Ch extends readonly [infer F] ? DecorEach<Over<Bf, F>, Dh> : never;
+
+// What is wrong in a case of `A`: over the base, or beside a case of another variant.
+type DecorAt<Bf, V, A extends keyof V> =
+  | (DecorEach<Bf, Picks<V[A]>> extends infer K extends string
+      ? `in a case of "${A & string}" over the base, ${K}`
+      : never)
+  | {
+      readonly [B in Exclude<keyof V, A>]: DecorBoth<
+        Bf,
+        Picks<V[A]>,
+        Picks<V[B]>
+      > extends infer K extends string
+        ? `in a case of "${A & string}" beside one of "${B & string}", ${K}`
+        : never;
+    }[Exclude<keyof V, A>];
+
+// What the variants say of a decor and text: a sentence on each variant whose case draws text
+// over a decor, or a decor under text, in some combination.
+type DecorAcross<Bf, V> =
+  StatesDecor<Bf, V> extends true
+    ? {
+        readonly [A in keyof V]: DecorAt<Bf, V, A> extends infer S
+          ? [S] extends [never]
+            ? unknown
+            : Wrong<`${S & string} colors or draws text, and Surface.decor states that its element holds no text: draw a fill that holds text with Surface.own({ fill, ink })`>
+          : unknown;
+      }
+    : unknown;
+
 // The looks a compound draws: its one look, or each of its table's.
 type CompoundLooks<R> =
   | (R extends { readonly look: infer L } ? L : never)
@@ -669,7 +735,10 @@ export const make = <
   definition: {
     // The look and not its fields: `flag ? a : b` is then inferred as the two, and named.
     readonly base: B & FitBase<B, S | Given<Dy>, W, A>;
-    readonly variants?: V & CheckedAxes<V, S | Given<Dy>, W, A> & EvenAcross<Look.FieldsOf<B>, V>;
+    readonly variants?: V &
+      CheckedAxes<V, S | Given<Dy>, W, A> &
+      EvenAcross<Look.FieldsOf<B>, V> &
+      DecorAcross<Look.FieldsOf<B>, V>;
     readonly compound?: C &
       CheckedRules<V, C, S | Given<Dy>, W, A> &
       EvenCompounds<Look.FieldsOf<B>, V, C>;

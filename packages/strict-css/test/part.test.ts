@@ -405,6 +405,63 @@ describe("a part's state that shadows a condition", () => {
     );
   });
 
+  // A mark's element is another, whose part the mark's facts name: a state they promise shadows
+  // the condition of its name there too, and a mark drawn on a part promises such a state.
+  describe("of a marked element", () => {
+    const rowFacts = Part.facts({ states: { disabled: true, selected: true } });
+    const row = Cond.mark("shadowRunRow", rowFacts);
+    const plainRow = Cond.mark("shadowRunPlainRow");
+    const disabledRow = Part.make(rowFacts);
+    // A condition is text: the types hold its arguments, and the run holds the text again.
+    const within = untyped(Cond.within);
+    const has = untyped(Cond.has);
+
+    const cursorBy = (cond: string) =>
+      thrown(() => untyped(Look.make)({ cursor: { rest: "pointer", [cond]: "default" } }));
+
+    it("refuses a condition of the mark that a state it promises shadows", () => {
+      expect(cursorBy(within(row, Cond.disabled))).toBe(
+        'InvalidValue a condition: "~within(shadowRunRow:disabled)" is not taken. The marked part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that of the mark. A condition of Cond is what CSS knows of any element; a state is what the part writes.',
+      );
+      expect(cursorBy(has(row, Cond.not(Cond.enabled)))).toContain(
+        'The marked part marks "disabled" itself as facts.states.disabled (data-disabled)',
+      );
+    });
+
+    it("takes the promised state, a state of interaction and a mark of no facts", () => {
+      expect(cursorBy(Cond.within(row, rowFacts.states.disabled))).toBe("nothing");
+      expect(cursorBy(Cond.within(row, Cond.hover))).toBe("nothing");
+      expect(cursorBy(Cond.within(plainRow, Cond.disabled))).toBe("nothing");
+    });
+
+    it("refuses a mark drawn on a part whose shadowing states it does not promise", () => {
+      expect(
+        thrown(() => make(disabledRow, { base: untyped(Look.make)({ mark: plainRow }) })),
+      ).toBe(
+        'InvalidValue Recipe.make: base: the mark "shadowRunPlainRow" is not taken. This part marks "disabled" itself, which a condition of Cond of the same name does not read: give the part\'s facts to Cond.mark, so that a look that reads the mark reads the state.',
+      );
+      expect(
+        said(() =>
+          make(disabledRow, {
+            base: Look.empty,
+            variants: { marked: Recipe.flag(untyped(Look.make)({ mark: plainRow })) },
+          }),
+        ),
+      ).toContain('the mark "shadowRunPlainRow" is not taken. This part marks "disabled" itself');
+    });
+
+    it("takes a mark that promises them, and a mark of no facts on a part they do not shadow", () => {
+      expect(thrown(() => make(disabledRow, { base: Look.make({ mark: row }) }))).toBe("nothing");
+      expect(
+        thrown(() =>
+          make(Part.make(Part.facts({ states: { selected: true, active: true } })), {
+            base: Look.make({ mark: plainRow }),
+          }),
+        ),
+      ).toBe("nothing");
+    });
+  });
+
   // Round clash1: the conditions an author gives Motion are read as a look's own branches.
   it("refuses animations and transitions by a condition the part's state shadows", () => {
     const panel = Part.make(Part.facts({ states: { open: true } }));

@@ -1360,7 +1360,7 @@ describe("round neon, when a style module runs", () => {
 
   it("writes a mask through Surface.mask alone, which states why and lists it", () => {
     expect(thrown(() => untyped(Look.make)({ maskSize: "cover" }))).toBe(
-      'InvalidValue Look.make: the key "maskSize" is not taken. It is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no mask, and its report lists the statement.',
+      'InvalidValue Look.make: the key "maskSize" is not taken. It is written by Surface.scrollFade({ axis, size }), which fades a scroller\'s edges by its scroll, or by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no other mask, and its report lists the statement.',
     );
     expect(thrown(() => untyped(Surface.mask)({ size: "cover" }))).toMatch(
       /^InvalidValue Surface\.mask/,
@@ -1380,6 +1380,105 @@ describe("round neon, when a style module runs", () => {
     expect(statementsOf(store()).map(({ by, because }) => `${by}: ${because}`)).toContain(
       "Surface.mask: it cuts the edge the next avatar lies over",
     );
+  });
+
+  // S5: a mask that changes fades text at a moment the build does not know, unless it follows a
+  // scroll, as Surface.scrollFade writes it.
+  it("changes a mask by Surface.scrollFade's keyframes alone", () => {
+    expect(
+      thrown(() =>
+        untyped(Motion.keyframes)(
+          { from: { maskImage: Css.linearGradient("bottom", "#000000", "transparent") } },
+          { reduced: "none" },
+        ),
+      ),
+    ).toBe(
+      'InvalidValue Motion.keyframes: the key "maskImage" is not taken. A mask that changes is Surface.scrollFade({ axis, size }), which fades a scroller\'s edges by its scroll.',
+    );
+
+    const inline = Sheet.css(Surface.scrollFade({ axis: "inline", size: "1.5rem" }));
+
+    // Along the inline axis the fade turns over on a right-to-left element, and only an engine
+    // that runs an animation along a scroll draws it; under reduced motion none.
+    expect(inline).toContain("@supports (animation-timeline:scroll())");
+    expect(inline).toContain("animation-timeline:scroll(self inline)");
+    expect(inline).toMatch(/:where\(:dir\(rtl\)\)\{animation-name:k\w+\}/);
+    expect(inline).toMatch(
+      /@media \(prefers-reduced-motion:reduce\)\{\.\w+\{animation-name:none\}/,
+    );
+    expect(inline).toContain(
+      "0%{mask-image:linear-gradient(to right,#000 calc(100% - 1.5rem),transparent calc(100% - 1px))}",
+    );
+    expect(inline).toContain(
+      "100%{mask-image:linear-gradient(to right,transparent 1px,#000 1.5rem)}",
+    );
+    expect(inline).toContain("mask-size:calc(100% + 2px) 100%");
+
+    const block = Sheet.css(Surface.scrollFade({ axis: "block", size: "2rem" }));
+
+    expect(block).toContain("animation-timeline:scroll(self)");
+    expect(block).not.toContain(":dir(rtl)");
+    expect(block).toContain("mask-size:100% calc(100% + 2px)");
+
+    // It states nothing: the build knows the mask.
+    expect(statementsOf(store()).map(({ by }) => by)).not.toContain("Surface.scrollFade");
+
+    expect(thrown(() => untyped(Surface.scrollFade)({ axis: "x", size: "1rem" }))).toBe(
+      'InvalidValue Surface.scrollFade: "x" is not taken. Its axis is "inline" or "block".',
+    );
+    expect(thrown(() => untyped(Surface.scrollFade)({ axis: "block", size: "red" }))).toMatch(
+      /^InvalidValue Css\.minus/,
+    );
+  });
+
+  // Round keys1 finding 21: a part's animation keys are held as Motion.animate holds its options.
+  // A transition ends when its parts' animations end, so a paused one or one along a scroll held
+  // the page on its snapshots.
+  it("holds a part of a view transition to a run in time that starts at a known moment", () => {
+    const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+    let count = 0;
+
+    const part = (
+      fields: Readonly<
+        Record<string, string | Css.Value<Css.Kind> | Readonly<Record<string, string>>>
+      >,
+    ) =>
+      thrown(() =>
+        untyped(ViewTransition.make)(`partTimed${count++}`, {
+          group: { animationName: fade, animationDuration: "300ms", ...fields },
+        }),
+      );
+
+    expect(part({ animationComposition: "add" })).toBe(
+      'InvalidValue ViewTransition.make: group.animationComposition: "add" is not taken. A frame added to or accumulated with the part\'s own value draws a value neither states: write the value the frame draws.',
+    );
+    expect(part({ animationPlayState: "paused" })).toBe(
+      'InvalidValue ViewTransition.make: group.animationPlayState: "paused" is not taken. A part of a view transition runs: one that is paused never ends, and holds the transition, and the page, on its snapshots.',
+    );
+    expect(part({ animationTimeline: Css.scroll() })).toMatch(
+      /^InvalidValue ViewTransition\.make: group\.animationTimeline: a value Css made is not taken\. A part of a view transition runs in time/,
+    );
+    expect(part({ animationRangeStart: "normal" })).toMatch(
+      /group\.animationRangeStart: "normal" is not taken\. A part of a view transition runs in time, and takes no range of a timeline\./,
+    );
+    expect(part({ animationDelay: "-100ms" })).toBe(
+      'InvalidValue ViewTransition.make: group.animationDelay: "-100ms" is not taken. A part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms.',
+    );
+    expect(part({ animationDelay: Css.plus("100ms", "1s") })).toMatch(
+      /group\.animationDelay: a value Css made is not taken/,
+    );
+    // Under reduced motion as at rest.
+    expect(part({ animationDelay: { rest: "0s", [Cond.reducedMotion]: "-1s" } })).toMatch(
+      /group\.animationDelay: "-1s" is not taken/,
+    );
+
+    expect(part({ animationDelay: "120ms", animationPlayState: "running" })).toBe("nothing");
+    // A part that retimes the browser's own animation names no keyframes.
+    expect(
+      thrown(() =>
+        ViewTransition.makeClass("partTimedSlow", { group: { animationDuration: "1s" } }),
+      ),
+    ).toBe("nothing");
   });
 
   it("holds a part of a view transition to one run of 7 changes at most", () => {

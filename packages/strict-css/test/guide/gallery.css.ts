@@ -71,6 +71,15 @@ export const fade = Surface.decor({
   image: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
+/**
+ * A row of chips that fades the chips scrolled past its edges, along its own scroll: the build
+ * knows the mask, and what lies under a faded edge scrolls out of it whole.
+ */
+export const chips = Look.merge(
+  Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+  Look.make({ display: "flex", gap: "0.5rem", overflowInline: "auto" }),
+);
+
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({
   "::backdrop": Look.merge(

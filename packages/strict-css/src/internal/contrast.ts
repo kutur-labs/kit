@@ -118,7 +118,6 @@ const keysRead = new Set([
   "focus",
   "clipPath",
   "maskImage",
-  // Any key of a mask states it: keyframes that change a mask run on an element that holds one.
   "maskClip",
   "maskComposite",
   "maskMode",
@@ -5537,50 +5536,6 @@ const texted = (tree: Tree): boolean => {
   return /"(?:[^"\\]|\\.)+"|\b(?:attr|counters?)\(|\b(?:open|close)-quote\b/.test(drawn);
 };
 
-// Keyframes that change a mask run on an element whose look holds Surface.mask: a frame takes the
-// mask's keys, and the statement that the mask cuts nothing a reader needs is the element's.
-const maskUnstated = (element: Drawable, root: string): Draft | undefined => {
-  // A mask's key is written by Surface.mask alone, with its statement, which is the element's: a
-  // recipe's case may draw a mask of its own over the base's.
-  const stated = element.rows.some((row) =>
-    [...row.slots.keys()].some((id) => /(?:^|\.)mask/.test(id)),
-  );
-
-  if (stated) return undefined;
-
-  for (const row of element.rows) {
-    for (const slot of row.slots.values()) {
-      if (!slot.id.endsWith("animationName")) continue;
-
-      const masks = slot.field.branches.flatMap((branch) =>
-        branch.value.flatMap((piece) =>
-          Predicate.isString(piece) || !Ref.$is("Frames")(piece)
-            ? []
-            : (madeKeyframes(piece.id)?.animates ?? []).filter((key) => key.startsWith("mask")),
-        ),
-      );
-
-      if (masks.length === 0) continue;
-
-      return draft(
-        placeOfField(slot.field),
-        (at) =>
-          new Unresolved({
-            element: `${nameOf(element, root)}${rowText(row)}`,
-            branch: "where it runs its keyframes",
-            pair: `the text under ${[...new Set(masks)].join(", ")} of its keyframes`,
-            unknown:
-              "a mask, which the check does not read, with no statement of why it cuts nothing a reader needs",
-            fix: "State the mask with Surface.mask({ because, ... }) in the element's look.",
-            ...at,
-          }),
-      );
-    }
-  }
-
-  return undefined;
-};
-
 /** What an app makes, read once for every check of the build. */
 export const appOf = (
   store: Store,
@@ -5630,7 +5585,6 @@ export const elementRefusals = (
   ...drawables.flatMap((element) => restInactive(element, root) ?? []),
   ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
   ...drawables.flatMap((element) => decorInked(element, root) ?? []),
-  ...drawables.flatMap((element) => maskUnstated(element, root) ?? []),
 ];
 
 /**

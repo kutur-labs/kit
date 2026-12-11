@@ -14,10 +14,11 @@ import type { Contract } from "./part.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { shadowIn, shadowSentence } from "./cond.ts";
+import { markOnPartSentence, shadowIn, shadowSentence, unpromisedOn } from "./cond.ts";
 import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
 import { classesOf, evenly, heldBy, sided } from "./look.ts";
+import { promisedTo } from "./mark.ts";
 import { groupKey } from "./names.ts";
 import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
@@ -380,6 +381,21 @@ const fits = (
       where,
       value: `a look that reads ${shadow.literals.join(", ")}`,
       takes: shadowSentence(shadow.state),
+    });
+  }
+
+  // A mark drawn on the part promises the states that shadow a condition, so that a look that
+  // reads the mark is held to them by `Cond.within` (`Look.MarkPromises` in the types).
+  const marked = held.slots.get("mark")?.mark;
+
+  const unpromised =
+    marked === undefined ? [] : unpromisedOn(contract.facts.states, promisedTo(marked) ?? []);
+
+  if (marked !== undefined && unpromised.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: `the mark ${JSON.stringify(marked)}`,
+      takes: markOnPartSentence(unpromised),
     });
   }
 };

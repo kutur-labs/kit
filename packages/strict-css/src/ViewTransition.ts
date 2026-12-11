@@ -281,6 +281,45 @@ const flashHeld = (where: string, written: Readonly<Record<string, Loose>>): voi
   }
 };
 
+// The keys of an animation a part takes no value of, as `Motion.animate` takes no option of them:
+// the transition ends when its parts' animations end, and one that is paused or follows a scroll
+// never ends, which holds the page on its snapshots (round keys1 finding 21).
+const untimed = {
+  animationComposition:
+    "A frame added to or accumulated with the part's own value draws a value neither states: write the value the frame draws.",
+  animationPlayState:
+    "A part of a view transition runs: one that is paused never ends, and holds the transition, and the page, on its snapshots.",
+  animationTimeline:
+    "A part of a view transition runs in time, as the document changes once: one along a scroll or a view never ends, and holds the transition, and the page, on its snapshots.",
+  animationRangeStart:
+    "A part of a view transition runs in time, and takes no range of a timeline.",
+  animationRangeEnd: "A part of a view transition runs in time, and takes no range of a timeline.",
+} as const;
+
+const isUntimed = (key: string): key is keyof typeof untimed => Object.hasOwn(untimed, key);
+
+// A part's run starts at a moment the build knows: a delay is a time literal of 0s or more.
+const timeHeld = (where: string, written: Readonly<Record<string, Loose>>): void => {
+  for (const [key, value] of Object.entries(written)) {
+    if (isUntimed(key) && !(key === "animationPlayState" && value === "running")) {
+      refuse(`${where}.${key}`, shown(value), untimed[key]);
+    }
+  }
+
+  const delay = written["animationDelay"];
+
+  if (
+    delay !== undefined &&
+    !(Predicate.isString(delay) && /^(?:\d+\.?\d*|\.\d+)m?s$/.test(delay))
+  ) {
+    refuse(
+      `${where}.animationDelay`,
+      shown(delay),
+      "A part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms.",
+    );
+  }
+};
+
 const preludeOf = (part: string, way: Way): string => (way === "rest" ? part : `${part}${way}`);
 
 // What is drawn of each part, as a block a way. Keyframes that move are refused where they run
@@ -309,7 +348,10 @@ const partsOf = (where: string, given: Record<string, Loose>) =>
 
     const ways = waysOf(`${where}: ${option}`, fields);
 
-    for (const written of ways.values()) flashHeld(`${where}: ${option}`, written);
+    for (const written of ways.values()) {
+      timeHeld(`${where}: ${option}`, written);
+      flashHeld(`${where}: ${option}`, written);
+    }
 
     // A way that sets nothing is no block; a part that sets nothing in any way is refused as a
     // part with no property.

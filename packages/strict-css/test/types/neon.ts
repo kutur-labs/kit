@@ -109,10 +109,12 @@ Surface.mask({ because: "a probe of a field", fill: "#000000" });
 // @ts-expect-error -- round gemini1: a mask of no field, which the run refused and the types took
 Surface.mask({ because: "a probe of a mask that cuts nothing" });
 
-// A frame changes a mask: the element that runs it holds Surface.mask, which the build asks.
+// A frame changes no mask: a mask that changes is Surface.scrollFade's (test/types/scroll-fade.ts).
 Motion.keyframes(
   {
+    // @ts-expect-error -- a mask that changes at a moment the build does not know
     from: { maskImage: Css.linearGradient("bottom", "#000000", "transparent") },
+    // @ts-expect-error -- and at its other stop
     to: { maskImage: Css.linearGradient("bottom", "#000000", "#000000") },
   },
   { reduced: "none" },
@@ -255,3 +257,57 @@ Look.merge(
     contrast: { rest: Contrast.text, [Cond.checked]: Contrast.inactive },
   }),
 );
+
+// --- A decor and text in two looks of a recipe ---------------------------------------------------
+
+// The types read the base under each case, and two variants' cases together, as Look.merge reads
+// two looks: the build alone refused these before.
+
+const decorPart = Part.make(Part.noFacts);
+
+const sale = Css.content([Css.str("Sale")], { alt: "Sale" });
+
+Recipe.make(decorPart, {
+  base: Surface.decor({ fill: "#eeeeee" }),
+  variants: {
+    // @ts-expect-error -- generated text over the base's decor
+    tone: { badge: Look.make({ "::after": { content: sale } }), plain: Look.empty },
+  },
+});
+
+Recipe.make(decorPart, {
+  base: Look.make({ color: "#dddddd" }),
+  variants: {
+    // @ts-expect-error -- a decor under the base's text
+    tone: { shade: Surface.decor({ fill: "#eeeeee" }), plain: Look.empty },
+  },
+});
+
+Recipe.make(decorPart, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- a decor in one variant and text in another meet in one combination
+    tone: { shade: Surface.decor({ fill: "#eeeeee" }), plain: Look.empty },
+    // @ts-expect-error -- and the other variant is told too
+    marked: Recipe.flag(Look.make({ "::first-line": Look.make({ color: "#dddddd" }) })),
+  },
+});
+
+// A decor and text in two cases of one variant never meet.
+Recipe.make(decorPart, {
+  base: Look.empty,
+  variants: {
+    kind: { separator: Surface.decor({ fill: "#eeeeee" }), label: Look.make({ color: "#111111" }) },
+  },
+});
+
+// A case that draws no glyph over a decor.
+Recipe.make(decorPart, {
+  base: Surface.decor({ fill: "#eeeeee" }),
+  variants: {
+    size: {
+      sm: Look.make({ "::after": { content: Css.str(""), display: "block" } }),
+      lg: Look.make({ blockSize: "2rem" }),
+    },
+  },
+});

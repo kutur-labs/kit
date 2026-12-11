@@ -13,12 +13,26 @@ import { putKeyframes, store } from "./registry.ts";
 import { constructedBy, group, kebab, longhand } from "./table.ts";
 import { framesOf, read, wholeOf, type Loose, type Single } from "./value.ts";
 
+// What a constructor writes, said of a frame that writes it: a fill is a surface's state, and a
+// mask that changes is a scroller's fade.
+const unframed = (name: string, by: string): string =>
+  /^background(?:Color|Image)$/.test(name)
+    ? 'Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).'
+    : name.startsWith("mask")
+      ? "A mask that changes is Surface.scrollFade({ axis, size }), which fades a scroller's edges by its scroll."
+      : `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`;
+
 /**
  * The keyframes of a record of stops, in the registry: the value `animationName` names. `where`
  * names the constructor in a refusal, and `noFlash` is the reason `Motion.noFlash` states of
  * them, which names them too.
  */
-export const keyframesOf = (where: string, frames: Loose, noFlash?: string): object => {
+export const keyframesOf = (
+  where: string,
+  frames: Loose,
+  noFlash?: string,
+  masks = false,
+): object => {
   if (!Predicate.isObject(frames) || Array.isArray(frames) || framesOf(frames) !== undefined) {
     throw new InvalidValue({
       where,
@@ -77,9 +91,9 @@ export const keyframesOf = (where: string, frames: Loose, noFlash?: string): obj
         const own = longhand(name);
         const shared = own === undefined ? group(name) : undefined;
         const spec = own ?? shared;
-        // A frame of a mask is taken: the element that runs it holds Surface.mask, which the
-        // build asks of it.
-        const by = /^mask(?!Border)/.test(name) ? undefined : constructedBy(name);
+        // A frame of a mask is Surface.scrollFade's alone, which fades a scroller's edges by its
+        // scroll: a mask that changes otherwise fades text at a moment the build does not know.
+        const by = masks && /^mask(?!Border)/.test(name) ? undefined : constructedBy(name);
 
         // A frame of a fill or a scheme: the build reads a fill and a scheme as a constructor
         // writes them, and an animation is none.
@@ -87,9 +101,7 @@ export const keyframesOf = (where: string, frames: Loose, noFlash?: string): obj
           throw new InvalidValue({
             where,
             value: `the key ${JSON.stringify(name)}`,
-            takes: /^background(?:Color|Image)$/.test(name)
-              ? 'Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).'
-              : `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`,
+            takes: unframed(name, by),
           });
         }
 

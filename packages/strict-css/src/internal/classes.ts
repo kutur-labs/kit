@@ -112,12 +112,12 @@ const size = constructedBy(
   "value",
 );
 
-// A mask is the author's statement: the check reads no mask, so one is written with the reason
-// it cuts nothing a reader needs (round neon C9: a gradient mask of alpha 0.1 drew #111111 text
-// on white at 1.24:1 in Chromium, Firefox and WebKit, and was taken). A tabs list fades the tabs
-// scrolled past its edges, and an avatar of a stack cuts its edge under the next one.
+// A mask is written by a constructor the build knows, or with the author's statement: a gradient
+// mask of alpha 0.1 drew #111111 text on white at 1.24:1 in Chromium, Firefox and WebKit, and was
+// taken (round neon C9). A scroller fades its edges by Surface.scrollFade, whose fade follows the
+// scroll; an avatar of a stack cuts its edge under the next one with Surface.mask's statement.
 const masked = constructedBy(
-  "is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no mask, and its report lists the statement",
+  "is written by Surface.scrollFade({ axis, size }), which fades a scroller's edges by its scroll, or by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no other mask, and its report lists the statement",
   "A mask draws text it covers at a contrast the pass does not read: #767676 ink drew at 3.95:1 under a gradient mask in three engines (S5).",
   "1.4.3",
 );

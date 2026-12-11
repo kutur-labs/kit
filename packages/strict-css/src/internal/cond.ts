@@ -405,6 +405,18 @@ const marked = (literal: string, name: string, when: string): Tree => {
     );
   }
 
+  // A state the marked part promises shadows the pseudo-class of its name there, as on the part's
+  // own element (`shadowIn`): `Cond.within` takes the state.
+  const states = promised.flatMap((fact) =>
+    /^(?:--|~)/.test(fact) ? [] : [fact.replace(/=.*$/, "")],
+  );
+
+  const shadow = shadowedBy(positive).find((state) => states.includes(state));
+
+  if (shadow !== undefined) {
+    return refuse(literal, markShadowSentence(shadow));
+  }
+
   return positive === when ? [mark, ...own] : [mark, ":not(", ...own, ")"];
 };
 
@@ -1407,6 +1419,31 @@ export const shadowSentence = (state: string): string => {
 
   return `This part marks "${state}" itself as ${stateAccess(state)} (data-${state})${note}: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.`;
 };
+
+/** The sentence of a refusal of a mark read in a condition a state its part promises shadows. */
+export const markShadowSentence = (state: string): string => {
+  const note = new Map<string, string>(Object.entries(shadowNotes)).get(state) ?? "";
+
+  return `The marked part marks "${state}" itself as ${stateAccess(state)} (data-${state})${note}: read that of the mark. A condition of Cond is what CSS knows of any element; a state is what the part writes.`;
+};
+
+/**
+ * The states of the table a part has that a mark drawn on it does not promise: a reader of the
+ * mark reads the state through the mark's facts, where a condition of its name is refused.
+ */
+export const unpromisedOn = (
+  states: ReadonlyArray<string>,
+  promised: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+  states.filter(
+    (state) =>
+      [...shadowing.values()].some((names) => names.includes(state)) &&
+      !promised.some((fact) => fact.replace(/=.*$/, "") === state),
+  );
+
+/** The sentence of a refusal of a mark drawn on a part with states it does not promise. */
+export const markOnPartSentence = (states: ReadonlyArray<string>): string =>
+  `This part marks ${states.map((state) => JSON.stringify(state)).join(", ")} itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state.`;
 
 /**
  * The first state of a part some branches read through a condition of the same name, with the

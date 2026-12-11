@@ -1062,6 +1062,41 @@ ViewTransition.make("accessFade", { old: { animationName: fade } });
 
 ViewTransition.make("accessSlide", { new: { animationName: slid } });
 
+// Round keys1 finding 21: a part's run is held as Motion.animate holds its options.
+ViewTransition.make("accessPaused", {
+  // @ts-expect-error -- a paused part never ends, and holds the page on its snapshots
+  group: { animationName: fade, animationDuration: "1s", animationPlayState: "paused" },
+});
+
+ViewTransition.make("accessScrolled", {
+  // @ts-expect-error -- a part along a scroll never ends
+  group: { animationName: fade, animationDuration: "1s", animationTimeline: Css.scroll() },
+});
+
+ViewTransition.make("accessAdded", {
+  // @ts-expect-error -- a frame added to the part's own value
+  group: { animationName: fade, animationDuration: "1s", animationComposition: "add" },
+});
+
+ViewTransition.make("accessEarly", {
+  // @ts-expect-error -- a negative delay starts the run between two stops
+  new: { animationName: fade, animationDuration: "1s", animationDelay: "-200ms" },
+});
+
+ViewTransition.make("accessLate", {
+  // @ts-expect-error -- a delay the build does not know
+  new: { animationName: fade, animationDuration: "1s", animationDelay: Css.plus("1s", "1s") },
+});
+
+ViewTransition.make("accessTimed", {
+  new: {
+    animationName: fade,
+    animationDuration: "1s",
+    animationDelay: "120ms",
+    animationPlayState: "running",
+  },
+});
+
 // --- A theme of a token that answers forced colors -------------------------------------------
 
 // A theme of a token whose default is Forced.as keeps an answer: it is Forced.as too.

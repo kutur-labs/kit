@@ -31,6 +31,7 @@ import type {
   fontTechs,
   implied,
   opposed,
+  shadowNotes,
   shadowStates,
 } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
@@ -2564,11 +2565,33 @@ type Local<L> = L extends `${"" | "!"}${"@" | "~"}${string}`
         ? Wrong<"a mark is read in a state of the marked element: a count among marked elements is no state of it">
         : unknown;
 
+// The names of the states among a part's facts: a custom property, a dynamic property and a
+// state's value are not one.
+type StatesIn<S> = S extends `--${string}` | `~${string}`
+  ? never
+  : S extends `${infer N}=${string}`
+    ? N
+    : S;
+
+type StateAccess<N extends string> = N extends `${string}-${string}`
+  ? `facts.states["${N}"]`
+  : `facts.states.${N}`;
+
+type ShadowNote<N> = N extends keyof typeof shadowNotes ? (typeof shadowNotes)[N] : "";
+
+// A pseudo-class of the marked element that a state its facts promise shadows, as a recipe holds
+// a look drawn on the part itself (`Look.Unshadowed`): the part's state is what holds there.
+type Unshadowed<L, S extends string> = [Extract<StatesIn<S>, ShadowedBy<L>>] extends [never]
+  ? unknown
+  : Extract<StatesIn<S>, ShadowedBy<L>> extends infer N extends string
+    ? Wrong<`the marked part marks "${N}" itself as ${StateAccess<N>} (data-${N})${ShadowNote<N>}: read that of the mark. A condition of Cond is what CSS knows of any element; a state is what the part writes`>
+    : never;
+
 type Around<R extends string> = {
   <N extends string, S extends string>(mark: Mark<N, S>): `~${R}(${N})`;
   <N extends string, S extends string, const L extends Any>(
     mark: Mark<N, S>,
-    when: L & Known<L> & One<L> & Has<L, S> & Local<L>,
+    when: L & Known<L> & One<L> & Has<L, S> & Local<L> & Unshadowed<L, S>,
   ): `~${R}(${N}${L})`;
 };
 

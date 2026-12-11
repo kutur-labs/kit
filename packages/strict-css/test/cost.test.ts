@@ -195,7 +195,9 @@ describe("what the types cost to check", () => {
     // each look of a part with states is asked whether it reads a condition a state shadows
     // (`Look.Unshadowed`); raised for it (size is no constraint now).
     // Round clash1: 102,754 measured, as the conditions Motion's fields carry are read there too.
-    { name: "recipe", budget: 102_900 },
+    // Not-done round: 103,896 measured, as the variants are asked whether a decor meets text in a
+    // combination (`DecorAcross`) and a mark on a part whether it promises the part's states.
+    { name: "recipe", budget: 104_000 },
     // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
     // takes focus asks each look of its drawing whether a key that hides or moves it is
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
@@ -355,14 +357,16 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,080,000 instantiations",
+    "of the package's sources and tests is within 5,150,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(5_080_000);
+      // Not-done round: 5,145,780 measured, with a recipe's decor across its variants, a mark's
+      // shadowed states, a part's timing and Surface.scrollFade, and their type tests.
+      expect(counted.instantiations).toBeLessThanOrEqual(5_150_000);
     },
   );
 });
@@ -524,7 +528,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,072,000 bytes of declarations", () => {
+  it("is within 1,077,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -551,8 +555,9 @@ describe("what the package declares", () => {
       // shadow table's states. Surface ids: 1,063,716 bytes measured, with `DuplicateSurface`, a
       // surface's id, label and module, and the manifest's surfaces by id. Round ids2: 1,068,222
       // bytes measured, with the places of a stack as files (`frames`), fields compared as
-      // written and every definition of a surface in the manifest.
-      expect(bytes).toBeLessThanOrEqual(1_072_000);
+      // written and every definition of a surface in the manifest. Not-done round: 1,075,491
+      // bytes measured, with Surface.scrollFade, `Look.DecorText` and a part's timing sentences.
+      expect(bytes).toBeLessThanOrEqual(1_077_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
