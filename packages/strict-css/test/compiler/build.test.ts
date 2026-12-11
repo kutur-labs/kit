@@ -761,7 +761,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     });
 
     expect((await refused(() => both(marks))).message).toMatch(
-      /^SC004 Clash: Two contents are named the mark folderRow: the one made at \S*strict-css\/src\/x\.css\.ts:\d+:\d+ and the one made at \S*strict-css\/src\/y\.css\.ts:\d+:\d+\./,
+      /^SC004 Clash: Two marks are named folderRow: in x\.css\.ts and in y\.css\.ts\. Rename one of them\.$/,
     );
   }, 60_000);
 

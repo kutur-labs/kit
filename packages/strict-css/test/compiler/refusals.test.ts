@@ -117,7 +117,8 @@ describe("a style module", () => {
 
     expect(message).toMatch(
       new RegExp(
-        `^SC004 Clash: Two contents are named the mark row: the one made at ${root}/page\\.css\\.ts:\\d+:\\d+ and the one made at ${root}/extra\\.css\\.ts:\\d+:\\d+\\. Rename one of them\\.$`,
+        // Round leftovers1: by the file from the directory both are in.
+        `^SC004 Clash: Two marks are named row: in page\\.css\\.ts and in extra\\.css\\.ts\\. Rename one of them\\.$`,
       ),
     );
   });

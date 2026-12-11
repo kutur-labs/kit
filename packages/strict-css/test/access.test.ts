@@ -1406,19 +1406,42 @@ describe("round neon, when a style module runs", () => {
     expect(inline).toMatch(
       /@media \(prefers-reduced-motion:reduce\)\{\.\w+\{animation-name:none\}/,
     );
+    // Each fade is held to a quarter of the box (round leftovers1: a fade of half the box drew
+    // most of its text under 4.5:1 at every middle scroll).
     expect(inline).toContain(
-      "0%{mask-image:linear-gradient(to right,#000 calc(100% - 1.5rem),transparent calc(100% - 1px))}",
+      "0%{mask-image:linear-gradient(to right,#000 calc(100% - min(1.5rem,25%)),transparent calc(100% - 1px))}",
     );
     expect(inline).toContain(
-      "100%{mask-image:linear-gradient(to right,transparent 1px,#000 1.5rem)}",
+      "100%{mask-image:linear-gradient(to right,transparent 1px,#000 min(1.5rem,25%))}",
     );
+    expect(inline).toContain("mask-position:-1px 0");
     expect(inline).toContain("mask-size:calc(100% + 2px) 100%");
+
+    // The keyframes a right-to-left element runs fade toward the left, and the others toward the
+    // right.
+    const named = (selector: RegExp): string => {
+      const name = selector.exec(inline)?.[1] ?? "";
+
+      return (
+        new RegExp(`@keyframes ${name}\\{0%\\{mask-image:linear-gradient\\((to \\w+)`).exec(
+          inline,
+        )?.[1] ?? ""
+      );
+    };
+
+    expect(named(/\.\w+\{animation-name:(k\w+)\}/)).toBe("to right");
+    expect(named(/:where\(:dir\(rtl\)\)\{animation-name:(k\w+)\}/)).toBe("to left");
+
+    // The element scrolls along its axis, so the reader can bring out what lies under an edge
+    // (round leftovers1: on a box of overflow hidden the end edge stayed faded).
+    expect(inline).toContain("{overflow-inline:auto}");
 
     const block = Sheet.css(Surface.scrollFade({ axis: "block", size: "2rem" }));
 
     expect(block).toContain("animation-timeline:scroll(self)");
     expect(block).not.toContain(":dir(rtl)");
     expect(block).toContain("mask-size:100% calc(100% + 2px)");
+    expect(block).toContain("{overflow-block:auto}");
 
     // It states nothing: the build knows the mask.
     expect(statementsOf(store()).map(({ by }) => by)).not.toContain("Surface.scrollFade");
@@ -1426,9 +1449,21 @@ describe("round neon, when a style module runs", () => {
     expect(thrown(() => untyped(Surface.scrollFade)({ axis: "x", size: "1rem" }))).toBe(
       'InvalidValue Surface.scrollFade: "x" is not taken. Its axis is "inline" or "block".',
     );
-    expect(thrown(() => untyped(Surface.scrollFade)({ axis: "block", size: "red" }))).toMatch(
-      /^InvalidValue Css\.minus/,
-    );
+
+    // The size is a length literal of at most 4rem, 4em or 64px, as test/types/scroll-fade.ts
+    // holds it in the types.
+    const sized = (size: string | number): string =>
+      thrown(() => untyped(Surface.scrollFade)({ axis: "block", size }));
+
+    for (const size of ["50%", "12rem", "4.5em", "65px", "2vw", ".5rem", "1.50rem", "red", 16]) {
+      expect(sized(size)).toBe(
+        `InvalidValue Surface.scrollFade: size: ${JSON.stringify(size)} is not taken. It takes a length literal of at most 4rem, 4em or 64px, as JavaScript prints it, 1.5rem or 24px: a longer fade covers text the reader cannot scroll out of it.`,
+      );
+    }
+
+    for (const size of ["4rem", "4em", "64px", "0.5rem"]) {
+      expect(sized(size)).toBe("nothing");
+    }
   });
 
   // Round keys1 finding 21: a part's animation keys are held as Motion.animate holds its options.
@@ -1461,8 +1496,46 @@ describe("round neon, when a style module runs", () => {
     expect(part({ animationRangeStart: "normal" })).toMatch(
       /group\.animationRangeStart: "normal" is not taken\. A part of a view transition runs in time, and takes no range of a timeline\./,
     );
+
+    const delayed =
+      "A part of a view transition starts at a moment the build knows, and soon: the page takes no input until the transition ends. Write a time literal from 0s to 1s as JavaScript prints it: 0s, 120ms or 0.5s.";
+
+    const lasting =
+      "A part of a view transition ends soon: the page is held on its snapshots, and takes no input, until it ends. Write a time literal from 0s to 1s as JavaScript prints it: 300ms or 0.25s.";
+
     expect(part({ animationDelay: "-100ms" })).toBe(
-      'InvalidValue ViewTransition.make: group.animationDelay: "-100ms" is not taken. A part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms.',
+      `InvalidValue ViewTransition.make: group.animationDelay: "-100ms" is not taken. ${delayed}`,
+    );
+
+    // Round leftovers1: a delay or a run of a day held the page on its snapshots, with input
+    // blocked, in Chromium, Firefox and WebKit. And the types refuse a number JavaScript does not
+    // print as written (test/types/access.ts), which the run refused only later.
+    for (const time of [
+      "86400s",
+      "1001ms",
+      "1.5s",
+      ".25s",
+      "1e2ms",
+      "+0s",
+      "0.10s",
+      "00s",
+      "1.s",
+    ]) {
+      expect(part({ animationDelay: time })).toBe(
+        `InvalidValue ViewTransition.make: group.animationDelay: ${JSON.stringify(time)} is not taken. ${delayed}`,
+      );
+      expect(part({ animationDuration: time })).toBe(
+        `InvalidValue ViewTransition.make: group.animationDuration: ${JSON.stringify(time)} is not taken. ${lasting}`,
+      );
+    }
+
+    expect(part({ animationDelay: "1s", animationDuration: "1000ms" })).toBe("nothing");
+    expect(part({ animationDuration: Css.list("200ms", "2s") })).toMatch(
+      /group\.animationDuration: a value Css made is not taken\. A part of a view transition ends soon/,
+    );
+    // Under reduced motion as at rest: the snapshots inherit the group's run there.
+    expect(part({ animationDuration: { rest: "300ms", [Cond.reducedMotion]: "86400s" } })).toMatch(
+      /group\.animationDuration: "86400s" is not taken/,
     );
     expect(part({ animationDelay: Css.plus("100ms", "1s") })).toMatch(
       /group\.animationDelay: a value Css made is not taken/,

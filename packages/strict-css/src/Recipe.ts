@@ -189,7 +189,12 @@ type FitsPart<F, S extends string, W extends PropName, G extends Grant> = [
           "these dynamic properties are read and not listed under `dynamic`",
           Unlisted<Exclude<Look.Facts<F>, S>>
         >
-      : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+      : [Exclude<Look.MarkFacts<F>, S>] extends [never]
+        ? WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+        : WrongKeys<
+            "the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts. Of the states that shadow a condition it may promise more, for another part it is drawn on",
+            Exclude<Look.MarkFacts<F>, S>
+          >
   : WrongKeys<"the part writes these inline", Extract<Look.Keys<F>, W>>;
 
 type Unlisted<Fact> = Fact extends `~dynamic:${infer N}` ? N : never;

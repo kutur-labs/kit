@@ -14,7 +14,14 @@ import type { Contract } from "./part.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { markOnPartSentence, shadowIn, shadowSentence, unpromisedOn } from "./cond.ts";
+import {
+  isShadowing,
+  markFactsSentence,
+  markOnPartSentence,
+  shadowIn,
+  shadowSentence,
+  unpromisedOn,
+} from "./cond.ts";
 import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
 import { classesOf, evenly, heldBy, sided } from "./look.ts";
@@ -344,6 +351,24 @@ const fits = (
   const lacking = held.reads.filter(
     (fact) => !contract.facts.facts.includes(fact) && !listed.includes(fact),
   );
+
+  // What the mark the look draws promises and the part lacks is the mark's to say.
+  const markedBy = held.slots.get("mark")?.mark;
+
+  const unwritten =
+    markedBy === undefined
+      ? []
+      : (promisedTo(markedBy) ?? []).filter(
+          (fact) => !isShadowing(fact) && !contract.facts.facts.includes(fact),
+        );
+
+  if (markedBy !== undefined && unwritten.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: `the mark ${JSON.stringify(markedBy)}, which promises ${unwritten.join(", ")},`,
+      takes: markFactsSentence,
+    });
+  }
 
   const unlisted = givenIn(lacking);
 

@@ -18,6 +18,7 @@ import {
   appOf,
   check,
   drawablesOf,
+  oneEach,
   elementRefusals,
   withOverrides,
   type Drawable,
@@ -300,8 +301,6 @@ export const compile = (
           Effect.map(evaluator.run(id), (exported) => ({ id, exported })),
         );
 
-        const seen = new WeakSet<object>();
-
         yield* copied(evaluator, store, options.reach?.());
 
         return yield* Effect.forEach(ran, ({ id, exported }) =>
@@ -313,7 +312,9 @@ export const compile = (
               exports,
               left,
               source: yield* evaluator.source(id),
-              drawables: drawablesOf(id, exported, seen),
+              // Each module's own: an element two modules export is named once, by the module
+              // that made it, where the modules are read together (`oneEach`).
+              drawables: drawablesOf(id, exported, new WeakSet<object>()),
             };
           }),
         );
@@ -322,6 +323,11 @@ export const compile = (
 
     return { store, modules };
   });
+
+/** The elements of some modules, each once (`oneEach`). */
+export const drawablesIn = (
+  modules: ReadonlyArray<{ readonly drawables: ReadonlyArray<Drawable> }>,
+): ReadonlyArray<Drawable> => oneEach(modules.flatMap((module) => module.drawables));
 
 // A path from `root`, where it is under it.
 const fromRoot = (file: string, root: string): string =>
@@ -443,7 +449,7 @@ export const appRefused = (
 ): Effect.Effect<ReadonlyArray<Contrasted | Owed>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-    const drawables = withOverrides(compiled.modules.flatMap((module) => module.drawables));
+    const drawables = withOverrides(drawablesIn(compiled.modules));
     const root = rootOf(compiled);
     const definitions = [...compiled.store.definitions.values()].flat();
     const shown = yield* surfacesShown(definitions, root);
@@ -507,7 +513,7 @@ const placedAll = (evaluator: Evaluator["Service"], found: ReadonlyArray<Draft>)
 export const elementsHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-    const drawables = compiled.modules.flatMap((module) => module.drawables);
+    const drawables = drawablesIn(compiled.modules);
     const [first] = yield* placedAll(evaluator, elementRefusals(drawables, rootOf(compiled)));
 
     return yield* first === undefined ? Effect.void : Effect.fail(first);

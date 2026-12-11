@@ -594,7 +594,12 @@ type Held<F, S extends string, A extends string> =
       ? [Extract<Look.Facts<F>, `~dynamic:${string}`>] extends [never]
         ? [Exclude<Look.Facts<F>, S>] extends [never]
           ? Look.Unshadowed<F, S>
-          : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+          : [Exclude<Look.MarkFacts<F>, S>] extends [never]
+            ? WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+            : WrongKeys<
+                "the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts. Of the states that shadow a condition it may promise more, for another part it is drawn on",
+                Exclude<Look.MarkFacts<F>, S>
+              >
         : Wrong<"an override reads no dynamic property: its number is the recipe's to give">
       : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
 

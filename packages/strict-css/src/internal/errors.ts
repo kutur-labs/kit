@@ -49,8 +49,14 @@ export class Clash extends Data.TaggedError("Clash")<{
   readonly second: string;
   /** The name is a hash of the content, so no author chose it. */
   readonly hashed?: boolean;
+  /** Two marks of one name: `first` and `second` say where each was made. */
+  readonly marks?: boolean;
 }> {
   override get message(): string {
+    if (this.marks === true) {
+      return `Two marks are named ${this.named}: ${this.first} and ${this.second}. Rename one of them.`;
+    }
+
     return `Two contents are named ${this.named}: ${this.first} and ${this.second}. ${
       this.hashed === true
         ? "The name is a hash of the content, and these two hash alike: change either one, by any detail."

@@ -1097,6 +1097,48 @@ ViewTransition.make("accessTimed", {
   },
 });
 
+// Round leftovers1: a run or a delay of a day held the page on its snapshots, with input blocked,
+// in three engines. Each is a time literal from 0s to 1s, as JavaScript prints it.
+ViewTransition.make("accessDay", {
+  // @ts-expect-error -- a run of a day
+  group: { animationDuration: "86400s" },
+});
+
+ViewTransition.make("accessDayDelay", {
+  // @ts-expect-error -- a delay of a day
+  group: { animationDelay: "86400s" },
+});
+
+ViewTransition.make("accessLongDelay", {
+  // @ts-expect-error -- a delay over 1s
+  group: { animationDelay: "1001ms" },
+});
+
+ViewTransition.make("accessReducedDay", {
+  // @ts-expect-error -- under reduced motion too, where the snapshots inherit the group's run
+  group: { animationDuration: { rest: "300ms", [Cond.reducedMotion]: "86400s" } },
+});
+
+ViewTransition.make("accessLongList", {
+  // @ts-expect-error -- an item of a list
+  new: { animationName: Css.list(fade, fade), animationDuration: Css.list("200ms", "2s") },
+});
+
+// Round leftovers1: the delay's numbers are held as printed, as a run's are.
+// @ts-expect-error -- .25s is 0.25s
+ViewTransition.make("accessBareDelay", { group: { animationDelay: ".25s" } });
+
+// @ts-expect-error -- 1e2ms is 100ms
+ViewTransition.make("accessExpDelay", { group: { animationDelay: "1e2ms" } });
+
+// @ts-expect-error -- +0s is 0s
+ViewTransition.make("accessSignedDelay", { group: { animationDelay: "+0s" } });
+
+// @ts-expect-error -- 0.10s is 0.1s
+ViewTransition.make("accessPaddedDelay", { group: { animationDelay: "0.10s" } });
+
+ViewTransition.make("accessEdge", { group: { animationDelay: "1s", animationDuration: "1000ms" } });
+
 // --- A theme of a token that answers forced colors -------------------------------------------
 
 // A theme of a token whose default is Forced.as keeps an answer: it is Forced.as too.

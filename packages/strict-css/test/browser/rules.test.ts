@@ -233,7 +233,7 @@ describe("ViewTransition", () => {
 
   it("names the element's snapshot, and draws its pseudo-elements with the transition's rules", async () => {
     const hero = ViewTransition.make("browserHero", {
-      group: { animationDuration: "7s" },
+      group: { animationDuration: "0.7s" },
       old: { animationName: "none", opacity: 0.25 },
     });
 
@@ -263,7 +263,7 @@ describe("ViewTransition", () => {
       const root = document.documentElement;
 
       expect(getComputedStyle(root, `::view-transition-group(${name})`).animationDuration).toBe(
-        "7s",
+        "0.7s",
       );
       expect(getComputedStyle(root, `::view-transition-old(${name})`).opacity).toBe("0.25");
 
@@ -282,7 +282,7 @@ describe("ViewTransition.exposed and ViewTransition.makeClass", () => {
       old: { opacity: 0.5 },
     });
 
-    const slow = ViewTransition.makeClass("browserSlow", { group: { animationDuration: "9s" } });
+    const slow = ViewTransition.makeClass("browserSlow", { group: { animationDuration: "0.9s" } });
 
     const look = Look.make({
       viewTransitionName: card,
@@ -310,7 +310,7 @@ describe("ViewTransition.exposed and ViewTransition.makeClass", () => {
 
       expect(getComputedStyle(root, "::view-transition-old(browserCard)").opacity).toBe("0.5");
       expect(getComputedStyle(root, "::view-transition-group(browserCard)").animationDuration).toBe(
-        "9s",
+        "0.9s",
       );
 
       transition.skipTransition();

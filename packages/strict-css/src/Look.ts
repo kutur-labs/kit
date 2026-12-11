@@ -47,6 +47,7 @@ import type {
   Value,
   ZoomRead,
 } from "./Css.ts";
+import type * as Focus from "./Focus.ts";
 import type { shadowNotes, shadowStates } from "./internal/cond.ts";
 import type {
   Checked as CheckedNumber,
@@ -1535,6 +1536,39 @@ interface PartUntimed {
   readonly animationRangeEnd: "a part of a view transition runs in time, and takes no range of a timeline";
 }
 
+// How long a part's run waits and lasts: the transition holds the page on its snapshots, and
+// takes no input, until every part's run ends (round leftovers1: a delay or a run of a day held
+// the page in Chromium, Firefox and WebKit, and a click 2s in reached <html>). Each is a time
+// literal as JavaScript prints it, of 0s to 1s; the browser's own run is 0.25s.
+type PartTime<V> = V extends `${infer N}ms`
+  ? Plain<N> extends true
+    ? CompareNumber<N, "1000"> extends 1
+      ? false
+      : true
+    : false
+  : V extends `${infer N}s`
+    ? Plain<N> extends true
+      ? CompareNumber<N, "1"> extends 1
+        ? false
+        : true
+      : false
+    : false;
+
+// The leaves of a part's time that are no time of 0s to 1s: of a list, each of its items.
+type OverTime<V> =
+  V extends List<infer I, string>
+    ? OverTime<I>
+    : V extends unknown
+      ? PartTime<V> extends true
+        ? never
+        : V
+      : never;
+
+interface PartTimeSaid {
+  readonly animationDelay: "a part of a view transition starts at a moment the build knows, and soon: the page takes no input until the transition ends. Write a time literal from 0s to 1s as JavaScript prints it: 0s, 120ms or 0.5s";
+  readonly animationDuration: "a part of a view transition ends soon: the page is held on its snapshots, and takes no input, until it ends. Write a time literal from 0s to 1s as JavaScript prints it: 300ms or 0.25s";
+}
+
 /**
  * What a part of a view transition says of its declarations: as `CheckedDeclarations`, each way
  * it is drawn, and a value by condition only by `Cond.reducedMotion` or its negation.
@@ -1555,13 +1589,14 @@ export type CheckedPart<F> = string extends keyof F
               ? [Exclude<Leaves<F[K]>, "running">] extends [never]
                 ? F[K]
                 : Wrong<'"animationPlayState": a part of a view transition runs: one that is paused never ends, and holds the transition, and the page, on its snapshots'>
-              : K extends "animationDelay"
-                ? [
-                    | Exclude<Leaves<F[K]>, `${number}${"s" | "ms"}`>
-                    | Extract<Leaves<F[K]>, `-${string}`>,
-                  ] extends [never]
-                  ? F[K]
-                  : Wrong<'"animationDelay": a part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms'>
+              : K extends "animationDelay" | "animationDuration"
+                ? [OverTime<Leaves<F[K]>>] extends [never]
+                  ? F[K] extends Leaf
+                    ? PacedCheck<F, "rest", K>
+                    : [Exclude<keyof F[K], Paced>] extends [never]
+                      ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
+                      : Wrong<`"${K}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>
+                  : Wrong<`"${K}": ${PartTimeSaid[K]}`>
                 : K extends "animationIterationCount"
                   ? [Exclude<Leaves<F[K]>, 1>] extends [never]
                     ? F[K]
@@ -1936,14 +1971,26 @@ export type Facts<F> = {
   readonly [K in keyof F]: K extends Pseudo
     ? OwnFacts<F[K]>
     : K extends "mark"
-      ? // The element that takes a mark has the facts the mark promises its readers.
-        F[K] extends Cond.Mark<string, infer S>
-        ? S
-        : never
+      ? // The element that takes a mark has the facts the mark promises its readers, but for a
+        // state that shadows a condition: a mark drawn on two parts promises each part's.
+        MarkFacts<F>
       : K extends "on" | "surface"
         ? never
         : FieldFacts<F[K]>;
 }[keyof F];
+
+/**
+ * The facts a mark among a look's fields promises that each part it is drawn on writes: all its
+ * facts but the states that shadow a condition. Of those a mark may promise more than a part
+ * writes, for another part it is drawn on (round leftovers1: a text field of `readonly` and a
+ * select of `open` drew one mark); a reader of the mark is refused the conditions each shadows.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type MarkFacts<F> = F extends { readonly mark: Cond.Mark<string, infer S> }
+  ? Exclude<S, Shadowing | `${Shadowing}=${string}`>
+  : never;
 
 // --- A part's state that shadows a condition ------------------------------------------------------
 
@@ -2023,16 +2070,17 @@ export type Unshadowed<F, S extends string> = [StateNames<S>] extends [never]
 // The states that shadow a condition of their name.
 type Shadowing = (typeof shadowStates)[keyof typeof shadowStates][number];
 
-// A mark drawn on a part promises the part's states that shadow a condition, so that a look that
-// reads the mark is held to them where it is written: `Cond.within(mark, Cond.disabled)` of a
-// mark that promises `disabled` is a type error, as `Cond.disabled` on the part itself is.
+// A mark drawn on a part promises the part's states that shadow a condition, and may promise more
+// of them, so that a look that reads the mark is held to them where it is written:
+// `Cond.within(mark, Cond.disabled)` of a mark that promises `disabled` is a type error, as
+// `Cond.disabled` on the part itself is.
 type MarkPromises<F, S extends string> = F extends {
   readonly mark: Cond.Mark<string, infer M extends string>;
 }
   ? [Exclude<Extract<StateNames<S>, Shadowing>, StateNames<M>>] extends [never]
     ? unknown
     : WrongKeys<
-        `this part marks "${Exclude<Extract<StateNames<S>, Shadowing>, StateNames<M>>}" itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state`,
+        `this part marks "${Exclude<Extract<StateNames<S>, Shadowing>, StateNames<M>>}" itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state. A mark drawn on two parts is made with the states of both`,
         "mark"
       >
   : unknown;
@@ -2218,6 +2266,22 @@ type DecorInked<M> = M extends {
     : WrongKeys<
         "Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ fill, ink })",
         InkedKeys<M>
+      >
+  : unknown;
+
+// A ring the element draws itself, on a look that masks it: a mask cuts the element's own ring,
+// outside the box (Chromium and Firefox cut the sides past `Surface.scrollFade`'s mask) and inside
+// it (WebKit clips a mask to the border box and drew no pixel of a ring; the fade cuts an inside
+// ring at a faded edge). Round leftovers1; the build refuses it in each cell too (`ringClipped` in
+// internal/contrast.ts).
+type RingMasked<M> = M extends {
+  readonly focus: Focus.Facet<"ring" | "inside" | "within">;
+}
+  ? [Extract<keyof M, `mask${string}`>] extends [never]
+    ? unknown
+    : WrongKeys<
+        "a mask of this element cuts its own focus ring, outside the box and inside it, where WebKit clips the mask to the border box: draw the ring on a container around it with Focus.within, and this element with Focus.delegated, or put the mask on a child",
+        "focus"
       >
   : unknown;
 
@@ -2417,7 +2481,10 @@ export const merge: <const Ls extends ReadonlyArray<Like | Contrast.Any>>(
                   LargeScaled<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
                   Then<
                     Then<
-                      DecorInked<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
+                      Then<
+                        DecorInked<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
+                        RingMasked<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>
+                      >,
                       RegionRedrawn<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>
                     >,
                     Even<
@@ -2440,7 +2507,10 @@ export const merge: <const Ls extends ReadonlyArray<Like | Contrast.Any>>(
                   Then<
                     LargeScaled<MergedAll<Ls>>,
                     Then<
-                      Then<DecorInked<MergedAll<Ls>>, RegionRedrawn<MergedAll<Ls>>>,
+                      Then<
+                        Then<DecorInked<MergedAll<Ls>>, RingMasked<MergedAll<Ls>>>,
+                        RegionRedrawn<MergedAll<Ls>>
+                      >,
                       Even<MergedAll<Ls>, KeysOfAll<Ls>>
                     >
                   >

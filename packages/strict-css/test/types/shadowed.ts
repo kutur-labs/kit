@@ -281,3 +281,51 @@ Recipe.make(disabledRow, {
 Recipe.make(Part.make(Part.facts({ states: { selected: true, active: true } })), {
   base: Look.make({ mark: plainRow }),
 });
+
+// Round leftovers1: one mark drawn on two parts whose shadowing states differ, as a form marks its
+// text field (disabled, readonly) and its select (disabled, open). The mark promises the states of
+// both, more than each part writes, and a reader of the mark is refused each condition they
+// shadow.
+const fieldFacts = Part.facts({ states: { disabled: true, readonly: true } });
+
+const selectFacts = Part.facts({ states: { disabled: true, open: true } });
+
+const control = Cond.mark(
+  "shadowedControl",
+  Part.facts({ states: { disabled: true, readonly: true, open: true } }),
+);
+
+Recipe.make(Part.make(fieldFacts), { base: Look.make({ mark: control }) });
+
+Recipe.make(Part.make(selectFacts), { base: Look.make({ mark: control }) });
+
+Look.make({
+  borderInlineStartColor: { rest: "#767676", [Cond.has(control, Cond.hover)]: "#0058c4" },
+});
+
+Look.make({
+  borderInlineStartColor: {
+    rest: "#767676",
+    // @ts-expect-error -- the select marks open, where :open holds of select, details and dialog
+    [Cond.has(control, Cond.open)]: "#0058c4",
+  },
+});
+
+// @ts-expect-error -- the field marks readonly
+Look.make({ cursor: { rest: "text", [Cond.within(control, Cond.readOnly)]: "default" } });
+
+Recipe.make(Part.make(selectFacts), {
+  // @ts-expect-error -- a mark of the field's facts does not promise the select's open
+  base: Look.make({ mark: Cond.mark("shadowedFieldControl", fieldFacts) }),
+});
+
+// Of a state that shadows no condition, a mark promises what each part it is drawn on writes.
+Recipe.make(Part.make(Part.facts({ states: { selected: true } })), {
+  // @ts-expect-error -- the part writes no highlighted
+  base: Look.make({
+    mark: Cond.mark(
+      "shadowedOption",
+      Part.facts({ states: { selected: true, highlighted: true } }),
+    ),
+  }),
+});

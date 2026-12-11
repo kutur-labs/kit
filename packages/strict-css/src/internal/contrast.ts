@@ -253,6 +253,41 @@ export const drawablesOf = (
   return out;
 };
 
+/**
+ * Each element once, across modules: a look or a recipe two modules export, as a barrel's
+ * `export *` does, is named by the module it was made in, where a refusal of it is placed (round
+ * leftovers1: `strict-css check` said one refusal twice, under the barrel and under the module,
+ * and `vite build` named the barrel). Where no module of them made it, the first is kept.
+ */
+export const oneEach = (drawables: ReadonlyArray<Drawable>): ReadonlyArray<Drawable> => {
+  const groups = new Map<object | string, Array<Drawable>>();
+  const order: Array<object | string> = [];
+
+  for (const drawable of drawables) {
+    const key =
+      drawable.value ??
+      (drawable.override === undefined ? drawable : `override:${drawable.override}`);
+
+    const group = groups.get(key);
+
+    if (group === undefined) {
+      groups.set(key, [drawable]);
+      order.push(key);
+    } else group.push(drawable);
+  }
+
+  return order
+    .map((key) => {
+      const group = groups.get(key) ?? [];
+      const [first] = group;
+      const slot = first?.base?.values().next().value;
+      const made = placeOfField(slot?.field).file;
+
+      return group.find((drawable) => made !== undefined && drawable.module === made) ?? first;
+    })
+    .flatMap((drawable) => (drawable === undefined ? [] : [drawable]));
+};
+
 // The rows of callers' overrides, each read as an element of its own (`withOverrides`).
 const overrideRows = new WeakSet<Row>();
 
@@ -2169,20 +2204,34 @@ const ringClipped = (
   say: (id: string) => string | undefined,
 ): boolean => {
   const clip = say("clipPath");
-  const mask = say("maskImage");
   const clipped = clip !== undefined && clip !== "none";
+
+  // A mask keyframes draw in this cell: `Surface.scrollFade`'s, along the element's scroll. It cut
+  // a ring outside the box on the faded sides in Chromium and Firefox, and the whole ring in
+  // WebKit, which clips a mask to the border box (round leftovers1).
+  const framedMask = (pick(ring.fieldAt("animationName"), cell) ?? []).some(
+    (piece) =>
+      !Predicate.isString(piece) &&
+      Ref.$is("Frames")(piece) &&
+      (ring.app.store.keyframes.get(piece.id) ?? madeKeyframes(piece.id))?.stops.some((stop) =>
+        stop.declarations.some((declaration) => declaration.property === "mask-image"),
+      ) === true,
+  );
+
+  const mask = framedMask ? "of Surface.scrollFade, along its scroll" : say("maskImage");
 
   if (!clipped && (mask === undefined || mask === "none")) return false;
 
   ring.verdicts.low.push({
     row: ring.row,
     branch: cellText(cell),
-    pair: `focus outline color ${shownOf(ringTree)} ${ring.facet === "inside" ? "inside" : "outside"} a box ${clipped ? "clipped" : "masked"} by ${clipped ? `clipPath ${clip}` : `maskImage ${mask ?? ""}`}`,
+    pair: `focus outline color ${shownOf(ringTree)} ${ring.facet === "inside" ? "inside" : "outside"} a box ${clipped ? "clipped" : "masked"} by ${clipped ? `clipPath ${clip}` : framedMask ? `a mask ${mask ?? ""}` : `maskImage ${mask ?? ""}`}`,
     verdict:
       "is not drawn: a clip or a mask of the element cuts its own focus ring (WCAG 2.2 2.4.7).",
     field: ring.color,
-    fix:
-      ring.facet === "inside"
+    fix: framedMask
+      ? "A mask cuts the element's own focus ring, outside the box and inside it (WebKit clips a mask to the border box): draw the ring on a container around it with Focus.within, and this element with Focus.delegated."
+      : ring.facet === "inside"
         ? "A clip or a mask of this element cuts its own focus ring: put the clip on a child, or state Focus.waived({ because })."
         : "clipPath clips this element's own focus ring: draw it with Focus.inside, and the clip on a child.",
   });
@@ -5466,6 +5515,57 @@ const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
   return undefined;
 };
 
+// `Surface.scrollFade` writes the overflow on its axis, `auto`, and a look merged with it that
+// writes another is a type error: a recipe's case may replace it, as a case replaces the base's
+// keys. A row that holds the fade and does not scroll keeps its end edge faded over its text, with
+// no scroll to bring it out (round leftovers1: #000 on white at 3.54:1 under the end edge, in
+// Chromium and Firefox). The fade's mask repeats along the other axis: `repeat-y` is the inline
+// fade's, `repeat-x` the block fade's.
+const fadeUnscrolled = (element: Drawable, root: string): Draft | undefined => {
+  const keep = (id: string) =>
+    id === "maskRepeat" || id === "overflowInline" || id === "overflowBlock";
+
+  // A keyword as written: a piece that is no text is no keyword.
+  const word = (tree: Tree): string =>
+    tree.map((piece) => (Predicate.isString(piece) ? piece : "?")).join("");
+
+  for (const row of element.rowsOf(keep)) {
+    const repeat = row.slots.get("maskRepeat")?.field;
+
+    const along = repeat?.branches.every((branch) => word(branch.value) === "repeat-y")
+      ? "overflowInline"
+      : repeat?.branches.every((branch) => word(branch.value) === "repeat-x")
+        ? "overflowBlock"
+        : undefined;
+
+    // Only the fade writes its mask with no image: a stated mask has one, or no fade's repeat.
+    if (along === undefined || row.slots.has("maskImage")) continue;
+
+    const overflow = row.slots.get(along)?.field;
+
+    const still = overflow?.branches.find(
+      (branch) => !["auto", "scroll"].includes(word(branch.value)),
+    );
+
+    if (overflow !== undefined && still === undefined) continue;
+
+    return draft(
+      placeOfField(overflow ?? repeat),
+      (at) =>
+        new Unresolved({
+          element: `${nameOf(element, root)}${rowText(row)}`,
+          branch: `where ${along} is ${still === undefined ? "not written" : word(still.value)}`,
+          pair: "its text under the end edge Surface.scrollFade fades",
+          unknown: "a fade the reader cannot scroll out of, as the box does not scroll",
+          fix: `Leave ${along} as Surface.scrollFade writes it, auto, in each row that holds the fade.`,
+          ...at,
+        }),
+    );
+  }
+
+  return undefined;
+};
+
 // A decor states that its element holds no text, so the check reads none of its colors: a color
 // of text in a row of one is refused, whichever look of the row writes it, a recipe's case or
 // a merge (round neon C4: #dddddd on a decor of #eeeeee drew 1.17:1 in Chromium, Firefox and
@@ -5585,6 +5685,7 @@ export const elementRefusals = (
   ...drawables.flatMap((element) => restInactive(element, root) ?? []),
   ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
   ...drawables.flatMap((element) => decorInked(element, root) ?? []),
+  ...drawables.flatMap((element) => fadeUnscrolled(element, root) ?? []),
 ];
 
 /**

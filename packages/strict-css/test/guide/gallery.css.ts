@@ -77,7 +77,7 @@ export const fade = Surface.decor({
  */
 export const chips = Look.merge(
   Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
-  Look.make({ display: "flex", gap: "0.5rem", overflowInline: "auto" }),
+  Look.make({ display: "flex", gap: "0.5rem" }),
 );
 
 /** A dialog's backdrop: what is behind it is blurred. */

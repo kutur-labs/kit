@@ -2314,7 +2314,7 @@ ViewTransition.make("errsScrolledPart", {
   },
 });
 
-// expect: "animationDelay": a part of a view transition starts at a moment the build knows: a time literal of 0s or more
+// expect: "animationDelay": a part of a view transition starts at a moment the build knows, and soon
 ViewTransition.make("errsEarlyPart", { group: { animationDuration: "1s", animationDelay: "-1s" } });
 
 // expect: in a case of "tone" over the base, ::after colors or draws text, and Surface.decor states that its element holds no text
@@ -2549,3 +2549,28 @@ Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
     [Cond.open]: [Motion.fade("opacity", "100ms")],
   }),
 });
+
+// expect: the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts
+Recipe.make(Part.make(Part.facts({ states: { selected: true } })), {
+  base: Look.make({
+    mark: Cond.mark("errsOption", Part.facts({ states: { selected: true, highlighted: true } })),
+  }),
+});
+
+// expect: a mask of this element cuts its own focus ring, outside the box and inside it, where WebKit clips the mask to the border box: draw the ring on a container around it with Focus.within, and this element with Focus.delegated
+Look.merge(
+  Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+  Focus.ring({ color: "#1d4ed8", width: "3px", gap: "2px" }),
+);
+
+// expect: Surface.scrollFade's size is a length literal of at most 4rem, 4em or 64px, as JavaScript prints it, 1.5rem or 24px: a longer fade covers text the reader cannot scroll out of it
+Surface.scrollFade({ axis: "inline", size: "50%" });
+
+// expect: "animationDuration": a part of a view transition ends soon: the page is held on its snapshots, and takes no input, until it ends. Write a time literal from 0s to 1s
+ViewTransition.make("errsDayPart", { group: { animationDuration: "86400s" } });
+
+// expect: "animationDelay": a part of a view transition starts at a moment the build knows, and soon: the page takes no input until the transition ends. Write a time literal from 0s to 1s as JavaScript prints it
+ViewTransition.make("errsDayDelay", { group: { animationDelay: "86400s" } });
+
+// expect: "animationDelay": a part of a view transition starts at a moment the build knows, and soon
+ViewTransition.make("errsLoosePart", { group: { animationDelay: ".25s" } });

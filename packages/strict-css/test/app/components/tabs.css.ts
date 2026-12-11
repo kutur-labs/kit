@@ -113,7 +113,6 @@ export const list = Recipe.make(parts.list, {
       justifySelf: "start",
       minInlineSize: 0,
       maxInlineSize: "100%",
-      overflowInline: "auto",
       scrollbarWidth: "none",
     }),
     // The list fades the tabs scrolled past its edges, along its own scroll.

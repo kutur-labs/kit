@@ -298,7 +298,30 @@ const untimed = {
 
 const isUntimed = (key: string): key is keyof typeof untimed => Object.hasOwn(untimed, key);
 
-// A part's run starts at a moment the build knows: a delay is a time literal of 0s or more.
+// How long a part's run waits and lasts, as `Look.CheckedPart` holds it: the transition holds the
+// page on its snapshots, and takes no input, until every part's run ends (round leftovers1: a
+// delay or a run of a day held the page in Chromium, Firefox and WebKit). A time literal as
+// JavaScript prints it, of 0s to 1s.
+const partTimes = {
+  animationDelay:
+    "A part of a view transition starts at a moment the build knows, and soon: the page takes no input until the transition ends. Write a time literal from 0s to 1s as JavaScript prints it: 0s, 120ms or 0.5s.",
+  animationDuration:
+    "A part of a view transition ends soon: the page is held on its snapshots, and takes no input, until it ends. Write a time literal from 0s to 1s as JavaScript prints it: 300ms or 0.25s.",
+} as const;
+
+const partTime = (value: Loose): boolean => {
+  if (!Predicate.isString(value)) return false;
+
+  const time = /^(\d+(?:\.\d+)?)(m?s)$/.exec(value);
+
+  if (time === null) return false;
+
+  const number = time[1] ?? "";
+
+  return String(Number(number)) === number && Number(number) <= (time[2] === "ms" ? 1000 : 1);
+};
+
+// A part's run starts at a moment the build knows and ends soon.
 const timeHeld = (where: string, written: Readonly<Record<string, Loose>>): void => {
   for (const [key, value] of Object.entries(written)) {
     if (isUntimed(key) && !(key === "animationPlayState" && value === "running")) {
@@ -306,17 +329,19 @@ const timeHeld = (where: string, written: Readonly<Record<string, Loose>>): void
     }
   }
 
-  const delay = written["animationDelay"];
+  for (const key of ["animationDelay", "animationDuration"] as const) {
+    const value = written[key];
 
-  if (
-    delay !== undefined &&
-    !(Predicate.isString(delay) && /^(?:\d+\.?\d*|\.\d+)m?s$/.test(delay))
-  ) {
-    refuse(
-      `${where}.animationDelay`,
-      shown(delay),
-      "A part of a view transition starts at a moment the build knows: a time literal of 0s or more, 0s or 120ms.",
-    );
+    const times =
+      Predicate.isObject(value) &&
+      Predicate.hasProperty(value, "items") &&
+      Array.isArray(value.items)
+        ? listOf(value.items)
+        : [value];
+
+    if (value !== undefined && !times.every(partTime)) {
+      refuse(`${where}.${key}`, shown(value), partTimes[key]);
+    }
   }
 };
 

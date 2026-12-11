@@ -127,7 +127,6 @@ export const list = Recipe.make(parts.list, {
       justifySelf: "start",
       minInlineSize: 0,
       maxInlineSize: "100%",
-      overflowInline: "auto",
       scrollbarWidth: "none",
     }),
   ),

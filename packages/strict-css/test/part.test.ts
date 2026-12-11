@@ -438,7 +438,7 @@ describe("a part's state that shadows a condition", () => {
       expect(
         thrown(() => make(disabledRow, { base: untyped(Look.make)({ mark: plainRow }) })),
       ).toBe(
-        'InvalidValue Recipe.make: base: the mark "shadowRunPlainRow" is not taken. This part marks "disabled" itself, which a condition of Cond of the same name does not read: give the part\'s facts to Cond.mark, so that a look that reads the mark reads the state.',
+        'InvalidValue Recipe.make: base: the mark "shadowRunPlainRow" is not taken. This part marks "disabled" itself, which a condition of Cond of the same name does not read: give the part\'s facts to Cond.mark, so that a look that reads the mark reads the state. A mark drawn on two parts is made with the states of both.',
       );
       expect(
         said(() =>
@@ -459,6 +459,62 @@ describe("a part's state that shadows a condition", () => {
           }),
         ),
       ).toBe("nothing");
+    });
+
+    // Round leftovers1: a text field part (disabled, readonly) and a select part (disabled, open)
+    // drew one mark, which had to promise each part's shadowing states exactly. It promises the
+    // states of both, and its readers are refused each condition they shadow.
+    it("takes one mark of the states of two parts on each, and holds its readers to all", () => {
+      const field = Part.make(Part.facts({ states: { disabled: true, readonly: true } }));
+      const select = Part.make(Part.facts({ states: { disabled: true, open: true } }));
+
+      const control = Cond.mark(
+        "shadowRunControl",
+        Part.facts({ states: { disabled: true, readonly: true, open: true } }),
+      );
+
+      expect(thrown(() => make(field, { base: Look.make({ mark: control }) }))).toBe("nothing");
+      expect(thrown(() => make(select, { base: Look.make({ mark: control }) }))).toBe("nothing");
+      expect(cursorBy(Cond.has(control, Cond.hover))).toBe("nothing");
+      expect(cursorBy(has(control, Cond.open))).toContain(
+        'The marked part marks "open" itself as facts.states.open (data-open)',
+      );
+      expect(cursorBy(within(control, Cond.readOnly))).toContain(
+        'The marked part marks "readonly" itself as facts.states.readonly (data-readonly)',
+      );
+
+      // A mark of one part's facts does not promise the other's.
+      expect(
+        said(() =>
+          make(select, {
+            base: untyped(Look.make)({
+              mark: Cond.mark(
+                "shadowRunFieldControl",
+                Part.facts({ states: { disabled: true, readonly: true } }),
+              ),
+            }),
+          }),
+        ),
+      ).toContain('This part marks "open" itself');
+    });
+
+    // Of a state that shadows no condition, the mark promises what the part writes: the sentence
+    // names the mark.
+    it("refuses a mark that promises a fact the part does not write, by the mark", () => {
+      expect(
+        thrown(() =>
+          make(Part.make(Part.facts({ states: { selected: true } })), {
+            base: untyped(Look.make)({
+              mark: Cond.mark(
+                "shadowRunOption",
+                Part.facts({ states: { selected: true, highlighted: true, disabled: true } }),
+              ),
+            }),
+          }),
+        ),
+      ).toBe(
+        'InvalidValue Recipe.make: base: the mark "shadowRunOption", which promises highlighted, is not taken. The mark promises these facts, which this part does not write: make the mark with this part\'s facts. Of the states that shadow a condition it may promise more, for another part it is drawn on.',
+      );
     });
   });
 

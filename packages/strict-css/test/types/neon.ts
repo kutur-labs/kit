@@ -293,6 +293,26 @@ Recipe.make(decorPart, {
   },
 });
 
+// Round leftovers1: the cases of an optional variant, and of one with a default, are read too.
+Recipe.make(decorPart, {
+  base: Surface.decor({ fill: "#eeeeee" }),
+  variants: {
+    // @ts-expect-error -- generated text over the base's decor, in an optional variant
+    tone: Recipe.optional({ badge: Look.make({ "::after": { content: sale } }) }),
+  },
+});
+
+Recipe.make(decorPart, {
+  base: Surface.decor({ fill: "#eeeeee" }),
+  variants: {
+    // @ts-expect-error -- text over the base's decor, in a variant with a default
+    tone: Recipe.withDefault(
+      { badge: Look.make({ color: "#111111" }), plain: Look.empty },
+      "plain",
+    ),
+  },
+});
+
 // A decor and text in two cases of one variant never meet.
 Recipe.make(decorPart, {
   base: Look.empty,

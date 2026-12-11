@@ -396,12 +396,32 @@ export const putMark = (name: string, place: string | undefined): void => {
   if (held === undefined || place === undefined) {
     if (place !== undefined) store().marks.set(name, place);
   } else if (held !== place) {
-    throw new Clash({
-      named: `the mark ${name}`,
-      first: `the one made at ${held}`,
-      second: `the one made at ${place}`,
-    });
+    const [first, second] = markPlaces(held, place);
+
+    throw new Clash({ named: name, first, second, marks: true });
   }
+};
+
+// Two places of marks as a sentence names them: each file from the directory both are in, as the
+// sentences of surfaces name theirs. A line is said only of two marks in one file: a frame's line
+// under Vite is of the code it ran, which is not the source's.
+const markPlaces = (first: string, second: string): readonly [string, string] => {
+  const placed = /^(?:file:\/\/)?(.*):(\d+):\d+$/;
+  const a = placed.exec(first);
+  const b = placed.exec(second);
+
+  if (a === null || b === null) return [`at ${first}`, `at ${second}`];
+
+  const [fileA = "", fileB = ""] = [a[1], b[1]];
+  let root = fileA.slice(0, fileA.lastIndexOf("/") + 1);
+
+  while (root !== "" && !fileB.startsWith(root)) {
+    root = root.slice(0, root.slice(0, -1).lastIndexOf("/") + 1);
+  }
+
+  return fileA === fileB
+    ? [`in ${fileA.slice(root.length)} at line ${a[2] ?? ""}`, `at line ${b[2] ?? ""}`]
+    : [`in ${fileA.slice(root.length)}`, `in ${fileB.slice(root.length)}`];
 };
 
 export const putDynamic = (dynamic: Dynamic, custom: string): void => {

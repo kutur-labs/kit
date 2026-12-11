@@ -268,7 +268,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         [`node_modules/${name}/dist/row.css.js`]: `import * as Cond from "@kutur-kit/strict-css/Cond";\nimport * as Look from "@kutur-kit/strict-css/Look";\n\nconst row = Cond.mark("sharedRow");\n\nexport const row_${name.replace("-", "_")} = Look.make({ mark: row, display: "grid" });\n`,
       });
 
-      const { copy, message } = yield* Effect.gen(function* () {
+      const { message } = yield* Effect.gen(function* () {
         const copy = yield* Effect.promise(() =>
           copied("two-marks", {
             ...marked("mark-one"),
@@ -284,12 +284,12 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
           refused(() => both(copy, { libraries: ["mark-one", "mark-two"] })),
         );
 
-        return { copy, ...said };
+        return said;
       });
 
       expect(message).toMatch(
         new RegExp(
-          `^SC004 Clash: Two contents are named the mark sharedRow: the one made at ${copy}/node_modules/mark-one/dist/row\\.css\\.js:\\d+:\\d+ and the one made at ${copy}/node_modules/mark-two/dist/row\\.css\\.js:\\d+:\\d+\\. Rename one of them\\.$`,
+          `^SC004 Clash: Two marks are named sharedRow: in mark-one/dist/row\\.css\\.js and in mark-two/dist/row\\.css\\.js\\. Rename one of them\\.$`,
         ),
       );
     }),
@@ -828,6 +828,35 @@ describe("strict-css extract and check", () => {
       expect(printed[1]).toMatch(
         new RegExp(
           `^${escaped(path.join(real, "styles/sub/b.css.ts"))}:3:\\d+ SC112 LowContrast: styles/sub/b\\.css\\.ts fainter, `,
+        ),
+      );
+    }),
+  );
+
+  // Round leftovers1: a look a barrel re-exports was said twice, under the barrel and under the
+  // module that made it, both placed in the module.
+  it.effect("check says a look a barrel re-exports once, by the module that made it", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("check-barrel", {
+          "styles/low.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const faint = Look.make({ color: "#eeeeee" });\n`,
+          "styles/index.css.ts": `export * from "./low.css.ts";\n`,
+        }),
+      );
+
+      const before = process.exitCode;
+
+      yield* reported(cli("check", path.join(root, "styles"), path.join(root, "page.css.ts")));
+
+      process.exitCode = before;
+
+      const printed = yield* TestConsole.errorLines;
+      const real = yield* Effect.promise(() => realpath(root));
+
+      expect(printed).toHaveLength(1);
+      expect(printed[0]).toMatch(
+        new RegExp(
+          `^${escaped(path.join(real, "styles/low.css.ts"))}:3:\\d+ SC112 LowContrast: styles/low\\.css\\.ts faint, `,
         ),
       );
     }),

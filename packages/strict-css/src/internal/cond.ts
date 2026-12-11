@@ -1443,7 +1443,19 @@ export const unpromisedOn = (
 
 /** The sentence of a refusal of a mark drawn on a part with states it does not promise. */
 export const markOnPartSentence = (states: ReadonlyArray<string>): string =>
-  `This part marks ${states.map((state) => JSON.stringify(state)).join(", ")} itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state.`;
+  `This part marks ${states.map((state) => JSON.stringify(state)).join(", ")} itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark, so that a look that reads the mark reads the state. A mark drawn on two parts is made with the states of both.`;
+
+/**
+ * Whether a fact is a state that shadows a condition: of those a mark may promise more than a
+ * part it is drawn on writes, for another part it is drawn on (`Look.MarkFacts`).
+ */
+export const isShadowing = (fact: string): boolean =>
+  !/^(?:--|~)/.test(fact) &&
+  [...shadowing.values()].some((names) => names.includes(fact.replace(/=.*$/, "")));
+
+/** The sentence of a refusal of a mark that promises facts a part it is drawn on lacks. */
+export const markFactsSentence =
+  "The mark promises these facts, which this part does not write: make the mark with this part's facts. Of the states that shadow a condition it may promise more, for another part it is drawn on.";
 
 /**
  * The first state of a part some branches read through a condition of the same name, with the

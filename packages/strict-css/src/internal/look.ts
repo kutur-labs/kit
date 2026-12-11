@@ -14,7 +14,7 @@ import * as Predicate from "effect/Predicate";
 import { contentHeld, forcedHeld, motionHeld, owed, zoomHeld } from "./access.ts";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
-import { whereOf } from "./cond.ts";
+import { isShadowing, whereOf } from "./cond.ts";
 import { mark } from "./drawable.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
 import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
@@ -838,7 +838,9 @@ export const fromFields = (
     if (name === "mark") {
       const mark = markOf(written);
 
-      promised = promisedByMark(mark);
+      // A mark's states that shadow a condition are no facts its element reads: a mark drawn on
+      // two parts promises the states of both (`Look.MarkFacts`).
+      promised = promisedByMark(mark).filter((fact) => !isShadowing(fact));
       put(where, slots, [markSlot(mark)]);
     } else if (name === "contrast") {
       put(where, slots, [contrastSlot(where, written)]);

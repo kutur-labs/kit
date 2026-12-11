@@ -2508,6 +2508,36 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       expect(masked).toMatch(
         /outside a box masked by maskImage linear-gradient\(.*\) is not drawn/,
       );
+
+      // Round leftovers1: Surface.scrollFade's mask, which keyframes along the scroll draw, cut the
+      // sides of a ring outside the box in Chromium and Firefox and the whole ring in WebKit. It is
+      // refused in each cell where the fade runs, and taken under reduced motion, where none does.
+      const faded = (ring: () => Look.Any) => () => ({
+        ...pages(),
+        control: untyped(Look.merge)(
+          Surface.own({ label: "ringsFaded", fill: "#ffffff", ink: "#171717" }),
+          Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+          ring(),
+        ),
+      });
+
+      for (const [ring, side] of [
+        [() => Focus.ring({ color: "#0068d6", width: "3px", gap: "2px" }), "outside"],
+        [() => Focus.inside({ color: "#0068d6", width: "2px" }), "inside"],
+      ] as const) {
+        const cut = yield* said_({ a: faded(ring) });
+
+        expect(cut).toHaveLength(1);
+
+        for (const found of cut) {
+          expect(found).toMatch(
+            new RegExp(
+              `^SC112 LowContrast: r\\.css\\.ts control, under :focus-visible and @supports:animationTimeline:scroll: focus outline color #0068d6 ${side} a box masked by a mask of Surface\\.scrollFade, along its scroll is not drawn: a clip or a mask of the element cuts its own focus ring \\(WCAG 2\\.2 2\\.4\\.7\\)\\. It fails 1 more time besides: the element, under :dir\\(rtl\\) and :focus-visible and @supports:animationTimeline:scroll\\. A mask cuts the element's own focus ring, outside the box and inside it \\(WebKit clips a mask to the border box\\): draw the ring on a container around it with Focus\\.within, and this element with Focus\\.delegated\\.$`,
+            ),
+          );
+          expect(found).not.toContain("prefers-reduced-motion: reduce");
+        }
+      }
     }),
   );
 
@@ -4315,15 +4345,47 @@ describe("what a statement says, held where the row says otherwise", () => {
           "/app/m.css.ts": () => ({
             list: Look.merge(
               Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
-              Look.make({ color: "#111111", overflowInline: "auto" }),
+              Look.make({ color: "#111111" }),
             ),
             column: Look.merge(
               Surface.scrollFade({ axis: "block", size: "2rem" }),
-              Look.make({ color: "#111111", overflowBlock: "auto" }),
+              Look.make({ color: "#111111" }),
             ),
           }),
         }),
       ).toEqual([]);
+    }),
+  );
+
+  // Round leftovers1: on a box the reader could not scroll, the end edge stayed faded over its
+  // text. The fade writes its overflow, and a merge that writes another is a type error
+  // (test/types/scroll-fade.ts); a recipe's case that replaces it is refused here.
+  it.effect("refuses a row that holds a scroller's fade and does not scroll", () =>
+    Effect.gen(function* () {
+      const base = () =>
+        Look.merge(
+          Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
+          Look.make({ color: "#111111" }),
+        );
+
+      const hidden = () => ({
+        list: Recipe.make(Part.make(Part.noFacts), {
+          base: base(),
+          variants: { fit: { wrap: Look.make({ overflowInline: "hidden" }), scroll: Look.empty } },
+        }),
+      });
+
+      const scrolled = () => ({
+        list: Recipe.make(Part.make(Part.noFacts), {
+          base: base(),
+          variants: { fit: { wrap: Look.make({ overflowInline: "scroll" }), scroll: Look.empty } },
+        }),
+      });
+
+      expect(yield* said({ "/app/page.css.ts": page, "/app/m.css.ts": hidden })).toEqual([
+        'SC114 Unresolved: m.css.ts list { fit: "wrap" }, where overflowInline is hidden: its text under the end edge Surface.scrollFade fades reads a fade the reader cannot scroll out of, as the box does not scroll, so the build cannot know the ratio. Leave overflowInline as Surface.scrollFade writes it, auto, in each row that holds the fade.',
+      ]);
+      expect(yield* said({ "/app/page.css.ts": page, "/app/m.css.ts": scrolled })).toEqual([]);
     }),
   );
 });

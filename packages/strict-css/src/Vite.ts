@@ -43,6 +43,7 @@ import {
   compile,
   appRefused,
   diagnose,
+  drawablesIn,
   elementsHeld,
   Evaluator,
   isRefusal,
@@ -1279,7 +1280,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         response.end(
           JSON.stringify(
             auditManifestOf({
-              drawables: modules.flatMap((module) => module.drawables),
+              drawables: drawablesIn(modules),
               store: devStore,
               definitions: definitionsOf(devStore),
               rename: (classes) => classes,
@@ -1538,7 +1539,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         // (`@kutur-kit/strict-css/Audit`) checks a page against it. An asset under `.vite/`, which
         // no chunk, page or stylesheet names, so it costs the app nothing.
         const manifest = auditManifestOf({
-          drawables: compiled.modules.flatMap((module) => module.drawables),
+          drawables: drawablesIn(compiled.modules),
           store: assembled.store,
           definitions: definitionsOf(compiled.store),
           rename: assembled.rename.classes,

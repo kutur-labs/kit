@@ -357,7 +357,7 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,150,000 instantiations",
+    "of the package's sources and tests is within 5,265,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -365,8 +365,11 @@ describe("what the types cost to check", () => {
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
       // Not-done round: 5,145,780 measured, with a recipe's decor across its variants, a mark's
-      // shadowed states, a part's timing and Surface.scrollFade, and their type tests.
-      expect(counted.instantiations).toBeLessThanOrEqual(5_150_000);
+      // shadowed states, a part's timing and Surface.scrollFade, and their type tests. Round
+      // leftovers1: 5,255,343 measured, with a ring a mask cuts asked of every merge
+      // (`RingMasked`), a part's times held to 1s, a fade's size, a mark's facts, and their type
+      // tests (size is no constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_265_000);
     },
   );
 });
@@ -528,7 +531,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,077,000 bytes of declarations", () => {
+  it("is within 1,083,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -557,7 +560,9 @@ describe("what the package declares", () => {
       // bytes measured, with the places of a stack as files (`frames`), fields compared as
       // written and every definition of a surface in the manifest. Not-done round: 1,075,491
       // bytes measured, with Surface.scrollFade, `Look.DecorText` and a part's timing sentences.
-      expect(bytes).toBeLessThanOrEqual(1_077_000);
+      // Round leftovers1: 1,080,887 bytes measured, with `RingMasked`, `Look.MarkFacts`, a part's
+      // times and a fade's size, and their sentences (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_083_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

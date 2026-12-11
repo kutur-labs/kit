@@ -35,11 +35,11 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
-import type { Alpha, In, Value } from "./Css.ts";
+import type { Alpha, Value } from "./Css.ts";
 import type * as Forced from "./Forced.ts";
+import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Fields, Slot } from "./internal/look.ts";
 import type { Marked } from "./internal/mark.ts";
-import type { Printed } from "./internal/printed.ts";
 import type { Constructed } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -1146,7 +1146,7 @@ type Toward = "right" | "left" | "bottom";
 // The stops of a mask along a scroll: whole at an end the scroller has reached, and fading at an
 // end its content lies past. The 1px at each end lies outside the box, as the mask is drawn 1px
 // past it, so an edge that is whole draws no faint line.
-const fadeFrames = (to: Toward, size: In["length"]) => {
+const fadeFrames = (to: Toward, size: Value<"length">) => {
   const between = Css.linearGradient(
     to,
     ["transparent", "1px"],
@@ -1194,7 +1194,7 @@ const fadeFrames = (to: Toward, size: In["length"]) => {
 
 // The fade along the scroller's own scroll: its keyframes run from the start of the scroll to its
 // end, and no longer than it.
-const fading = (to: Toward, axis: "inline" | "block", size: In["length"]) =>
+const fading = (to: Toward, axis: "inline" | "block", size: Value<"length">) =>
   Motion.animate(fadeFrames(to, size), {
     duration: "1ms",
     fill: "both",
@@ -1209,14 +1209,39 @@ const fading = (to: Toward, axis: "inline" | "block", size: In["length"]) =>
  * @since 0.1.0
  * @category models
  */
-export type ScrollFade = Look.Look<
+export type ScrollFade<A extends "inline" | "block" = "inline" | "block"> = Look.Look<
   {
+    readonly [K in A extends "inline" ? "overflowInline" : "overflowBlock"]: "auto";
+  } & {
     readonly maskClip: Motion.Written;
     readonly maskPosition: Motion.Written;
     readonly maskRepeat: Motion.Written;
     readonly maskSize: Motion.Written;
   } & Motion.Animations<Motion.Keyframes<"maskImage", never, "none">, never, string>
 >;
+
+// How long a fade is: a length literal as JavaScript prints it, of at most 4rem, 4em or 64px. A
+// longer fade covers text the reader cannot scroll out of it: one of 12rem on a box of 20rem drew
+// black on white under 4.5:1 over four tenths of the box at every middle scroll (round
+// leftovers1). The fade is also held to a quarter of the box from each edge where it is drawn.
+type FadeSize<S> = S extends `${infer N}rem`
+  ? FadeAtMost<N, "4">
+  : S extends `${infer N}em`
+    ? FadeAtMost<N, "4">
+    : S extends `${infer N}px`
+      ? FadeAtMost<N, "64">
+      : false;
+
+type FadeAtMost<N extends string, Most extends string> =
+  Plain<N> extends true ? (CompareNumber<N, Most> extends 1 ? false : true) : false;
+
+type FadeSized<S> = string extends S
+  ? Wrong<"Surface.scrollFade's size is a length literal written in place: this one was widened to string">
+  : FadeSize<S> extends true
+    ? unknown
+    : Wrong<"Surface.scrollFade's size is a length literal of at most 4rem, 4em or 64px, as JavaScript prints it, 1.5rem or 24px: a longer fade covers text the reader cannot scroll out of it">;
+
+const fadeSize = /^(\d+(?:\.\d+)?)(rem|em|px)$/;
 
 /**
  * A scroller whose edges fade where its content lies past them: the end edge fades while there
@@ -1225,25 +1250,30 @@ export type ScrollFade = Look.Look<
  * animation of its mask), so what lies under a faded edge scrolls out of it whole: the build
  * knows the mask, and the element owes no statement. `axis` is the axis it scrolls along:
  * `"inline"` fades the start and the end of a line, turned over on a right-to-left element, and
- * `"block"` the top and the bottom. `size` is the length of each fade.
+ * `"block"` the top and the bottom. `size` is the length of each fade: a length literal of at
+ * most 4rem, 4em or 64px, and never more than a quarter of the box where it is drawn.
  *
- * An engine that runs no animation along a scroll, and a reader who asks for less motion, see
- * no fade. The element scrolls by its own `overflow`, which this does not write.
+ * It writes the element's overflow along its axis, `auto`: a box the reader cannot scroll would
+ * keep its end edge faded. A mask cuts the element's own focus ring, outside the box and inside it
+ * (WebKit clips a mask to the border box), so an element with this look draws no ring of its own:
+ * a scroller that takes focus is drawn with `Focus.delegated`, and its container with
+ * `Focus.within`. An engine that runs no animation along a scroll, and a reader who asks for less
+ * motion, see no fade.
  *
  * ```ts
  * const list = Look.merge(
  *   Surface.scrollFade({ axis: "inline", size: "1.5rem" }),
- *   Look.make({ display: "flex", overflowInline: "auto" }),
+ *   Look.make({ display: "flex" }),
  * )
  * ```
  *
  * @since 0.1.0
  * @category constructors
  */
-export const scrollFade = <const S extends In["length"]>(options: {
-  readonly axis: "inline" | "block";
-  readonly size: S & Printed<"Surface.scrollFade", S>;
-}): ScrollFade => {
+export const scrollFade = <const A extends "inline" | "block", const S extends string>(options: {
+  readonly axis: A;
+  readonly size: S & FadeSized<S>;
+}): ScrollFade<A> => {
   const where = "Surface.scrollFade";
 
   if (!Predicate.isObject(options) || Array.isArray(options)) {
@@ -1274,9 +1304,28 @@ export const scrollFade = <const S extends In["length"]>(options: {
     });
   }
 
-  // The types hold the size to a length; `Css.minus` reads it again in each frame and refuses
-  // another kind.
-  const size: In["length"] = options.size;
+  const given: unknown = options.size;
+  const sized = Predicate.isString(given) ? fadeSize.exec(given) : null;
+  const number = sized?.[1] ?? "";
+
+  if (
+    !Predicate.isString(given) ||
+    sized === null ||
+    String(Number(number)) !== number ||
+    Number(number) > (sized[2] === "px" ? 64 : 4)
+  ) {
+    throw new InvalidValue({
+      where: `${where}: size`,
+      value: shown(given),
+      takes:
+        "It takes a length literal of at most 4rem, 4em or 64px, as JavaScript prints it, 1.5rem or 24px: a longer fade covers text the reader cannot scroll out of it.",
+    });
+  }
+
+  // Never more than a quarter of the box from each edge, so that half of a small box is drawn
+  // whole at any scroll.
+  // SAFETY: a length and a percentage, which `min()` takes of a length; `Css.minus` reads it again.
+  const size = Css.min(given as "1rem", "25%" as never) as Value<"length">;
 
   // The engines that run an animation along a scroll: elsewhere a scroller fades no edge. Asked
   // where the style module that calls this runs, which holds the query's declaration.
@@ -1296,16 +1345,19 @@ export const scrollFade = <const S extends In["length"]>(options: {
 
   // The mask is drawn 1px past the box at each end of the axis, whose image the keyframes change.
   // SAFETY: values of the mask's longhands, which `fromFields` reads again.
+  // The element scrolls along its axis, so the reader can bring out what lies under an edge.
   const box = painted(
     where,
     (axis === "inline"
       ? {
+          overflowInline: "auto",
           maskClip: "no-clip",
           maskPosition: Css.xy("-1px", 0),
           maskRepeat: "repeat-y",
           maskSize: Css.xy(Css.plus("100%", "2px"), "100%"),
         }
       : {
+          overflowBlock: "auto",
           maskClip: "no-clip",
           maskPosition: Css.xy(0, "-1px"),
           maskRepeat: "repeat-x",
