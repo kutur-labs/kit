@@ -136,11 +136,19 @@ export type Schemes = readonly ["light"] | readonly ["dark"] | readonly ["light"
 // `["dark", "light"]` the compiler said only that it was not one of three lists.
 type Ordered<S> = S extends Schemes
   ? unknown
-  : S extends readonly ["dark", "light"]
-    ? Wrong<'both schemes are written in the order color-scheme writes them: ["light", "dark"], as the command\'s --schemes light,dark. The order is not a preference: the system\'s setting, or a colorScheme on <html>, says which is drawn'>
-    : S extends readonly []
-      ? Wrong<'schemes names at least one scheme: ["light"], ["dark"] or ["light", "dark"]. Leave it out for both'>
-      : Wrong<'schemes names each scheme once: ["light"], ["dark"] or ["light", "dark"]'>;
+  : S extends ReadonlyArray<unknown>
+    ? number extends S["length"]
+      ? // A list widened to its items' type, or none where `undefined` is given: no scheme is
+        // repeated in it (round clash1: both were said to name a scheme twice).
+        Wrong<'schemes is a list whose items the types do not see: write it in place or as const, ["light", "dark"], or leave schemes out for both'>
+      : InOrder<S>
+    : InOrder<S>;
+
+type InOrder<S> = S extends readonly ["dark", "light"]
+  ? Wrong<'both schemes are written in the order color-scheme writes them: ["light", "dark"], as the command\'s --schemes light,dark. The order is not a preference: the system\'s setting, or a colorScheme on <html>, says which is drawn'>
+  : S extends readonly []
+    ? Wrong<'schemes names at least one scheme: ["light"], ["dark"] or ["light", "dark"]. Leave it out for both'>
+    : Wrong<'schemes names each scheme once: ["light"], ["dark"] or ["light", "dark"]'>;
 
 /**
  * @since 0.1.0

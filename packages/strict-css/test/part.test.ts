@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Style from "../src/effect-ui/Style.ts";
+import * as Focus from "../src/Focus.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Override from "../src/Override.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
+import * as Reveal from "../src/Reveal.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
 import { animated } from "./animated.ts";
@@ -382,8 +384,80 @@ describe("a part's state that shadows a condition", () => {
     expect(thrown(() => override(stepper, reading(stepperFacts.states.disabled)))).toBe("nothing");
   });
 
-  // Every pseudo-class Cond has, fixed or made by a function: a part's state of its name
-  // shadows it. A new condition of a new form is held here to the rule the types share.
+  it("spells a state in kebab case as a key in brackets", () => {
+    const field = Part.make(Part.facts({ states: { "read-only": true } }));
+
+    expect(thrown(() => make(field, { base: reading(Cond.readOnly) }))).toBe(
+      'InvalidValue Recipe.make: base: a look that reads :read-only is not taken. This part marks "read-only" itself as facts.states["read-only"] (data-read-only), which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.',
+    );
+  });
+
+  // effect/ui/kit writes data-readonly (NumberField, Select) and data-closed beside data-open.
+  it("refuses a condition by the spelling a headless kit writes: readonly, closed", () => {
+    const readonly = Part.make(Part.facts({ states: { readonly: true } }));
+    const closed = Part.make(Part.facts({ states: { closed: true } }));
+
+    expect(said(() => make(readonly, { base: reading(Cond.readOnly) }))).toContain(
+      'This part marks "readonly" itself as facts.states.readonly (data-readonly), which holds where the part makes the value read only',
+    );
+    expect(said(() => make(closed, { base: reading(Cond.not(Cond.open)) }))).toContain(
+      'This part marks "closed" itself as facts.states.closed (data-closed)',
+    );
+  });
+
+  // Round clash1: the conditions an author gives Motion are read as a look's own branches.
+  it("refuses animations and transitions by a condition the part's state shadows", () => {
+    const panel = Part.make(Part.facts({ states: { open: true } }));
+    const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+    for (const look of [
+      Motion.animations({
+        rest: [],
+        [Cond.open]: [Motion.animate(fade, { duration: "200ms" })],
+      }),
+      Motion.animations(
+        Motion.animate(fade, { duration: { rest: "200ms", [Cond.open]: "100ms" } }),
+      ),
+      Motion.transitions({
+        rest: [Motion.fade("opacity", "200ms")],
+        [Cond.open]: [Motion.fade("opacity", "100ms")],
+      }),
+    ]) {
+      expect(said(() => make(panel, { base: look }))).toContain(
+        'a look that reads :open is not taken. This part marks "open" itself as facts.states.open (data-open)',
+      );
+    }
+  });
+
+  // Round clash1: a kit's `active` is the selected tab (effect/ui/kit Tabs) or the current page,
+  // where :active is the pointer held down; its `focus-visible` and `hover` follow the keyboard
+  // and the pointer as the pseudo-classes do, so the constructors that draw by them are taken.
+  it("takes a state of interaction beside the pseudo-class of its name", () => {
+    const tab = Part.make(Part.facts({ states: { active: true }, focusable: true }));
+
+    expect(thrown(() => make(tab, { base: reading(Cond.active) }))).toBe("nothing");
+    expect(
+      thrown(() =>
+        make(Part.make(Part.facts({ states: { "focus-visible": true }, focusable: true })), {
+          base: Focus.ring({ color: "#0058c4", width: "2px", gap: "2px" }),
+        }),
+      ),
+    ).toBe("nothing");
+    expect(
+      thrown(() =>
+        make(Part.make(Part.facts({ states: { hover: true } })), {
+          base: Reveal.onHover(Look.make({ opacity: 0 }), {
+            focus: Cond.focusWithin,
+            touch: "shown",
+          }),
+        }),
+      ),
+    ).toBe("nothing");
+  });
+
+  // Every pseudo-class Cond has, fixed or made by a function, against a part's state of its
+  // name: the states a part writes as an ARIA attribute says them shadow the pseudo-class, and
+  // no other does. A new condition is held here to the rule the types share.
   const exported: ReadonlyArray<unknown> = Object.values(Cond);
 
   const pseudoClasses: ReadonlyArray<string> = [
@@ -394,10 +468,22 @@ describe("a part's state that shadows a condition", () => {
     Cond.lang("en"),
     Cond.nth(3, 1),
     Cond.activeViewTransitionType("slide"),
+    Cond.state("busy"),
   ];
 
-  // A pseudo-class that reads another element, or a state an author defines.
-  const others = new Set<string>([Cond.focusVisibleWithin, Cond.state("busy")]);
+  const meant = new Set<string>([
+    Cond.disabled,
+    Cond.enabled,
+    Cond.checked,
+    Cond.indeterminate,
+    Cond.required,
+    Cond.optional,
+    Cond.readOnly,
+    Cond.invalid,
+    Cond.valid,
+    Cond.open,
+    Cond.hidden,
+  ]);
 
   // A state of a cue or a scroll marker is the pseudo-element's own: refused elsewhere.
   const owned = new Set<string>([
@@ -409,24 +495,23 @@ describe("a part's state that shadows a condition", () => {
     Cond.targetAfter,
   ]);
 
-  it.each(pseudoClasses.filter((cond) => !others.has(cond) && !owned.has(cond)))(
-    "a state named like %s shadows it",
+  const named = (cond: string): string =>
+    cond === "[hidden]" ? "hidden" : (/^:([a-z-]+)/.exec(cond)?.[1] ?? "");
+
+  it.each([...meant])("a state named like %s shadows it", (cond) => {
+    const part = Part.make(untyped(Part.facts)({ states: { [named(cond)]: true } }));
+
+    expect(said(() => make(part, { base: reading(cond) }))).toContain(
+      `This part marks "${named(cond)}" itself as`,
+    );
+  });
+
+  it.each(pseudoClasses.filter((cond) => !meant.has(cond) && !owned.has(cond)))(
+    "a state named like %s leaves it to the element",
     (cond) => {
-      const name = cond === "[hidden]" ? "hidden" : (/^:([a-z-]+)/.exec(cond)?.[1] ?? "");
-      const part = Part.make(untyped(Part.facts)({ states: { [name]: true } }));
-
-      expect(said(() => make(part, { base: reading(cond) }))).toContain(
-        `This part marks "${name}" itself as`,
-      );
-    },
-  );
-
-  it("leaves :has and :state to the element and the author they read", () => {
-    for (const cond of others) {
-      const name = /^:([a-z-]+)/.exec(cond)?.[1] ?? "";
-      const part = Part.make(untyped(Part.facts)({ states: { [name]: true } }));
+      const part = Part.make(untyped(Part.facts)({ states: { [named(cond)]: true } }));
 
       expect(thrown(() => make(part, { base: reading(cond) }))).toBe("nothing");
-    }
-  });
+    },
+  );
 });

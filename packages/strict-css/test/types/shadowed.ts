@@ -2,9 +2,12 @@
 // condition is refused where the recipe or the override is written, and the look that reads the
 // part's state compiles. The sentences are held in test/messages/errs.ts.
 import * as Cond from "../../src/Cond.ts";
+import * as Focus from "../../src/Focus.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Reveal from "../../src/Reveal.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -113,6 +116,92 @@ Recipe.make(Part.make(Part.facts({ states: { "read-only": true } })), {
   base: Look.make({ cursor: { rest: "pointer", [Cond.readOnly]: "not-allowed" } }),
 });
 
+// effect/ui/kit spells it `readonly` (data-readonly), and writes `closed` where `open` does not hold.
+Recipe.make(Part.make(Part.facts({ states: { readonly: true } })), {
+  // @ts-expect-error -- the kit's spelling of the state means :read-only as well
+  base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
+});
+
+Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
+  // @ts-expect-error -- a part that marks closed says whether :open would hold
+  base: Look.make({ rotate: { rest: "0deg", [Cond.not(Cond.open)]: "90deg" } }),
+});
+
+// Round clash1: a constructor that writes the conditions an author gives it carries them in its
+// type, so a recipe of a part meets them as it meets a look's own branches.
+const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+const panelFacts = Part.facts({ states: { open: true } });
+
+const panel = Part.make(panelFacts);
+
+Recipe.make(panel, {
+  // @ts-expect-error -- lists of animations by condition read :open
+  base: Motion.animations({ rest: [], [Cond.open]: [Motion.animate(fade, { duration: "200ms" })] }),
+});
+
+Recipe.make(panel, {
+  // @ts-expect-error -- an option by condition of one animation reads :open
+  base: Motion.animations(
+    Motion.animate(fade, { duration: { rest: "200ms", [Cond.open]: "100ms" } }),
+  ),
+});
+
+Recipe.make(panel, {
+  // @ts-expect-error -- lists of transitions by condition read :open
+  base: Motion.transitions({
+    rest: [Motion.fade("opacity", "200ms")],
+    [Cond.open]: [Motion.fade("opacity", "100ms")],
+  }),
+});
+
+Recipe.make(panel, {
+  base: Motion.animations({
+    rest: [],
+    [panelFacts.states.open]: [Motion.animate(fade, { duration: "200ms" })],
+  }),
+});
+
+Recipe.make(panel, {
+  base: Motion.transitions({
+    rest: [Motion.fade("opacity", "200ms")],
+    [panelFacts.states.open]: [Motion.fade("opacity", "100ms")],
+  }),
+});
+
+// What the conditions carry is read for the facts of a part too: a state the part lacks.
+Recipe.make(Part.make(Part.noFacts), {
+  // @ts-expect-error -- the part has no state open
+  base: Motion.transitions({
+    rest: [Motion.fade("opacity", "200ms")],
+    [panelFacts.states.open]: [Motion.fade("opacity", "100ms")],
+  }),
+});
+
+// A state of interaction means what the part says (round clash1): effect/ui/kit's `active` is
+// the selected tab or the current page, where :active is a pointer held down, and a part that
+// writes focus-visible or hover takes the constructors that draw by them.
+const tabFacts = Part.facts({ states: { active: true }, focusable: true });
+
+Recipe.make(Part.make(tabFacts), {
+  base: Look.make({
+    fontWeight: { rest: 400, [tabFacts.states.active]: 600 },
+    cursor: { rest: "pointer", [Cond.and(Cond.active, Cond.hover)]: "grabbing" },
+  }),
+});
+
+Recipe.make(Part.make(Part.facts({ states: { "focus-visible": true }, focusable: true })), {
+  base: Focus.ring({ color: "#0058c4", width: "2px", gap: "2px" }),
+});
+
+Recipe.make(Part.make(Part.facts({ states: { "focus-within": true } })), {
+  base: Focus.within({ color: "#0058c4", width: "2px", gap: "2px", when: "focus-within" }),
+});
+
+Recipe.make(Part.make(Part.facts({ states: { hover: true } })), {
+  base: Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.focusWithin, touch: "shown" }),
+});
+
 // The names each literal is shadowed by: its own, and the one opposed to it.
 holds<Equal<Cond.ShadowedBy<":disabled">, "disabled" | "enabled">>();
 
@@ -127,3 +216,15 @@ holds<Equal<Cond.ShadowedBy<":has(:focus-visible)">, never>>();
 holds<Equal<Cond.ShadowedBy<":state(busy)">, never>>();
 
 holds<Equal<Cond.ShadowedBy<"[data-disabled]">, never>>();
+
+holds<Equal<Cond.ShadowedBy<":read-only">, "read-only" | "readonly">>();
+
+holds<Equal<Cond.ShadowedBy<"!:open">, "open" | "closed">>();
+
+holds<Equal<Cond.ShadowedBy<":active">, never>>();
+
+holds<Equal<Cond.ShadowedBy<":hover">, never>>();
+
+holds<Equal<Cond.ShadowedBy<":focus-visible">, never>>();
+
+holds<Equal<Cond.ShadowedBy<":any-link">, never>>();

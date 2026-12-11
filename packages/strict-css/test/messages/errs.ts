@@ -2070,7 +2070,8 @@ Look.make({ "::before": { content: Css.str("★ New") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.str("★ New")]);
 
-// expect: Expected 2 arguments, but got 1
+// expect: frames that move are given what plays in their place under reduced motion: Motion.keyframes(frames, { reduced }), still keyframes or "none"
+// never: Expected 2 arguments
 Motion.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
 
 // expect: animations are not branched by Cond.reducedMotion: the answer is the keyframes', Motion.keyframes(frames, { reduced })
@@ -2444,3 +2445,62 @@ strictCss({ schemes: ["light", "light"] });
 
 // expect: schemes names at least one scheme
 strictCss({ schemes: [] });
+
+// Round clash1: a list widened to its items' type, or undefined, repeats no scheme.
+const errsWidened: ReadonlyArray<"light" | "dark"> = ["light", "dark"];
+
+// expect: schemes is a list whose items the types do not see: write it in place or as const, ["light", "dark"]
+// never: names each scheme once
+strictCss({ schemes: errsWidened });
+
+// expect: leave schemes out for both
+strictCss({ schemes: undefined });
+
+// expect: "width" in a frame: write inlineSize
+Motion.keyframes({ from: { width: "10px" } }, { reduced: "none" });
+
+// expect: "rotate": ".5turn" is not a number as JavaScript prints it: write 90deg, 0.5turn
+Look.make({ rotate: ".5turn" });
+
+// expect: Css.hsl: ".5turn" is not a number as JavaScript prints it: write 90deg, 0.5turn
+Css.hsl(".5turn", 50, 50);
+
+// expect: Css.hsl: "1.deg" is not a number as JavaScript prints it
+Css.hsl("1.deg", 50, 50);
+
+// expect: Css.oklch: "+1deg" is not a number as JavaScript prints it
+Css.oklch(0.5, 0.1, "+1deg");
+
+// expect: Css.lch: "1.0deg" is not a number as JavaScript prints it
+Css.lch(50, 30, "1.0deg");
+
+// expect: Css.hwb: "01deg" is not a number as JavaScript prints it
+Css.hwb("01deg", 10, 10);
+
+// expect: this part marks "readonly" itself as facts.states.readonly (data-readonly), which holds where the part makes the value read only (aria-readonly)
+Recipe.make(Part.make(Part.facts({ states: { readonly: true } })), {
+  base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
+});
+
+// expect: this part marks "open" itself as facts.states.open (data-open)
+Recipe.make(Part.make(Part.facts({ states: { open: true } })), {
+  base: Motion.animations({
+    rest: [],
+    [Cond.open]: [Motion.animate(errsRun, { duration: "200ms" })],
+  }),
+});
+
+// expect: this part marks "open" itself as facts.states.open (data-open)
+Recipe.make(Part.make(Part.facts({ states: { open: true } })), {
+  base: Motion.animations(
+    Motion.animate(errsRun, { duration: { rest: "200ms", [Cond.open]: "100ms" } }),
+  ),
+});
+
+// expect: this part marks "closed" itself as facts.states.closed (data-closed)
+Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
+  base: Motion.transitions({
+    rest: [Motion.fade("opacity", "200ms")],
+    [Cond.open]: [Motion.fade("opacity", "100ms")],
+  }),
+});

@@ -56,7 +56,7 @@ import type {
   Sum,
 } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
-import type { Hex, Uncanonical } from "./internal/printed.ts";
+import type { Example, Hex, Uncanonical } from "./internal/printed.ts";
 import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
@@ -320,7 +320,7 @@ type One<Name extends string, V> = 0 extends 1 & V
           ? V
           : Uncanonical<V> extends "long"
             ? Wrong<`"${Name}" has a value of more than 256 characters: the types read no more`>
-            : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
+            : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write ${Example<V>}`>
         : V extends { readonly "~Checked": unknown }
           ? // A number `Css.number` checked is a number when the module runs, which the run and
             // the build read as they read a literal: the types take it where its ends prove the
@@ -1842,11 +1842,26 @@ type Conds<V> = V extends Leaf
   ? never
   : Exclude<keyof V, "rest"> | { readonly [C in keyof V]: Conds<V[C]> }[keyof V];
 
+/**
+ * A field a constructor writes from values by condition, which a type reads only as the
+ * conditions `C` an author gave it, as written: `Motion.transitions({ rest, [condition] })`. The
+ * types read them as they read a field's branches, for the facts of a part they read and the
+ * states of a part that shadow them.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Branched<out C extends string = never> {
+  readonly "~strict-css/Look/branched": (branches: never) => C;
+}
+
 // A token group a value reads is no fact of a part: it is held to the contract's groups.
 type FieldFacts<V> =
   V extends Assigned<string, infer W>
     ? FieldFacts<W>
-    : Exclude<ReadsOf<Leaves<V>>, Unfactual> | Cond.Facts<Conds<V>>;
+    : V extends Branched<infer C>
+      ? Cond.Facts<C>
+      : Exclude<ReadsOf<Leaves<V>>, Unfactual> | Cond.Facts<Conds<V>>;
 
 // What a value reads that is no fact of a part.
 type Unfactual = TokenRead | AnchorRead | PercentRead | ZoomRead | TintRead;
@@ -1919,7 +1934,12 @@ type OwnOf<E> = E extends `::scroll-button(${string})`
       ? ":past" | ":future" | ":current"
       : never;
 
-type LiteralsIn<V> = V extends Assigned<string, infer W> ? LiteralsIn<W> : Cond.Literals<Conds<V>>;
+type LiteralsIn<V> =
+  V extends Assigned<string, infer W>
+    ? LiteralsIn<W>
+    : V extends Branched<infer C>
+      ? Cond.Literals<C>
+      : Cond.Literals<Conds<V>>;
 
 // The literals of the conditions a look's fields read of the element it is drawn on, and of the
 // element a pseudo-element of it is drawn from.
@@ -2587,6 +2607,10 @@ type IsStop<S> = S extends "from" | "to" | "100%"
  */
 export type Frame = {
   readonly [K in Key]?: Exclude<ValueOf<K>, Value<Kind, string>> | (Value<Kind> & ValueOf<K>);
+} & {
+  // A name the table lacks on purpose is inferred, so its sentence names the key to write (round
+  // clash1: `width` in a frame was said to set nothing).
+  readonly [K in keyof Moved]?: string | number | Value<Kind>;
 };
 
 /**
@@ -2707,7 +2731,9 @@ type CheckedKeys<F> = {
         ? [Narrowed<K, F[K]>] extends [never]
           ? CheckedFrameKey<F, K>
           : Wrong<Narrowed<K, F[K]>>
-        : Wrong<`"${K & string}" is not a property`>;
+        : K extends keyof Moved
+          ? Wrong<`"${K}" in a frame: ${Moved[K]}`>
+          : Wrong<`"${K & string}" is not a property`>;
 };
 
 // A key of a frame a look takes in a narrow form only is held to it as on the key (`Narrowed`).

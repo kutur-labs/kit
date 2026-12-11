@@ -104,6 +104,15 @@ type Quiet<D> = D extends "none"
       : Wrong<'under reduced motion keyframes move nothing: give still keyframes (opacity, colors, visibility) or "none"'>
     : Wrong<'reduced takes still keyframes, Motion.keyframes of opacity, colors or visibility, or "none"'>;
 
+// Frames that move are given what plays in their place under reduced motion. Asked of the frames,
+// where an options argument left out is said in a sentence (round clash1: an options argument
+// the frames required was said as "Expected 2 arguments, but got 1").
+type Answered<P, D> = [MovingOf<P>] extends [never]
+  ? unknown
+  : [D] extends [never]
+    ? Wrong<'frames that move are given what plays in their place under reduced motion: Motion.keyframes(frames, { reduced }), still keyframes or "none"'>
+    : unknown;
+
 // The longhands the frames of a record set.
 type AnimatedBy<F> = Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>;
 
@@ -127,17 +136,15 @@ export const keyframes = <
   const D = never,
   const B extends string = never,
 >(
-  frames: F & Look.CheckedFrames<F>,
-  ...options: [MovingOf<AnimatedBy<F>>] extends [never]
-    ? [options?: { readonly reduced?: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
-    : [options: { readonly reduced: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
+  frames: F & Look.CheckedFrames<F> & Answered<AnimatedBy<F>, D>,
+  options?: { readonly reduced?: D & Quiet<D>; readonly flashes?: NoFlash<B> },
   // `Exclude`: of frames the types refuse (`translate: "100% 0"`), the stops are inferred as the
   // bound's, each optional, and what they read as `undefined`. Keyframes of that type were then
   // refused a second time where an animation ran them, as no keyframes Motion.keyframes made
   // (round a11y examples): the refusal is the frame's alone.
 ): Keyframes<AnimatedBy<F>, Exclude<Look.FrameReads<F>, undefined>, D> => {
-  // SAFETY: the options' type is a choice by the frames; each member is read again below.
-  const given = (options[0] ?? {}) as { readonly reduced?: Loose; readonly flashes?: Loose };
+  // SAFETY: the options as given, each member read again below.
+  const given = (options ?? {}) as { readonly reduced?: Loose; readonly flashes?: Loose };
   const because = given.flashes === undefined ? undefined : flashesHeld(given.flashes);
   const id = framesOf(keyframesOf("Motion.keyframes", frames, because));
   const made = id === undefined ? undefined : madeKeyframes(id);
@@ -549,26 +556,44 @@ export const discrete = <const V, const D, const E = never, const Dl = never>(
 ): Item<"discrete"> => itemOf("Motion.discrete", "discrete", props, duration, easing, options);
 
 /**
- * What `Motion.transitions` writes.
+ * What `Motion.transitions` writes: `C` is the conditions its lists are given under.
  *
  * @since 0.1.0
  * @category models
  */
-export type Transitions = {
-  readonly transitionProperty: Written;
-  readonly transitionDuration: Written;
-  readonly transitionTimingFunction: Written;
+export type Transitions<C extends string = never> = {
+  readonly transitionProperty: Written<C>;
+  readonly transitionDuration: Written<C>;
+  readonly transitionTimingFunction: Written<C>;
 };
 
 /**
- * A transition's field as `Motion.transitions` writes it: the build reads it, and no type does.
+ * A field as `Motion.transitions` or `Motion.animations` writes it: the build reads it, and a type
+ * reads only the conditions `C` an author gave its values or lists, as written (the facts of a
+ * part they read, and the states of a part that shadow them).
  *
  * @since 0.1.0
  * @category models
  */
-export interface Written {
+export interface Written<out C extends string = never> extends Look.Branched<C> {
   readonly "~strict-css/Motion/written": true;
 }
+
+// The conditions lists or a value by condition are given under, at any depth, as written: no
+// list, animation or value is read into.
+type ConditionsIn<C> = C extends
+  | string
+  | number
+  | Css.Value<Css.Kind, string>
+  | Animation
+  | Item
+  | ReadonlyArray<unknown>
+  ? never
+  : C extends object
+    ? {
+        readonly [K in keyof C]: Exclude<K, "rest" | symbol | number> | ConditionsIn<C[K]>;
+      }[keyof C]
+    : never;
 
 /**
  * Lists of transitions by condition of the element.
@@ -838,6 +863,10 @@ const none = lookOf<Look.Look<Transitions>>(
   ),
 );
 
+// SAFETY: the overloads are what `transitionsOf` reads its arguments as; the conditions a list is
+// given under are a phantom of the type, which no code reads at run time.
+const transitionsTyped: never = Object.assign(transitionsOf, { none }) as never;
+
 /**
  * A look's transitions, as one list: each item names its properties with their duration and
  * easing. A list may be given by condition of the element as a whole,
@@ -850,9 +879,9 @@ const none = lookOf<Look.Look<Transitions>>(
  */
 export const transitions: {
   (...items: readonly [Item, ...ReadonlyArray<Item>]): Look.Look<Transitions>;
-  (byCondition: ByCondition): Look.Look<Transitions>;
+  <const C extends ByCondition>(byCondition: C): Look.Look<Transitions<ConditionsIn<C>>>;
   readonly none: Look.Look<Transitions>;
-} = Object.assign(transitionsOf, { none });
+} = transitionsTyped;
 
 // --- Animations ---------------------------------------------------------------------------------
 
@@ -1032,8 +1061,14 @@ export interface Animation<
   out A = unknown,
   out K extends string = string,
   out B extends boolean = boolean,
+  out C extends string = string,
 > {
-  readonly [AnimationTypeId]: { readonly keyframes: A; readonly keys: K; readonly branched: B };
+  readonly [AnimationTypeId]: {
+    readonly keyframes: A;
+    readonly keys: K;
+    readonly branched: B;
+    readonly conditions: C;
+  };
 }
 
 // Whether an option is a value by condition: a record of branches, which no list of several holds.
@@ -1044,6 +1079,9 @@ type ByConditionIn<O> = true extends {
 }[keyof O]
   ? true
   : false;
+
+// The conditions the options' values by condition are given under.
+type OptionConditions<O> = { readonly [K in keyof O]: ConditionsIn<O[K]> }[keyof O];
 
 interface Run {
   readonly keyframes: Loose;
@@ -1120,7 +1158,7 @@ const optionHeld = (where: string, option: string, value: Loose): string => {
 export const animate = <const A, const O extends AnimateOptions>(
   keyframes: A & Runnable<A>,
   options: O & CheckedOptions<O>,
-): Animation<A, OptionKeys[keyof O & keyof OptionKeys], ByConditionIn<O>> => {
+): Animation<A, OptionKeys[keyof O & keyof OptionKeys], ByConditionIn<O>, OptionConditions<O>> => {
   const where = "Motion.animate";
   // SAFETY: a cast may hand anything: the keyframes and the options are read again here.
   const given = keyframes as Loose;
@@ -1162,11 +1200,17 @@ export const animate = <const A, const O extends AnimateOptions>(
   const made: Animation<
     A,
     OptionKeys[keyof O & keyof OptionKeys],
-    ByConditionIn<O>
+    ByConditionIn<O>,
+    OptionConditions<O>
   > = Object.freeze({
     // SAFETY: the phantom's members are types alone: the keyframes as given, and what the types
     // read of the options, which no code reads at run time.
-    [AnimationTypeId]: { keyframes, keys: undefined as never, branched: undefined as never },
+    [AnimationTypeId]: {
+      keyframes,
+      keys: undefined as never,
+      branched: undefined as never,
+      conditions: undefined as never,
+    },
   });
 
   runs.set(made, { keyframes: given, fields });
@@ -1181,15 +1225,15 @@ export const animate = <const A, const O extends AnimateOptions>(
  * @since 0.1.0
  * @category models
  */
-export type Animations<A, K extends string = never> = {
+export type Animations<A, K extends string = never, C extends string = never> = {
   readonly animationName: A;
-  readonly animationDuration: Written;
-  readonly animationTimingFunction: Written;
-  readonly animationDelay: Written;
-  readonly animationIterationCount: Written;
-  readonly animationDirection: Written;
-  readonly animationFillMode: Written;
-} & { readonly [P in Exclude<K, keyof typeof always | "animationDuration">]: Written };
+  readonly animationDuration: Written<C>;
+  readonly animationTimingFunction: Written<C>;
+  readonly animationDelay: Written<C>;
+  readonly animationIterationCount: Written<C>;
+  readonly animationDirection: Written<C>;
+  readonly animationFillMode: Written<C>;
+} & { readonly [P in Exclude<K, keyof typeof always | "animationDuration">]: Written<C> };
 
 // The value of a key in each animation of a list, by its place: one value where the list holds
 // one, and a list of each otherwise. A value by condition is one animation's alone: a list's
@@ -1368,6 +1412,9 @@ type KeyframesOf<L> = L extends Animation<infer A, string> ? A : never;
 
 type KeysOf<L> = L extends Animation<unknown, infer K> ? K : never;
 
+// The conditions the options of a list of animations are given under.
+type OptionConditionsOf<L> = L extends Animation<unknown, string, boolean, infer C> ? C : never;
+
 // The animations of lists by condition.
 type InConditioned<C> =
   C extends ReadonlyArray<infer I>
@@ -1431,10 +1478,18 @@ type CheckedConditions<C> = C extends
 export interface AnimationsOf {
   <const L extends ReadonlyArray<Animation>>(
     ...animations: L & Several<L>
-  ): Look.Look<Animations<KeyframesOf<L[number]>, KeysOf<L[number]>>>;
+  ): Look.Look<
+    Animations<KeyframesOf<L[number]>, KeysOf<L[number]>, OptionConditionsOf<L[number]>>
+  >;
   <const C extends object>(
     byCondition: C & CheckedConditions<C>,
-  ): Look.Look<Animations<KeyframesOf<InConditioned<C>>, KeysOf<InConditioned<C>>>>;
+  ): Look.Look<
+    Animations<
+      KeyframesOf<InConditioned<C>>,
+      KeysOf<InConditioned<C>>,
+      ConditionsIn<C> | OptionConditionsOf<InConditioned<C>>
+    >
+  >;
   readonly none: Look.Look<Animations<"none">>;
 }
 

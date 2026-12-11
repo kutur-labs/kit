@@ -97,6 +97,18 @@ export type Hex<S extends string> = [After<After<After<S>>>] extends [infer Thre
 type After<S> = S extends `${infer C}${infer Rest}` ? (C extends HexDigit ? Rest : 0) : 0;
 
 /**
+ * Two numbers of a misprinted value's unit as JavaScript prints them, for its sentence: an angle
+ * is shown angles (round clash1: `rotate: ".5turn"` was told to write 1rem, 0.5rem).
+ */
+export type Example<V> = V extends `${string}${"deg" | "grad" | "rad" | "turn"}`
+  ? "90deg, 0.5turn"
+  : V extends `${string}${"ms" | "s"}`
+    ? "0.5s, 120ms"
+    : V extends `${string}%`
+      ? "50%, 12.5%"
+      : "1rem, 0.5rem";
+
+/**
  * A value a constructor is given as text, held as a key holds it: a hex color of three, four,
  * six or eight digits, and a number as JavaScript prints it. A composed value, a number and a
  * keyword pass.
@@ -112,7 +124,7 @@ export type Printed<Where extends string, V> = V extends `#${infer Digits}`
         ? unknown
         : Uncanonical<V> extends "long"
           ? Wrong<`${Where} has a value of more than 256 characters: the types read no more`>
-          : Wrong<`${Where}: "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
+          : Wrong<`${Where}: "${V}" is not a number as JavaScript prints it: write ${Example<V>}`>
     : unknown;
 
 // The texts inside a value: each member of a union, each item of a list and each field of a

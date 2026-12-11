@@ -25,7 +25,14 @@
  */
 
 import type { Ident, In, Kind, Value } from "./Css.ts";
-import type { ariaValues, fontFormats, fontTechs, implied, opposed } from "./internal/cond.ts";
+import type {
+  ariaValues,
+  fontFormats,
+  fontTechs,
+  implied,
+  opposed,
+  shadowStates,
+} from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Cell } from "./internal/ident.ts";
 import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
@@ -433,29 +440,27 @@ type Opposite<L> = L extends unknown
   ? Extract<Pair, readonly [L, unknown]>[1] | Extract<Pair, readonly [unknown, L]>[0]
   : never;
 
-// The name of a literal's pseudo-class, which a part's state of that name would shadow: none for
-// one that reads another element (`:has`) or a state an author defines (`:state`).
-type PseudoName<L> = L extends "[hidden]"
-  ? "hidden"
-  : L extends `:${"has" | "state"}(${string}`
-    ? never
-    : L extends `:${infer N}(${string}`
-      ? N
-      : L extends `:${infer N}`
-        ? N
-        : never;
+// The name of a literal's pseudo-class, as the table of the states that shadow one names it.
+type PseudoName<L> = L extends "[hidden]" ? "hidden" : L extends `:${infer N}` ? N : never;
+
+type Shadowing = typeof shadowStates;
+
+// The states that mean a pseudo-class of a name: none for one the table does not name.
+type StatesOf<N> = N extends keyof Shadowing ? Shadowing[N][number] : never;
 
 /**
- * The names of a part's states that shadow a literal: the name of its pseudo-class and of the
- * one opposed to it, negated or not. `ShadowedBy<":enabled">` is `"enabled" | "disabled"`. The
- * run reads the same tables (`shadowedBy` in internal/cond.ts).
+ * The names of a part's states that shadow a literal: the states that mean its pseudo-class and
+ * the one opposed to it, negated or not. `ShadowedBy<":enabled">` is `"enabled" | "disabled"`,
+ * and `ShadowedBy<":read-only">` is `"read-only" | "readonly"`. A pseudo-class of interaction
+ * (`:active`, `:hover`, `:focus-visible`) is shadowed by none: a part's state of that name means
+ * what the part says. The run reads the same tables (`shadowedBy` in internal/cond.ts).
  *
  * @since 0.1.0
  * @category models
  */
 export type ShadowedBy<L> = L extends `!${infer X}`
-  ? PseudoName<X | Opposite<X>>
-  : PseudoName<L | Opposite<L>>;
+  ? StatesOf<PseudoName<X | Opposite<X>>>
+  : StatesOf<PseudoName<L | Opposite<L>>>;
 
 // What never holds where a literal does: its negation, the negation of what it implies, and
 // the other of the two halves of a list.

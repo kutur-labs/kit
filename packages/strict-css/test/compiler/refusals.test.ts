@@ -75,6 +75,24 @@ describe("a style module", () => {
     );
   });
 
+  // Round clash1: the line that names the theme most refusals fail under ends the error, as
+  // `strict-css check` prints it first; no test failed with it dropped.
+  it("that fails under one theme in two places ends with the theme's line", async () => {
+    const root = await copied("shared-theme", {
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\nexport const ink = Token.vars("sharedInk", { text: "#171717" });\n\nexport const one = Surface.own({ name: "refusals5", fill: "#ffffff", ink: ink.text });\n\nexport const two = Surface.own({ name: "refusals6", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
+      "main.ts": `import "./view.ts";\nimport { faint, one, two } from "./extra.css.ts";\n\ndocument.body.className = String(one) + String(two) + String(faint);\n`,
+    });
+
+    const message = await page(root).then(
+      () => "nothing was refused",
+      (cause: unknown) => String(cause),
+    );
+
+    expect(message).toMatch(
+      /The whole app's checks refuse 1 more:\n.+\n\n2 of the 2 refusals fail under the theme of sharedInk made at .+extra\.css\.ts:11:\d+: each reads a color that theme sets, so look at its colors first\.(?:\n|$)/,
+    );
+  });
+
   // A theme is named where it was made in its source, as the refusal's own place is: the module
   // Vite runs is another text, whose lines are not the source's.
   it("that fails under a theme names the theme's line in its source", async () => {

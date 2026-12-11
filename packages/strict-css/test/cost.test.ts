@@ -187,12 +187,15 @@ describe("what the types cost to check", () => {
     // at 599,434 at 287a749, not the 599,474 written above. A frame that is a look is told by its
     // brand's key (`CheckedFrame`): asked as `Look<infer F>` it cost the app 160,000, and a
     // transition's delay is read where one is given (`Delayed`): both kept the budgets.
-    { name: "looks", budget: 51_800 },
+    // Round clash1: looks 51,934 measured, as Motion's fields carry the conditions an author gave
+    // them (`Look.Branched`) and a frame infers a key the table lacks; raised for it.
+    { name: "looks", budget: 52_000 },
     // Round neon: recipe 101,584 measured. A recipe's base is asked whether it states
     // Contrast.inactive at rest (`Look.InactiveAtRest`). Round a11y queue: 102,144 measured, as
     // each look of a part with states is asked whether it reads a condition a state shadows
     // (`Look.Unshadowed`); raised for it (size is no constraint now).
-    { name: "recipe", budget: 102_300 },
+    // Round clash1: 102,754 measured, as the conditions Motion's fields carry are read there too.
+    { name: "recipe", budget: 102_900 },
     // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
     // takes focus asks each look of its drawing whether a key that hides or moves it is
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
@@ -346,14 +349,16 @@ describe("what the types cost to check", () => {
     // sentences of a mask, an edge and a call, and the tests of each (size is no constraint now).
     // Round a11y queue: 5,011,445 measured. A part's state that shadows a condition, the order
     // of the plugin's schemes, hues of angles, and the tests of each (size is no constraint now).
-    "of the package's sources and tests is within 5,020,000 instantiations",
+    // Round clash1: 5,049,368 measured. Motion's fields carry their conditions, hues are held to
+    // their spelling, the shadow table, and the tests of each (size is no constraint now).
+    "of the package's sources and tests is within 5,060,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(5_020_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(5_060_000);
     },
   );
 });
@@ -515,7 +520,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,052,000 bytes of declarations", () => {
+  it("is within 1,062,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -538,7 +543,9 @@ describe("what the package declares", () => {
       // Round neon: 1,041,728 bytes measured, with Surface.mask, Forced.EdgeColor and the
       // sentences of the checks above. Round a11y queue: 1,054,534 bytes measured, with
       // `Look.Unshadowed`, `Cond.ShadowedBy` and the plugin's ordered schemes.
-      expect(bytes).toBeLessThanOrEqual(1_056_000);
+      // Round clash1: 1,059,107 bytes measured, with `Look.Branched`, Motion's conditions and the
+      // shadow table's states.
+      expect(bytes).toBeLessThanOrEqual(1_062_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

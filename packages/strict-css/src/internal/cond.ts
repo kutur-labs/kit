@@ -1319,8 +1319,34 @@ export const known = (literal: string): void => {
 // --- A part's state that shadows a condition ------------------------------------------------------
 
 /**
- * What a part's state of a pseudo-class's name says that the pseudo-class does not, where the
- * two differ in a way an author meets: each note follows the part's attribute in a refusal.
+ * The pseudo-classes a part's state shadows, by name, each with the names of the states that mean
+ * it: the part writes the attribute where its element holds the state, as an ARIA attribute says
+ * it, and the pseudo-class reads only native elements. `readonly` is the spelling headless kits
+ * write (effect/ui/kit's data-readonly), and `closed` the state they write where `open` does not
+ * hold. An interaction state is no member: a kit's `active` is a selected tab or the current page,
+ * where `:active` is a pointer held down, and its `hover` or `focus-visible` follows the pointer or
+ * the keyboard as the pseudo-class does. The types of `Cond` read this table.
+ */
+export const shadowStates = {
+  disabled: ["disabled"],
+  enabled: ["enabled"],
+  checked: ["checked"],
+  indeterminate: ["indeterminate"],
+  required: ["required"],
+  optional: ["optional"],
+  "read-only": ["read-only", "readonly"],
+  invalid: ["invalid"],
+  valid: ["valid"],
+  open: ["open", "closed"],
+  hidden: ["hidden"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+const readOnlyNote =
+  ", which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them";
+
+/**
+ * What a part's state says that the pseudo-class it shadows does not: each note follows the
+ * part's attribute in a refusal. A key for each state `shadowStates` names.
  */
 export const shadowNotes = {
   disabled:
@@ -1335,30 +1361,29 @@ export const shadowNotes = {
     ", which also holds of an element that is no form control (aria-required), where :required never does",
   optional:
     ", which follows the part's own required state (aria-required too), where :optional reads form controls only",
-  "read-only":
-    ", which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them",
+  "read-only": readOnlyNote,
+  readonly: readOnlyNote,
   invalid:
     ", which also holds of an element that is no form control (aria-invalid), where :invalid never does",
   valid:
     ", which follows the part's own invalid state (aria-invalid too), where :valid reads form controls only",
   open: ", which also holds of a disclosure the part opens, where :open holds of details, dialog and select only",
-} as const satisfies Readonly<Record<string, string>>;
+  closed:
+    ", which holds where the part closes a disclosure, where :open holds of details, dialog and select only",
+  hidden:
+    ", which holds where the part hides the element, where [hidden] reads the attribute, which the part may not set",
+} as const satisfies Readonly<
+  Record<(typeof shadowStates)[keyof typeof shadowStates][number], string>
+>;
 
-// A pseudo-class that reads another element, or a state an author defines: no part's state of
-// its name shadows it.
-const unshadowed: ReadonlyArray<string> = ["has", "state"];
+const shadowing = new Map<string, ReadonlyArray<string>>(Object.entries(shadowStates));
 
-const pseudoNameOf = (literal: string): string | undefined => {
-  if (literal === "[hidden]") return "hidden";
-
-  const name = /^:([a-z]+(?:-[a-z]+)*)/.exec(literal)?.[1];
-
-  return name === undefined || unshadowed.includes(name) ? undefined : name;
-};
+const pseudoNameOf = (literal: string): string | undefined =>
+  literal === "[hidden]" ? "hidden" : /^:([a-z]+(?:-[a-z]+)*)$/.exec(literal)?.[1];
 
 /**
- * The names of a part's states that would shadow a literal: the name of its pseudo-class, and of
- * the one opposed to it (`disabled` shadows `:enabled` too), negated or not.
+ * The names of a part's states that would shadow a literal: the states that mean its
+ * pseudo-class, and the one opposed to it (`disabled` shadows `:enabled` too), negated or not.
  */
 export const shadowedBy = (literal: string): ReadonlyArray<string> => {
   const own = literal.replace(/^!/, "");
@@ -1367,7 +1392,9 @@ export const shadowedBy = (literal: string): ReadonlyArray<string> => {
     one === own ? [other] : other === own ? [one] : [],
   );
 
-  return [...new Set([own, ...opposite].flatMap((each) => pseudoNameOf(each) ?? []))];
+  return [
+    ...new Set([own, ...opposite].flatMap((each) => shadowing.get(pseudoNameOf(each) ?? "") ?? [])),
+  ];
 };
 
 /** How a condition that reads a part's state is spelt where a look is written. */
@@ -1376,7 +1403,7 @@ export const stateAccess = (state: string): string =>
 
 /** The sentence of a refusal of a condition a part's state shadows, after its literals. */
 export const shadowSentence = (state: string): string => {
-  const note = new Map(Object.entries(shadowNotes)).get(state) ?? "";
+  const note = new Map<string, string>(Object.entries(shadowNotes)).get(state) ?? "";
 
   return `This part marks "${state}" itself as ${stateAccess(state)} (data-${state})${note}: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.`;
 };

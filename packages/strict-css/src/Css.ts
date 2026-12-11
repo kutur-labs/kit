@@ -3023,18 +3023,29 @@ const degreesIn = new Map([
 const hueOf = (where: string, hue: Hue): Read => {
   const turned = (degrees: number): number => ((degrees % 360) + 360) % 360;
 
-  if (Predicate.isNumber(hue)) return taking(where, ["number", "angle"], turned(hue));
+  const six = (degrees: number): number => Number(degrees.toFixed(6));
 
-  const angle = Predicate.isString(hue)
-    ? /^(-?\d*\.?\d+(?:e[+-]?\d+)?)(deg|grad|rad|turn)$/.exec(hue)
-    : null;
+  // A number in the range is written as given; one outside it is turned, and rounded as an angle
+  // is (480.7 % 360 is 120.69999999999999).
+  if (Predicate.isNumber(hue)) {
+    return taking(where, ["number", "angle"], hue >= 0 && hue < 360 ? hue : six(turned(hue)));
+  }
+
+  // Read as given first, so an angle is held to its spelling before it is turned: a number as
+  // JavaScript prints it (round clash1: ".5turn" and "01deg" were turned and taken, where
+  // `rotate` refuses them).
+  const given = taking(where, ["number", "angle"], hue);
+
+  const angle = Predicate.isString(hue) ? /^(-?[\d.]+)(deg|grad|rad|turn)$/.exec(hue) : null;
 
   const per = angle === null ? undefined : degreesIn.get(angle[2] ?? "");
 
-  // Rounded to six decimals, so a hue of radians writes no digits of the float's error.
+  // Rounded to six decimals, so a hue of radians writes no digits of the float's error: before it
+  // is turned, so 359.9999999 is 0, and after, as the remainder has digits of its own
+  // (`2.5rad`: 143.239449 % 360 is 143.23944900000004).
   return angle === null || per === undefined
-    ? taking(where, ["number", "angle"], hue)
-    : taking(where, ["number", "angle"], turned(Number((Number(angle[1]) * per).toFixed(6))));
+    ? given
+    : taking(where, ["number", "angle"], six(turned(six(Number(angle[1]) * per))));
 };
 
 // What a channel of a color function is held to: a hue, or a number in a range.
@@ -3049,15 +3060,17 @@ const channelRanges = {
 type Channel = keyof typeof channelRanges | "hue";
 
 // A channel written as a literal, held in the types to what the run holds it to.
-type Held<T extends Channel, N> = T extends "percent"
-  ? UpToHundred<N, "this channel is a number from 0 to 100">
-  : T extends "unit"
-    ? UpToOne<N, "this channel is a number from 0 to 1">
-    : T extends "positive"
-      ? NotBelowZero<N, "this channel is 0 or more">
-      : T extends "byte"
-        ? UpToByte<N, "this channel is a number from 0 to 255">
-        : unknown;
+type Held<Where extends string, T extends Channel, N> = T extends "hue"
+  ? Printed<Where, N>
+  : T extends "percent"
+    ? UpToHundred<N, "this channel is a number from 0 to 100">
+    : T extends "unit"
+      ? UpToOne<N, "this channel is a number from 0 to 1">
+      : T extends "positive"
+        ? NotBelowZero<N, "this channel is 0 or more">
+        : T extends "byte"
+          ? UpToByte<N, "this channel is a number from 0 to 255">
+          : unknown;
 
 const colored =
   <const Where extends string, const Cs extends readonly [Channel, Channel, Channel]>(
@@ -3072,9 +3085,9 @@ const colored =
     const T extends number | Hue,
     A extends In["number"] = 1,
   >(
-    first: F & Held<Cs[0], F>,
-    second: S & Held<Cs[1], S>,
-    third: T & Held<Cs[2], T>,
+    first: F & Held<Where, Cs[0], F>,
+    second: S & Held<Where, Cs[1], S>,
+    third: T & Held<Where, Cs[2], T>,
     alpha?: A,
   ): Value<"color", ReadsOf<A | F | T>> & Alpha<A> => {
     const given: ReadonlyArray<number | Hue> = [first, second, third];

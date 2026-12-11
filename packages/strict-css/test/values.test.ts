@@ -6,7 +6,10 @@ import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Token from "../src/Token.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 import { cases } from "./values.ts";
@@ -205,12 +208,43 @@ describe("a hue", () => {
   it.each([
     ["a number below 0", Css.hsl(-120, 50, 50), "hsl(240 50% 50%)"],
     ["a number past 360", Css.hsl(480, 50, 50), "hsl(120 50% 50%)"],
+    // 480.7 % 360 is 120.69999999999999: rounded to six decimals, as an angle is.
+    ["a fraction past 360", Css.hsl(480.7, 50, 50), "hsl(120.7 50% 50%)"],
     ["degrees below 0", Css.hsl("-120deg", 50, 50), "hsl(240 50% 50%)"],
     ["turns", Css.oklch(0.5, 0.1, "1.25turn"), "oklch(.5 .1 90)"],
     ["gradians", Css.lch(50, 30, "-100grad"), "lch(50 30 270)"],
     ["radians", Css.hwb("3.141592653589793rad", 10, 10), "hwb(180 10% 10%)"],
+    // 2.5 * 180 / π is 143.2394487827058: six decimals, so no digit of the float's error.
+    ["radians of a long fraction", Css.hsl("2.5rad", 50, 50), "hsl(143.239449 50% 50%)"],
   ])("written as %s is turned into degrees in [0, 360)", (_, color, written) => {
     expect(declarations(Look.make({ color })).get("color")).toBe(written);
+  });
+
+  // Round clash1: an angle was turned before its spelling was read, so ".5turn" was taken where
+  // `rotate` refuses it. The types refuse each too (test/messages/errs.ts).
+  it.each([".5turn", "1.0deg", "01deg", "1.deg", "+1deg", "0.50turn"])(
+    "written as %s, no number as JavaScript prints it, is refused",
+    (hue) => {
+      expect(thrown(() => untyped(Css.hsl)(hue, 50, 50))).toContain(
+        `InvalidValue Css.hsl: "${hue}" is not taken. ${hue} is not a number as JavaScript prints it`,
+      );
+    },
+  );
+
+  // A hue a dynamic property gives is a fact the color reads: a recipe lists it under `dynamic`.
+  const turn = Token.dynamic("valuesTestTurn", { unit: "deg", initial: 0 });
+  const part = Part.make(Part.noFacts);
+
+  it.each([
+    ["alone", Look.make({ color: Css.hsl(turn, 50, 50) })],
+    ["beside an alpha", Look.make({ color: Css.hsl(turn, 50, 50, 0.9) })],
+  ])("given by a dynamic property is read by the color, %s", (_, look) => {
+    expect(thrown(() => untyped(Recipe.make)(part, { base: look }))).toContain(
+      "a look that reads the dynamic valuesTestTurn is not taken",
+    );
+    expect(thrown(() => untyped(Recipe.make)(part, { base: look, dynamic: [turn] }))).toBe(
+      "nothing",
+    );
   });
 
   // A calculation stood bare among the channels, `hsl(90deg*5 50% 50%)`, which no engine reads.
