@@ -249,11 +249,34 @@ Style.on(h, "a", Look.make({ color: "#171717", opacity: 0 }));
 // @ts-expect-error -- scaled to nothing
 Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.forcedColors]: 0 } }));
 
+// Owner's decision 1: what hides or moves an element that takes focus is Focus.shown's alone,
+// which the build reads in each cell of focus, the browser's ring among them.
+// @ts-expect-error -- a press that shrinks a link, written by a look
+Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.active]: 0.98 } }));
+
 Style.on(
   h,
   "a",
-  Look.make({ color: "#171717", opacity: 1, scale: { rest: 1, [Cond.active]: 0.98 } }),
+  Look.merge(
+    Look.make({ color: "#171717" }),
+    Focus.shown({ opacity: 1, scale: { rest: 1, [Cond.active]: 0.98 } }),
+  ),
 );
+
+// A clip, a turn and a motion path too.
+// @ts-expect-error -- a turn of a button, written by a look
+Style.on(h, "button", Look.merge(fill, Look.make({ rotate: "45deg" })));
+
+// @ts-expect-error -- and a motion path
+Style.on(h, "button", Look.merge(fill, Look.make({ offsetPath: "none" })));
+
+Style.on(h, "button", Look.merge(fill, Focus.shown({ rotate: "45deg", offsetPath: "none" })));
+
+// An element that takes no focus takes them from a look.
+Style.on(h, "div", Look.make({ scale: 0.5, rotate: "45deg" }));
+
+// @ts-expect-error -- Focus.shown takes what hides or moves, and a look the rest
+Focus.shown({ color: "#171717" });
 
 // Round c3 F2, F3, F4, F6, F9: a button that keeps the browser's ring, scaled to 0.001, moved
 // off the page by an inset or a translate, or fixed below the window. Tab focused each, and no
@@ -298,13 +321,12 @@ Style.on(
   "button",
   Look.merge(
     fill,
+    Focus.shown({ scale: { rest: 1, [Cond.active]: 0.5 }, zoom: 0 }),
     Look.make({
       position: "absolute",
       insetBlockStart: "0.5rem",
       insetInlineEnd: "50%",
       marginInlineStart: 0,
-      scale: { rest: 1, [Cond.active]: 0.5 },
-      zoom: 0,
       on: Surface.unknown,
     }),
   ),
@@ -316,7 +338,7 @@ Style.on(
   Look.merge(
     fill,
     Focus.ring({ color: "#0068d6", halo: "#ffffff", width: "2px", gap: "2px" }),
-    Look.make({ translate: Css.xy("-50%", 0) }),
+    Focus.shown({ translate: Css.xy("-50%", 0) }),
   ),
 );
 
@@ -326,7 +348,7 @@ Style.on(
   Look.merge(
     fill,
     Focus.waived({ because: "the shape is its own indicator" }),
-    Look.make({ clipPath: Css.inset("0px") }),
+    Focus.shown({ clipPath: Css.inset("0px") }),
   ),
 );
 

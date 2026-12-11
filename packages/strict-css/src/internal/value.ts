@@ -129,6 +129,11 @@ export interface Composed {
    * colors of a key that carries a color takes this alone.
    */
   readonly forced?: string | undefined;
+  /**
+   * A size of a type scale (`TypeScale.make`), or a token whose default is one: what `fontSize`
+   * takes.
+   */
+  readonly sized?: true | undefined;
 }
 
 export const compose = (
@@ -145,6 +150,7 @@ export const compose = (
     readonly tinted?: boolean | undefined;
     readonly tests?: ReadonlyArray<string> | undefined;
     readonly forced?: string | undefined;
+    readonly sized?: boolean | undefined;
   } = {},
 ): Composed =>
   Object.freeze({
@@ -172,6 +178,7 @@ export const compose = (
         ? undefined
         : Object.freeze([...options.tests]),
     forced: options.forced,
+    sized: options.sized === true ? true : undefined,
   });
 
 /**

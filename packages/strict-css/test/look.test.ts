@@ -13,6 +13,7 @@ import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
+import { animated, size } from "./animated.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
@@ -511,8 +512,8 @@ describe("Token.theme", () => {
 
 describe("Look.keyframes", () => {
   it("is a value of animationName, written once with the look that names it", () => {
-    const appear = Look.make({
-      animationName: Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+    const appear = animated({
+      animationName: Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
       animationDuration: "200ms",
     });
 
@@ -522,19 +523,23 @@ describe("Look.keyframes", () => {
   });
 
   it("refuses a branch in a frame", () => {
-    const frames = untyped(Look.keyframes);
+    const frames = untyped(Motion.keyframes);
 
     expect(thrown(() => frames({ from: { opacity: { rest: 0, [focused]: 1 } } }))).toBe(
-      "InvalidValue Look.keyframes: from: opacity: branches is not taken. A frame holds values, never branches: a condition has no meaning inside an animation.",
+      "InvalidValue Motion.keyframes: from: opacity: branches is not taken. A frame holds values, never branches: a condition has no meaning inside an animation.",
     );
   });
 
   it("takes a stop from 0% to 100%, and refuses one past the animation's end", () => {
-    const frames = untyped(Look.keyframes);
+    const frames = untyped(Motion.keyframes);
 
     expect(
       thrown(() => {
-        Look.keyframes({ "0%": { opacity: 0 }, "37.5%": { opacity: 0.5 }, "100%": { opacity: 1 } });
+        Motion.keyframes({
+          "0%": { opacity: 0 },
+          "37.5%": { opacity: 0.5 },
+          "100%": { opacity: 1 },
+        });
       }),
     ).toBe("nothing");
     expect(
@@ -542,14 +547,14 @@ describe("Look.keyframes", () => {
     ).toEqual(
       ["150%", "100.5%", "101%", "-1%", "050%"].map(
         (stop) =>
-          `Look.keyframes: "${stop}" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.`,
+          `Motion.keyframes: "${stop}" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.`,
       ),
     );
   });
 
   // `from` is 0% and `to` is 100%: both would be in the rule, and their order would decide.
   it("refuses one stop written twice, a stop that sets nothing and keyframes with no stop", () => {
-    const frames = untyped(Look.keyframes);
+    const frames = untyped(Motion.keyframes);
 
     expect(
       [
@@ -559,10 +564,10 @@ describe("Look.keyframes", () => {
         { from: {} },
       ].map((given) => said(() => frames(given))),
     ).toEqual([
-      'Look.keyframes: a frame for "from" and one for "0%" is not taken. They are one stop: write one.',
-      'Look.keyframes: a frame for "to" and one for "100%" is not taken. They are one stop: write one.',
-      'Look.keyframes: keyframes with no stop is not taken. Keyframes have a stop: "from", "to" or a percentage from 0% to 100%.',
-      'Look.keyframes: "from" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.',
+      'Motion.keyframes: a frame for "from" and one for "0%" is not taken. They are one stop: write one.',
+      'Motion.keyframes: a frame for "to" and one for "100%" is not taken. They are one stop: write one.',
+      'Motion.keyframes: keyframes with no stop is not taken. Keyframes have a stop: "from", "to" or a percentage from 0% to 100%.',
+      'Motion.keyframes: "from" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.',
     ]);
   });
 });
@@ -628,7 +633,7 @@ describe("rules under one query", () => {
   // written inside the block of the query the rules before it are under, which is the width.
   it("write a rule under two queries inside the block of the query beside it", () => {
     const price = Look.make({
-      fontSize: { rest: "1rem", [md]: { rest: "2rem", [Cond.dark]: "3rem" } },
+      fontSize: { rest: size("1rem"), [md]: { rest: size("2rem"), [Cond.dark]: size("2.5rem") } },
     });
 
     const gap = Look.make({ gap: { rest: "1px", [md]: { rest: "2px", [Cond.dark]: "3px" } } });
@@ -636,7 +641,7 @@ describe("rules under one query", () => {
     const [p, g] = [classOf(price), classOf(gap)];
 
     expect(Sheet.css(price, gap)).toBe(
-      `@layer sc{.${p}{font-size:1rem}.${g}{gap:1px}@media (width>=48rem){.${p}{font-size:2rem}.${g}{gap:2px}@media (prefers-color-scheme:dark){.${p}{font-size:3rem}.${g}{gap:3px}}}}`,
+      `@layer sc{.${p}{font-size:1rem}.${g}{gap:1px}@media (width>=48rem){.${p}{font-size:2rem}.${g}{gap:2px}@media (prefers-color-scheme:dark){.${p}{font-size:2.5rem}.${g}{gap:3px}}}}`,
     );
   });
 
@@ -646,13 +651,13 @@ describe("rules under one query", () => {
     const ink = Look.make({ opacity: { rest: 1, [Cond.dark]: 0.5 } });
 
     const price = Look.make({
-      fontSize: { rest: "1rem", [md]: { rest: "2rem", [Cond.dark]: "3rem" } },
+      fontSize: { rest: size("1rem"), [md]: { rest: size("2rem"), [Cond.dark]: size("2.5rem") } },
     });
 
     const [i, p] = [classOf(ink), classOf(price)];
 
     expect(Sheet.css(ink, price)).toBe(
-      `@layer sc{.${p}{font-size:1rem}.${i}{opacity:1}@media (width>=48rem){.${p}{font-size:2rem}@media (prefers-color-scheme:dark){.${p}{font-size:3rem}}}@media (prefers-color-scheme:dark){.${i}{opacity:.5}}}`,
+      `@layer sc{.${p}{font-size:1rem}.${i}{opacity:1}@media (width>=48rem){.${p}{font-size:2rem}@media (prefers-color-scheme:dark){.${p}{font-size:2.5rem}}}@media (prefers-color-scheme:dark){.${i}{opacity:.5}}}`,
     );
   });
 });
@@ -671,7 +676,7 @@ describe("a composed value", () => {
     );
     // The y coordinates overshoot as they like.
     expect(
-      Sheet.css(Look.make({ animationTimingFunction: Css.cubicBezier(0.2, -2, 1, 3) })),
+      Sheet.css(animated({ animationTimingFunction: Css.cubicBezier(0.2, -2, 1, 3) })),
     ).toContain("cubic-bezier(.2,-2,1,3)");
   });
 
@@ -689,20 +694,33 @@ describe("a composed value", () => {
 // look's fields and a pseudo-element's.
 describe("a key a constructor writes", () => {
   // A value of each key's kind, so the refusal is of the key and not of its value.
+  const values: ReadonlyArray<readonly [RegExp, string]> = [
+    [/^background/, "#000000"],
+    [/^outline/, "2px"],
+    [/^(?:transition|animation)/, "150ms"],
+    [/^colorScheme$/, "dark"],
+    [/^speak$/, "always"],
+    [/^speakAs$/, "normal"],
+  ];
+
   const valueOf = (key: string): string =>
-    key.startsWith("background")
-      ? "#000000"
-      : key.startsWith("outline")
-        ? "2px"
-        : key.startsWith("transition")
-          ? "150ms"
-          : key === "colorScheme"
-            ? "dark"
-            : "none";
+    values.find(([pattern]) => pattern.test(key))?.[1] ?? "none";
 
   // The keys of the spec's table, written out: a key removed from `constructed` removed its own
   // case when the cases were read from it (round c2: transitionDelay survived the suite).
   const listed = [
+    "animationComposition",
+    "animationDelay",
+    "animationDirection",
+    "animationDuration",
+    "animationFillMode",
+    "animationIterationCount",
+    "animationName",
+    "animationPlayState",
+    "animationRangeEnd",
+    "animationRangeStart",
+    "animationTimeline",
+    "animationTimingFunction",
     "backgroundAttachment",
     "backgroundBlendMode",
     "backgroundClip",
@@ -718,6 +736,8 @@ describe("a key a constructor writes", () => {
     "outlineOffset",
     "outlineStyle",
     "outlineWidth",
+    "speak",
+    "speakAs",
     "transitionBehavior",
     "transitionDelay",
     "transitionDuration",

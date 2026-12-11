@@ -13,6 +13,7 @@ import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import { size } from "../animated.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button, type ButtonOptions } from "../app/components/button.ts";
 import { root } from "../app/components/tabs.css.ts";
@@ -301,14 +302,14 @@ holds<
 // all; the page's size goes on `<body>`.
 
 // @ts-expect-error -- a root smaller than the user's size
-Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "10px" })));
+Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: size("10px") })));
 
 // @ts-expect-error -- 62.5% of the user's size
 Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "62.5%" })));
 
 const printed = Look.merge(
   Surface.page(headGround),
-  Look.make({ fontSize: { rest: "100%", [Cond.print]: "10pt" } }),
+  Look.make({ fontSize: { rest: size("100%"), [Cond.print]: size("10pt") } }),
 );
 
 // @ts-expect-error -- a root smaller in one state of the page
@@ -319,13 +320,15 @@ Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "112.
 
 const sizedPage = Recipe.make(Part.make(Part.noFacts), {
   base: Surface.page(headGround),
-  variants: { big: Recipe.flag(Look.make({ fontSize: "18px" })) },
+  variants: { big: Recipe.flag(Look.make({ fontSize: size("18px") })) },
 });
 
 // @ts-expect-error -- a size in a case of the page's recipe
 Style.htmlClass(sizedPage);
 
-Style.bodyClass(Look.make({ fontSize: { rest: "16px", [Cond.minWidth("80rem")]: "18px" } }));
+Style.bodyClass(
+  Look.make({ fontSize: { rest: size("16px"), [Cond.minWidth("80rem")]: size("18px") } }),
+);
 
 // S13: `<html>` paints the app's one ground.
 

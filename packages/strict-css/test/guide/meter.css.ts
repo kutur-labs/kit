@@ -42,35 +42,38 @@ export const meter = Recipe.make(track, {
 });
 
 /**
- * Keyframes are a value of `animationName`. A frame holds values, never branches. Each stop of
- * keyframes on text is read as a state of it: an opacity there is 0 or 1.
+ * Keyframes are made by Motion.keyframes and run by Motion.animate. A frame holds values, never
+ * branches. Each stop of keyframes on text is read as a state of it: an opacity there is 0 or 1.
+ * Under reduced motion this one plays none.
  */
-const pulse = Look.keyframes({ "50%": { opacity: 0 } });
+const pulse = Motion.keyframes({ "50%": { opacity: 0 } }, { reduced: "none" });
 
 /**
  * A label shown while the page waits: a pseudo-element is a key with fields of its own, and the
  * animation stops for a user who asked for less motion.
  */
-export const waiting = Look.make({
-  animationName: Motion.keyframes(pulse, { reduced: "none" }),
-  animationDuration: "1s",
-  animationIterationCount: "infinite",
-  "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
-});
+export const waiting = Look.merge(
+  Look.make({
+    "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
+  }),
+  Motion.animations(Motion.animate(pulse, { duration: "1s", iterations: "infinite" })),
+);
 
 /**
  * A spinner of twelve steps. Its stops are counted as changes, 13 in a second, and the statement
  * says none of them flashes an area; the build's report lists it.
  */
-export const spinning = Look.make({
-  animationName: Motion.keyframes(Look.keyframes({ to: { rotate: "1turn" } }), {
+const spin = Motion.keyframes(
+  { to: { rotate: "1turn" } },
+  {
     reduced: "none",
     flashes: Motion.noFlash({ because: "twelve spokes turn in place; no area changes luminance" }),
-  }),
-  animationDuration: "1s",
-  animationIterationCount: "infinite",
-  animationTimingFunction: Css.steps(12),
-});
+  },
+);
+
+export const spinning = Motion.animations(
+  Motion.animate(spin, { duration: "1s", iterations: "infinite", easing: Css.steps(12) }),
+);
 
 /**
  * A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. `<html>` paints

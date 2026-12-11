@@ -15,6 +15,9 @@ import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
+
+const text = TypeScale.make({ md: "0.875rem" });
 
 const tone = Token.vars("tone", { base: "#111111", on: "#ffffff", edge: "#cccccc" });
 
@@ -43,7 +46,7 @@ const wide = Look.make({
   borderRadius: "0.5rem",
   accentColor: tone.base,
   color: tone.on,
-  fontSize: "0.875rem",
+  fontSize: text.md,
   fontWeight: 500,
   lineHeight: "1.25rem",
   cursor: "pointer",

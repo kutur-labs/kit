@@ -12,9 +12,11 @@
 // scripts/property-keys.json holds every one, and test/table.test.ts pins them.
 
 import type { Kind } from "../Css.ts";
+import type { Classed, ClassOfKey, Listed } from "./classes.ts";
 import type { Applied, Hints, Kinds, Props, Ranges } from "./properties.ts";
 
 import { below } from "./baseline.ts";
+import { classes, classOf } from "./classes.ts";
 import {
   alone,
   applied,
@@ -503,59 +505,44 @@ export const pseudoMoved = {
     "every transition at once: write a class of ViewTransition.makeClass, or a transition",
 } as const;
 
+// A key's class: every key of a look is classed in internal/classes.ts, and a key it does not
+// list fails to compile here.
+type Unclassed = Exclude<Key, Listed>;
+
+const complete: [Unclassed] extends [never] ? true : Unclassed = true;
+
+void complete;
+
+/** The class of a key, with its reason. */
+export type ClassOf<K extends Key> = ClassOfKey<K>;
+
 /** What is said of a fill's key a look writes: a Surface constructor writes it. */
-export const surfaceWrites =
-  "is written by a Surface: Surface.make for a region others lie on, Surface.own for a control's fill and label, Surface.decor for a fill that holds no text";
-
-/** What is said of `colorScheme` a look writes. */
-export const schemeWrites =
-  "is written by Surface.page or Surface.make with scheme, so the build reads the region in the scheme it draws";
-
-/** What is said of an outline's key a look writes: a Focus constructor writes it. */
-export const focusWrites =
-  "is written by Focus.ring, Focus.inside or Focus.within (a focus indicator), Forced.edge (an edge under forced colors) or Focus.waived (no indicator, with a reason)";
-
-/** What is said of `forcedColorAdjust` a look writes. */
-export const keepWrites =
-  "is written by Forced.keep({ because }): the build then checks this row's own colors under forced colors, over any backdrop";
-
-/** What is said of a transition's key a look writes. */
-export const motionWrites =
-  "is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion, and a delay in their options: { delay }";
+export const surfaceWrites = classOf.get("backgroundColor")?.by ?? "";
 
 /**
- * The longhands a look does not write, each with what writes it: the accessibility check reads
- * them exactly only as a constructor writes them (the seventh reason of the README's rule for
- * what is CSS). The constructor writes them through the internals, past this table.
+ * The longhands a look does not write, each with what writes it or why none does: the
+ * accessibility check reads them exactly only as a constructor writes them (the seventh reason of
+ * the README's rule for what is CSS), and reads a refused one nowhere. A constructor writes them
+ * through the internals, past this table. Read from the classes of internal/classes.ts.
  */
-export const constructed = {
-  backgroundAttachment: surfaceWrites,
-  backgroundBlendMode: surfaceWrites,
-  backgroundClip: surfaceWrites,
-  backgroundColor: surfaceWrites,
-  backgroundImage: surfaceWrites,
-  backgroundOrigin: surfaceWrites,
-  backgroundPosition: surfaceWrites,
-  backgroundRepeat: surfaceWrites,
-  backgroundSize: surfaceWrites,
-  colorScheme: schemeWrites,
-  forcedColorAdjust: keepWrites,
-  outlineColor: focusWrites,
-  outlineOffset: focusWrites,
-  outlineStyle: focusWrites,
-  outlineWidth: focusWrites,
-  transitionBehavior: motionWrites,
-  transitionDelay: motionWrites,
-  transitionDuration: motionWrites,
-  transitionProperty: motionWrites,
-  transitionTimingFunction: motionWrites,
-} as const satisfies Partial<Readonly<Record<PropName, string>>>;
+// SAFETY: the entries are the keys of the types below, each with its class's sentence.
+export const constructed: { readonly [K in Constructed]: ConstructedBy[K] } = Object.fromEntries(
+  classes.flatMap(([classed, keys]) =>
+    classed.class !== "neutral" && classed.form === "key"
+      ? keys.map((key) => [key, classed.by])
+      : [],
+  ),
+) as never;
 
-/** A longhand a constructor writes, and a look does not. */
-export type Constructed = keyof typeof constructed;
+/** A longhand a constructor writes and a look does not, or one no look writes. */
+export type Constructed = {
+  readonly [K in PropName]: ClassOfKey<K> extends Classed<"constructed" | "refused", string, "key">
+    ? K
+    : never;
+}[PropName];
 
-/** What writes each longhand a constructor writes. */
-export type ConstructedBy = typeof constructed;
+/** What writes each longhand a constructor writes, or why none does. */
+export type ConstructedBy = { readonly [K in Constructed]: ClassOfKey<K>["by"] };
 
 /** The sentence for a longhand a constructor writes, or `undefined`. */
 export const constructedBy = (name: string): string | undefined =>

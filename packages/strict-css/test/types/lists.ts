@@ -3,6 +3,7 @@
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -12,9 +13,9 @@ type Equal<A, B> =
 
 const holds = <T extends true>(): T | undefined => undefined;
 
-const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+const tint = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
 // A list knows how many it holds, and so do the properties of a transition.
 const two = Css.list("1s", "2s");
@@ -25,23 +26,27 @@ holds<Equal<(typeof two)["~Count"], 2>>();
 
 holds<Equal<(typeof named)["~Count"], 3>>();
 
-// Lists of one count, one value for every animation, and a set with no list at all.
-export const animated = Look.make({
-  animationName: { rest: Css.list(fade, tint), [Cond.active]: Css.list(fade, "none") },
-  animationDuration: two,
-  animationDelay: Css.list("0s", "-100ms"),
-  animationTimingFunction: "ease-out",
-  animationIterationCount: Css.list(1, "infinite"),
+// A look's animations are one list: each keyframes with how it runs, by condition as a whole.
+export const animated = Motion.animations({
+  rest: [
+    Motion.animate(fade, { duration: "1s", easing: "ease-out" }),
+    Motion.animate(tint, { duration: "2s", delay: "100ms", iterations: "infinite" }),
+  ],
+  [Cond.active]: [
+    Motion.animate(fade, { duration: "1s" }),
+    Motion.animate("none", { duration: "0s" }),
+  ],
 });
 
-export const one = Look.make({ animationName: fade, animationDuration: "1s" });
+export const one = Motion.animations(Motion.animate(fade, { duration: "1s" }));
 
-// A list in one state and one value in another: the one value is every property's.
-export const eased = Look.make({
-  animationName: Css.list(fade, tint, fade),
-  animationDuration: { rest: Css.list("0s", "0s", "100ms"), "@reduced-motion": "0s" },
-  animationTimingFunction: "ease-out",
-});
+// One animation takes a value by condition of each option.
+export const eased = Motion.animations(
+  Motion.animate(fade, {
+    duration: { rest: "100ms", "@reduced-motion": "0s" },
+    easing: "ease-out",
+  }),
+);
 
 // The key that leads a set may be another look's: the lists here agree with each other.
 export const layered = Surface.decor({
@@ -71,9 +76,12 @@ const faded = Part.make(Part.facts({ writes: ["opacity"] }), {});
 
 Recipe.make(faded, {
   // @ts-expect-error -- keyframes in a list animate a longhand the part writes inline
-  base: Look.make({ animationName: Css.list(fade, tint) }),
+  base: Motion.animations(
+    Motion.animate(fade, { duration: "1s" }),
+    Motion.animate(tint, { duration: "1s" }),
+  ),
 });
 
 Recipe.make(faded, {
-  base: Look.make({ animationName: { [Cond.active]: Css.list(tint, tint) } }),
+  base: Motion.animations({ [Cond.active]: [Motion.animate(tint, { duration: "1s" })] }),
 });

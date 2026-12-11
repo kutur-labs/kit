@@ -1,7 +1,17 @@
 import { hover, reduced } from "@kutur-kit/effect-ui/conds";
 import * as Facts from "@kutur-kit/effect-ui/facts";
 import { corner, field, free, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
-import { box, color, font, glyph, moves, space, time, tone } from "@kutur-kit/effect-ui/tokens";
+import {
+  box,
+  color,
+  font,
+  glyph,
+  moves,
+  space,
+  textSize,
+  time,
+  tone,
+} from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of the components lay their demos out with, and the overrides
 // they show.
 import * as Cond from "@kutur-kit/strict-css/Cond";
@@ -49,7 +59,7 @@ export const buttons = {
   count: Look.make({
     minInlineSize: "5rem",
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontVariantNumeric: "tabular-nums",
     lineHeight: font.lineMd,
   }),
@@ -152,7 +162,7 @@ export const dialogs = {
     marginBlock: 0,
     marginInline: 0,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     lineHeight: font.lineMd,
   }),
   list: Look.make({
@@ -164,7 +174,7 @@ export const dialogs = {
     paddingInlineStart: space.x5,
     paddingInlineEnd: 0,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     lineHeight: font.lineMd,
   }),
   // Another anatomy: a panel that rises from the screen's end edge over a blurred page.
@@ -213,7 +223,7 @@ export const tabs = {
   title: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.lg,
+    fontSize: textSize.lg,
     fontWeight: font.semibold,
     lineHeight: font.lineLg,
   }),

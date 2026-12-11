@@ -4,7 +4,7 @@
  *
  * ```ts
  * // card.css.ts
- * const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } })
+ * const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } })
  *
  * const hero = ViewTransition.make("hero", {
  *   navigation: "auto",
@@ -239,9 +239,11 @@ const partsOf = (where: string, given: Record<string, Loose>) =>
     const fields = optionsOf(`${where}: ${option}`, given[option]);
 
     // A part of a transition paints no fill and holds no scheme: the build reads those as a
-    // Surface writes them, on an element.
+    // Surface writes them, on an element. Its animation keys are its own: a part is the
+    // document's, which times the browser's animation of it, and runs keyframes Motion.keyframes
+    // made (M1, M4).
     for (const name of Object.keys(fields)) {
-      const by = constructedBy(name);
+      const by = name.startsWith("animation") ? undefined : constructedBy(name);
 
       if (by !== undefined) {
         throw new InvalidValue({

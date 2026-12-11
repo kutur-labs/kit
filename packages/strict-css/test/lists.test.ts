@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import { fresh } from "./fresh.ts";
@@ -33,22 +34,25 @@ const declared = (look: Look.Any): ReadonlyArray<string> => {
 beforeEach(fresh);
 
 describe("the lists of one element's animations", () => {
-  const fade = () => Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+  const fade = () => Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
   // Keyframes of a color move nothing, so they need no answer under reduced motion.
-  const tint = () => Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+  const tint = () => Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-  it("draws two keyframes, each with its own duration and delay, and one easing for both", () => {
-    const look = Look.make({
-      animationName: Css.list(fade(), tint()),
-      animationDuration: Css.list("200ms", "400ms"),
-      animationDelay: Css.list("0s", "-100ms"),
-      animationTimingFunction: "ease-out",
-    });
+  // Owner's decision 1: a look's animations are one list, each keyframes with how it runs, so no
+  // look names keyframes another times: Motion.animations writes every key of each, side by side.
+  it("draws two keyframes, each with its own duration and delay", () => {
+    const look = Motion.animations(
+      Motion.animate(fade(), { duration: "200ms", easing: "ease-out" }),
+      Motion.animate(tint(), { duration: "400ms", delay: "100ms", easing: "ease-out" }),
+    );
 
     expect(declared(look)).toEqual([
-      "animation-delay:0s,-100ms",
+      "animation-delay:0s,100ms",
+      "animation-direction:normal",
       "animation-duration:200ms,400ms",
+      "animation-fill-mode:none",
+      "animation-iteration-count:1",
       "animation-name:@1,@0",
       "animation-timing-function:ease-out",
     ]);
@@ -56,65 +60,47 @@ describe("the lists of one element's animations", () => {
     expect(Sheet.css(look).match(/@keyframes/g)).toHaveLength(2);
   });
 
-  it("refuses two keyframes with three durations, and one keyframes with two", () => {
-    expect(
-      said(() =>
-        make({
-          animationName: Css.list(fade(), tint()),
-          animationDuration: Css.list("1s", "2s", "3s"),
-        }),
-      ),
-    ).toBe(
-      "Look.make: lists of animationDuration 3, animationName 2 is not taken. A browser reads these lists side by side: each has as many values as animationName, or is one value for every one of them.",
+  it("refuses two looks of animations merged, and takes one replacing another", () => {
+    const two = Motion.animations(
+      Motion.animate(fade(), { duration: "1s" }),
+      Motion.animate(tint(), { duration: "1s" }),
     );
-    expect(
-      said(() => make({ animationName: fade(), animationDuration: Css.list("1s", "2s") })),
-    ).toMatch(/^Look\.make: lists of animationDuration 2, animationName 1 is not taken\./);
+
+    const one = Motion.animations(Motion.animate(fade(), { duration: "2s" }));
+
+    expect(said(() => untyped(Look.merge)(two, one))).toMatch(/^Look\.merge: /);
+    expect(declared(Look.replace(two, one))).toContain("animation-duration:2s");
   });
 
-  it("refuses lists of two looks that are not of one count, merged and replaced", () => {
-    const two = Look.make({ animationName: Css.list(fade(), tint()) });
-    const three = Look.make({ animationIterationCount: Css.list(1, 2, "infinite") });
-    const merge = untyped(Look.merge);
-    const replace = untyped(Look.replace);
-
-    expect(said(() => merge(two, three))).toMatch(
-      /^Look\.merge: lists of animationIterationCount 3, animationName 2 is not taken\./,
+  it("takes a value by condition of one animation, and refuses one in a list of several", () => {
+    const look = Motion.animations(
+      Motion.animate(fade(), { duration: { rest: "100ms", "@reduced-motion": "0s" } }),
     );
+
+    expect(declared(look)).toContain("animation-duration:100ms");
     expect(
       said(() =>
-        replace(
-          Look.make({ animationName: Css.list(fade(), tint()), animationDelay: "1s" }),
-          Look.make({ animationDelay: Css.list("1s", "2s", "3s") }),
+        untyped(Motion.animations)(
+          Motion.animate(fade(), { duration: "1s" }),
+          Motion.animate(tint(), { duration: { rest: "0s", "@reduced-motion": "0s" } }),
         ),
       ),
-    ).toMatch(/^Look\.replace: lists of animationDelay 3, animationName 2 is not taken\./);
+    ).toMatch(
+      /^Motion\.animations: an object with the keys rest, @reduced-motion is not taken\. A value by condition is one animation's/,
+    );
   });
 
-  it("holds each branch of a field: a list in one state and one value in another", () => {
-    const look = Look.make({
-      animationName: Css.list(fade(), tint()),
-      animationDuration: { rest: Css.list("0s", "100ms"), "@reduced-motion": "0s" },
-    });
+  it("refuses keyframes in an option of another key, and a list where a key takes one value", () => {
+    const animate = untyped(Motion.animate);
 
-    expect(declared(look)).toContain("animation-duration:0s,100ms");
+    expect(
+      said(() => Motion.animations(animate(fade(), { duration: Css.list(fade(), "1s") }))),
+    ).toBe("animationDuration: keyframes is not taken. Keyframes are a value of animationName.");
     expect(
       said(() =>
-        make({
-          animationName: Css.list(fade(), tint()),
-          animationDuration: { rest: "0s", "@reduced-motion": Css.list("0s", "0s", "0s") },
-        }),
+        Motion.animations(animate(fade(), { duration: "1s", rangeStart: Css.list("10%", "20%") })),
       ),
-    ).toMatch(/^Look\.make: lists of animationDuration 3, animationName 2 is not taken\./);
-  });
-
-  it("refuses keyframes in a list of another key, and a list where a key takes one value", () => {
-    expect(said(() => make({ animationDuration: Css.list(fade(), "1s") }))).toBe(
-      "animationDuration: keyframes is not taken. Keyframes are a value of animationName.",
-    );
-    expect(said(() => make({ animationRangeStart: Css.list("10%", "20%") }))).toMatch(
-      /^animationRangeStart: a list is not taken\./,
-    );
+    ).toMatch(/^animationRangeStart: a list is not taken\./);
   });
 });
 

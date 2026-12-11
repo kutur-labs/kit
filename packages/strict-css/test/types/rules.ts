@@ -327,18 +327,18 @@ Look.make({ viewTransitionClass: Css.ident("card") });
 
 // --- Lists read side by side, put together ----------------------------------------------------
 
-const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
 // A part takes no branch, so its keyframes move nothing: a scale is refused there.
-const rise = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+const rise = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-const grow = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+// Frames that move: keyframes of them carry their answer under reduced motion.
+const growing = { from: { scale: 0.5 }, to: { scale: 1 } } as const;
 
-ViewTransition.make("typesMoving", {
-  group: { animationDuration: "1s" },
-  // @ts-expect-error -- keyframes that move, in a part with no answer under reduced motion
-  new: { animationName: grow },
-});
+// @ts-expect-error -- keyframes that move, made with no answer under reduced motion
+Motion.keyframes(growing);
+
+const grow = Motion.keyframes(growing, { reduced: fade });
 
 ViewTransition.make("typesLists", {
   group: { animationDuration: "1s" },
@@ -351,24 +351,26 @@ ViewTransition.make("typesUneven", {
   new: { animationName: Css.list(fade, rise), animationDuration: Css.list("1s", "2s", "3s") },
 });
 
-const named = Look.make({
-  animationName: { [Cond.active]: Css.list(fade, rise) },
-});
+// A look's animations are one list, each keyframes with how it runs: no look names keyframes
+// that another times.
+Motion.animations(
+  Motion.animate(fade, { duration: "1s" }),
+  Motion.animate(rise, { duration: "2s", delay: "100ms" }),
+);
 
-Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
+Look.merge(
+  Motion.animations(Motion.animate(fade, { duration: "1s" })),
+  // @ts-expect-error -- L2 two lists of animations in one look
+  Motion.animations(Motion.animate(rise, { duration: "2s" })),
+);
 
-// @ts-expect-error -- L2 two names in one look, three durations in another
-Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
+Look.replace(
+  Motion.animations(Motion.animate(fade, { duration: "1s" })),
+  Motion.animations(Motion.animate(rise, { duration: "2s" })),
+);
 
-const timed = Look.make({
-  animationName: { [Cond.active]: Css.list(fade, rise) },
-  animationDuration: "1s",
-});
-
-Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s") }));
-
-// @ts-expect-error -- L3 a duration of three replaced over two names
-Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
+// @ts-expect-error -- L3 a duration given to a look, which Motion.animate takes
+Look.make({ animationDuration: "1s" });
 
 // --- FontFeatures -----------------------------------------------------------------------------
 
@@ -516,7 +518,7 @@ ViewTransition.make("typesGroupLeft");
 ViewTransition.make("typesGroupSilent", { group: { animationDuration: "300ms" } });
 
 // @ts-expect-error -- keyframes that move, with no answer
-ViewTransition.make("typesGroupMoves", { group: { animationName: grow } });
+ViewTransition.make("typesGroupMoves", { group: { animationName: Motion.keyframes(growing) } });
 
 // an answer by hand
 ViewTransition.make("typesGroupHand", {
@@ -525,14 +527,14 @@ ViewTransition.make("typesGroupHand", {
 });
 
 ViewTransition.make("typesGroupSlide", {
-  group: { animationName: Motion.keyframes(grow, { reduced: fade }) },
-  new: { animationName: Motion.keyframes(grow, { reduced: "none" }) },
+  group: { animationName: grow },
+  new: { animationName: Motion.keyframes(growing, { reduced: "none" }) },
 });
 
 ViewTransition.exposed("typesGroupNone", { group: { animationName: "none" } });
 
 ViewTransition.makeClass("typesClassSlide", {
-  old: { animationName: Motion.keyframes(grow, { reduced: "none" }) },
+  old: { animationName: Motion.keyframes(growing, { reduced: "none" }) },
 });
 
 ViewTransition.make("typesGroupHover", {

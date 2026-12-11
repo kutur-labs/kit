@@ -10,9 +10,11 @@ import * as Style from "../../src/effect-ui/Style.ts";
 import { assemble, compile, printed, type Compiled } from "../../src/internal/compiler.ts";
 import { both } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Token from "../../src/Token.ts";
+import { animated, size } from "../animated.ts";
 import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
 import { untyped } from "../untyped.ts";
@@ -97,7 +99,7 @@ describe("short names", () => {
           own: "Oappa0",
           marked: ["Bapp0 appa1"],
           themed: ["Aapp0"],
-          moving: ["appb0"],
+          moving: [expect.stringMatching(/^appb0( app[c-z]0)+$/)],
         });
         expect(assembled.css).toContain(".Aapp0{--appa:#000001}");
         expect(assembled.css).toContain("@keyframes appk0{");
@@ -112,8 +114,8 @@ describe("short names", () => {
                 own: Part.override(part, Look.make({ display: "grid" })),
                 marked: Look.make({ mark: Cond.mark("prefixRow"), display: "block" }),
                 themed: Token.theme(tone, { base: "#000001" }),
-                moving: Look.make({
-                  animationName: Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+                moving: animated({
+                  animationName: Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
                 }),
               };
             },
@@ -286,7 +288,7 @@ describe("a contract under short names", () => {
     columnGap: "2px",
     inlineSize: "2px",
     blockSize: "2px",
-    fontSize: "2px",
+    fontSize: size("2px"),
     columnRuleWidth: "2px",
   } as const;
 

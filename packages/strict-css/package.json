@@ -49,6 +49,7 @@
     "./StyleError": "./src/StyleError.ts",
     "./Surface": "./src/Surface.ts",
     "./Token": "./src/Token.ts",
+    "./TypeScale": "./src/TypeScale.ts",
     "./ViewTransition": "./src/ViewTransition.ts",
     "./client": "./client.d.ts",
     "./effect-ui/Render": "./src/effect-ui/Render.ts",
@@ -164,6 +165,10 @@
       "./Token": {
         "types": "./dist/Token.d.ts",
         "default": "./dist/Token.js"
+      },
+      "./TypeScale": {
+        "types": "./dist/TypeScale.d.ts",
+        "default": "./dist/TypeScale.js"
       },
       "./ViewTransition": {
         "types": "./dist/ViewTransition.d.ts",

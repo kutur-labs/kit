@@ -1,5 +1,5 @@
 import { choice, corner, free, sizes, surface } from "@kutur-kit/effect-ui/looks";
-import { box, color, font, glyph, size, space } from "@kutur-kit/effect-ui/tokens";
+import { box, color, font, glyph, size, space, textSize } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: what the pages of the form components lay their demos out with, and the
 // overrides they show.
@@ -106,7 +106,7 @@ export const drops = {
     gap: space.gap,
     paddingBlock: space.x2,
     paddingInline: space.x3,
-    fontSize: font.md,
+    fontSize: textSize.md,
     lineHeight: font.lineMd,
   }),
 };

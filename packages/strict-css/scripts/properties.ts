@@ -1705,7 +1705,7 @@ const madeBy = (row: Row): ReadonlyArray<string> => {
   return [
     ...new Set([
       ...kinds.flatMap((kind) => [makers[kind] ?? ""]),
-      ...(row.frames ? ["Look.keyframes"] : []),
+      ...(row.frames ? ["Motion.keyframes"] : []),
       ...(row.many === undefined ? [] : ["Css.list"]),
       ...(row.seqs === undefined && row.many?.seqs === undefined ? [] : ["Css.seq"]),
     ]),

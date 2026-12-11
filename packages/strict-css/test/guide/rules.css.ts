@@ -7,6 +7,7 @@ import * as FontFace from "@kutur-kit/strict-css/FontFace";
 import * as FontFeatures from "@kutur-kit/strict-css/FontFeatures";
 import * as FontPalette from "@kutur-kit/strict-css/FontPalette";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Page from "@kutur-kit/strict-css/Page";
 import * as PositionTry from "@kutur-kit/strict-css/PositionTry";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -96,9 +97,9 @@ export const report = Look.make({ page: sheet });
 // A view transition: the name an element is snapshotted under, and the rules of that name's
 // pseudo-elements. Two animations of one element are two lists of one length. A part takes no
 // branch, so its keyframes move nothing: nothing could say what is drawn under reduced motion.
-const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fadeIn = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const tintIn = Look.keyframes({ from: { color: "#5a7a9a" } });
+const tintIn = Motion.keyframes({ from: { color: "#5a7a9a" } });
 
 const hero = ViewTransition.make("hero", {
   navigation: "auto",

@@ -3,6 +3,7 @@
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Surface from "../../src/Surface.ts";
+import { animated } from "../animated.ts";
 
 // A value of a list is held to the key's range as one value is.
 // @ts-expect-error -- E1 no dash is below 0
@@ -54,21 +55,25 @@ Css.ident("revert-rule");
 // One stop, a corner either way about, a share as text, a percentage of a scale.
 Look.merge(
   Surface.decor({ image: Css.linearGradient("left top", "#102030") }),
-  Look.make({
-    gridAutoColumns: "1fr",
-    gridTemplateColumns: "2fr",
-    scale: "50%",
-    positionVisibility: "anchors-visible",
-    animationTrigger: "none",
-    positionTryFallbacks: "block-start",
-    willChange: Css.props("scroll-position", "opacity"),
-    inlineSize: Css.viewportSegment("width", 0, 0, "100vw"),
-    alignmentBaseline: "central",
-    baselineShift: "sub",
-    baselineSource: "first",
-    tapHighlightColor: "#102030",
-    textSecurity: "disc",
-  }),
+  Look.merge(
+    Look.make({
+      gridAutoColumns: "1fr",
+      gridTemplateColumns: "2fr",
+      scale: "50%",
+      positionVisibility: "anchors-visible",
+      positionTryFallbacks: "block-start",
+      willChange: Css.props("scroll-position", "opacity"),
+      inlineSize: Css.viewportSegment("width", 0, 0, "100vw"),
+      alignmentBaseline: "central",
+      baselineShift: "sub",
+      baselineSource: "first",
+      tapHighlightColor: "#102030",
+      textSecurity: "disc",
+    }),
+    animated({
+      animationTrigger: "none",
+    }),
+  ),
 );
 
 // @ts-expect-error -- E12 Firefox alone reads first under vertical-align: baselineSource has it

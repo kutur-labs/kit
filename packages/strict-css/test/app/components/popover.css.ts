@@ -34,9 +34,7 @@ export const panel = Recipe.make(parts.popup, {
     /** Leaving, or not yet in. */
     away: Recipe.flag(motion.away),
     /** Opened by the keyboard: no animation. It owns the transitions. */
-    instant: Recipe.flag(
-      Look.merge(Look.make({ animationDuration: "0s" }), Motion.transitions.none),
-    ),
+    instant: Recipe.flag(Look.merge(Motion.animations.none, Motion.transitions.none)),
   },
   compound: {
     // While `instant` is off, leaving has its own pace. Today the order of a list decides

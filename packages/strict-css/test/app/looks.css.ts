@@ -32,6 +32,7 @@ import {
   size,
   moves,
   space,
+  textSize,
   time,
   tone,
 } from "./tokens.css.ts";
@@ -66,7 +67,12 @@ export const tones = {
 export const sizes = {
   sm: Token.theme(box, { height: "1.75rem", font: font.sm, line: "1rem", corner: 0.75 }),
   md: Token.theme(box, { height: "2.25rem", font: font.md, line: "1.125rem", corner: 1 }),
-  lg: Token.theme(box, { height: "2.75rem", font: "0.9375rem", line: "1.25rem", corner: 1.25 }),
+  lg: Token.theme(box, {
+    height: "2.75rem",
+    font: textSize.control,
+    line: "1.25rem",
+    corner: 1.25,
+  }),
 };
 
 // A corner twice: as a circle's radius, and where the browser draws `corner-shape`.
@@ -101,6 +107,8 @@ export const focus = {
 export const control = {
   base: Look.merge(
     corner(radius.control, radius.controlSmooth),
+    // A press shrinks the control a little, and focus draws it whole.
+    Focus.shown({ scale: { [pressed]: { rest: 0.98, [focused]: "none" } } }),
     Look.make({
       boxSizing: "border-box",
       display: "inline-flex",
@@ -123,7 +131,6 @@ export const control = {
       textWrapMode: "nowrap",
       cursor: "pointer",
       userSelect: "none",
-      scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
       position: "relative",
       // A box of the target's size, centred in the element.
       "::before": {
@@ -147,7 +154,7 @@ export const control = {
       ],
     }),
   ),
-  disabled: Look.make({ opacity: 0.5, pointerEvents: "none" }),
+  disabled: Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEvents: "none" })),
 };
 
 export const caps = {

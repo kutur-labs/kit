@@ -19,6 +19,7 @@ import * as Recipe from "../../src/Recipe.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import { size } from "../animated.ts";
 
 const facts = Part.facts({ states: { on: true, busy: true } });
 
@@ -160,7 +161,7 @@ const recipes = {
     overflow: "hidden",
     inlineSize: "40px",
     lineHeight: "10px",
-    fontSize: "10px",
+    fontSize: size("10px"),
     overflowWrap: "anywhere",
   }),
   table: Look.make({ borderCollapse: "collapse", tableLayout: "fixed", captionSide: "bottom" }),

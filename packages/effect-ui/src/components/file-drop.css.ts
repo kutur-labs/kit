@@ -3,7 +3,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { corner, free, surfaces, tones } from "../design/looks.css.ts";
-import { color, device, font, space, type } from "../design/tokens.css.ts";
+import { color, device, font, space, textSize, type } from "../design/tokens.css.ts";
 
 /**
  * A dashed edge says files may be dropped here, where a solid one, or a shadow, says a surface.
@@ -26,7 +26,7 @@ export const root = Recipe.make(free, {
       borderWidth: device.hair,
       borderStyle: "dashed",
       borderColor: color.borderStrong,
-      fontSize: font.md,
+      fontSize: textSize.md,
       fontWeight: type.quiet,
       lineHeight: font.lineMd,
       textAlign: "center",

@@ -14,12 +14,14 @@ import * as FontFace from "../../src/FontFace.ts";
 import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
+import { animated, size } from "../animated.ts";
 import { classOf } from "../untyped.ts";
 
 const engine = /firefox/i.test(navigator.userAgent)
@@ -193,7 +195,7 @@ describe("Page", () => {
     const paper = Page.make({
       size: ["a4", "landscape"],
       margins: { top: "20mm", left: "15mm" },
-      boxes: { "bottom-center": { content: Css.str("page"), fontSize: "10px" } },
+      boxes: { "bottom-center": { content: Css.str("page"), fontSize: size("10px") } },
       first: { margins: { top: "40mm" } },
     });
 
@@ -574,15 +576,15 @@ describe("a language tag beyond BCP 47's", () => {
 
 describe("lists a browser reads side by side", () => {
   it("runs two animations of one element, each with its own duration", () => {
-    const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
-    const grow = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+    const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+    const grow = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
     const look = Look.merge(
       Surface.decor({
         image: Css.list(Css.url("/a.png"), Css.url("/b.png")),
         size: Css.list("cover", Css.xy("10px", "20px")),
       }),
-      Look.make({
+      animated({
         animationName: Css.list(fade, grow),
         animationDuration: Css.list("5s", "9s"),
         animationPlayState: "paused",

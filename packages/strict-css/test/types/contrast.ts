@@ -10,11 +10,14 @@ import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
 import { strictCss } from "../../src/Vite.ts";
+import { size } from "../animated.ts";
 
 declare const h: Html.H<never>;
 
@@ -402,37 +405,37 @@ Part.facts({ sometimes: written });
 
 // --- S8: large text is a statement of a size the check reads ------------------------------------
 
-Contrast.large({ fontSize: "1.5rem" });
+Contrast.large({ fontSize: size("1.5rem") });
 
-Contrast.large({ fontSize: "24px" });
+Contrast.large({ fontSize: size("24px") });
 
-Contrast.large({ fontSize: "18pt" });
+Contrast.large({ fontSize: size("18pt") });
 
-Contrast.large({ fontSize: "2.25rem" });
+Contrast.large({ fontSize: size("2.25rem") });
 
-Contrast.large({ fontSize: "19px", fontWeight: 700 });
+Contrast.large({ fontSize: size("19px"), fontWeight: 700 });
 
-Contrast.large({ fontSize: "1.2rem", fontWeight: 800 });
+Contrast.large({ fontSize: size("1.2rem"), fontWeight: 800 });
 
-Contrast.large({ fontSize: "14pt", fontWeight: 900 });
+Contrast.large({ fontSize: size("14pt"), fontWeight: 900 });
 
 // @ts-expect-error -- below 24px
-Contrast.large({ fontSize: "1.4rem" });
+Contrast.large({ fontSize: size("1.4rem") });
 
 // @ts-expect-error -- and in px
-Contrast.large({ fontSize: "23px" });
+Contrast.large({ fontSize: size("23px") });
 
 // @ts-expect-error -- and in pt
-Contrast.large({ fontSize: "17pt" });
+Contrast.large({ fontSize: size("17pt") });
 
 // @ts-expect-error -- a keyword the check does not read as a size
 Contrast.large({ fontSize: "larger" });
 
 // @ts-expect-error -- bold, below 18.67px
-Contrast.large({ fontSize: "18px", fontWeight: 700 });
+Contrast.large({ fontSize: size("18px"), fontWeight: 700 });
 
 // @ts-expect-error -- a weight below bold
-Contrast.large({ fontSize: "1.2rem", fontWeight: 600 });
+Contrast.large({ fontSize: size("1.2rem"), fontWeight: 600 });
 
 // Round c3: every other `on` is a list, so a list of Surface.unknown alone is taken, by the run
 // too; beside a surface it says two things.
@@ -473,7 +476,7 @@ Look.make({ textDecorationLine: "line-through", textDecorationThickness: "1.5em"
 Look.make({ textDecorationThickness: "3px" });
 
 // @ts-expect-error -- in a frame of keyframes too
-Look.keyframes({ to: { textDecorationThickness: "0.2em" } });
+Motion.keyframes({ to: { textDecorationThickness: "0.2em" } });
 
 // @ts-expect-error -- a stroke of text
 Look.make({ WebkitTextStrokeWidth: "0.3em" });
@@ -490,28 +493,42 @@ export const thinLines = [
 ];
 
 // Round c2: sizes at the statement's own boundary, a fluid size whose least bound is large, and a
-// size written as JavaScript prints no number.
+// size written as JavaScript prints no number. A text size is a size of a type scale.
+const fluids = TypeScale.make({
+  large: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem"),
+  small: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem"),
+  wide: Css.fluid("1.5rem", "4vw", "3rem"),
+  xLarge: "x-large",
+  large18: "large",
+});
+
+// @ts-expect-error -- S8: a size no scale made
+Contrast.large({ fontSize: "1.5rem" });
+
 export const largeAtBounds = [
-  Contrast.large({ fontSize: "18.67px", fontWeight: 700 }),
-  Contrast.large({ fontSize: "1.17rem", fontWeight: 700 }),
-  Contrast.large({ fontSize: "1.1875rem", fontWeight: 700 }),
-  Contrast.large({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") }),
+  Contrast.large({ fontSize: size("18.67px"), fontWeight: 700 }),
+  Contrast.large({ fontSize: size("1.17rem"), fontWeight: 700 }),
+  Contrast.large({ fontSize: size("1.1875rem"), fontWeight: 700 }),
+  Contrast.large({ fontSize: fluids.large }),
 ];
 
 // @ts-expect-error -- 1.50rem is 1.5rem as JavaScript prints it
-Contrast.large({ fontSize: "1.50rem" });
+TypeScale.make({ heading: "1.50rem" });
 
 // @ts-expect-error -- a fluid size whose least bound is not large
-Contrast.large({ fontSize: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") });
+Contrast.large({ fontSize: fluids.small });
 
 // @ts-expect-error -- just under 18.667px
-Contrast.large({ fontSize: "18.66px", fontWeight: 700 });
+Contrast.large({ fontSize: size("18.66px"), fontWeight: 700 });
 
 // The types took a scale merged with the statement, which the build refused.
 // @ts-expect-error -- large text drawn at half its size
-Look.merge(Contrast.large({ fontSize: "24px" }), Look.make({ color: "#848484", scale: 0.5 }));
+Look.merge(Contrast.large({ fontSize: size("24px") }), Look.make({ color: "#848484", scale: 0.5 }));
 
-Look.merge(Contrast.large({ fontSize: "24px" }), Look.make({ color: "#848484", rotate: "90deg" }));
+Look.merge(
+  Contrast.large({ fontSize: size("24px") }),
+  Look.make({ color: "#848484", rotate: "90deg" }),
+);
 
 // @ts-expect-error -- the statement is a look of its own, with its size
 Look.make({ color: "#848484", contrast: Contrast.large });
@@ -537,21 +554,21 @@ Look.make({
 
 // Round c3: what the types took and the run or the build refused.
 // @ts-expect-error -- large text of a clamp of the viewport, which zoom may not double
-Contrast.large({ fontSize: Css.clamp("1.5rem", "4vw", "3rem") });
+TypeScale.make({ heading: Css.clamp("1.5rem", "4vw", "3rem") });
 
 Look.merge(
-  Contrast.large({ fontSize: "1.5rem" }),
+  Contrast.large({ fontSize: size("1.5rem") }),
   // @ts-expect-error -- large text turned about an axis, which the build reads as unknown
   Look.make({ color: "#767676", rotate: Css.turned("x", "45deg") }),
 );
 
-Contrast.large({ fontSize: Css.fluid("1.5rem", "4vw", "3rem") });
+Contrast.large({ fontSize: fluids.wide });
 
 // Round c3: x-large is 24px at the user's size, as the contrast pass reads it.
-Contrast.large({ fontSize: "x-large" });
+Contrast.large({ fontSize: fluids.xLarge });
 
 // @ts-expect-error -- large is 18px
-Contrast.large({ fontSize: "large" });
+Contrast.large({ fontSize: fluids.large18 });
 
 // @ts-expect-error -- and given as a look of its own (round c3 K2b as written)
 Look.make({ "::file-selector-button": Look.make({ color: "#767676" }) });

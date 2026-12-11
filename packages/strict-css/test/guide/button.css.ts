@@ -34,6 +34,9 @@ const control = Look.merge(
     gap: "2px",
     edge: Forced.edge({ color: "ButtonBorder", inside: true }),
   }),
+  // A button takes focus: what fades it is Focus.shown's, which the build reads in each cell of
+  // focus. A disabled one fades, and takes no input.
+  Focus.shown({ opacity: { rest: 1, [facts.states.disabled]: 0.5 } }),
   Look.make({
     display: "inline-flex",
     alignItems: "center",
@@ -43,7 +46,6 @@ const control = Look.merge(
     minBlockSize: { rest: "auto", [Cond.coarse]: "2.75rem" },
     minInlineSize: { rest: "auto", [Cond.coarse]: "2.75rem" },
     borderRadius: "0.375rem",
-    opacity: { rest: 1, [facts.states.disabled]: 0.5 },
     // A disabled button takes no input: WCAG 2.2 asks no ratio of its label. The build checks
     // every other state against its fill, and the fill against the page.
     contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },

@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import * as Css from "../src/Css.ts";
 import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Refusal from "../src/Refusal.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
+import { animated } from "./animated.ts";
 import { built, h } from "./h.ts";
 import { said, thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -516,8 +518,8 @@ describe("a key the contract refuses, and the tokens it reads", () => {
       "keyframes, which no contract leaves a caller",
       () =>
         make(part, {
-          base: Look.make({
-            animationName: Look.keyframes({ from: { color: open.ink }, to: { color: "#000" } }),
+          base: animated({
+            animationName: Motion.keyframes({ from: { color: open.ink }, to: { color: "#000" } }),
           }),
         }),
       'Recipe.make: base: animationName reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',

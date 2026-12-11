@@ -46,7 +46,13 @@ import type {
   Value,
   ZoomRead,
 } from "./Css.ts";
-import type { Checked as CheckedNumber, CompareNumber, Plain, Proven } from "./internal/decimal.ts";
+import type {
+  Checked as CheckedNumber,
+  CompareNumber,
+  Plain,
+  Proven,
+  Sum,
+} from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
 import type { Hex, Uncanonical } from "./internal/printed.ts";
 import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
@@ -80,24 +86,10 @@ import type { Assigned, Var } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { contentHeld, zoomHeld } from "./internal/access.ts";
-import { framed, isColor, isTinted } from "./internal/branches.ts";
-import { Clash, InvalidValue, shown } from "./internal/errors.ts";
-import {
-  fromFields,
-  heldBy,
-  lookIn,
-  lookOf,
-  merged,
-  narrowed,
-  replaced,
-  without,
-} from "./internal/look.ts";
+import { InvalidValue } from "./internal/errors.ts";
+import { fromFields, heldBy, lookIn, lookOf, merged, replaced, without } from "./internal/look.ts";
 import { markOf } from "./internal/mark.ts";
-import { contentId } from "./internal/names.ts";
-import { putKeyframes, store } from "./internal/registry.ts";
-import { constructedBy, group, kebab, longhand } from "./internal/table.ts";
-import { read, wholeOf, type Single } from "./internal/value.ts";
+import { group } from "./internal/table.ts";
 
 /**
  * What each longhand takes, by its key: the generated table's types. `keyof Look.Props` is every
@@ -587,7 +579,13 @@ type ColorSeq<V> =
 
 // Whether keyframes, or one of a list of them, set a color or a value that carries one: what the
 // keys they set are, and whether a value of them carries a color (`Css.TintRead`).
-type ColoredFrames<V> =
+/**
+ * Whether keyframes, or one of a list of them, set a color or a value that carries one.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ColoredFrames<V> =
   V extends Frames<infer P, infer R>
     ? [Extract<P, ForcedKey>] extends [never]
       ? TintRead extends R
@@ -714,7 +712,7 @@ type AdviceOf<K extends Key, V extends string> = V extends `calc(${string}`
       : V extends `${"rgb" | "rgba" | "hsl" | "hsla" | "oklch" | "color-mix" | "light-dark"}(${string}`
         ? Colored
         : [K] extends ["animationName"]
-          ? ": Look.keyframes makes a value it takes"
+          ? ": Motion.keyframes makes a value it takes"
           : [K, V] extends [GroupName, `${string} ${string}`]
             ? ": a key takes one value. Where CSS takes several, write the longhands"
             : Hint<K> extends ""
@@ -953,7 +951,13 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
       readonly [K in keyof F]-?: {} extends Pick<F, K>
         ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
         : K extends Constructed
-          ? Wrong<`"${K & string}" ${ConstructedBy[K]}`>
+          ? // A part of a view transition times the browser's animation of it, as its rule
+            // does (ViewTransition.make): its animation keys are the document's.
+            E extends `::view-transition${string}`
+            ? K extends `animation${string}`
+              ? CheckedPropertyKey<E, F, K>
+              : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
+            : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
           : K extends "color" | "WebkitTextFillColor"
             ? E extends EngineColored
               ? Wrong<`"${K}" of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
@@ -1047,6 +1051,7 @@ type Narrow =
   | "scrollBehavior"
   | "textDecorationThickness"
   | "WebkitTextStrokeWidth"
+  | "fontSize"
   | TextKey;
 
 // The keys of text: under forced colors `Forced.as` gives them `currentColor` alone, and text by
@@ -1102,7 +1107,74 @@ type Narrowed<K, V> = K extends "opacity"
                 ? [Exclude<Canonical<Leaves<V>>, NoLength | Wide>] extends [never]
                   ? never
                   : "a text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone"
-                : never;
+                : K extends "fontSize"
+                  ? [Unscaled<Leaves<V>>] extends [never]
+                    ? ScaleBranched<V>
+                    : "a text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4)"
+                  : never;
+
+// A leaf of a text size that is no size of a type scale: neither a size, a token whose default
+// is one, nor a keyword every property takes.
+type Unscaled<L> = L extends Wide
+  ? never
+  : L extends { readonly "~Size": string }
+    ? never
+    : L extends Var<"length", string, string, string, infer A>
+      ? string extends A
+        ? L
+        : "sized" extends A
+          ? never
+          : L
+      : L;
+
+// The conditions zoom moves the window across: a width, a height or a density of the window, and
+// a size of a container (SC118's `zoomBranched`).
+type WindowLit =
+  | `${string}@min-width:${string}`
+  | `${string}@min-height:${string}`
+  | `${string}@min-resolution:${string}`
+  | `${string}~min-inline-size(${string}`
+  | `${string}~min-block-size(${string}`;
+
+// Whether branches hold a condition of the window at any depth.
+type ByWindow<V> = V extends Leaf
+  ? false
+  : true extends { readonly [C in keyof V]: C extends WindowLit ? true : ByWindow<V[C]> }[keyof V]
+    ? true
+    : false;
+
+// The number of a size literal in a unit, or never.
+type AmountIn<L, U extends string> = L extends { readonly "~Size": `${infer N}${U}` }
+  ? N extends `${number}`
+    ? N
+    : never
+  : never;
+
+// Whether two sizes are more than 2.5 times apart: 2 × the larger above 5 × the smaller.
+type Apart<A extends string, B extends string> =
+  CompareNumber<Sum<B, B>, Sum<Sum<Sum<A, A>, Sum<A, A>>, A>> extends 1 ? true : false;
+
+// The sizes of one unit across branches of the window more than 2.5 times apart.
+type ApartIn<N extends string> = true extends {
+  readonly [A in N]: { readonly [B in N]: Apart<A, B> }[N];
+}[N]
+  ? true
+  : false;
+
+/**
+ * A text size branched by the window or a container whose sizes of one unit are more than 2.5
+ * times apart: zoom moves the window across the condition, so zoom to 500% may not double the
+ * text (WCAG 2.2 1.4.4, SC118). Sizes of two units, and a fluid's, the build reads in pixels.
+ */
+type ScaleBranched<V> =
+  ByWindow<V> extends true
+    ? true extends
+        | ApartIn<AmountIn<Leaves<V>, "rem">>
+        | ApartIn<AmountIn<Leaves<V>, "px">>
+        | ApartIn<AmountIn<Leaves<V>, "pt">>
+      ? "a text size branched by a width, a height or a density of the window, or a size of a container, draws its branches within 2.5 times of each other: zoom moves the window across the condition, so zoom to 500% may not double the text (WCAG 2.2 1.4.4)"
+      : never
+    : never;
 
 // A leaf written as JavaScript prints it: one that is not is refused by the spelling's sentence,
 // which `One` says after this (round c3: "0.150em" was refused for its thickness).
@@ -1308,7 +1380,7 @@ export type CheckedPart<F> = string extends keyof F
   : [keyof F] extends [never]
     ? Wrong<"a rule sets a property: this one sets none">
     : {
-        readonly [K in keyof F]: K extends Constructed
+        readonly [K in keyof F]: K extends Exclude<Constructed, `animation${string}`>
           ? Wrong<`"${K}" ${ConstructedBy[K]}, on an element`>
           : F[K] extends Leaf
             ? PacedCheck<F, "rest", K>
@@ -2102,7 +2174,13 @@ export const omit: <
 
 // --- Keyframes ----------------------------------------------------------------------------------
 
-type Stop = "from" | "to" | `${number}%`;
+/**
+ * A stop of keyframes: `from`, `to`, or a percentage from 0% to 100%.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Stop = "from" | "to" | `${number}%`;
 
 // A stop is from, to, or 0% to 100% as JavaScript prints the number.
 type IsStop<S> = S extends "from" | "to" | "100%"
@@ -2115,7 +2193,13 @@ type IsStop<S> = S extends "from" | "to" | "100%"
         : false
     : false;
 
-type Frame = {
+/**
+ * A frame of keyframes: a value of each key, and no branch.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Frame = {
   readonly [K in Key]?: Exclude<ValueOf<K>, Value<Kind, string>> | (Value<Kind> & ValueOf<K>);
 };
 
@@ -2197,7 +2281,14 @@ type CheckedFrame<F> = typeof TypeId extends keyof F
 type FrameFill =
   'keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t)';
 
-type CheckedFrames<F> = [keyof F] extends [never]
+/**
+ * What `Motion.keyframes` says of its frames: each stop is from, to or a percentage, and each
+ * frame a value of each key a frame takes.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type CheckedFrames<F> = [keyof F] extends [never]
   ? Wrong<"keyframes have a stop: from, to, or 0% to 100%">
   : {
       readonly [S in keyof F]: IsStop<S> extends true
@@ -2212,11 +2303,13 @@ type CheckedKeys<F> = {
     ? K extends "backgroundColor" | "backgroundImage"
       ? Wrong<`"${K}" in a frame: ${FrameFill}`>
       : Wrong<`"${K}" ${ConstructedBy[K]}`>
-    : K extends Key
-      ? [Narrowed<K, F[K]>] extends [never]
-        ? CheckedFrameKey<F, K>
-        : Wrong<Narrowed<K, F[K]>>
-      : Wrong<`"${K & string}" is not a property`>;
+    : K extends "fontSize"
+      ? Wrong<"keyframes change no text size: the check reads the sizes an element is drawn in. Change it by a condition, with a size of a type scale in each branch">
+      : K extends Key
+        ? [Narrowed<K, F[K]>] extends [never]
+          ? CheckedFrameKey<F, K>
+          : Wrong<Narrowed<K, F[K]>>
+        : Wrong<`"${K & string}" is not a property`>;
 };
 
 // A key of a frame a look takes in a narrow form only is held to it as on the key (`Narrowed`).
@@ -2236,151 +2329,16 @@ type CheckedFrameKey<F, K extends keyof F & Key> = [Overlap<F, K>] extends [neve
 // The tokens the declarations of keyframes read, which a recipe holds as it holds what the key
 // that names them reads, and whether one carries a color (`Css.TintRead`): a shadow carries one
 // by its kind, as the run reads it (`isTinted`).
-type FrameReads<F> = {
+/**
+ * The tokens the declarations of keyframes read, and whether one carries a color.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FrameReads<F> = {
   readonly [S in keyof F]: {
     readonly [K in keyof F[S]]:
       | Extract<ReadsOf<F[S][K]>, TokenRead | TintRead>
       | (Tinted<F[S][K]> extends true ? TintRead : never);
   }[keyof F[S]];
 }[keyof F];
-
-/**
- * Keyframes, as a value of `animationName`. A frame holds values, never branches.
- *
- * @since 0.1.0
- * @category constructors
- */
-export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
-  frames: F & CheckedFrames<F>,
-): Frames<
-  Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>,
-  FrameReads<F>
-> => {
-  const animates = new Set<string>();
-  let colored = false;
-  // SAFETY: `CheckedFrames` holds the frames to more than this says, or is the sentence for
-  // none at all; each is read again below.
-  const written = Object.entries<object | undefined>(frames as never);
-
-  // `from` is 0% and `to` is 100%. Two frames of one stop are both in the rule, and which one a
-  // browser draws is their order.
-  const twin = ["from", "0%"].every((stop) => Object.hasOwn(frames, stop))
-    ? 'a frame for "from" and one for "0%"'
-    : ["to", "100%"].every((stop) => Object.hasOwn(frames, stop))
-      ? 'a frame for "to" and one for "100%"'
-      : undefined;
-
-  if (written.length === 0 || twin !== undefined) {
-    throw new InvalidValue({
-      where: "Look.keyframes",
-      value: twin ?? "keyframes with no stop",
-      takes:
-        twin === undefined
-          ? 'Keyframes have a stop: "from", "to" or a percentage from 0% to 100%.'
-          : "They are one stop: write one.",
-    });
-  }
-
-  const stops = written.map(([stop, frame]) => {
-    // A stop past 100% is no part of an animation: a browser drops the frame.
-    if (
-      !/^(?:from|to|100%|(?:0|[1-9]\d?)(?:\.\d*[1-9])?%)$/.test(stop) ||
-      !Predicate.isObject(frame) ||
-      Object.keys(frame).length === 0
-    ) {
-      throw new InvalidValue({
-        where: "Look.keyframes",
-        value: shown(stop),
-        takes:
-          'A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.',
-      });
-    }
-
-    return {
-      stop,
-      declarations: Object.entries<unknown>({ ...frame }).flatMap(([name, given]) => {
-        // SAFETY: `read` refuses what is no value of the key.
-        const written = given as Single;
-        const where = `Look.keyframes: ${stop}: ${name}`;
-        const own = longhand(name);
-        const shared = own === undefined ? group(name) : undefined;
-        const spec = own ?? shared;
-        const by = constructedBy(name);
-
-        // A frame of a fill or a scheme: the build reads a fill and a scheme as a constructor
-        // writes them, and an animation is none.
-        if (by !== undefined) {
-          throw new InvalidValue({
-            where: "Look.keyframes",
-            value: `the key ${JSON.stringify(name)}`,
-            takes: /^background(?:Color|Image)$/.test(name)
-              ? 'Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).'
-              : `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`,
-          });
-        }
-
-        if (spec === undefined) {
-          throw new InvalidValue({
-            where: "Look.keyframes",
-            value: `the key ${JSON.stringify(name)}`,
-            takes: "It is not a property a look sets.",
-          });
-        }
-
-        if (Predicate.isObject(given) && !Object.hasOwn(given, "tree")) {
-          throw new InvalidValue({
-            where,
-            value: "branches",
-            takes:
-              "A frame holds values, never branches: a condition has no meaning inside an animation.",
-          });
-        }
-
-        const value = read(where, spec, written);
-
-        // A frame draws its value as the key would: generated text and a text size are held
-        // as on the key.
-        if (name === "content") contentHeld(where, written);
-
-        if (name === "fontSize" || name === "zoom" || name === "scale") {
-          zoomHeld(where, written, name);
-        }
-
-        narrowed(where, name, written);
-
-        if (isColor(written) || isTinted(written)) colored = true;
-
-        if (value.reads.length > 0) {
-          throw new InvalidValue({
-            where,
-            value: `a value that reads ${value.reads.join(", ")}`,
-            takes: "A frame reads no fact of a part.",
-          });
-        }
-
-        for (const member of shared?.longhands ?? [name]) animates.add(member);
-
-        return [{ property: kebab(name), value: wholeOf(value) }];
-      }),
-    };
-  });
-
-  const encoding = JSON.stringify(stops);
-  const id = contentId(encoding);
-  const held = store().keyframes.get(id);
-
-  if (held !== undefined && JSON.stringify(held.stops) !== encoding) {
-    throw new Clash({
-      named: `the keyframes ${id}`,
-      first: JSON.stringify(held.stops),
-      second: encoding,
-      hashed: true,
-    });
-  }
-
-  putKeyframes({ id, stops, animates: [...animates], colored });
-
-  // SAFETY: Frames is opaque. Its type holds what the keyframes animate; a field takes the id
-  // back by the key `framed` set.
-  return framed(id) as never;
-};

@@ -20,6 +20,7 @@ import * as Reveal from "../../src/Reveal.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
+import { animated, scaled } from "../animated.ts";
 import { classOf } from "../untyped.ts";
 
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
@@ -336,10 +337,10 @@ describe("Motion under reduced motion (M1, M2, M3, M4)", () => {
   it.each(["chromium", "firefox", "webkit"] as const)(
     "plays keyframes' answer under reduced motion in %s",
     async (engine) => {
-      const slide = Look.keyframes({ from: { translate: "40px" } });
-      const fade = Look.keyframes({ from: { opacity: 0 } });
+      const slide = { from: { translate: "40px" } } as const;
+      const fade = Motion.keyframes({ from: { opacity: 0 } });
 
-      const look = Look.make({
+      const look = animated({
         animationName: Motion.keyframes(slide, { reduced: fade }),
         animationDuration: "100s",
       });
@@ -503,16 +504,16 @@ describe("an animation that flashes (SC117)", () => {
   it.each(["chromium", "firefox", "webkit"] as const)(
     "turns its opacity more than 6 times a second in %s at 200ms, and fewer at 1.6s",
     async (engine) => {
-      const breathe = Look.keyframes({ "50%": { opacity: 0.4 } });
+      const breathe = Motion.keyframes({ "50%": { opacity: 0.4 } });
 
-      const fast = Look.make({
+      const fast = animated({
         animationName: breathe,
         animationDuration: "200ms",
         animationIterationCount: "infinite",
         animationTimingFunction: "linear",
       });
 
-      const slow = Look.make({
+      const slow = animated({
         animationName: breathe,
         animationDuration: "1.6s",
         animationIterationCount: "infinite",
@@ -562,7 +563,9 @@ describe("a text size zoom does not double (SC118)", () => {
   it.each(["chromium", "firefox", "webkit"] as const)(
     "doubles a Css.fluid size at 500%% in %s, in a narrow window and a wide one",
     async (engine) => {
-      const fluid = Look.make({ fontSize: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem") });
+      const fluid = Look.make({
+        fontSize: scaled(Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem")),
+      });
 
       for (const width of [320, 1280, 5120]) {
         const [at, most] = await zoomed(engine, fluid, width);

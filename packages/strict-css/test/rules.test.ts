@@ -20,11 +20,13 @@ import { runningBy } from "../src/internal/makers.ts";
 import { store, withdraw } from "../src/internal/registry.ts";
 import * as Short from "../src/internal/short.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
 import * as ViewTransition from "../src/ViewTransition.ts";
+import { size } from "./animated.ts";
 import { fresh } from "./fresh.ts";
 import { said, thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -365,8 +367,8 @@ describe("FontFace", () => {
       }),
     );
 
-    expect(said(() => untyped(Look.make)({ animationName: inter }))).toMatch(
-      /^animationName: a fontFamily is not taken\./,
+    expect(said(() => untyped(Look.make)({ textAlign: inter }))).toMatch(
+      /^textAlign: a fontFamily is not taken\./,
     );
     expect(rulesOf(Sheet.css(Look.make({ fontFamily: hostile })))).toHaveLength(1);
     expect(Sheet.css()).not.toContain("*{color:red}");
@@ -890,7 +892,7 @@ describe("PositionTry", () => {
       /^PositionTry\.make: insetBlockStart: "1"/,
     );
     expect(said(() => make({}))).toMatch(/It sets a property: give it one, or leave it out\.$/);
-    expect(said(() => make({ animationName: Look.keyframes({ to: { opacity: 0 } }) }))).toMatch(
+    expect(said(() => make({ animationName: Motion.keyframes({ to: { opacity: 0 } }) }))).toMatch(
       /^PositionTry\.make: the key "animationName" is not taken\./,
     );
     // A dashed name with no rule is no fallback.
@@ -909,7 +911,7 @@ describe("Page", () => {
       boxes: {
         "bottom-center": {
           content: Css.content([Css.counter(Css.ident("page"))]),
-          fontSize: "10px",
+          fontSize: size("10px"),
         },
         "top-left-corner": { color: "#102030" },
       },
@@ -978,7 +980,7 @@ describe("Page", () => {
 
 describe("ViewTransition", () => {
   it("writes the name's pseudo-elements, the keyframes they run and the document's opt-in once", () => {
-    const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+    const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
     const hero = ViewTransition.make("rulesHero", {
       navigation: "auto",

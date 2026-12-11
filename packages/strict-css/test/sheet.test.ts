@@ -7,6 +7,7 @@ import * as Css from "../src/Css.ts";
 import * as Forced from "../src/Forced.ts";
 import { groupKey } from "../src/internal/names.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -252,13 +253,15 @@ describe("Token.registered", () => {
     });
 
     const css = Sheet.css(
-      Look.make({
-        rotate: sweep.angle,
-        color: sweep.tint,
-        rowGap: sweep.gap,
-        flexGrow: sweep.share,
-        animationDelay: Css.list(sweep.wait),
-      }),
+      Look.merge(
+        Look.make({
+          rotate: sweep.angle,
+          color: sweep.tint,
+          rowGap: sweep.gap,
+          flexGrow: sweep.share,
+        }),
+        Motion.transitions(Motion.fade("opacity", "1s", "ease", { delay: sweep.wait })),
+      ),
     );
 
     const name = (read: RegExp): string => read.exec(css)?.[1] ?? "none";
@@ -266,7 +269,7 @@ describe("Token.registered", () => {
     const tint = name(/color:var\((--x\w+)\)/);
     const gap = name(/row-gap:var\((--x\w+)\)/);
     const share = name(/flex-grow:var\((--x\w+)\)/);
-    const wait = name(/animation-delay:var\((--x\w+)\)/);
+    const wait = name(/transition-delay:var\((--x\w+)\)/);
 
     expect(css).toContain(`@property ${angle}{syntax:"<angle>";inherits:true;initial-value:0deg}`);
     expect(css).toContain(

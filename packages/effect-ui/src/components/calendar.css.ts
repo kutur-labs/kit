@@ -4,6 +4,7 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
@@ -96,10 +97,10 @@ export const heading = Recipe.make(free, {
 // view no value for it, so the arrow dims on the attribute.
 const stepLook = Look.merge(
   corner.item,
+  // A month's arrow disabled at the end of the range fades: it takes no input (S4).
+  Focus.shown({ opacity: { [Cond.disabled]: 0.5 } }),
   Look.make({
     gridRowStart: 1,
-    // A month's arrow disabled at the end of the range fades: it takes no input (S4).
-    opacity: { [Cond.disabled]: 0.5 },
     contrast: { [Cond.disabled]: Contrast.inactive },
     pointerEvents: { [Cond.disabled]: "none" },
   }),
@@ -198,6 +199,8 @@ export const dayLook = Look.merge(
       // Under forced colors a picked day is a selected item: HighlightText on Highlight.
       forced: { rest: Forced.pair("canvas"), [is.selected]: Forced.pair("highlight") },
     }),
+    // A disabled day fades: it takes no input.
+    Focus.shown({ opacity: { [Cond.disabled]: 0.5 } }),
     Look.make({
       boxSizing: "border-box",
       position: "relative",
@@ -221,7 +224,6 @@ export const dayLook = Look.merge(
         [Cond.disabled]: "default",
         [Cond.and(is.unavailable, Cond.not(Cond.disabled))]: "not-allowed",
       },
-      opacity: { [Cond.disabled]: 0.5 },
       // A disabled day takes no input: WCAG 2.2 asks no ratio of its number.
       contrast: { [Cond.disabled]: Contrast.inactive },
       // Today is set by its weight and a dot under its number, so a fill means only the pointer

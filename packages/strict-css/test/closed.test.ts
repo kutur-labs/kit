@@ -12,6 +12,7 @@ import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
+import { size } from "./animated.ts";
 import { fresh } from "./fresh.ts";
 import { said, thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -89,20 +90,29 @@ describe("a value below 0", () => {
     expect(drawn("fontStretch", "75%")).toBe("font-stretch:75%");
   });
 
-  it("is taken where the engines read one: a margin, an inset, a delay", () => {
+  // A negative delay of an animation is read by the engines, and refused by Motion.animate: it
+  // starts the run between two stops (test/access.test.ts).
+  it("is taken where the engines read one: a margin, an inset", () => {
     expect(drawn("marginBlockStart", "-5px")).toBe("margin-block-start:-5px");
     expect(drawn("insetInlineStart", "-5px")).toBe("inset-inline-start:-5px");
-    expect(drawn("animationDelay", "-1s")).toBe("animation-delay:-1s");
-    expect(drawn("animationDelay", Css.list("-1s", "0s"))).toBe("animation-delay:-1s,0s");
   });
 
-  it("is refused of a duration, as text and as one of several", () => {
-    expect(drawn("animationDuration", "-1s")).toBe(
+  it("is refused of a duration, alone and in a list of animations", () => {
+    const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+    const animate = untyped(Motion.animate);
+
+    expect(said(() => Motion.animations(animate(fade, { duration: "-1s" })))).toBe(
       'animationDuration: "-1s" is not taken. It takes 0 or more.',
     );
-    expect(drawn("animationDuration", Css.list("1s", "-2s"))).toBe(
-      'animationDuration: "-2s" is not taken. It takes 0 or more.',
-    );
+    expect(
+      said(() =>
+        Motion.animations(
+          Motion.animate(fade, { duration: "1s" }),
+          animate(fade, { duration: "-2s" }),
+        ),
+      ),
+    ).toBe('animationDuration: "-2s" is not taken. It takes 0 or more.');
   });
 });
 
@@ -267,7 +277,6 @@ describe("a pseudo-element", () => {
     // Keys whose kinds or keywords change no plain element, measured with a value an engine
     // reads that is not the initial one (scripts/engine-values.ts, `measuredWith`).
     ...["::selection", "::target-text", "::spelling-error", "::grammar-error"].flatMap((pseudo) => [
-      [pseudo, "animationName", "none"],
       [pseudo, "scrollbarColor", "auto"],
       [pseudo, "objectViewBox", "none"],
       [pseudo, "boxReflect", "none"],
@@ -315,7 +324,7 @@ describe("a pseudo-element", () => {
         Look.make({ textDecorationLine: "underline" }),
       ),
       "::first-line": { fontVariantCaps: "small-caps", letterSpacing: "1px" },
-      "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: "32px" },
+      "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: size("32px") },
       "::placeholder": { color: "#808080", opacity: 0.5 },
       "::backdrop": Look.merge(
         Surface.decor({ fill: "#000000" }),
@@ -560,7 +569,7 @@ describe("the keywords every property takes", () => {
     (word) => {
       expect(drawn("display", word)).toBe(`display:${word}`);
       expect(drawn("inlineSize", word)).toBe(`inline-size:${word}`);
-      expect(drawn("animationName", word)).toBe(`animation-name:${word}`);
+      expect(drawn("willChange", word)).toBe(`will-change:${word}`);
     },
   );
 
@@ -653,10 +662,16 @@ describe("a physical keyword", () => {
       sentence("Css.scroll", "x", "inline"),
     );
     expect(thrown(() => untyped(Css.view)("y"))).toBe(sentence("Css.view", "y", "block"));
-    expect(drawn("animationTimeline", Css.scroll("root", "inline"))).toBe(
-      "animation-timeline:scroll(root inline)",
-    );
-    expect(drawn("animationTimeline", Css.view("inline"))).toBe("animation-timeline:view(inline)");
+
+    const timed = (timeline: Css.Value<"timeline", never>) =>
+      Sheet.css(
+        Motion.animations(
+          Motion.animate(Motion.keyframes({ from: { opacity: 0 } }), { duration: "1s", timeline }),
+        ),
+      );
+
+    expect(timed(Css.scroll("root", "inline"))).toContain("animation-timeline:scroll(root inline)");
+    expect(timed(Css.view("inline"))).toContain("animation-timeline:view(inline)");
   });
 
   it("takes a sequence of flow-relative sides alone", () => {

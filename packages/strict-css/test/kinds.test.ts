@@ -13,6 +13,7 @@ import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
+import { animated } from "./animated.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
@@ -73,10 +74,10 @@ describe("a design system's looks", () => {
 
   it("a skeleton that shimmers", () => {
     // A fill's keys are a Surface's: no keyframes write them (S1, S7). The band moves instead.
-    const shimmer = Look.keyframes({
+    const shimmer = {
       from: { translate: Css.xy("-100%", 0) },
       to: { translate: Css.xy("100%", 0) },
-    });
+    } as const;
 
     const skeleton = Look.merge(
       Surface.decor({
@@ -84,7 +85,7 @@ describe("a design system's looks", () => {
         size: Css.xy("200%", "100%"),
         repeat: "no-repeat",
       }),
-      Look.make({
+      animated({
         animationName: Motion.keyframes(shimmer, { reduced: "none" }),
         animationDuration: "1.5s",
         animationIterationCount: "infinite",
@@ -96,13 +97,13 @@ describe("a design system's looks", () => {
     expect(css).toContain("background-size:200% 100%");
     expect(css).toContain("background-repeat:no-repeat");
     expect(css).toMatch(/@keyframes \w+\{from\{translate:-100% 0\}to\{translate:100% 0\}\}/);
-    expect(thrown(() => untyped(Look.keyframes)({ from: { backgroundPosition: "0 0" } }))).toMatch(
-      /the key "backgroundPosition" is not taken\. It is written by a Surface/,
-    );
+    expect(
+      thrown(() => untyped(Motion.keyframes)({ from: { backgroundPosition: "0 0" } })),
+    ).toMatch(/the key "backgroundPosition" is not taken\. It is written by a Surface/);
     // Round c3: a row that flashes yellow as it updates was sent to a Surface, which a frame
     // takes none of.
-    expect(thrown(() => untyped(Look.keyframes)({ from: { backgroundColor: "#fef08a" } }))).toBe(
-      'InvalidValue Look.keyframes: the key "backgroundColor" is not taken. Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).',
+    expect(thrown(() => untyped(Motion.keyframes)({ from: { backgroundColor: "#fef08a" } }))).toBe(
+      'InvalidValue Motion.keyframes: the key "backgroundColor" is not taken. Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).',
     );
   });
 

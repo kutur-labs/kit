@@ -19,6 +19,7 @@ import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -651,7 +652,18 @@ const fn =
     const made = untyped(CustomFunction.make)(given, kind, () => sample);
     const args = parameter === undefined ? {} : { a: kinds[parameter][2] };
 
-    return Sheet.css(untyped(Look.make)({ [key]: untyped(CustomFunction.call)(made, args) }));
+    const value = untyped(CustomFunction.call)(made, args);
+
+    // A time is an animation's duration, which Motion.animate writes.
+    return Sheet.css(
+      key === "animationDuration"
+        ? Motion.animations(
+            untyped(Motion.animate)(Motion.keyframes({ from: { opacity: 0 } }), {
+              duration: value,
+            }),
+          )
+        : untyped(Look.make)({ [key]: value }),
+    );
   };
 
 const customFunction = at("@function", {

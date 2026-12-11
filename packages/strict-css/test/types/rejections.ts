@@ -243,7 +243,11 @@ const quiet = Look.merge(control.disabled, Look.make({ cursor: "default" }));
 holds<
   Equal<
     Look.FieldsOf<typeof quiet>,
-    { readonly opacity: 0.5; readonly pointerEvents: "none"; readonly cursor: "default" }
+    {
+      readonly opacity: Focus.Shown<0.5>;
+      readonly pointerEvents: "none";
+      readonly cursor: "default";
+    }
   >
 >();
 

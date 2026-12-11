@@ -19,6 +19,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import * as TypeScale from "@kutur-kit/strict-css/TypeScale";
 
 import { coarse, dense } from "./conds.css.ts";
 
@@ -80,9 +81,22 @@ export const tone = Token.vars("effectUiTone", { base: palette.fg, on: palette.b
  * icon beside it share, and its share of `corners.radius`. A control with no size takes the one
  * around it, so a field's label, control and caption agree, and `md` on a bare page.
  */
+/**
+ * The sizes text is drawn at: running text from xs to xl, and the text of a large control, between
+ * md and lg. A text size is one of these, or a token whose default is one (`box.font`).
+ */
+export const textSize = TypeScale.make({
+  xs: "0.75rem",
+  sm: "0.8125rem",
+  md: "0.875rem",
+  control: "0.9375rem",
+  lg: "1rem",
+  xl: "1.125rem",
+});
+
 export const box = Token.vars("effectUiBox", {
   height: "2.25rem",
-  font: "0.875rem",
+  font: textSize.md,
   line: "1.125rem",
   corner: 1,
 });
@@ -324,12 +338,8 @@ export const size = {
 /** An icon's box: the line of the text beside it. */
 export const glyph = "1lh";
 
+/** The lines and weights of running text; its sizes are `textSize`'s. */
 export const font = {
-  xs: "0.75rem",
-  sm: "0.8125rem",
-  md: "0.875rem",
-  lg: "1rem",
-  xl: "1.125rem",
   // One line of each size of running text. A control's line is its size's, `box.line`.
   lineXs: "1rem",
   lineSm: "1.125rem",

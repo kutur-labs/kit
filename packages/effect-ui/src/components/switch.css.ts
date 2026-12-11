@@ -1,6 +1,7 @@
 // A style module: the track of a Switch and the thumb inside it, a recipe each.
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
@@ -14,7 +15,7 @@ import { moves, palette, pill, shadow, time, tone } from "../design/tokens.css.t
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
 // compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
 // fall below 4.5:1, and the build reads each export as an element.
-const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEvents: "none" }));
 
 // A control that takes no input: WCAG 2.2 asks no ratio of it, and its opacity is read so.
 const inactive = Look.make({ contrast: Contrast.inactive });

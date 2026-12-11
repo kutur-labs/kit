@@ -108,6 +108,15 @@ const keysRead = new Set([
   "contrast",
   "on",
   "surface",
+  // How an element shows its focus, and what Focus.shown writes, read in each cell of focus
+  // where the element keeps the browser's ring (SC122). A recipe's own ring is not read in its
+  // rows yet: its outline keys are not kept here (keys/SPEC.md, "Found, not closed").
+  "focus",
+  "clipPath",
+  "maskImage",
+  "translate",
+  "rotate",
+  "offsetPath",
 ]);
 
 const placeholder = "::placeholder.";
@@ -1698,10 +1707,11 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const facet = fieldAt("focus")?.branches[0]?.value[0];
 
-  if (
-    regionOf(app, row) !== undefined ||
-    !(facet === "ring" || facet === "inside" || facet === "within")
-  ) {
+  if (regionOf(app, row) !== undefined) return;
+
+  if (!(facet === "ring" || facet === "inside" || facet === "within")) {
+    if (facet === undefined) readShown(app, row, verdicts);
+
     return;
   }
 
@@ -1723,6 +1733,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
       "WebkitTextFillColor",
       "clipPath",
       "maskImage",
+      "contrast",
       ...hidingKeys,
     ].map(fieldAt),
   );
@@ -1760,6 +1771,86 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
 
     if (cell.has("@forced-colors")) readRingForced(ring, cell);
     else readRingCell(ring, cell);
+  }
+};
+
+// What hides the browser's ring beside what hides any ring (`ringHidden`), or `undefined`: a clip
+// or a mask cuts it, as Firefox draws it inside the clip (round c1 F1), and a turn out of the
+// plane and a motion path place it where the build does not read.
+const shownAway = (say: (id: string) => string | undefined): string | undefined => {
+  const clip = say("clipPath");
+  const mask = say("maskImage");
+  const turn = say("rotate");
+  const path = say("offsetPath");
+
+  if (clip !== undefined && clip !== "none") {
+    return `clipped by clipPath ${clip}, which cuts the browser's ring around it`;
+  }
+
+  if (mask !== undefined && mask !== "none") {
+    return `masked by maskImage ${mask}, which cuts the browser's ring around it`;
+  }
+
+  if (turn !== undefined && !/^(?:none|-?\d*\.?\d+(?:deg|turn|rad|grad)|0)$/.test(turn.trim())) {
+    return `turned by rotate ${turn}, out of the plane or by an angle the build cannot read`;
+  }
+
+  return path !== undefined && path !== "none"
+    ? `moved along offsetPath ${path}, which the build does not read`
+    : undefined;
+};
+
+/**
+ * An element that takes focus and keeps the browser's ring, given keys that hide or move it by
+ * `Focus.shown` (the only way an element that takes focus is given them): read in each cell of
+ * its focus as a ring a constructor draws is (`ringHidden`). A clip or a mask of it cuts the
+ * browser's ring, which Firefox draws inside the clip (round c1 F1); a turn out of the plane and
+ * a motion path place it where the build does not read (SC122).
+ */
+const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
+  if (![...row.slots.values()].some((slot) => slot.shown === true)) return;
+
+  const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
+  const shownKeys = [...hidingKeys, "rotate", "clipPath", "offsetPath", "maskImage", "contrast"];
+  const fields = fieldsOf(shownKeys.map(fieldAt));
+
+  const atoms = [
+    ...new Set(
+      [
+        ...fields.flatMap((field) => field.branches.flatMap((branch) => branch.lits)),
+        ":focus-visible",
+      ].map(atomOf),
+    ),
+  ].sort();
+
+  for (const cell of cellsOf(atoms)) {
+    if (![...cell].some((literal) => focusLiterals.has(literal))) continue;
+
+    const base: Scope = { store: app.store, cell, own: new Map(), env: () => undefined };
+
+    // The keys Focus.shown wrote, and the row's statement of a disabled cell: a place in the
+    // flow (an inset, a margin) of an element that keeps the browser's ring is the types' to
+    // bound (`Drawing.Displaces`).
+    const say = (id: string): string | undefined => {
+      if (id !== "contrast" && row.slots.get(id)?.shown !== true) return undefined;
+
+      const tree = pick(fieldAt(id), cell);
+
+      return tree === undefined ? undefined : known(() => resolved(base, tree));
+    };
+
+    const hidden = ringHidden("ring", cell, say) ?? shownAway(say);
+
+    if (hidden === undefined) continue;
+
+    const at = shownKeys.find((id) => row.slots.get(id)?.shown === true && say(id) !== undefined);
+
+    verdicts.unseen.push({
+      row,
+      branch: cellText(cell),
+      issue: `the element takes focus and keeps the browser's ring, and is ${hidden}, so neither is seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.`,
+      field: at === undefined ? undefined : fieldAt(at),
+    });
   }
 };
 
@@ -2072,12 +2163,16 @@ const leastFactor = 0.5;
 // it is (round c1 F3; round c2 N9 to N11, N20; round c3 F4, F9: no ring pixel in Chromium,
 // Firefox and WebKit).
 const ringHidden = (
-  ring: RingRead,
+  facet: RingRead["facet"],
   cell: Cell,
   say: (id: string) => string | undefined,
 ): string | undefined => {
   const opacity = say("opacity");
-  const disabled = [...cell].some((literal) => literal.includes("disabled"));
+
+  // A disabled cell: of a condition of it, or one the row states Contrast.inactive in (S15: the
+  // element is disabled there, as a recipe's case that disables it says).
+  const disabled =
+    [...cell].some((literal) => literal.includes("disabled")) || say("contrast") === "inactive";
 
   if (opacity !== undefined && (Number(opacity) === 0 || (!disabled && Number(opacity) !== 1))) {
     return `of opacity ${opacity}`;
@@ -2095,7 +2190,7 @@ const ringHidden = (
 
   const empty = ["inlineSize", "blockSize"].find((id) => lengthOf(say(id) ?? "auto") === 0);
 
-  if (ring.facet === "inside" && clipped && empty !== undefined) {
+  if (facet === "inside" && clipped && empty !== undefined) {
     return `of ${empty} 0 whose overflow is hidden`;
   }
 
@@ -2152,7 +2247,7 @@ const ringUnseen = (
   ringTree: Tree,
   say: (id: string) => string | undefined,
 ): boolean => {
-  const hidden = ringHidden(ring, cell, say);
+  const hidden = ringHidden(ring.facet, cell, say);
 
   if (hidden === undefined) return false;
 

@@ -48,6 +48,7 @@ import {
   shadow,
   size,
   space,
+  textSize,
   time,
   tone,
   type,
@@ -102,9 +103,14 @@ export const tones = {
 };
 
 export const sizes = {
-  sm: Token.theme(box, { height: "1.75rem", font: font.sm, line: "1rem", corner: 0.75 }),
-  md: Token.theme(box, { height: "2.25rem", font: font.md, line: "1.125rem", corner: 1 }),
-  lg: Token.theme(box, { height: "2.75rem", font: "0.9375rem", line: "1.25rem", corner: 1.25 }),
+  sm: Token.theme(box, { height: "1.75rem", font: textSize.sm, line: "1rem", corner: 0.75 }),
+  md: Token.theme(box, { height: "2.25rem", font: textSize.md, line: "1.125rem", corner: 1 }),
+  lg: Token.theme(box, {
+    height: "2.75rem",
+    font: textSize.control,
+    line: "1.25rem",
+    corner: 1.25,
+  }),
 };
 
 // --- Corners, outlines and the focus ring ------------------------------------------------------
@@ -116,8 +122,9 @@ const rounded = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
 const cornered = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
   Look.merge(rounded(round, smooth), Look.make({ cornerShape: radius.curve }));
 
-// A control that takes no input, by opacity, and what its colors draw then.
-const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+// A control that takes no input, by opacity, and what its colors draw then. A control takes focus,
+// so what fades it is `Focus.shown`'s, which the build reads in each cell of focus.
+const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEvents: "none" }));
 
 const inactive = Look.make({ contrast: Contrast.inactive });
 
@@ -207,6 +214,8 @@ export const control = {
   base: Look.merge(
     cornered(radius.control, radius.controlSmooth),
     target,
+    // A press shrinks the control a little, and focus draws it whole.
+    Focus.shown({ scale: { [pressed]: { rest: 0.98, [focused]: "none" } } }),
     Look.make({
       boxSizing: "border-box",
       display: "inline-flex",
@@ -229,7 +238,6 @@ export const control = {
       textWrapMode: "nowrap",
       cursor: "pointer",
       userSelect: "none",
-      scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
       position: "relative",
     }),
     // The fill fades under reduced motion too; the press's scale does not move there.
@@ -324,7 +332,7 @@ const fieldEdge = Look.merge(
 // does, at the text's weight, and at a size Safari on a phone does not zoom the page into.
 const fieldText = Look.make({
   paddingInline: size.cap,
-  fontSize: { rest: box.font, [coarse]: Css.max("1rem", box.font) },
+  fontSize: { rest: box.font, [coarse]: textSize.lg },
   fontWeight: type.text,
 });
 
@@ -447,7 +455,7 @@ const raised = Look.merge(
     borderStyle: "none",
     boxShadow: shadow.popup,
     fontFamily: type.sans,
-    fontSize: font.md,
+    fontSize: textSize.md,
     lineHeight: font.lineMd,
   }),
 );
@@ -607,7 +615,7 @@ export const text = {
   title: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.xl,
+    fontSize: textSize.xl,
     fontWeight: font.semibold,
     letterSpacing: font.tight,
     lineHeight: font.lineXl,
@@ -617,7 +625,7 @@ export const text = {
     marginBlock: 0,
     marginInline: 0,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.quiet,
     lineHeight: font.lineMd,
     textWrapStyle: "pretty",
@@ -860,7 +868,7 @@ export const page = {
   body: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.md,
+    fontSize: textSize.md,
     lineHeight: font.lineMd,
   }),
 };
@@ -926,20 +934,14 @@ const arrowInset = Css.minus("100%", Css.times(arrowSize, 0.5));
 
 // The entry of a popup effect/ui/kit shows with no transition status: from `gone`'s look to its
 // own. Under reduced motion it fades at its open scale.
-const fade = Look.keyframes({ from: { opacity: 0 } });
+const fade = Motion.keyframes({ from: { opacity: 0 } });
 
-const appear = Motion.keyframes(Look.keyframes({ from: { opacity: 0, scale: 0.96 } }), {
-  reduced: fade,
-});
+const appear = Motion.keyframes({ from: { opacity: 0, scale: 0.96 } }, { reduced: fade });
 
 export const popup = {
   // A tooltip's label and a date picker's popup play this as their popover shows; `gone` is
   // the exit.
-  appears: Look.make({
-    animationDuration: time.fast,
-    animationName: appear,
-    animationTimingFunction: time.out,
-  }),
+  appears: Motion.animations(Motion.animate(appear, { duration: time.fast, easing: time.out })),
   // While such a popup is closed: the look it leaves to.
   gone: Look.merge(
     Look.make({ opacity: 0, scale: { rest: 0.96, [reduced]: "none" } }),
@@ -963,7 +965,7 @@ export const popup = {
   title: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: font.semibold,
     lineHeight: font.lineMd,
   }),
@@ -971,14 +973,14 @@ export const popup = {
     marginBlock: 0,
     marginInline: 0,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.quiet,
     lineHeight: font.lineMd,
     textWrapStyle: "pretty",
   }),
   // A change effect/ui/kit marks as instant, such as a popup opened from the keyboard or closed
   // with Escape, skips the fade.
-  instant: Look.merge(Look.make({ animationDuration: "0s" }), Motion.transitions.none),
+  instant: Look.merge(Motion.animations.none, Motion.transitions.none),
   arrow: Look.merge(
     Surface.decor({ fill: "inherit" }),
     Look.make({
@@ -1037,14 +1039,11 @@ export const arrows = {
 
 // --- Bars --------------------------------------------------------------------------------------
 
-const breathe = Look.keyframes({ "50%": { opacity: 0.4 } });
+const breathe = Motion.keyframes({ "50%": { opacity: 0.4 } });
 
 // Under reduced motion the bar breathes in place of the sweep.
 const sweep = Motion.keyframes(
-  Look.keyframes({
-    from: { marginInlineStart: "-40%" },
-    to: { marginInlineStart: "100%" },
-  }),
+  { from: { marginInlineStart: "-40%" }, to: { marginInlineStart: "100%" } },
   { reduced: breathe },
 );
 
@@ -1088,13 +1087,16 @@ export const bar = {
     // effect/ui/kit writes the indicator's `width` inline: the physical name.
     Motion.transitions(Motion.move("width", moves.slow, time.out)),
   ),
-  sweeping: Look.make({
-    inlineSize: { rest: "40%", [reduced]: "100%" },
-    animationDuration: { rest: "1.6s", [reduced]: "2.4s" },
-    animationIterationCount: "infinite",
-    animationName: sweep,
-    animationTimingFunction: "ease-in-out",
-  }),
+  sweeping: Look.merge(
+    Look.make({ inlineSize: { rest: "40%", [reduced]: "100%" } }),
+    Motion.animations(
+      Motion.animate(sweep, {
+        duration: { rest: "1.6s", [reduced]: "2.4s" },
+        iterations: "infinite",
+        easing: "ease-in-out",
+      }),
+    ),
+  ),
 };
 
 // --- Rules -------------------------------------------------------------------------------------
@@ -1171,7 +1173,7 @@ export const frame = {
       borderStyle: "none",
       boxShadow: layers.edge,
       fontFamily: type.sans,
-      fontSize: { rest: box.font, [coarse]: Css.max("1rem", box.font) },
+      fontSize: { rest: box.font, [coarse]: textSize.lg },
       fontWeight: type.text,
       lineHeight: box.line,
       cursor: "text",
@@ -1282,11 +1284,11 @@ export const disclosure = {
       Look.merge(ring, control.base, tones.neutral, fills.ghost),
       Look.merge(
         caps.end,
+        Focus.shown({ scale: "none" }),
         Look.make({
           justifyContent: "space-between",
           paddingBlock: size.cap,
           textWrapMode: "wrap",
-          scale: "none",
         }),
       ),
     ),

@@ -27,6 +27,7 @@ import { markOf } from "../src/internal/mark.ts";
 import { constructed, group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
 import { isComposed, kindOf } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -303,10 +304,11 @@ const owed = (name: string, value: Written): Written | Readonly<Record<string, W
 
 // The keys a constructor writes past what a look takes, and those a look takes in a narrow form
 // alone (a Surface's fill and scheme, an opacity, a filter, a blend, a decoration's thickness, a
-// stroke of text): each is held to the table as the constructor writes it, which is what the run
-// reads of it.
+// stroke of text, a size of a type scale): each is held to the table as the constructor writes
+// it, which is what the run reads of it.
 const written: ReadonlySet<string> = new Set([
   ...Object.keys(constructed),
+  "fontSize",
   "opacity",
   "filter",
   "backdropFilter",
@@ -363,7 +365,7 @@ describe("every key of the table", () => {
       fresh();
 
       // Made in this store: keyframes the store does not hold count as moving.
-      const frames = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+      const frames = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
       const wrong: Array<string> = [];
 
       for (const row of made.rows.filter((one) => one.name.toLowerCase().startsWith(letter))) {
@@ -390,7 +392,7 @@ describe("every key of the table", () => {
   );
 
   it("is set more than four thousand times by those tests", () => {
-    const frames = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+    const frames = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
     const values = made.rows.flatMap((row) => {
       const spec = longhand(row.name);

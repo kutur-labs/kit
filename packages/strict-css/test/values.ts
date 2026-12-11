@@ -7,6 +7,7 @@ import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Surface from "../src/Surface.ts";
+import { animated } from "./animated.ts";
 
 /** One property, a look that sets it, and the declaration the stylesheet has for it. */
 export interface Case {
@@ -80,7 +81,7 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "animation-timing-function",
-    look: Look.make({ animationTimingFunction: Css.linear(0, [0.25, "75%"], 1) }),
+    look: animated({ animationTimingFunction: Css.linear(0, [0.25, "75%"], 1) }),
     declared: "linear(0,.25 75%,1)",
   },
   {
@@ -152,7 +153,7 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "animation-range-start",
-    look: Look.make({ animationRangeStart: Css.range("entry", "25%") }),
+    look: animated({ animationRangeStart: Css.range("entry", "25%") }),
     declared: "entry 25%",
   },
   {

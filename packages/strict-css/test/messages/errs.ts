@@ -9,7 +9,6 @@ import { flow, pipe } from "effect";
 import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
-import * as Contrast from "../../src/Contrast.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as Drawing from "../../src/Drawing.ts";
@@ -27,6 +26,7 @@ import * as Recipe from "../../src/Recipe.ts";
 import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button } from "../app/components/button.ts";
@@ -39,6 +39,11 @@ import { color, palette, shadow, tone } from "../app/tokens.css.ts";
 import * as Text from "../guide/text.ts";
 
 declare const h: Html.H<never>;
+
+// Keyframes a statement below runs, and a type scale whose sizes it draws text at.
+const errsRun = Motion.keyframes({ from: { opacity: 0 } });
+
+const errsType = TypeScale.make({ body: "1rem", display: "3rem" });
 
 declare const text: string;
 
@@ -480,7 +485,7 @@ Style.on(h, "path", card).attrs({ style: "color: red" });
 Style.on(h, "svg", card).forward((node) => node);
 
 // expect: "animationDuration" does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
-Look.make({ animationDuration: "150" });
+Motion.animate(errsRun, { duration: "150" });
 
 // expect: the share is a number from 0 to 100
 Css.mix("#000", 120, "#fff");
@@ -581,22 +586,22 @@ Look.make({ fontWeight: 1001 });
 Look.make({ gridColumnStart: 0 });
 
 // expect: "opacity" takes no number above 1
-Look.keyframes({ to: { opacity: 2 } });
+Motion.keyframes({ to: { opacity: 2 } });
 
 // expect: "color": "#nothex" is no hex color
-Look.keyframes({ to: { color: "#nothex" } });
+Motion.keyframes({ to: { color: "#nothex" } });
 
 // expect: this key and another of this frame set one longhand: write the longhands
-Look.keyframes({ from: { paddingInline: 0, paddingInlineStart: "1rem" } });
+Motion.keyframes({ from: { paddingInline: 0, paddingInlineStart: "1rem" } }, { reduced: "none" });
 
 // expect: "150%" is no stop: from, to, or 0% to 100%
-Look.keyframes({ "150%": { opacity: 1 } });
+Motion.keyframes({ "150%": { opacity: 1 } });
 
 // expect: "-10%" is no stop: from, to, or 0% to 100%
-Look.keyframes({ "-10%": { opacity: 0 } });
+Motion.keyframes({ "-10%": { opacity: 0 } });
 
 // expect: "5.0%" is no stop: from, to, or 0% to 100%
-Look.keyframes({ "5.0%": { opacity: 0 } });
+Motion.keyframes({ "5.0%": { opacity: 0 } });
 
 // --- Conditions held to their constructors ------------------------------------------------------
 
@@ -858,16 +863,16 @@ Part.make(Part.noFacts, { tokens: [fixedSpace] });
 Look.make({ "::before": {} });
 
 // expect: keyframes have a stop: from, to, or 0% to 100%
-Look.keyframes({});
+Motion.keyframes({});
 
 // expect: a stop sets a property: this one sets none
-Look.keyframes({ from: {} });
+Motion.keyframes({ from: {} });
 
 // expect: "from" and "0%" are one stop: write one
-Look.keyframes({ from: { opacity: 0 }, "0%": { opacity: 1 } });
+Motion.keyframes({ from: { opacity: 0 }, "0%": { opacity: 1 } });
 
 // expect: "to" and "100%" are one stop: write one
-Look.keyframes({ to: { opacity: 0 }, "100%": { opacity: 1 } });
+Motion.keyframes({ to: { opacity: 0 }, "100%": { opacity: 1 } });
 
 // expect: this contract was widened to Part.Any: its facts are not known, so nothing can be held to it
 Recipe.make(anyPart, { base: Look.empty });
@@ -959,7 +964,7 @@ Look.make({ inlineSize: ".5rem" });
 Look.make({ inlineSize: " 1px" });
 
 // expect: "animationDuration": "0x10ms" is not a number as JavaScript prints it
-Look.make({ animationDuration: "0x10ms" });
+Motion.animate(errsRun, { duration: "0x10ms" });
 
 // expect: "inlineSize" does not take "Infinitypx"
 Look.make({ inlineSize: "Infinitypx" });
@@ -1132,9 +1137,11 @@ Recipe.make(shut, { base: Token.theme(ownGroup, { ink: openGroup.ink }) });
 // read.
 // expect: a key this contract refuses a caller reads these token groups, which an element around can set
 Recipe.make(shut, {
-  base: Look.make({
-    animationName: Look.keyframes({ from: { opacity: 0 }, to: { color: openGroup.ink } }),
-  }),
+  base: Motion.animations(
+    Motion.animate(Motion.keyframes({ from: { opacity: 0 }, to: { color: openGroup.ink } }), {
+      duration: "1s",
+    }),
+  ),
 });
 
 // A token the look themes reads what it is themed to: the group is listed, and the value it is
@@ -1390,8 +1397,8 @@ Look.make({ inlineSize: "clamp(1rem, 2vw, 3rem)" });
 // expect: "color" does not take "var(--mine)": a custom property is a token, made by Token.vars and read by its name
 Look.make({ color: "var(--mine)" });
 
-// expect: "animationName" does not take "spin": Look.keyframes makes a value it takes
-Look.make({ animationName: "spin" });
+// expect: Motion.animate runs keyframes Motion.keyframes made, or "none"
+Motion.animate("spin", { duration: "1s" });
 
 // expect: "borderRadius" does not take "0.5rem 0.5rem 0 0": a key takes one value. Where CSS takes several, write the longhands
 Look.make({ borderRadius: "0.5rem 0.5rem 0 0" });
@@ -1490,7 +1497,7 @@ Part.override(
 // --- Every longhand, lists and sequences --------------------------------------------------------
 
 // expect: "animationDirection" takes a list of its own values, and one of these is none
-Look.make({ animationDirection: Css.list("normal", "sideways") });
+Motion.animate(errsRun, { duration: "1s", direction: Css.list("normal", "sideways") });
 
 // expect: "columnCount" takes no list of values
 Look.make({ columnCount: Css.list(2, 3) });
@@ -1537,7 +1544,7 @@ Look.make({ containIntrinsicBlockSize: "5%" });
 Look.make({ maskSize: "-5px" });
 
 // expect: "animationDuration" takes no value below 0
-Look.make({ animationDuration: "-1s" });
+Motion.animate(errsRun, { duration: "-1s" });
 
 // expect: "fontStretch" takes no value below 0
 Look.make({ fontStretch: "-5%" });
@@ -1584,7 +1591,7 @@ Look.make({ insetInlineStart: Css.anchor("bottom") });
 // expect: Css.anchorSize: "width" is physical. Write "inline" or "block", which follows the flow, as an inset does
 Look.make({ inlineSize: Css.anchorSize("width") });
 
-// expect: "fontSize" reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins
+// expect: a text size is a size of a type scale
 Look.make({ fontSize: Css.anchorSize("inline") });
 
 // expect: no browser applies "inlineSize" to ::marker
@@ -1722,26 +1729,17 @@ Css.named("redd");
 
 // --- Lists a browser reads side by side ---------------------------------------------------------
 
-const listFade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const listFade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const listRise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+// A look's animations are one list (Motion.animations): no look names keyframes another times.
+// expect: "animationDuration" is written by Motion.animations(Motion.animate(keyframes, { duration, delay, easing, iterations, direction, fill })), so the build knows every stop it plays and when it starts
+Look.make({ animationDuration: Css.list("1s", "2s", "3s") });
 
-declare const someTimes: Css.List<"1s" | "2s">;
-
-// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and these are not of one length: each has as many values as "animationName", or is one value for every one of them
-Look.make({
-  animationName: Css.list(listFade, listRise),
-  animationDuration: Css.list("1s", "2s", "3s"),
-});
-
-// expect: "animationDelay": a browser reads the lists beside "animationName" side by side, and these are not of one length
-Look.make({ animationName: listFade, animationDelay: Css.list("1s", "2s") });
-
-// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and these are not of one length
-Look.make({
-  animationName: Css.list(listFade, listFade),
-  animationDuration: { rest: Css.list("0s", "0s", "0s"), [hover]: "0s" },
-});
+// expect: a value by condition is one animation's: a list of animations holds values
+Motion.animations(
+  Motion.animate(listFade, { duration: "1s" }),
+  Motion.animate(listFade, { duration: { rest: "0s", [hover]: "0s" } }),
+);
 
 // expect: "maskSize": a browser reads the lists beside "maskImage" side by side, and these are not of one length
 Look.make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") });
@@ -1752,11 +1750,8 @@ Surface.decor({
   repeat: Css.list("repeat", "space", "round"),
 });
 
-// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and one of these is of a length the types do not know: write the list where the look is made
-Look.make({ animationName: Css.list(listFade, listRise), animationDuration: someTimes });
-
 // expect: "animationDuration" takes a list of its own values, and one of these is none
-Look.make({ animationDuration: Css.list(listFade, "1s") });
+Motion.animate(listFade, { duration: Css.list(listFade, "1s") });
 
 // expect: is not assignable to type 'CursorImage'
 Css.cursor([[Css.url("/a.png"), 4]], "pointer");
@@ -1931,27 +1926,6 @@ CounterStyle.make({ system: "cyclic", symbols: ["a"], pad: [-1, "0"] });
 // expect: Type 'Value<"url", never>' is not assignable to type 'string'
 CounterStyle.make({ system: "cyclic", symbols: [Css.url("/a.png")] });
 
-// expect: in a case of "slow" beside one of "named", a browser reads the lists beside "animationName" side by side
-Recipe.make(free, {
-  base: Look.empty,
-  variants: {
-    named: Recipe.flag(Look.make({ animationName: Css.list(listFade, listRise) })),
-    slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
-  },
-});
-
-// expect: in the compound "both", a browser reads the lists beside "animationName" side by side
-Recipe.make(free, {
-  base: Look.make({ animationName: Css.list(listFade, listRise) }),
-  variants: { a: Recipe.flag(), b: Recipe.flag() },
-  compound: {
-    both: {
-      when: { a: true, b: true },
-      look: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
-    },
-  },
-});
-
 // expect: "#00000" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
 Cond.token(Cond.mark("errsCard"), Token.vars("errsTone", { ink: "#000000" }).ink, "#00000");
 
@@ -1965,9 +1939,9 @@ Look.make({ opacity: share });
 
 // expect: Look.replace takes one look to replace keys with: write Look.replace(Look.replace(a, b), c)
 Look.replace(
-  Look.make({ animationDuration: "1s" }),
-  Look.make({ animationDuration: "2s" }),
-  Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+  Motion.animations(Motion.animate(listFade, { duration: "1s" })),
+  Motion.animations(Motion.animate(listFade, { duration: "2s" })),
+  Motion.animations(Motion.animate(listFade, { duration: "3s" })),
 );
 
 // expect: a name in a query is written as it is: a digit, or a dash and a digit, would start it as a number
@@ -2002,8 +1976,8 @@ Cond.supports(
   Css.calcSize("auto", (size) => size),
 );
 
-// expect: "animationDelay" takes no value of the kind "number": a time is written with its unit ("1s"), and Css.list makes a list of them
-Look.make({ animationDelay: Css.times(2, 3) });
+// expect: an animation's delay is a time literal, so the build knows the frame it starts at: no token, calculation or value by condition
+Motion.animate(errsRun, { duration: "1s", delay: Css.times("2s", 3) });
 
 // expect: the levels of a heading are from 1 to 6, each once and in order: Cond.headingLevel(1, 3)
 Cond.headingLevel(7);
@@ -2053,7 +2027,10 @@ Look.make({ color: Css.when([[Cond.dark, "#ffffff"]], "#000000") });
 
 // --- What a reader is owed ------------------------------------------------------------------------
 
-const accessSlide = Look.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
+const accessSlide = Motion.keyframes(
+  { from: { translate: "0px" }, to: { translate: "8px" } },
+  { reduced: "none" },
+);
 
 const accessRow = Cond.mark("errsAccessRow");
 
@@ -2065,11 +2042,17 @@ Look.make({ "::before": { content: Css.str("★ New") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.str("★ New")]);
 
-// expect: "animationName": these keyframes move these keys, and no engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none"
-Look.make({ animationName: accessSlide });
+// expect: Expected 2 arguments, but got 1
+Motion.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
 
-// expect: "animationName" is not branched by Cond.reducedMotion: the answer is the value's, Motion.keyframes(frames, { reduced })
-Look.make({ animationName: { rest: accessSlide, [Cond.reducedMotion]: "none" } });
+// expect: animations are not branched by Cond.reducedMotion: the answer is the keyframes', Motion.keyframes(frames, { reduced })
+Motion.animations({
+  rest: [Motion.animate(accessSlide, { duration: "1s" })],
+  [Cond.reducedMotion]: [Motion.animate("none", { duration: "0s" })],
+});
+
+// expect: "animationName" is written by Motion.animations(Motion.animate(keyframes, { duration, delay, easing, iterations, direction, fill })), so the build knows every stop it plays and when it starts
+Look.make({ animationName: accessSlide });
 
 // expect: smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion
 Look.make({ scrollBehavior: "smooth" });
@@ -2121,8 +2104,26 @@ Look.make({ "::before": { content: Css.attr("data-label") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.attr("data-label")]);
 
-// expect: "fontSize": a calculation with a length of the viewport or a container, or a term against zoom, may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min
-Look.make({ fontSize: Css.times("4vw", 1) });
+// expect: a size of a type scale doubles when the page is zoomed to 500%: a length of the viewport or a container is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term works against zoom
+TypeScale.make({ big: Css.times("4vw", 1) });
+
+// expect: a text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4)
+Look.make({ fontSize: "1rem" });
+
+// expect: a text size branched by a width, a height or a density of the window, or a size of a container, draws its branches within 2.5 times of each other
+Look.make({ fontSize: { rest: errsType.body, [Cond.minWidth("64rem")]: errsType.display } });
+
+// expect: keyframes change no text size: the check reads the sizes an element is drawn in. Change it by a condition, with a size of a type scale in each branch
+Motion.keyframes({ to: { fontSize: errsType.body } }, { reduced: "none" });
+
+// expect: "body" is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes)
+Token.theme(Token.vars("errsTypeSized", { body: errsType.body }), { body: "1rem" });
+
+// expect: "scale" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus
+Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.active]: 0.98 } }));
+
+// expect: "color" hides and moves nothing: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys, and a look the rest
+Focus.shown({ color: "#171717" });
 
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container, or a term against zoom: a text size that reads the token may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max)
 Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });
@@ -2141,8 +2142,10 @@ Look.make({
   textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
 });
 
-// expect: "animationName": these keyframes move these keys, and no engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none"
-ViewTransition.make("errsAccessHero", { old: { animationName: accessSlide } });
+// expect: "animationName" is not branched by Cond.reducedMotion: the answer is the value's, Motion.keyframes(frames, { reduced })
+ViewTransition.make("errsAccessHero", {
+  old: { animationName: { rest: accessSlide, [Cond.reducedMotion]: "none" } },
+});
 
 // expect: this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within
 Style.on(
@@ -2199,8 +2202,8 @@ Style.on(h, "input", Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#17
 // never: Wrong<...>
 Style.on(h, "input", Look.make({ paddingInline: "1rem" }));
 
-// expect: "fontSize": 4vw may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max)
-Look.make({ fontSize: "4vw" });
+// expect: a size of a type scale is a length of px, rem, pt, em or % written as a literal
+TypeScale.make({ big: "4vw" });
 
 const accessAnswering = Token.vars("errsAccessAnswering", {
   accent: Forced.as("#0068d6", "Highlight"),
@@ -2222,5 +2225,5 @@ Style.on(h, "div", propless, { props: {}, part: (element) => element });
 Css.plus("1rem", "4vw", "1px");
 
 // Round c3: the sentence said 1.5rem was taken, and not that the spelling was the reason.
-// expect: Contrast.large: "1.50rem" is not a number as JavaScript prints it: write 1.5rem, 24px
-Contrast.large({ fontSize: "1.50rem" });
+// expect: "1.50rem" is not a number as JavaScript prints it: write 1.5rem, 24px
+TypeScale.make({ heading: "1.50rem" });

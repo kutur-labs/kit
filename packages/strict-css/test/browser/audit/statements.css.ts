@@ -8,6 +8,7 @@ import * as Look from "../../../src/Look.ts";
 import * as Part from "../../../src/Part.ts";
 import * as Surface from "../../../src/Surface.ts";
 import * as Token from "../../../src/Token.ts";
+import * as TypeScale from "../../../src/TypeScale.ts";
 
 // Each look sets a cursor of its own, so no two draw the same classes: two looks of the same
 // classes may state different things, and the audit holds an element to what both state.
@@ -94,7 +95,7 @@ export const hugeDim = Look.make({
 /** A heading held to large text's 3:1. */
 export const heading = Look.merge(
   Look.make({ color: palette.fg, cursor: "move" }),
-  Contrast.large({ fontSize: "24px" }),
+  Contrast.large({ fontSize: TypeScale.make({ heading: "24px" }).heading }),
 );
 
 /** A popup over the page as a layer, whose backdrop is unknown. */

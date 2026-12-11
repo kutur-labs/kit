@@ -12,7 +12,17 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { reduced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { edge, focus, popup, ringed, surface, themes } from "../design/looks.css.ts";
-import { color, font, layers, palette, shadow, space, time, type } from "../design/tokens.css.ts";
+import {
+  color,
+  font,
+  layers,
+  palette,
+  shadow,
+  space,
+  textSize,
+  time,
+  type,
+} from "../design/tokens.css.ts";
 
 const parts = {
   // The region's shadow holds its focus ring.
@@ -68,7 +78,7 @@ export const viewport = Recipe.make(parts.viewport, {
       marginBlock: 0,
       marginInline: 0,
       fontFamily: type.sans,
-      fontSize: font.md,
+      fontSize: textSize.md,
       lineHeight: font.lineMd,
     }),
   ),
@@ -103,6 +113,11 @@ export const root = Recipe.make(parts.root, {
     }),
     Token.theme(layers, { edge: shadow.popup }),
     fading(time.slow),
+    // A toast takes Tab: what lifts and shrinks it in the stack is `Focus.shown`'s.
+    Focus.shown({
+      translate: Css.xy(0, lifted),
+      scale: Css.minus(1, Css.times(stacked.toastIndex, 0.05)),
+    }),
     Look.make({
       position: "absolute",
       insetBlockStart: "auto",
@@ -117,8 +132,6 @@ export const root = Recipe.make(parts.root, {
       // A focus ring inside a toast is not cut at its edge.
       overflowClipMargin: space.x1,
       transformOrigin: Css.xy("50%", "100%"),
-      translate: Css.xy(0, lifted),
-      scale: Css.minus(1, Css.times(stacked.toastIndex, 0.05)),
       "::after": {
         content: Css.str(""),
         position: "absolute",
@@ -131,10 +144,13 @@ export const root = Recipe.make(parts.root, {
   variants: {
     /** Spread, a toast takes its own height, so text a user spaces wider is never cut off. */
     expanded: Recipe.flag(
-      Look.make({ blockSize: "auto", translate: Css.xy(0, spread), scale: "none" }),
+      Look.merge(
+        Look.make({ blockSize: "auto" }),
+        Focus.shown({ translate: Css.xy(0, spread), scale: "none" }),
+      ),
     ),
     /** A toast's first frame and its exit: faded, and faster out. */
-    away: Recipe.flag(Look.merge(Look.make({ opacity: 0 }), fading(time.instant))),
+    away: Recipe.flag(Look.merge(Focus.shown({ opacity: 0 }), fading(time.instant))),
     /** A toast past the provider's limit, which effect/ui/kit makes inert. */
     limited: Recipe.flag(Look.make({ pointerEvents: "none" })),
   },
@@ -143,7 +159,7 @@ export const root = Recipe.make(parts.root, {
     // it lies.
     below: {
       when: { away: true, expanded: false },
-      look: Look.make({
+      look: Focus.shown({
         translate: {
           rest: Css.xy(0, Css.plus("100%", lifted)),
           [reduced]: Css.xy(0, lifted),
@@ -152,14 +168,14 @@ export const root = Recipe.make(parts.root, {
     },
     belowSpread: {
       when: { away: true, expanded: true },
-      look: Look.make({
+      look: Focus.shown({
         translate: {
           rest: Css.xy(0, Css.plus("100%", spread)),
           [reduced]: Css.xy(0, spread),
         },
       }),
     },
-    unseen: { when: { limited: true, away: false }, look: Look.make({ opacity: 0 }) },
+    unseen: { when: { limited: true, away: false }, look: Focus.shown({ opacity: 0 }) },
   },
 });
 

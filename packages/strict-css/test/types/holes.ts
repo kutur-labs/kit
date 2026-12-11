@@ -2,6 +2,7 @@ import type { button } from "../app/components/button.css.ts";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Token from "../../src/Token.ts";
@@ -68,7 +69,7 @@ export const drawn = Part.override(before, Look.make({ "::before": { display: "n
 Part.override(
   before,
   // @ts-expect-error -- keyframes in a pseudo-element an override may draw
-  Look.make({ "::before": { animationName: Look.keyframes({ from: { opacity: 0 } }) } }),
+  Look.make({ "::before": { animationName: Motion.keyframes({ from: { opacity: 0 } }) } }),
 );
 
 // @ts-expect-error -- a mark in an override

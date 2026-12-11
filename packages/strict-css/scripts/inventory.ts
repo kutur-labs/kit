@@ -41,7 +41,7 @@ export const inventory: Inventory = {
       "@import",
       { excluded: "raw CSS text: a stylesheet is what the build writes, from typed values" },
     ],
-    ["@keyframes", { by: "Look.keyframes" }],
+    ["@keyframes", { by: "Motion.keyframes" }],
     [
       "@layer",
       {

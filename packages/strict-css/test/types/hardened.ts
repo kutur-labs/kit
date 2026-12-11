@@ -12,6 +12,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -208,14 +209,17 @@ export const colors = Look.merge(
   }),
 );
 
-export const frames = Look.keyframes({
-  from: { opacity: 0 },
-  "12.5%": { opacity: 0.25 },
-  "50%": { opacity: 0.5, paddingInlineStart: "1rem", paddingInlineEnd: 0 },
-  to: { opacity: 1 },
-});
+export const frames = Motion.keyframes(
+  {
+    from: { opacity: 0 },
+    "12.5%": { opacity: 0.25 },
+    "50%": { opacity: 0.5, paddingInlineStart: "1rem", paddingInlineEnd: 0 },
+    to: { opacity: 1 },
+  },
+  { reduced: "none" },
+);
 
-export const percents = Look.keyframes({ "0%": { opacity: 0 }, "100%": { opacity: 1 } });
+export const percents = Motion.keyframes({ "0%": { opacity: 0 }, "100%": { opacity: 1 } });
 
 // A mark is read by a state or a pseudo-class of the marked element.
 const lane = Cond.mark("hardenedLane", Part.facts({ states: { open: true } }));

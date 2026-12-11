@@ -15,7 +15,9 @@ import * as Reveal from "../src/Reveal.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
+import * as TypeScale from "../src/TypeScale.ts";
 import * as ViewTransition from "../src/ViewTransition.ts";
+import { type Fields, size } from "./animated.ts";
 import { fresh } from "./fresh.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -29,9 +31,9 @@ const content = untyped(Css.content);
 
 beforeEach(fresh);
 
-const slide = () => Look.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
+const slide = () => ({ from: { translate: "0px" }, to: { translate: "8px" } }) as const;
 
-const fade = () => Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fade = () => Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
 describe("generated content", () => {
   it("refuses text at the key, and content of text, an image or a resource with no alt", () => {
@@ -193,114 +195,162 @@ describe("motion under reduced motion", () => {
     );
   });
 
-  const moves = (what: string) =>
-    `InvalidValue Look.make: ${what}: keyframes that move translate is not taken. No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none". A list of keyframes carries no answer: give each its own element, or still keyframes.`;
+  const constructed = (key: string) =>
+    `InvalidValue Look.make: the key ${JSON.stringify(key)} is not taken. It is written by Motion.animations(Motion.animate(keyframes, { duration, delay, easing, iterations, direction, fill })), so the build knows every stop it plays and when it starts.`;
 
-  it("refuses keyframes that move with no answer, in a pseudo-element and in a list", () => {
-    const moving = slide();
+  // Owner's decision 1: keyframes are made by Motion.keyframes and run by Motion.animate alone, so
+  // the build knows every stop an element is held at and when each run starts.
+  it("refuses a key of an animation a look writes, under a pseudo-element too", () => {
+    const answered = Motion.keyframes(slide(), { reduced: "none" });
 
-    expect(thrown(() => make({ animationName: moving }))).toBe(moves("animationName"));
-    expect(thrown(() => make({ "::before": { animationName: moving } }))).toBe(
-      moves("::before.animationName"),
+    expect(thrown(() => make({ animationName: answered }))).toBe(constructed("animationName"));
+    expect(thrown(() => make({ animationDuration: "1s" }))).toBe(constructed("animationDuration"));
+    expect(thrown(() => make({ animationDelay: "1s" }))).toBe(constructed("animationDelay"));
+    expect(thrown(() => make({ "::before": { animationName: answered } }))).toBe(
+      constructed("animationName").replace("Look.make:", "Look.make: ::before:"),
     );
-    expect(thrown(() => make({ animationName: Css.list(fade(), moving) }))).toBe(
-      moves("animationName"),
-    );
-    // A list of keyframes made with their answer is one value, which carries none.
-    expect(
-      thrown(() =>
-        make({ animationName: Css.list(fade(), Motion.keyframes(moving, { reduced: "none" })) }),
-      ),
-    ).toMatch(/^InvalidValue Css\.list: /);
+    expect(() =>
+      Look.make({ "::before": Motion.animations(Motion.animate(answered, { duration: "1s" })) }),
+    ).not.toThrow();
   });
 
-  it("refuses an answer written by hand: a branch of reduced motion of animationName", () => {
-    const hand =
-      "animationName is not branched by Cond.reducedMotion: the answer is the value's, Motion.keyframes(frames, { reduced }).";
-
-    expect(
-      thrown(() => make({ animationName: { rest: "none", [Cond.reducedMotion]: fade() } })),
-    ).toBe(
-      `InvalidValue Look.make: animationName: the branch "@reduced-motion" is not taken. ${hand}`,
+  it("refuses keyframes that move with no answer, and an answer that moves", () => {
+    expect(thrown(() => untyped(Motion.keyframes)(slide()))).toBe(
+      'InvalidValue Motion.keyframes: keyframes that move translate is not taken. They need { reduced }: still keyframes or "none", which no engine draws in their place by itself.',
     );
-    expect(thrown(() => make({ animationName: { [Cond.not(Cond.reducedMotion)]: fade() } }))).toBe(
-      `InvalidValue Look.make: animationName: the branch "!@reduced-motion" is not taken. ${hand}`,
+    expect(thrown(() => untyped(Motion.keyframes)(slide(), {}))).toBe(
+      'InvalidValue Motion.keyframes: keyframes that move translate is not taken. They need { reduced }: still keyframes or "none", which no engine draws in their place by itself.',
     );
-    // Nested under another branch, the answer by hand is refused too: a1 read it as answering rest.
     expect(
       thrown(() =>
-        make({
-          animationName: {
-            rest: "none",
-            [Cond.hover]: { rest: fade(), [Cond.reducedMotion]: "none" },
-          },
+        untyped(Motion.keyframes)(slide(), {
+          reduced: Motion.keyframes(slide(), { reduced: "none" }),
         }),
       ),
+    ).toMatch(
+      /^InvalidValue Motion\.keyframes: reduced: .* is not taken\. Under reduced motion keyframes move nothing/,
+    );
+    expect(thrown(() => untyped(Motion.keyframes)("none", { reduced: "none" }))).toBe(
+      'InvalidValue Motion.keyframes: "none" is not taken. It takes a record of stops, "from", "to" or a percentage, each with a value of each key it sets.',
+    );
+  });
+
+  it("refuses keyframes no constructor made, an animation of no duration, and an option that is none", () => {
+    const animate = untyped(Motion.animate);
+
+    expect(thrown(() => animate("slide", { duration: "1s" }))).toBe(
+      'InvalidValue Motion.animate: "slide" is not taken. It runs keyframes Motion.keyframes made, or "none".',
+    );
+    expect(thrown(() => animate(framed("forged"), { duration: "1s" }))).not.toBe("");
+    expect(thrown(() => animate(fade(), {}))).toBe(
+      "InvalidValue Motion.animate: options: an object of no key is not taken. It takes { duration }: an animation of no duration runs no frame.",
+    );
+    expect(thrown(() => animate(fade(), { duration: "1s", speed: 2 }))).toBe(
+      'InvalidValue Motion.animate: options: the option "speed" is not taken. It takes duration, delay, easing, iterations, direction, fill, playState, composition, timeline, rangeStart and rangeEnd.',
+    );
+  });
+
+  // S7 by construction: a delay through a token or a calculation started the run at a moment the
+  // build did not know (round c2 N3). A negative literal delay and half a run are known: the build
+  // reads the frame each holds, and refuses it on text (test/compiler/contrast.test.ts).
+  it("refuses a delay that is no literal, and a count below 0 or no number", () => {
+    const animate = untyped(Motion.animate);
+
+    expect(thrown(() => animate(fade(), { duration: "1s", delay: Css.minus("0s", "1s") }))).toBe(
+      "InvalidValue Motion.animate: delay: a value Css made is not taken. A delay is a time literal, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
+    );
+    expect(
+      thrown(() => animate(fade(), { duration: "1s", delay: { rest: "0s", [Cond.hover]: "1s" } })),
+    ).toMatch(/^InvalidValue Motion\.animate: delay: .* is not taken\./);
+
+    for (const count of [-1, "2"]) {
+      expect(thrown(() => animate(fade(), { duration: "1s", iterations: count }))).toBe(
+        `InvalidValue Motion.animate: iterations: ${JSON.stringify(count)} is not taken. A count is a number literal of 0 or more, or "infinite", so the build knows the frame the run ends at.`,
+      );
+    }
+
+    expect(() => [
+      Motion.animate(fade(), { duration: "1s", delay: "0s", iterations: 0 }),
+      Motion.animate(fade(), { duration: "1s", delay: "-250ms", iterations: 0.5 }),
+      Motion.animate(fade(), { duration: "1s", delay: "250ms", iterations: "infinite" }),
+    ]).not.toThrow();
+  });
+
+  it("refuses an answer to reduced motion written by hand, and animations by forced colors", () => {
+    const run = Motion.animate(Motion.keyframes(slide(), { reduced: "none" }), { duration: "1s" });
+    const still = Motion.animate(fade(), { duration: "1s" });
+
+    expect(
+      thrown(() => untyped(Motion.animations)({ rest: [run], [Cond.reducedMotion]: [still] })),
     ).toBe(
-      `InvalidValue Look.make: animationName: the branch ":hover&@reduced-motion" is not taken. ${hand}`,
+      'InvalidValue Motion.animations: the branch "@reduced-motion" is not taken. Each item says what it draws under reduced motion: a list branches by the element\'s conditions alone.',
     );
+    expect(
+      thrown(() => untyped(Motion.animations)({ rest: [still], [Cond.forcedColors]: [run] })),
+    ).toMatch(/^InvalidValue Motion\.animations: animationName: /);
   });
 
-  it("reads keyframes made before the store was emptied, and refuses ones no store holds", () => {
-    const moving = slide();
-
-    fresh();
-
-    expect(thrown(() => make({ animationName: moving }))).toBe(moves("animationName"));
-    expect(thrown(() => make({ animationName: framed("forged") }))).toMatch(
-      /keyframes that move what keyframes the build does not hold animate is not taken/,
-    );
-  });
-
-  it("takes keyframes with their answer, which the sheet writes under reduced motion", () => {
+  it("writes keyframes with their answer under reduced motion, and every key of a run", () => {
     const moving = slide();
     const still = fade();
-    const look = Look.make({ animationName: Motion.keyframes(moving, { reduced: still }) });
+
+    const look = Motion.animations(
+      Motion.animate(Motion.keyframes(moving, { reduced: still }), {
+        duration: "200ms",
+        delay: "50ms",
+        iterations: 2,
+      }),
+    );
+
     const css = Sheet.css(look);
     const [first, second] = [...css.matchAll(/@keyframes (\w+)/g)].map(([, name]) => name);
 
     expect(css).toMatch(
-      /\{animation-name:(\w+)\}@media \(prefers-reduced-motion:reduce\)\{\.\w+\{animation-name:(\w+)\}\}/,
+      /animation-name:(\w+)\}@media \(prefers-reduced-motion:reduce\)\{\.\w+\{animation-name:(\w+)\}\}/,
     );
     expect(first).not.toBe(second);
-    expect(() => [
-      Look.make({ animationName: still }),
-      Look.make({ animationName: Css.list(still, still) }),
-      Look.make({
-        animationName: {
-          rest: "none",
-          [Cond.active]: Motion.keyframes(moving, { reduced: "none" }),
-        },
-      }),
-      Look.make({ "::after": { animationName: Motion.keyframes(moving, { reduced: "none" }) } }),
-      Look.make({ animationName: Motion.keyframes(still, { reduced: "none" }) }),
-    ]).not.toThrow();
-  });
 
-  it("refuses keyframes with an answer that moves, or with none where they move", () => {
-    expect(thrown(() => untyped(Motion.keyframes)(slide(), {}))).toBe(
-      'InvalidValue Motion.keyframes: keyframes that move translate is not taken. They need { reduced }: still keyframes or "none", which no engine draws in their place by itself.',
-    );
-    expect(thrown(() => untyped(Motion.keyframes)(slide(), { reduced: slide() }))).toMatch(
-      /^InvalidValue Motion\.keyframes: reduced: .* is not taken\. Under reduced motion keyframes move nothing/,
-    );
-    expect(thrown(() => untyped(Motion.keyframes)("none", { reduced: "none" }))).toBe(
-      'InvalidValue Motion.keyframes: "none" is not taken. It takes keyframes made by Look.keyframes.',
-    );
+    for (const declared of [
+      "animation-duration:200ms",
+      "animation-delay:50ms",
+      "animation-iteration-count:2",
+      "animation-timing-function:ease",
+      "animation-direction:normal",
+      "animation-fill-mode:none",
+    ]) {
+      expect(css).toContain(declared);
+    }
+
+    // A list of two, and none: a look of animations replaces another's whole.
+    expect(
+      Sheet.css(
+        Motion.animations(
+          Motion.animate(still, { duration: "1s" }),
+          Motion.animate(Motion.keyframes(moving, { reduced: "none" }), { duration: "2s" }),
+        ),
+      ),
+    ).toMatch(/animation-duration:1s,2s/);
+    // Motion.animations.none replaces a look's animations whole.
+    expect(() => Look.replace(look, Motion.animations.none)).not.toThrow();
   });
 
   it("refuses keyframes that move in a part of a view transition, an answer by hand, and takes one with its answer", () => {
     expect(
       thrown(() =>
-        untyped(ViewTransition.make)("accessRunHero", { old: { animationName: slide() } }),
+        untyped(ViewTransition.make)("accessRunHero", { old: { animationName: framed("forged") } }),
       ),
     ).toBe(
-      'InvalidValue ViewTransition.make: old.animationName: keyframes that move translate in the branch "rest" is not taken. No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none".',
+      'InvalidValue ViewTransition.make: old.animationName: keyframes that move what keyframes the build does not hold animate in the branch "rest" is not taken. No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none".',
     );
     expect(
       thrown(() =>
         untyped(ViewTransition.make)("accessRunHand", {
-          old: { animationName: { rest: slide(), [Cond.reducedMotion]: fade() } },
+          old: {
+            animationName: {
+              rest: Motion.keyframes(slide(), { reduced: "none" }),
+              [Cond.reducedMotion]: fade(),
+            },
+          },
         }),
       ),
     ).toBe(
@@ -630,67 +680,73 @@ describe("a color by color scheme", () => {
 describe("what keyframes draw", () => {
   const forced = Cond.forcedColors;
 
-  const keyframes = untyped(Look.keyframes);
+  const keyframes = untyped(Motion.keyframes);
 
-  const tint = () => Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+  const tint = () => Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-  it("holds generated text and a text size in a frame as on the key", () => {
+  it("holds generated text in a frame as on the key, and refuses a text size", () => {
     expect(
       thrown(() => keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } })),
     ).toBe(
-      'InvalidValue Look.keyframes: to: content: "New" is not taken. Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
+      'InvalidValue Motion.keyframes: to: content: "New" is not taken. Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
     );
-    expect(thrown(() => keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }))).toBe(
-      "InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none.",
+    // S7: a text size is a state's, which the check reads; keyframes change none, even one of a
+    // type scale (b2: a size reaching 0 in a frame).
+    expect(
+      thrown(() => keyframes({ from: { fontSize: size("1rem") }, to: { fontSize: size("2rem") } })),
+    ).toBe(
+      'InvalidValue Motion.keyframes: the key "fontSize" is not taken. Keyframes change no text size: the check reads the sizes an element is drawn in. Change it by a condition, with a size of a type scale in each branch.',
     );
     expect(() => [
-      Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } }),
-      Look.keyframes({
-        from: { fontSize: "1rem" },
-        to: { fontSize: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2rem") },
-      }),
+      Motion.keyframes(
+        { from: { content: Css.str("") }, to: { content: "none" } },
+        { reduced: "none" },
+      ),
     ]).not.toThrow();
   });
 
   it("refuses keyframes of a color by the system's scheme, or under forced colors", () => {
-    const glow = Look.keyframes({
+    const glow = {
       from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
       to: { boxShadow: Css.shadow({ spread: "2px", color: "#000000" }) },
-    });
+    } as const;
 
     const scheme = (branch: string) =>
-      `InvalidValue Look.make: animationName: keyframes of a color in the branch "${branch}" is not taken. Cond.dark follows the system's setting alone, and a region of the page can set another colorScheme. Animate Css.lightDark(light, dark) in keyframes keyed by no scheme, which follows colorScheme.`;
+      `InvalidValue Motion.animations: animationName: keyframes of a color in the branch "${branch}" is not taken. Cond.dark follows the system's setting alone, and a region of the page can set another colorScheme. Animate Css.lightDark(light, dark) in keyframes keyed by no scheme, which follows colorScheme.`;
 
-    expect(thrown(() => make({ animationName: { rest: "none", [Cond.dark]: tint() } }))).toBe(
-      scheme("@dark"),
+    // Animations by condition, each a run of 1s: the branches are the look's.
+    const by = (branches: Fields) =>
+      untyped(Motion.animations)(
+        Object.fromEntries(
+          Object.entries(branches).map(([branch, frames]) => [
+            branch,
+            [untyped(Motion.animate)(frames, { duration: "1s" })],
+          ]),
+        ),
+      );
+
+    expect(thrown(() => by({ rest: "none", [Cond.dark]: tint() }))).toBe(scheme("@dark"));
+    expect(thrown(() => by({ rest: "none", [Cond.not(Cond.dark)]: tint() }))).toBe(
+      scheme("!@dark"),
     );
     expect(
-      thrown(() => make({ animationName: { rest: "none", [Cond.not(Cond.dark)]: tint() } })),
-    ).toBe(scheme("!@dark"));
-    expect(
-      thrown(() =>
-        make({
-          animationName: { rest: "none", [Cond.dark]: Motion.keyframes(glow, { reduced: "none" }) },
-        }),
-      ),
+      thrown(() => by({ rest: "none", [Cond.dark]: Motion.keyframes(glow, { reduced: "none" }) })),
     ).toBe(scheme("@dark"));
     // X1: animationName takes no branch of forced colors, keyframes of a color or none.
-    expect(thrown(() => make({ animationName: { rest: tint(), [forced]: "none" } }))).toMatch(
-      /^InvalidValue Look\.make: animationName: "none" in the branch "@forced-colors" is not taken\. A color under Cond\.forcedColors is written by Forced\.as/,
+    expect(thrown(() => by({ rest: tint(), [forced]: "none" }))).toMatch(
+      /^InvalidValue Motion\.animations: animationName: "none" in the branch "@forced-colors" is not taken\. A color under Cond\.forcedColors is written by Forced\.as/,
     );
-    expect(() => [
-      Look.make({ animationName: { rest: "none", [Cond.dark]: fade() } }),
-    ]).not.toThrow();
+    expect(() => by({ rest: "none", [Cond.dark]: fade() })).not.toThrow();
   });
 
   it("takes keyframes of the fill of text, which forced colors replace", () => {
     const fill = () =>
-      Look.keyframes({
+      Motion.keyframes({
         from: { WebkitTextFillColor: "#000000" },
         to: { WebkitTextFillColor: "#ffffff" },
       });
 
-    expect(() => Look.make({ animationName: fill() })).not.toThrow();
+    expect(() => Motion.animations(Motion.animate(fill(), { duration: "1s" }))).not.toThrow();
   });
 });
 
@@ -711,9 +767,9 @@ describe("a line or a stroke over the glyphs", () => {
       `InvalidValue Look.make: textDecorationThickness: "0.1rem" is not taken. ${thick}`,
     );
     expect(
-      thrown(() => untyped(Look.keyframes)({ to: { textDecorationThickness: "0.16em" } })),
+      thrown(() => untyped(Motion.keyframes)({ to: { textDecorationThickness: "0.16em" } })),
     ).toBe(
-      `InvalidValue Look.keyframes: to: textDecorationThickness: "0.16em" is not taken. ${thick}`,
+      `InvalidValue Motion.keyframes: to: textDecorationThickness: "0.16em" is not taken. ${thick}`,
     );
     expect(thrown(() => make({ WebkitTextStrokeWidth: "0.3em" }))).toBe(
       'InvalidValue Look.make: WebkitTextStrokeWidth: "0.3em" is not taken. A text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone.',
@@ -819,7 +875,7 @@ describe("an element shown under the pointer", () => {
     expect(thrown(() => make({ textIndent: { rest: "-9999px", [pointed]: "0px" } }))).toBe(
       revealed("textIndent", held),
     );
-    expect(thrown(() => make({ fontSize: { rest: "0px", [pointed]: "1rem" } }))).toBe(
+    expect(thrown(() => make({ fontSize: { rest: size("1px"), [pointed]: size("1rem") } }))).toBe(
       revealed("fontSize", held),
     );
     expect(thrown(() => make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } }))).toBe(
@@ -1011,10 +1067,15 @@ describe("a value by condition inside another value", () => {
 });
 
 describe("text that zoom doubles", () => {
+  // A text size is a size of a type scale: each a scale of one, as the program writes it.
+  const scaled = <const V extends Css.Value<"length", string>>(value: V) =>
+    // SAFETY: a scale of one size, which `TypeScale.make` reads again when the module runs.
+    TypeScale.make({ value: value as never }).value;
+
   // Round c3: 2rem less a pixel scales with zoom in both its terms, and doubles at 200%; a term
   // subtracted beside a length of the viewport keeps the size from it.
   it("takes a subtracted term beside scaled ones alone", () => {
-    expect(() => Look.make({ fontSize: Css.minus("2rem", "1px") })).not.toThrow();
+    expect(() => Look.make({ fontSize: scaled(Css.minus("2rem", "1px")) })).not.toThrow();
     expect(thrown(() => make({ fontSize: Css.minus("4vw", "1rem") }))).toMatch(
       /^InvalidValue Look\.make: fontSize: a calculation with a length of the viewport/,
     );
@@ -1044,15 +1105,15 @@ describe("text that zoom doubles", () => {
       "InvalidValue Look.make: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none.",
     );
     expect(
-      thrown(() => make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } })),
+      thrown(() => make({ fontSize: { rest: size("1rem"), [Cond.minWidth("40rem")]: "3cqi" } })),
     ).toMatch(/^InvalidValue Look\.make: fontSize: 3cqi is not taken\./);
     // Round c1 Z1: the README's calc(1rem + 1vw) reached 1.95x at 500% in a 5120px window.
     expect(thrown(() => make({ fontSize: Css.plus("1rem", "1vw") }))).toMatch(
       /^InvalidValue Look\.make: fontSize: a calculation with a length of the viewport/,
     );
     expect(() => [
-      Look.make({ fontSize: Css.fluid("1rem", Css.plus("1rem", "1vw"), "2.5rem") }),
-      Look.make({ fontSize: "1.25rem" }),
+      Look.make({ fontSize: scaled(Css.fluid("1rem", Css.plus("1rem", "1vw"), "2.5rem")) }),
+      Look.make({ fontSize: size("1.25rem") }),
     ]).not.toThrow();
   });
 
@@ -1066,7 +1127,7 @@ describe("text that zoom doubles", () => {
       /^InvalidValue Css\.fluid: "1rem" and "40px" is not taken\. It takes two bounds of one unit/,
     );
     expect(thrown(() => fluid("2rem", "4vw", "1rem"))).toMatch(/^InvalidValue Css\.fluid/);
-    expect(Sheet.css(Look.make({ fontSize: Css.fluid("16px", "4cqi", "40px") }))).toContain(
+    expect(Sheet.css(Look.make({ fontSize: scaled(Css.fluid("16px", "4cqi", "40px")) }))).toContain(
       "font-size:clamp(16px,4cqi,40px)",
     );
   });
@@ -1081,7 +1142,7 @@ describe("text that zoom doubles", () => {
     const sizes = Token.consts("accessRunSizes", {
       big: "5vw",
       wide: { rest: "1rem", [Cond.minWidth("40rem")]: "4vw" },
-      body: "1rem",
+      body: size("1rem"),
       less: Css.minus("4vw", "0.5rem"),
     });
 
@@ -1147,9 +1208,11 @@ describe("text that zoom doubles", () => {
 
     expect(() => [
       Look.make({ fontSize: sizes.body }),
-      Look.make({ fontSize: Css.plus("0.5em", "1rem") }),
-      Look.make({ fontSize: Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem") }),
-      Look.make({ fontSize: Css.fluid("1rem", CustomFunction.call(grows, { s: "4vw" }), "2rem") }),
+      Look.make({ fontSize: scaled(Css.plus("0.5em", "1rem")) }),
+      Look.make({ fontSize: scaled(Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem")) }),
+      Look.make({
+        fontSize: scaled(Css.fluid("1rem", CustomFunction.call(grows, { s: "4vw" }), "2rem")),
+      }),
     ]).not.toThrow();
   });
 

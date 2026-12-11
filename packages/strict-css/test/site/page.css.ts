@@ -3,10 +3,12 @@ import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import * as TypeScale from "@kutur-kit/strict-css/TypeScale";
 
 import { ink, progress, space, tone, wash } from "./tokens.css.ts";
 
@@ -29,10 +31,12 @@ export const card = Look.merge(
   }),
 );
 
+const type = TypeScale.make({ small: "14px", large: "15px" });
+
 /** It reads a fact of the toggle, so a recipe of the toggle draws it and no view does. */
 export const stepped = Look.make({
   color: { rest: "#000001", [facts.states.on]: "#000003" },
-  fontSize: { rest: "14px", [Cond.minWidth("1px")]: "15px" },
+  fontSize: { rest: type.small, [Cond.minWidth("1px")]: type.large },
 });
 
 export const switcher = Recipe.make(toggle, {
@@ -71,9 +75,9 @@ export const quoted = Look.make({
   "::before": { content: Css.content([Css.str("a }")], { alt: "" }), color: ink.accent },
 });
 
-const held = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 0.5 } });
+const held = Motion.keyframes({ from: { opacity: 0.5 }, to: { opacity: 0.5 } });
 
-export const dimmed = Look.make({ animationName: held, animationDuration: "100s" });
+export const dimmed = Motion.animations(Motion.animate(held, { duration: "100s" }));
 
 const row = Cond.mark("row");
 

@@ -347,7 +347,7 @@ type Cancels<Sign, A, B> = A extends string
 /**
  * Keyframes, the properties they animate, and the tokens their declarations read: a key the
  * contract refuses a caller is held to the groups the keyframes it names read, as to those its
- * own value reads. `Look.keyframes` makes them.
+ * own value reads. `Motion.keyframes` makes them.
  */
 export interface Frames<out P extends string, out R extends string = string> {
   readonly "~Animates": P;

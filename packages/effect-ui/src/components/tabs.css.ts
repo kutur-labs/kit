@@ -128,47 +128,52 @@ const fades = (to: "left" | "right") => {
     ["transparent", Css.minus("100%", "1px")],
   );
 
-  return Look.keyframes({
-    "0%": {
-      maskImage: Css.linearGradient(
-        to,
-        ["#000", Css.minus("100%", fade)],
-        ["transparent", Css.minus("100%", "1px")],
-      ),
+  return Motion.keyframes(
+    {
+      "0%": {
+        maskImage: Css.linearGradient(
+          to,
+          ["#000", Css.minus("100%", fade)],
+          ["transparent", Css.minus("100%", "1px")],
+        ),
+      },
+      "1%": { maskImage: between },
+      "99%": { maskImage: between },
+      "100%": { maskImage: Css.linearGradient(to, ["transparent", "1px"], ["#000", fade]) },
     },
-    "1%": { maskImage: between },
-    "99%": { maskImage: between },
-    "100%": { maskImage: Css.linearGradient(to, ["transparent", "1px"], ["#000", fade]) },
-  });
+    // Under reduced motion the list draws no fade, and scrolls as it is.
+    { reduced: "none" },
+  );
 };
 
+// The fade runs along the list's own scroll, where an engine reads a timeline of one.
+const fading = (to: "left" | "right") =>
+  Motion.animate(fades(to), {
+    duration: "1ms",
+    fill: "both",
+    easing: "linear",
+    timeline: Css.scroll("self", "inline"),
+  });
+
 export const list = Recipe.make(parts.list, {
-  base: Look.make({
-    position: "relative",
-    isolation: "isolate",
-    display: "flex",
-    flexShrink: 1,
-    justifySelf: "start",
-    minInlineSize: 0,
-    maxInlineSize: "100%",
-    overflowInline: "auto",
-    scrollbarWidth: "none",
-    animationDuration: "1ms",
-    animationFillMode: "both",
-    // Under reduced motion the list draws no fade, and scrolls as it is.
-    animationName: {
-      [timelines]: {
-        rest: Motion.keyframes(fades("right"), { reduced: "none" }),
-        [rtl]: Motion.keyframes(fades("left"), { reduced: "none" }),
-      },
-    },
-    animationTimingFunction: "linear",
-    animationTimeline: Css.scroll("self", "inline"),
-    maskClip: "no-clip",
-    maskPosition: Css.xy("-1px", 0),
-    maskRepeat: "repeat-y",
-    maskSize: Css.xy(Css.plus("100%", "2px"), "100%"),
-  }),
+  base: Look.merge(
+    Motion.animations({ [timelines]: { rest: [fading("right")], [rtl]: [fading("left")] } }),
+    Look.make({
+      position: "relative",
+      isolation: "isolate",
+      display: "flex",
+      flexShrink: 1,
+      justifySelf: "start",
+      minInlineSize: 0,
+      maxInlineSize: "100%",
+      overflowInline: "auto",
+      scrollbarWidth: "none",
+      maskClip: "no-clip",
+      maskPosition: Css.xy("-1px", 0),
+      maskRepeat: "repeat-y",
+      maskSize: Css.xy(Css.plus("100%", "2px"), "100%"),
+    }),
+  ),
   variants: {
     variant: Recipe.like(variant, {
       // The well of a ToggleGroup, laid out as the list is.
@@ -386,11 +391,12 @@ export const indicator = Recipe.make(parts.indicator, {
 export const panel = Recipe.make(parts.panel, {
   base: Look.merge(
     focus.ring,
+    // The panel fades in as it shows.
+    Focus.shown({ opacity: { [starting]: 0 } }),
     Look.make({
       minInlineSize: 0,
       overflowWrap: "break-word",
       color: color.fg,
-      opacity: { [starting]: 0 },
       display: { [ending]: "none" },
     }),
     Motion.transitions(Motion.fade("opacity", time.fast, time.out)),

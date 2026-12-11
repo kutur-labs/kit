@@ -50,10 +50,10 @@ export const denyTwo = Part.make(facts, { deny: ["boxShadow", "color"], tokens: 
 
 export const open = Part.make(Part.noFacts, {});
 
-export const spin = Look.keyframes({
+export const spin = {
   from: { opacity: 0, paddingInline: "1rem" },
   to: { opacity: 1, paddingInline: "2rem" },
-});
+} as const;
 
 export const plain = Look.make({
   paddingInline: space.sm,
@@ -75,12 +75,15 @@ export const field = Look.merge(
   }),
 );
 
-export const marked = Look.make({
-  gap: "1rem",
-  animationName: Motion.keyframes(spin, { reduced: "none" }),
-  animationDuration: "1s",
-  mark: row,
-});
+export const marked = Look.merge(
+  Look.make({
+    gap: "1rem",
+    mark: row,
+  }),
+  Motion.animations(
+    Motion.animate(Motion.keyframes(spin, { reduced: "none" }), { duration: "1s" }),
+  ),
+);
 
 export const merged = Look.merge(plain, marked);
 

@@ -4,9 +4,11 @@
 // with its sentence; the build holds the same and more (`SC007`, test/recipe.test.ts).
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Token from "../../src/Token.ts";
+import { animated } from "../animated.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -123,8 +125,8 @@ export const taken = [
     ),
   }),
   Recipe.make(granted, {
-    base: Look.make({
-      animationName: Look.keyframes({ from: { color: open.ink }, to: { color: page.ink } }),
+    base: animated({
+      animationName: Motion.keyframes({ from: { color: open.ink }, to: { color: page.ink } }),
     }),
   }),
 ];

@@ -47,7 +47,7 @@ export interface Props {
   readonly animationFillMode: Listed<"none" | "forwards" | "backwards" | "both"> | Wide;
   /** Its composed values are made by Css.list. */
   readonly animationIterationCount: Listed<In["number"] | "infinite"> | Wide;
-  /** Its composed values are made by Look.keyframes and Css.list. */
+  /** Its composed values are made by Motion.keyframes and Css.list. */
   readonly animationName: Listed<"none" | Frames<string>> | Wide;
   /** Its composed values are made by Css.list. */
   readonly animationPlayState: Listed<"running" | "paused"> | Wide;
@@ -1261,7 +1261,7 @@ export interface Hints {
   readonly animationDuration: ": Css.list makes a value it takes";
   readonly animationFillMode: ": Css.list makes a value it takes";
   readonly animationIterationCount: ": Css.list makes a value it takes";
-  readonly animationName: ": Look.keyframes and Css.list make the values it takes";
+  readonly animationName: ": Motion.keyframes and Css.list make the values it takes";
   readonly animationPlayState: ": Css.list makes a value it takes";
   readonly animationRangeEnd: ": Css.range makes a value it takes";
   readonly animationRangeStart: ": Css.range makes a value it takes";

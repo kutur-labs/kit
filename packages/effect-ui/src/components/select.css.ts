@@ -1,6 +1,7 @@
 // A style module: everything Select's elements can be drawn with, a recipe each.
 import type * as Css from "@kutur-kit/strict-css/Css";
 
+import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -45,7 +46,10 @@ export const trigger = Recipe.make(ringed, {
   base: Look.merge(
     Look.replace(
       field.control,
-      Look.make({ justifyContent: "space-between", minInlineSize: "10rem", scale: "none" }),
+      Look.merge(
+        Focus.shown({ scale: "none" }),
+        Look.make({ justifyContent: "space-between", minInlineSize: "10rem" }),
+      ),
     ),
     Look.make({ textAlign: "start" }),
   ),

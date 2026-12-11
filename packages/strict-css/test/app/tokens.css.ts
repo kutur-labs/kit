@@ -3,6 +3,7 @@
 import * as Css from "../../src/Css.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
 import { coarse, dense } from "./conds.css.ts";
 
 /** The colors an app themes. Under forced colors the browser draws the user's in their place. */
@@ -34,9 +35,19 @@ export const type = Token.consts("type", {
 /** A toned control's colors. A default that reads a token follows a subtree's theme. */
 export const tone = Token.vars("tone", { base: palette.fg, on: palette.bg });
 
+/** The sizes text is drawn at. */
+export const textSize = TypeScale.make({
+  xs: "0.75rem",
+  sm: "0.8125rem",
+  md: "0.875rem",
+  control: "0.9375rem",
+  lg: "1rem",
+  xl: "1.125rem",
+});
+
 export const box = Token.vars("box", {
   height: "2.25rem",
-  font: "0.875rem",
+  font: textSize.md,
   line: "1.125rem",
   corner: 1,
 });
@@ -174,11 +185,11 @@ export const size = {
 export const font = {
   sans: type.sans,
   mono: type.mono,
-  xs: "0.75rem",
-  sm: "0.8125rem",
-  md: "0.875rem",
-  lg: "1rem",
-  xl: "1.125rem",
+  xs: textSize.xs,
+  sm: textSize.sm,
+  md: textSize.md,
+  lg: textSize.lg,
+  xl: textSize.xl,
   lineXs: "1rem",
   lineSm: "1.125rem",
   lineMd: "1.25rem",

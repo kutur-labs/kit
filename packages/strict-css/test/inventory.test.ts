@@ -20,6 +20,7 @@ import * as FontPalette from "../src/FontPalette.ts";
 import * as Highlight from "../src/Highlight.ts";
 import { fontFormats, fontTechs, scrollStates } from "../src/internal/cond.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
 import * as ShadowPart from "../src/ShadowPart.ts";
@@ -72,6 +73,7 @@ const modules = new Map(
     FontPalette,
     Highlight,
     Look,
+    Motion,
     Page,
     PositionTry,
     ShadowPart,

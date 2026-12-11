@@ -6,7 +6,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import { content, root } from "../../src/components/scroll-area.css.ts";
 import { viewport } from "../../src/components/virtual-list.css.ts";
 import { surface } from "../../src/design/looks.css.ts";
-import { font, space, type } from "../../src/design/tokens.css.ts";
+import { space, textSize, type } from "../../src/design/tokens.css.ts";
 
 export const s = {
   page: Look.make({
@@ -31,7 +31,7 @@ export const s = {
     paddingBlock: space.x3,
     paddingInline: space.x4,
     fontFamily: type.mono,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     // A `<pre>` keeps its lines whole by the browser's own sheet.
     textWrapMode: "nowrap",
   }),

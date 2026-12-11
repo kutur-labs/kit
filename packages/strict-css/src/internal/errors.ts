@@ -136,6 +136,17 @@ export const shown = (cause: unknown): string => {
 
   if (!Predicate.isObject(cause)) return String(cause);
 
+  // A size of a type scale, by the size it is: "a size of a type scale, 1.5rem".
+  if (
+    Predicate.hasProperty(cause, "sized") &&
+    cause.sized === true &&
+    Predicate.hasProperty(cause, "tree") &&
+    Array.isArray(cause.tree) &&
+    cause.tree.every(Predicate.isString)
+  ) {
+    return `a size of a type scale, ${cause.tree.join("")}`;
+  }
+
   // What the authoring modules make, by the key each holds its data under: the keys of its
   // internals say nothing to an author (round c2).
   const made = madeKinds.find(([key]) => Object.hasOwn(cause, key))?.[1];

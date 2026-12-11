@@ -137,7 +137,8 @@ export type Answers<D> =
                   : never
                 : never
               : never)
-      | (D extends { readonly "~Calm": true } ? "calm" : never);
+      | (D extends { readonly "~Calm": true } ? "calm" : never)
+      | (D extends { readonly "~Size": string } ? "sized" : never);
 
 /**
  * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
@@ -421,6 +422,8 @@ const groupOf = (
       // What each branch of the default is to page zoom, and whether one carries a color.
       const zooms: Array<ReadonlyArray<Zoom>> = [];
       let tinted = false;
+      // Whether every value of the default is a size of a type scale: a text size reads it then.
+      let sized = true;
 
       const field = fieldOf(
         where,
@@ -433,6 +436,7 @@ const groupOf = (
           percent ||= value.percent === true;
           zooms.push(zoomOf(value));
           tinted ||= value.tinted === true || kind === "shadow" || kind === "textShadow";
+          sized &&= isComposed(input) && input.sized === true;
 
           for (const fact of value.reads) reads.add(fact);
 
@@ -530,7 +534,7 @@ const groupOf = (
       return [
         name,
         Object.freeze({
-          ...compose(kind, [Ref.Var({ id })], { percent, zoom, tinted }),
+          ...compose(kind, [Ref.Var({ id })], { percent, zoom, tinted, sized }),
           [idKey]: id,
         }),
       ];
@@ -773,14 +777,27 @@ type CheckedTheme<V, T> =
               ? Wrong<`"${N & string}" is optional: a theme sets a token or does not`>
               : N extends Exclude<keyof V, typeof TypeId | typeof FixedTypeId>
                 ? [Loop<Group.Name<V>, T, N>] extends [never]
-                  ? CalmThemed<V[N], T[N]> extends true
-                    ? Wrong<`"${N & string}" is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too`>
-                    : PointerThemed<V[N], T[N]> extends true
-                      ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
-                      : Themed<N & string, V[N], T[N]>
+                  ? SizeThemed<V[N], T[N]> extends true
+                    ? Wrong<`"${N & string}" is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes)`>
+                    : CalmThemed<V[N], T[N]> extends true
+                      ? Wrong<`"${N & string}" is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too`>
+                      : PointerThemed<V[N], T[N]> extends true
+                        ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
+                        : Themed<N & string, V[N], T[N]>
                   : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
                 : Wrong<`"${N & string}" is not a token of this group`>;
           };
+
+// Whether a theme of a sized token (a size of a type scale in its default) gives it a value that
+// is no size of a scale.
+type SizeThemed<Vr, T> =
+  Vr extends Var<"length", string, string, string, infer A>
+    ? "sized" extends A
+      ? [Exclude<Leaves<T>, { readonly "~Size": string }>] extends [never]
+        ? false
+        : true
+      : false
+    : false;
 
 // Whether a theme of a token that is no color or shadow is branched by the pointer
 // (`pointerThemed` of internal/access.ts).
@@ -897,6 +914,16 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       written,
       (input, reads) => {
         const value = read(where, spec, input);
+
+        // A theme of a size of a type scale is one: a text size that reads the token takes no
+        // other.
+        if (token.sized === true && !(isComposed(input) && input.sized === true)) {
+          throw new InvalidValue({
+            where,
+            value: shown(input),
+            takes: `${id} is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes), so a text size that reads it is one the scale checked.`,
+          });
+        }
 
         if (zooms && unzoomed(input)) {
           throw new InvalidValue({

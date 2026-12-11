@@ -26,10 +26,10 @@
 import type * as Css from "./Css.ts";
 import type { Because } from "./Forced.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
-import type { Uncanonical } from "./internal/printed.ts";
 import type { Single } from "./internal/value.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
+import type * as TypeScale from "./TypeScale.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -151,19 +151,17 @@ type LargeLiteral<S, Bold extends boolean> = S extends LargeKeyword
     : false;
 
 /**
- * What `Contrast.large` takes: a text size written as a literal of px, rem or pt, or a
- * `Css.fluid` or `Css.clamp` whose least bound is one, and a weight of 700 or more where it is
- * bold.
+ * What `Contrast.large` takes: a size of a type scale written as a literal of px, rem or pt, or
+ * a `Css.fluid` whose least bound is one, and a weight of 700 or more where it is bold.
  *
  * @since 0.1.0
  * @category models
  */
-export type Sized<S, W> = S extends string
-  ? [Uncanonical<S>] extends [never]
+export type Sized<S, W> = S extends { readonly "~Size": infer L extends string }
+  ? string extends L
     ? SizedRead<S, W>
-    : // Round c3: "1.50rem" was refused as no large size, which said nothing of its spelling.
-      Wrong<`Contrast.large: "${S}" is not a number as JavaScript prints it: write 1.5rem, 24px`>
-  : SizedRead<S, W>;
+    : SizedRead<L, W>
+  : Wrong<"Contrast.large takes a size of a type scale, TypeScale.make(sizes): a text size is one">;
 
 type SizedRead<S, W> = [Look.UnzoomedField<S>] extends [never]
   ? LargeSize<S, [W] extends [never] ? false : true> extends true
@@ -185,11 +183,13 @@ const units = new Map([
  * keywords from x-large up; or `clamp()` of such a least bound.
  */
 const largeOf = (size: Single, bold: boolean): boolean => {
+  const written = isComposed(size) && size.tree.every(Predicate.isString) ? size.tree.join("") : "";
+
   const text = Predicate.isString(size)
     ? size
-    : isComposed(size) && size.tree.every(Predicate.isString)
-      ? (/^clamp\(([^,()]+),/.exec(size.tree.join(""))?.[1] ?? "")
-      : "";
+    : written.startsWith("clamp(")
+      ? (/^clamp\(([^,()]+),/.exec(written)?.[1] ?? "")
+      : written;
 
   if (["x-large", "xx-large", "xxx-large"].includes(text.trim())) return true;
 
@@ -216,15 +216,15 @@ const largeStatement = made("large");
  * see one.
  *
  * ```ts
- * const heading = Look.merge(Contrast.large({ fontSize: "1.5rem" }), Look.make({ color: color.fgSubtle }))
- * const bold = Contrast.large({ fontSize: "1.25rem", fontWeight: 700 })
+ * const heading = Look.merge(Contrast.large({ fontSize: text.xl }), Look.make({ color: color.fgSubtle }))
+ * const bold = Contrast.large({ fontSize: text.lg, fontWeight: 700 })
  * ```
  *
  * @since 0.1.0
  * @category statements
  */
 export const large = <
-  const S extends string | Css.Value<"length", string>,
+  const S extends TypeScale.Size,
   const W extends 700 | 800 | 900 = never,
 >(sized: {
   readonly fontSize: S & Sized<S, W>;

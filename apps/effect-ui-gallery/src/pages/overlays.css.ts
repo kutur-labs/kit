@@ -1,7 +1,7 @@
 // A style module: what the pages of the overlays lay their demos out with, and the overrides
 // they show.
 import { surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, pill, space, type } from "@kutur-kit/effect-ui/tokens";
+import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -41,7 +41,7 @@ export const previews = {
     marginInline: 0,
     maxInlineSize: "34rem",
     color: color.fg,
-    fontSize: font.lg,
+    fontSize: textSize.lg,
     lineHeight: font.lineLg,
     textWrapStyle: "pretty",
   }),
@@ -57,12 +57,12 @@ export const previews = {
       blockSize: space.x10,
       flexShrink: 0,
       borderRadius: pill,
-      fontSize: font.sm,
+      fontSize: textSize.sm,
       fontWeight: font.semibold,
     }),
   ),
   names: Look.make({ display: "grid" }),
-  meta: Look.make({ color: color.fgMuted, fontSize: font.sm, fontWeight: type.quiet }),
+  meta: Look.make({ color: color.fgMuted, fontSize: textSize.sm, fontWeight: type.quiet }),
 };
 
 export const tooltips = {
@@ -96,7 +96,7 @@ export const navs = {
   brand: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: font.semibold,
     lineHeight: font.lineMd,
   }),

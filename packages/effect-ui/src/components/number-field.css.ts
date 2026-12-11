@@ -3,6 +3,7 @@
 // usually around its label, that a drag across changes the number from.
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -73,10 +74,10 @@ export const stepper = Recipe.make(parts.stepper, {
   base: Look.merge(
     // effect/ui/kit keeps a held press from selecting text, inline.
     Look.omit(frame.quiet, ["userSelect"]),
+    Focus.shown({ opacity: { [Facts.numberField.stepper.states.disabled]: 0.5 } }),
     Look.make({
       zIndex: 1,
       gridRowStart: 1,
-      opacity: { [Facts.numberField.stepper.states.disabled]: 0.5 },
       // A stepper at the end of its range takes no press: WCAG 2.2 asks no ratio of its mark.
       contrast: { [Facts.numberField.stepper.states.disabled]: Contrast.inactive },
       pointerEvents: { [Facts.numberField.stepper.states.disabled]: "none" },

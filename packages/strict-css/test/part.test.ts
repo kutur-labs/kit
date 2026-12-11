@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 import * as Css from "../src/Css.ts";
 import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Override from "../src/Override.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
+import { animated } from "./animated.ts";
 import { built, h } from "./h.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
@@ -88,7 +90,7 @@ describe("Part.override", () => {
     [
       "keyframes",
       ringed,
-      () => Look.make({ animationName: Look.keyframes({ from: { opacity: 0 } }) }),
+      () => animated({ animationName: Motion.keyframes({ from: { opacity: 0 } }) }),
       "InvalidValue Part.override: a look that sets animationName is not taken. This contract refuses these keys.",
     ],
     [
@@ -100,7 +102,12 @@ describe("Part.override", () => {
     [
       "a listed pseudo-element's keyframes",
       ringed,
-      () => Look.make({ "::before": { animationName: Look.keyframes({ to: { opacity: 0 } }) } }),
+      () =>
+        Look.make({
+          "::before": Motion.animations(
+            Motion.animate(Motion.keyframes({ to: { opacity: 0 } }), { duration: "1s" }),
+          ),
+        }),
       "InvalidValue Part.override: a look that sets ::before.animationName is not taken. This contract refuses these keys.",
     ],
     [

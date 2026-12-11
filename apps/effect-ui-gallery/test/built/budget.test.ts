@@ -91,9 +91,13 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // fails without it.
 // The audit's pixels: 59,358 / 10,718 of CSS. A toast's ring is drawn in the text color with a
 // halo of its fill, so it stands apart from the page text the stack lies over.
+// Every key classed (packages/strict-css/scratchpad/design/keys/SPEC.md): 59,968 / 10,857 of CSS.
+// An animation writes its delay, count, direction and fill beside its name and duration, so a
+// look of animations replaces another's whole (the popups' entry, the bar's sweep, the tabs'
+// mask), and `Motion.animations.none` writes every one of them where a popup opens instantly.
 const held = {
-  cssBytes: 59_500,
-  cssGzip: 10_800,
+  cssBytes: 60_100,
+  cssGzip: 10_900,
   jsBytes: 941_600,
   jsGzip: 314_600,
   classBytes: 805_000,

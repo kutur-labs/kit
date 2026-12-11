@@ -8,6 +8,7 @@ import * as Css from "../src/Css.ts";
 import * as CustomFunction from "../src/CustomFunction.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
 import { fresh } from "./fresh.ts";
@@ -38,9 +39,16 @@ describe("a constructor's text, spelt as a key spells it", () => {
   });
 
   it("a value of a list where a key reads it", () => {
-    expect(thrown(() => make({ animationDuration: untyped(Css.list)("1e3s", "1s") }))).toBe(
-      'InvalidValue animationDuration: "1e3s" is not taken. It takes a time, "auto".',
-    );
+    // An animation's options are read as the keys they write.
+    const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+    expect(
+      thrown(() =>
+        Motion.animations(
+          untyped(Motion.animate)(fade, { duration: untyped(Css.list)("1e3s", "1s") }),
+        ),
+      ),
+    ).toBe('InvalidValue animationDuration: "1e3s" is not taken. It takes a time, "auto".');
   });
 });
 

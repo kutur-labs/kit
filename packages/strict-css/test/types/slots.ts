@@ -7,6 +7,7 @@ import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Look from "../../src/Look.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import { animated } from "../animated.ts";
 
 // --- A number as JavaScript prints it, in every slot ---------------------------------------------
 
@@ -61,14 +62,18 @@ Css.seq("+1px", "1px");
 // @ts-expect-error -- S17 a slant of zero below zero
 Css.oblique("-0deg");
 
-Look.make({
-  insetBlockStart: Css.anchor("25%", { otherwise: "0.5px" }),
-  inlineSize: Css.env("safe-area-inset-top", "1.5px"),
-  gridTemplateColumns: Css.tracks(["1px", Css.minmax("0.5px", "1fr")]),
-  animationDuration: Css.list("0.5s", "1s"),
-  transform: Css.transform({ translateX: "-1px" }, { rotate: "-45deg" }),
-  fontStyle: Css.oblique("-10deg"),
-});
+Look.merge(
+  Look.make({
+    insetBlockStart: Css.anchor("25%", { otherwise: "0.5px" }),
+    inlineSize: Css.env("safe-area-inset-top", "1.5px"),
+    gridTemplateColumns: Css.tracks(["1px", Css.minmax("0.5px", "1fr")]),
+    transform: Css.transform({ translateX: "-1px" }, { rotate: "-45deg" }),
+    fontStyle: Css.oblique("-10deg"),
+  }),
+  animated({
+    animationDuration: Css.list("0.5s", "1s"),
+  }),
+);
 
 // --- A length that is no percentage, where a function's grammar has none ------------------------
 

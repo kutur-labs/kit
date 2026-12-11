@@ -189,7 +189,12 @@ describe("what the types cost to check", () => {
     // transition's delay is read where one is given (`Delayed`): both kept the budgets.
     { name: "looks", budget: 51_800 },
     { name: "recipe", budget: 100_600 },
-    { name: "app", budget: 599_500 },
+    // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
+    // takes focus asks each look of its drawing whether a key that hides or moves it is
+    // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
+    // by the window held within 2.5 times (`Unscaled`, `ScaleBranched`), and the fixture draws its
+    // sizes from `TypeScale.make`. Budget raised by what the checks cost (owner, 2026-12-11).
+    { name: "app", budget: 640_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -319,14 +324,17 @@ describe("what the types cost to check", () => {
     // that hold each read (3,500).
     // Round 4: 4,187,458 measured. `Target`'s reason `Covered`, `StatementKind`, `where` in the
     // audited page, and the seeded pages of shapes.test.ts (3,000).
-    "of the package's sources and tests is within 4,190,000 instantiations",
+    // Every key classed: 4,410,501 measured. `Motion.animate` and `Motion.animations` with their
+    // options held as the keys they write, `Focus.shown`, `TypeScale`, the class table and the
+    // tests rewritten to them (test/classes.test.ts, the animation and size cases) (223,000).
+    "of the package's sources and tests is within 4,420,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_190_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_420_000);
     },
   );
 });
@@ -479,7 +487,9 @@ describe("what the package declares", () => {
   // Round 4: 993,846 measured, of which `Audit` is 12,822 and src/internal/audit 81,887: a box
   // laid under the content, outlines and edges that follow each corner's radii, device pixels,
   // the engine's auto ring, `Covered` of `Target`, `StatementKind` (4,571).
-  it("is within 995,000 bytes of declarations", () => {
+  // Every key classed: 1,020,766 measured. The class table and its types, `Motion.animate`'s
+  // options, `Focus.shown` and `TypeScale` (25,800).
+  it("is within 1,025,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -499,7 +509,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(995_000);
+      expect(bytes).toBeLessThanOrEqual(1_025_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -34,7 +34,7 @@
 
 import type * as Contrast from "./Contrast.ts";
 import type * as Focus from "./Focus.ts";
-import type { Checked as CheckedNumber, CompareNumber, Plain, Proven } from "./internal/decimal.ts";
+import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Wide } from "./internal/properties.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -442,50 +442,35 @@ type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
 export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
   : [TakesFocus<T, R>] extends [true]
-    ? [F] extends [never]
-      ? [Delegates<R, P>] extends [true]
-        ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+    ? [Unshown<AllFields<R>>] extends [never]
+      ? [F] extends [never]
+        ? [Delegates<R, P>] extends [true]
+          ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+          : BrowserClipped<R>
         : BrowserClipped<R>
-      : BrowserClipped<R>
+      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus`>
     : unknown;
+
+// The keys that hide or move an element that takes focus, written in some look of its drawing by
+// no `Focus.shown`.
+type Unshown<F> = F extends unknown
+  ? {
+      readonly [K in Extract<keyof F, Focus.Guarded>]: F[K] extends Focus.Shown<unknown>
+        ? never
+        : K;
+    }[Extract<keyof F, Focus.Guarded>]
+  : never;
 
 // A clip or a mask on an element that keeps the browser's ring: Firefox draws the ring inside the
 // clip, so a clip of the box cuts it (round c1 F1). A drawing with a `Focus` facet is read by the
 // build (F6).
 type BrowserClipped<R> = [FacetIn<AllFields<R>>] extends [never]
   ? true extends Clips<AllFields<R>>
-    ? Wrong<"a clip or a mask of this element cuts the browser's focus ring: put the clip on a child, or state Focus.waived({ because })">
-    : true extends Hides<AllFields<R>>
-      ? Wrong<"an opacity of 0, or a scale or a zoom below 0.5, hides this element and the browser's focus ring around it: draw the ring with Focus.ring, which the build reads in each cell of focus, or state Focus.waived({ because })">
-      : true extends Displaces<AllFields<R>>
-        ? Wrong<"this element keeps the browser's focus ring and is moved by a transform, a translate, or an inset or a margin that is negative, of the viewport, 256px or more, or a value the types do not read: the ring may be drawn off the window. Draw the ring with Focus.ring, which the build reads in each cell of focus, or state Focus.waived({ because })">
-        : unknown
+    ? Wrong<"a mask of this element cuts the browser's focus ring: put the mask on a child, or state Focus.waived({ because })">
+    : true extends Displaces<AllFields<R>>
+      ? Wrong<"this element keeps the browser's focus ring and is moved by an inset or a margin that is negative, of the viewport, 256px or more, or a value the types do not read: the ring may be drawn off the window. Draw the ring with Focus.ring, which the build reads in each cell of focus, or state Focus.waived({ because })">
+      : unknown
   : unknown;
-
-// An opacity of 0, or a scale or a zoom below 0.5, in any branch of an element that keeps the
-// browser's ring: Tab focuses it and draws nothing (round c2 N9; round c3 F3, a scale of 0.001).
-// The build reads a `Focus` ring in each cell of focus, where a value shown only under focus is
-// taken. A zoom of 0 is drawn as 1 by the engines.
-type Hides<F> = F extends unknown
-  ? | ("opacity" extends keyof F ? (0 extends Look.Leaves<F["opacity"]> ? true : false) : false)
-    | ("scale" extends keyof F ? Shrinks<Look.Leaves<F["scale"]>, false> : false)
-    | ("zoom" extends keyof F ? Shrinks<Look.Leaves<F["zoom"]>, true> : false)
-  : never;
-
-// A factor below 0.5, or one the types do not read.
-type Shrinks<W, Zoom extends boolean> = W extends "none" | "normal" | "reset"
-  ? false
-  : W extends number
-    ? Zoom extends true
-      ? W extends 0
-        ? false
-        : Below<`${W}`, "0.5">
-      : Below<`${W}`, "0.5">
-    : W extends CheckedNumber
-      ? Proven<W, "0.5", "", false> extends true
-        ? false
-        : true
-      : true;
 
 type Below<N extends string, Least extends string> =
   Plain<N> extends true ? (CompareNumber<N, Least> extends -1 ? true : false) : true;
@@ -511,14 +496,13 @@ type Placing =
 // ring was drawn in Chromium, Firefox and WebKit). 256px is the height of a window 1024px high
 // zoomed to 400% (WCAG 2.2 1.4.10).
 type Displaces<F> = F extends unknown
-  ? | (Extract<keyof F, "transform" | "translate"> extends never ? false : true)
-    | {
-        readonly [K in Extract<keyof F, Placing>]: Look.Leaves<F[K]> extends infer W
-          ? W extends unknown
-            ? Placed<W>
-            : never
-          : never;
-      }[Extract<keyof F, Placing>]
+  ? {
+      readonly [K in Extract<keyof F, Placing>]: Look.Leaves<F[K]> extends infer W
+        ? W extends unknown
+          ? Placed<W>
+          : never
+        : never;
+    }[Extract<keyof F, Placing>]
   : never;
 
 type Placed<W> = W extends 0 | "0" | "auto"
@@ -551,7 +535,7 @@ type Placed<W> = W extends 0 | "0" | "auto"
                 : true;
 
 type Clips<F> = F extends unknown
-  ? [Extract<keyof F, "clipPath" | `mask${string}`>] extends [never]
+  ? [Extract<keyof F, `mask${string}`>] extends [never]
     ? false
     : true
   : never;

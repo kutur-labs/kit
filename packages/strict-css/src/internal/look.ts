@@ -60,6 +60,11 @@ export interface Slot {
   readonly mark?: string;
   /** A statement for the build's check of contrast: no class, and nothing in the stylesheet. */
   readonly statement?: StatementId;
+  /**
+   * Written by `Focus.shown`: the build reads the key in each cell of the element's focus, where
+   * it may hide or move the element and its ring.
+   */
+  readonly shown?: true;
 }
 
 /** A look as it was made. */
@@ -388,6 +393,13 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
       value === 0 || (Predicate.isString(value) && thinLine(value))
         ? undefined
         : "A decoration thicker than 0.15em or 2px can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or a length of at most 0.15em or 2px.",
+    // A text size is a size of a type scale, which checked it once against zoom, a token whose
+    // default is one, or a keyword every property takes.
+    fontSize: (value) =>
+      (isComposed(value) && value.sized === true) ||
+      (Predicate.isString(value) && wide.includes(value))
+        ? undefined
+        : "A text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4).",
     WebkitTextStrokeWidth: (value) =>
       value === 0 ||
       (Predicate.isString(value) && (noLength.includes(value) || wide.includes(value)))
@@ -443,7 +455,10 @@ const slotsOf = (
   pseudo: string,
   writes: ReadonlySet<string>,
 ): Array<Slot> => {
-  const by = writes.has(name) ? undefined : constructedBy(name);
+  // A part of a view transition times the browser's animation of it, as its rule does
+  // (ViewTransition.make): its animation keys are the document's.
+  const timed = pseudo.startsWith("::view-transition") && name.startsWith("animation");
+  const by = writes.has(name) || timed ? undefined : constructedBy(name);
 
   // A key a constructor writes, which the build reads exactly as it writes it.
   if (by !== undefined) {

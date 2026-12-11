@@ -9,6 +9,7 @@ import {
   radius,
   shadow,
   space,
+  textSize,
   type,
 } from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the overview, the gallery's first page: its index of the
@@ -30,7 +31,7 @@ const text = Look.make({
   marginBlock: 0,
   marginInline: 0,
   color: color.fgMuted,
-  fontSize: font.md,
+  fontSize: textSize.md,
   fontWeight: type.quiet,
   lineHeight: font.lineMd,
   textWrapStyle: "pretty",
@@ -40,7 +41,7 @@ const hint = Look.make({
   marginBlock: 0,
   marginInline: 0,
   color: color.fgMuted,
-  fontSize: font.sm,
+  fontSize: textSize.sm,
   fontWeight: type.quiet,
   lineHeight: font.lineSm,
 });
@@ -106,14 +107,14 @@ export const looks = {
     ),
   ),
   entryTitle: Look.make({
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: font.medium,
     lineHeight: font.lineMd,
   }),
   // Quiet by its weight and its color, at the size of the name over it.
   entrySummary: Look.make({
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.quiet,
     lineHeight: font.lineMd,
     textWrapStyle: "pretty",
@@ -134,7 +135,7 @@ export const looks = {
   cardTitle: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.lg,
+    fontSize: textSize.lg,
     fontWeight: font.semibold,
     letterSpacing: font.tight,
     lineHeight: font.lineLg,
@@ -183,7 +184,7 @@ export const looks = {
   }),
   toneName: Look.make({
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.quiet,
     lineHeight: font.lineMd,
   }),
@@ -229,7 +230,7 @@ export const looks = {
     borderBlockStartStyle: "solid",
     borderBlockStartColor: Forced.as(color.border, "GrayText"),
   }),
-  name: Look.make({ fontSize: font.md, fontWeight: type.text, lineHeight: font.lineMd }),
+  name: Look.make({ fontSize: textSize.md, fontWeight: type.text, lineHeight: font.lineMd }),
   empty: Look.merge(hint, Look.make({ paddingBlock: space.x4, textAlign: "center" })),
   hairline: Look.merge(
     Surface.decor({ fill: Forced.as(color.border, "GrayText") }),

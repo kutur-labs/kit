@@ -1,18 +1,22 @@
 import { squircle } from "@kutur-kit/effect-ui/conds";
 import { surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, radius, space, type } from "@kutur-kit/effect-ui/tokens";
+import { color, font, radius, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages share. All of it is the gallery's own markup, drawn with
 // @kutur-kit/effect-ui's tokens and looks as an app draws its own.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Surface from "@kutur-kit/strict-css/Surface";
+import * as TypeScale from "@kutur-kit/strict-css/TypeScale";
 
 /** From 40rem: a phone's row has less room around it. */
 export const roomy = Cond.minWidth("40rem");
 
 /** From 72rem: the links and the picker stand beside the page. */
 export const wide = Cond.minWidth("72rem");
+
+/** A page's title: larger where a row has room for it, within 2.5 times so zoom doubles it. */
+const titleSize = TypeScale.make({ title: "1.75rem", roomyTitle: "2rem" });
 
 const stack = Look.make({ display: "grid", gap: space.x12 });
 
@@ -23,14 +27,14 @@ const eyebrow = Look.make({
   marginInline: 0,
   color: color.fgMuted,
   fontFamily: type.mono,
-  fontSize: font.xs,
+  fontSize: textSize.xs,
   lineHeight: font.lineXs,
 });
 
 const title = Look.make({
   marginBlock: 0,
   marginInline: 0,
-  fontSize: { rest: "1.75rem", [roomy]: "2rem" },
+  fontSize: { rest: titleSize.title, [roomy]: titleSize.roomyTitle },
   fontWeight: font.semibold,
   letterSpacing: "-0.035em",
   lineHeight: { rest: "2.25rem", [roomy]: "2.5rem" },
@@ -43,7 +47,7 @@ const lead = Look.make({
   marginInline: 0,
   maxInlineSize: "38rem",
   color: color.fgMuted,
-  fontSize: font.lg,
+  fontSize: textSize.lg,
   fontWeight: type.quiet,
   lineHeight: font.lineLg,
   textWrapStyle: "pretty",
@@ -56,7 +60,7 @@ const sectionHeader = Look.make({ display: "grid", gap: space.x1 });
 const heading = Look.make({
   marginBlock: 0,
   marginInline: 0,
-  fontSize: font.lg,
+  fontSize: textSize.lg,
   fontWeight: font.semibold,
   letterSpacing: font.tight,
   lineHeight: font.lineLg,
@@ -67,7 +71,7 @@ const caption = Look.make({
   marginInline: 0,
   maxInlineSize: "38rem",
   color: color.fgMuted,
-  fontSize: font.md,
+  fontSize: textSize.md,
   fontWeight: type.quiet,
   lineHeight: font.lineMd,
   textWrapStyle: "pretty",
@@ -112,7 +116,7 @@ const code = Look.merge(
     },
     cornerShape: radius.curve,
     fontFamily: type.mono,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     lineHeight: font.lineMd,
     overflowWrap: "anywhere",
   }),

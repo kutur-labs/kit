@@ -8,6 +8,7 @@ import {
   pill,
   radius,
   space,
+  textSize,
   time,
   type,
 } from "@kutur-kit/effect-ui/tokens";
@@ -34,7 +35,7 @@ const outdent = (length: "0.5rem" | "1rem" | "1.5rem") => Css.times(length, -1);
 
 const quiet = Look.make({
   color: color.fgMuted,
-  fontSize: font.sm,
+  fontSize: textSize.sm,
   fontWeight: type.quiet,
   lineHeight: font.lineSm,
 });
@@ -80,7 +81,7 @@ export const looks = {
       alignItems: "center",
       minBlockSize: { rest: "2rem", [coarse]: "2.75rem" },
       color: color.fg,
-      fontSize: font.md,
+      fontSize: textSize.md,
       fontWeight: font.semibold,
       letterSpacing: font.tight,
       lineHeight: font.lineMd,
@@ -111,7 +112,7 @@ export const looks = {
   version: Look.make({
     color: color.fgMuted,
     fontFamily: type.mono,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     fontWeight: font.regular,
     letterSpacing: 0,
   }),
@@ -165,7 +166,7 @@ export const looks = {
     paddingBlock: space.x1,
     paddingInline: space.x2,
     color: color.fgMuted,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     fontWeight: type.quiet,
     lineHeight: font.lineXs,
   }),
@@ -191,7 +192,7 @@ export const looks = {
   panelTitle: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: font.semibold,
     letterSpacing: font.tight,
     lineHeight: font.lineMd,
@@ -225,7 +226,7 @@ export const looks = {
   ),
   swatches: Look.make({ display: "flex", flexWrap: "wrap", gap: space.x1 }),
   note: Look.merge(quiet, Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty" })),
-  mono: Look.make({ fontFamily: type.mono, fontSize: font.xs }),
+  mono: Look.make({ fontFamily: type.mono, fontSize: textSize.xs }),
 };
 
 /** An accent's own color, which forced colors would replace with the page's. */

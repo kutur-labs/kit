@@ -7,6 +7,7 @@ import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
 import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
@@ -30,7 +31,7 @@ Look.make({ backgroundSize: "cover" });
 Look.make({ "::before": { content: Css.str(""), backgroundColor: "#ffffff" } });
 
 // @ts-expect-error -- a fill of keyframes
-Look.keyframes({ from: { backgroundColor: "#ffffff" } });
+Motion.keyframes({ from: { backgroundColor: "#ffffff" } });
 
 // A region what lies on the page lies on; a control's own fill and label; a fill with no text.
 Surface.make(ground, { name: "surfacesRegion", fill: "#f4f4f4", ink: "#171717" });
@@ -156,9 +157,9 @@ Css.shadow({ y: "1px", color: Forced.as("#171717", "CanvasText") });
 // Round c3: a fill animated in keyframes, and a Surface's look given as a frame, were sent to a
 // Surface, which a frame takes none of.
 // @ts-expect-error -- a fill in a frame
-Look.keyframes({ from: { backgroundColor: "#fef08a" } });
+Motion.keyframes({ from: { backgroundColor: "#fef08a" } });
 
-Look.keyframes({
+Motion.keyframes({
   // @ts-expect-error -- a look as a frame
   from: Surface.own({ name: "surfacesFrame", fill: "#fef08a", ink: "#171717" }),
 });

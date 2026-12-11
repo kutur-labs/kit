@@ -1,5 +1,5 @@
 import { corner, free, surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, pill, space, type } from "@kutur-kit/effect-ui/tokens";
+import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Accordion, Avatar, Collapsible, Meter, Progress, ScrollArea,
 // Separator, Slider, Toggle, ToggleGroup, Toolbar and VirtualList lay their demos out with, and the
 // overrides they show.
@@ -23,7 +23,7 @@ const text = Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty
 const heading = Look.make({
   marginBlock: 0,
   marginInline: 0,
-  fontSize: font.md,
+  fontSize: textSize.md,
   fontWeight: font.semibold,
   lineHeight: font.lineMd,
 });
@@ -32,7 +32,7 @@ const note = Look.make({
   marginBlock: 0,
   marginInline: 0,
   color: color.fgMuted,
-  fontSize: font.md,
+  fontSize: textSize.md,
   fontWeight: type.quiet,
   lineHeight: font.lineMd,
 });
@@ -71,7 +71,7 @@ const branch = Look.merge(
       paddingBlock: space.x2,
       paddingInline: space.x3,
       fontFamily: type.mono,
-      fontSize: font.sm,
+      fontSize: textSize.sm,
       lineHeight: font.lineSm,
     }),
   ),
@@ -127,10 +127,10 @@ export const avatars = {
   }),
   person: Look.make({ display: "flex", alignItems: "center", gap: space.x3 }),
   who: Look.make({ display: "grid", minInlineSize: 0 }),
-  name: Look.make({ fontSize: font.md, fontWeight: font.medium, lineHeight: font.lineMd }),
+  name: Look.make({ fontSize: textSize.md, fontWeight: font.medium, lineHeight: font.lineMd }),
   role: Look.make({
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.quiet,
     lineHeight: font.lineMd,
   }),
@@ -160,7 +160,7 @@ export const separators = {
     alignItems: "center",
     gap: space.x3,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontWeight: type.text,
     lineHeight: font.lineMd,
   }),
@@ -169,7 +169,7 @@ export const separators = {
   value: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.xl,
+    fontSize: textSize.xl,
     fontWeight: font.semibold,
     lineHeight: font.lineXl,
   }),
@@ -186,7 +186,7 @@ export const sample = Recipe.make(free, {
     marginInline: 0,
     maxInlineSize: "24rem",
     color: color.fg,
-    fontSize: font.lg,
+    fontSize: textSize.lg,
     fontWeight: font.regular,
     lineHeight: font.lineLg,
     textAlign: "center",
@@ -214,7 +214,7 @@ export const line = Recipe.make(free, {
   base: Look.make({
     marginBlock: 0,
     marginInline: 0,
-    fontSize: font.lg,
+    fontSize: textSize.lg,
     lineHeight: font.lineLg,
     textWrapStyle: "pretty",
   }),
@@ -266,7 +266,7 @@ export const scrollAreas = {
     marginInline: 0,
     color: color.fgMuted,
     fontFamily: type.mono,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     lineHeight: font.lineXs,
   }),
   // A `<pre>`: its lines do not wrap, so the content is wider than the viewport.
@@ -276,7 +276,7 @@ export const scrollAreas = {
     paddingBlock: space.x4,
     paddingInline: space.x4,
     fontFamily: type.mono,
-    fontSize: font.xs,
+    fontSize: textSize.xs,
     lineHeight: font.lineMd,
   }),
   strip: Part.override(
@@ -327,7 +327,7 @@ export const virtualLists = {
     marginBlock: 0,
     marginInline: 0,
     color: color.fgMuted,
-    fontSize: font.md,
+    fontSize: textSize.md,
     fontVariantNumeric: "tabular-nums",
     fontWeight: type.quiet,
     lineHeight: font.lineMd,

@@ -1,3 +1,5 @@
+import type { Loose } from "../../src/internal/value.ts";
+
 // The build's check of contrast (src/internal/contrast.ts), run on a table of style modules as
 // one app: each code it refuses with, for a program that fails a reader, beside the program that
 // answers it, which it takes.
@@ -18,6 +20,8 @@ import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
+import { animated, looked, size } from "../animated.ts";
 import { thrown } from "../thrown.ts";
 import { classOf, untyped } from "../untyped.ts";
 import { table } from "./table.ts";
@@ -121,11 +125,11 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         ),
         large: Look.merge(
           Surface.own({ name: "contrast6", fill: "#ffffff", ink: ink }),
-          Contrast.large({ fontSize: "1.5rem" }),
+          Contrast.large({ fontSize: size("1.5rem") }),
         ),
         bold: Look.merge(
           Surface.own({ name: "contrast7", fill: "#ffffff", ink: ink }),
-          Contrast.large({ fontSize: "1.2rem", fontWeight: 700 }),
+          Contrast.large({ fontSize: size("1.2rem"), fontWeight: 700 }),
         ),
       });
 
@@ -871,22 +875,22 @@ describe("what draws the fill elsewhere, or not at all", () => {
 // animation holds were read (scratchpad/verify-c2-sound N3 to N5). Every stop is read now.
 // What a probe of keyframes sets beside its color and fill.
 interface Animated {
-  readonly animationName: unknown;
-  readonly animationDuration: unknown;
+  readonly animationName: Loose;
+  readonly animationDuration: Loose;
   readonly animationDirection?: string;
   readonly animationIterationCount?: number | string;
   readonly animationFillMode?: string;
-  readonly animationDelay?: unknown;
+  readonly animationDelay?: Loose;
   readonly animationPlayState?: string;
-  readonly animationTimingFunction?: unknown;
+  readonly animationTimingFunction?: Loose;
 }
 
 describe("the frames keyframes draw an element in", () => {
   const held = (fields: Animated) => () => ({
     // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-    label: Look.merge(
+    label: untyped(Look.merge)(
       Surface.own({ name: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
-      untyped(Look.make)(fields),
+      looked({ ...fields }),
     ),
   });
 
@@ -900,7 +904,7 @@ describe("the frames keyframes draw an element in", () => {
 
   it.effect("reads every stop, whatever the fill mode, direction and count", () =>
     Effect.gen(function* () {
-      const frames = Look.keyframes({ from: { color: "#eeeeee" }, to: { color: "#171717" } });
+      const frames = { from: { color: "#eeeeee" }, to: { color: "#171717" } } as const;
 
       for (const fields of [
         {
@@ -915,7 +919,11 @@ describe("the frames keyframes draw an element in", () => {
       ]) {
         const [found] = yield* said({
           "/app/page.css.ts": page,
-          "/app/k.css.ts": held({ animationName: frames, animationDuration: "1s", ...fields }),
+          "/app/k.css.ts": held({
+            animationName: Motion.keyframes(frames),
+            animationDuration: "1s",
+            ...fields,
+          }),
         });
 
         expect(found).toContain("at the frame of 0% of its keyframes");
@@ -926,7 +934,7 @@ describe("the frames keyframes draw an element in", () => {
       const [onFrame] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ "60%": { color: "#eeeeee" } }),
+          animationName: Motion.keyframes({ "60%": { color: "#eeeeee" } }),
           animationDuration: "1s",
         }),
       });
@@ -938,7 +946,7 @@ describe("the frames keyframes draw an element in", () => {
       const [gone] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ to: { color: "transparent" } }),
+          animationName: Motion.keyframes({ to: { color: "transparent" } }),
           animationDuration: "1s",
         }),
       });
@@ -952,7 +960,7 @@ describe("the frames keyframes draw an element in", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/k.css.ts": held({
-            animationName: Look.keyframes({ from: { opacity: 0 }, to: { color: "#171717" } }),
+            animationName: Motion.keyframes({ from: { opacity: 0 }, to: { color: "#171717" } }),
             animationDuration: "200ms",
           }),
         }),
@@ -969,10 +977,10 @@ describe("the frames keyframes draw an element in", () => {
         said({
           "/app/page.css.ts": page,
           "/app/k.css.ts": () => ({
-            label: Look.merge(
+            label: untyped(Look.merge)(
               Surface.own({ name: "contrastEnded", fill: "#767676", ink: "#000000" }),
-              untyped(Look.make)({
-                animationName: Look.keyframes({
+              looked({
+                animationName: Motion.keyframes({
                   from: { color: "#000000" },
                   to: { color: "#ffffff" },
                 }),
@@ -1014,7 +1022,7 @@ describe("the frames keyframes draw an element in", () => {
       const [faded] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ "50%": { opacity: 0.1 } }),
+          animationName: Motion.keyframes({ "50%": { opacity: 0.1 } }),
           animationDuration: "4s",
           animationIterationCount: "infinite",
         }),
@@ -1025,7 +1033,7 @@ describe("the frames keyframes draw an element in", () => {
       const [faint] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ to: { opacity: 0.2 } }),
+          animationName: Motion.keyframes({ to: { opacity: 0.2 } }),
           animationDuration: "1s",
         }),
       });
@@ -1039,7 +1047,7 @@ describe("the frames keyframes draw an element in", () => {
       const [filled] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({
+          animationName: Motion.keyframes({
             to: { WebkitTextFillColor: "#eeeeee", color: "#171717" },
           }),
           animationDuration: "1s",
@@ -1056,7 +1064,7 @@ describe("the frames keyframes draw an element in", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/k.css.ts": held({
-            animationName: Look.keyframes({ from: { opacity: 0 }, "50%": { color: "#171717" } }),
+            animationName: Motion.keyframes({ from: { opacity: 0 }, "50%": { color: "#171717" } }),
             animationDuration: "1s",
           }),
         }),
@@ -1074,7 +1082,7 @@ describe("the frames keyframes draw an element in", () => {
         const span = Token.consts("contrastSpan", { long: "6s" });
 
         return held({
-          animationName: Look.keyframes({ from: { opacity: 0 } }),
+          animationName: Motion.keyframes({ from: { opacity: 0 } }),
           animationDuration: lasts === "token" ? span.long : lasts,
         })();
       };
@@ -1094,7 +1102,7 @@ describe("the frames keyframes draw an element in", () => {
       const found = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ "50%": { color: "#eeeeee" } }),
+          animationName: Motion.keyframes({ "50%": { color: "#eeeeee" } }),
           animationDuration: "1s",
           animationDelay: "-0.5s",
           animationPlayState: "paused",
@@ -1112,8 +1120,8 @@ describe("the frames keyframes draw an element in", () => {
           "/app/k.css.ts": () => ({
             label: Look.merge(
               Surface.decor({ fill: "#000000" }),
-              untyped(Look.make)({
-                animationName: Look.keyframes({ "50%": { opacity: 0.5 } }),
+              animated({
+                animationName: Motion.keyframes({ "50%": { opacity: 0.5 } }),
                 animationDuration: "1s",
                 animationDelay: "-0.5s",
               }),
@@ -1122,23 +1130,21 @@ describe("the frames keyframes draw an element in", () => {
         }),
       ).toEqual([]);
 
-      // Round c2: a token of -500ms and Css.minus were taken, drawn at about 0.5 opacity.
-      const late = (way: "token" | "minus") => () => {
-        const back = Token.consts("contrastBack", { by: "-500ms" });
-
-        return held({
-          animationName: Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
-          animationDuration: "1s",
-          animationDelay: way === "token" ? back.by : Css.minus("0s", "500ms"),
-          animationPlayState: "paused",
-        })();
-      };
-
-      for (const way of ["token", "minus"] as const) {
-        const refused = yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": late(way) });
-
-        expect(refused.join("\n")).toContain(
-          "held by its keyframes reads a negative delay, which starts it between two frames",
+      // Round c2: a token of -500ms and Css.minus were taken, drawn at about 0.5 opacity. A delay
+      // is a time literal now, which Motion.animate holds when the module runs.
+      for (const delay of [
+        Token.consts("contrastBack", { by: "-500ms" }).by,
+        Css.minus("0s", "500ms"),
+      ]) {
+        expect(
+          thrown(() =>
+            untyped(Motion.animate)(Motion.keyframes({ from: { opacity: 0 } }), {
+              duration: "1s",
+              delay,
+            }),
+          ),
+        ).toMatch(
+          /^InvalidValue Motion\.animate: delay: .* is not taken\. A delay is a time literal/,
         );
       }
     }),
@@ -1149,29 +1155,34 @@ describe("the frames keyframes draw an element in", () => {
   // part way by a negative delay, which `readTimeline` reads where no stop sets a key of text.
   it.effect("refuses a delay or a duration it cannot evaluate, and a move started part way", () =>
     Effect.gen(function* () {
-      const unread = (key: "animationDelay" | "animationDuration") => () => {
+      const unread = () => {
         const passes = CustomFunction.make({ t: "time" }, "time", (p) => p.t);
 
         return held({
-          animationName: Look.keyframes({ from: { opacity: 0 } }),
-          animationDuration: "1s",
-          [key]: CustomFunction.call(passes, { t: "500ms" }),
+          animationName: Motion.keyframes({ from: { opacity: 0 } }),
+          animationDuration: CustomFunction.call(passes, { t: "500ms" }),
         })();
       };
 
-      const delayed = yield* said({
-        "/app/page.css.ts": page,
-        "/app/k.css.ts": unread("animationDelay"),
-      });
-
-      expect(delayed.join("\n")).toContain(
-        "held by its keyframes reads a delay the build cannot evaluate, which may start it between two frames",
+      // A delay is a time literal, which Motion.animate holds when the module runs; a duration
+      // is the build's to evaluate.
+      expect(
+        thrown(() =>
+          untyped(Motion.animate)(Motion.keyframes({ from: { opacity: 0 } }), {
+            duration: "1s",
+            delay: CustomFunction.call(
+              CustomFunction.make({ t: "time" }, "time", (p) => p.t),
+              {
+                t: "500ms",
+              },
+            ),
+          }),
+        ),
+      ).toMatch(
+        /^InvalidValue Motion\.animate: delay: .* is not taken\. A delay is a time literal/,
       );
 
-      const lasting = yield* said({
-        "/app/page.css.ts": page,
-        "/app/k.css.ts": unread("animationDuration"),
-      });
+      const lasting = yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": unread });
 
       expect(lasting.join("\n")).toContain(
         "held by its keyframes reads the frames between two stops, drawn for a duration the build cannot evaluate",
@@ -1181,7 +1192,7 @@ describe("the frames keyframes draw an element in", () => {
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
           animationName: Motion.keyframes(
-            Look.keyframes({ from: { translate: Css.xy(0, "4px") } }),
+            { from: { translate: Css.xy(0, "4px") } },
             { reduced: "none" },
           ),
           animationDuration: "1s",
@@ -1214,7 +1225,7 @@ describe("an opacity and a size under a theme", () => {
         // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
         small: untyped(Look.merge)(
           Surface.own({ name: "contrastZoomed", fill: "#ffffff", ink: "#848484" }),
-          Contrast.large({ fontSize: "24px" }),
+          Contrast.large({ fontSize: size("24px") }),
           ...(Object.keys(fields).length === 0 ? [] : [untyped(Look.make)(fields)]),
         ),
       });
@@ -1525,18 +1536,23 @@ describe("large text", () => {
   it.effect("takes 3:1 where Contrast.large states a size of at least 24px, or 18.67px bold", () =>
     Effect.gen(function* () {
       for (const large of [
-        () => Contrast.large({ fontSize: "1.5rem" }),
-        () => Contrast.large({ fontSize: "18pt" }),
-        () => Contrast.large({ fontSize: "24px" }),
-        () => Contrast.large({ fontSize: "14pt", fontWeight: 700 }),
+        () => Contrast.large({ fontSize: size("1.5rem") }),
+        () => Contrast.large({ fontSize: size("18pt") }),
+        () => Contrast.large({ fontSize: size("24px") }),
+        () => Contrast.large({ fontSize: size("14pt"), fontWeight: 700 }),
         // Round c2: the statement's own boundary, a fluid size whose least is large, and a
         // quarter turn, which draws the text at its size.
-        () => Contrast.large({ fontSize: "18.67px", fontWeight: 700 }),
-        () => Contrast.large({ fontSize: "1.17rem", fontWeight: 700 }),
-        () => Contrast.large({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") }),
-        () => Look.merge(Contrast.large({ fontSize: "1.5rem" }), Look.make({ rotate: "90deg" })),
+        () => Contrast.large({ fontSize: size("18.67px"), fontWeight: 700 }),
+        () => Contrast.large({ fontSize: size("1.17rem"), fontWeight: 700 }),
+        () =>
+          Contrast.large({
+            fontSize: TypeScale.make({ h: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") })
+              .h,
+          }),
+        () =>
+          Look.merge(Contrast.large({ fontSize: size("1.5rem") }), Look.make({ rotate: "90deg" })),
         // Round c3: x-large, 24px at the user's size.
-        () => Contrast.large({ fontSize: "x-large" }),
+        () => Contrast.large({ fontSize: TypeScale.make({ heading: "x-large" }).heading }),
       ]) {
         expect(yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(large) })).toEqual(
           [],
@@ -1556,7 +1572,7 @@ describe("large text", () => {
           h: Recipe.make(part, {
             base: Look.merge(
               Surface.own({ name: "contrastBold", fill: "#ffffff", ink: "#848484" }),
-              Contrast.large({ fontSize: "19px", fontWeight: 700 }),
+              Contrast.large({ fontSize: size("19px"), fontWeight: 700 }),
             ),
             variants: { plain: Recipe.flag(Look.make({ fontWeight: 400 })) },
           }),
@@ -1573,7 +1589,7 @@ describe("large text", () => {
     Effect.gen(function* () {
       const [found] = yield* said({
         "/app/page.css.ts": page,
-        "/app/i.css.ts": heading(() => Look.make({ fontSize: "3rem", fontWeight: 700 })),
+        "/app/i.css.ts": heading(() => Look.make({ fontSize: size("3rem"), fontWeight: 700 })),
       });
 
       expect(found).toMatch(/is 3\.74:1 at worst rounding; text needs 4\.5:1/);
@@ -1583,17 +1599,28 @@ describe("large text", () => {
   it("refuses a size below large, or one the check cannot read, when the module runs", () => {
     const large = untyped(Contrast.large);
 
-    expect(thrown(() => large({ fontSize: "18.66px", fontWeight: 700 }))).toMatch(
-      /^InvalidValue Contrast\.large: fontSize: "18\.66px" is not taken\. Contrast\.large needs a text size of at least 24px/,
+    expect(thrown(() => large({ fontSize: size("18.66px"), fontWeight: 700 }))).toMatch(
+      /^InvalidValue Contrast\.large: fontSize: a size of a type scale, 18\.66px is not taken\. Contrast\.large needs a text size of at least 24px/,
     );
-    expect(thrown(() => large({ fontSize: "1.4rem" }))).toMatch(/^InvalidValue Contrast\.large/);
-    // Round c2: the types refuse a size JavaScript prints another way, and the run did too.
-    expect(thrown(() => large({ fontSize: "1.50rem" }))).toMatch(/^InvalidValue Contrast\.large/);
+    expect(thrown(() => large({ fontSize: size("1.4rem") }))).toMatch(
+      /^InvalidValue Contrast\.large/,
+    );
+    // Round c2: the types refuse a size JavaScript prints another way, and the run did too: a
+    // type scale holds every size to it now.
+    expect(thrown(() => size("1.50rem"))).toMatch(
+      /^InvalidValue TypeScale\.make: value: "1\.50rem"/,
+    );
     expect(
-      thrown(() => large({ fontSize: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") })),
+      thrown(() =>
+        large({
+          fontSize: TypeScale.make({ s: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") }).s,
+        }),
+      ),
     ).toMatch(/^InvalidValue Contrast\.large/);
-    expect(thrown(() => large({ fontSize: "larger" }))).toMatch(/^InvalidValue Contrast\.large/);
-    expect(thrown(() => large({ fontSize: "2rem", fontWeight: 600 }))).toMatch(
+    expect(thrown(() => large({ fontSize: TypeScale.make({ s: "large" }).s }))).toMatch(
+      /^InvalidValue Contrast\.large/,
+    );
+    expect(thrown(() => large({ fontSize: size("2rem"), fontWeight: 600 }))).toMatch(
       /^InvalidValue Contrast\.large: fontWeight: 600 is not taken/,
     );
   });
@@ -1608,9 +1635,9 @@ describe("large text", () => {
           h: Recipe.make(part, {
             base: Look.merge(
               Surface.own({ name: "contrastRow2", fill: "#ffffff", ink: "#848484" }),
-              Contrast.large({ fontSize: "1.5rem" }),
+              Contrast.large({ fontSize: size("1.5rem") }),
             ),
-            variants: { small: Recipe.flag(Look.make({ fontSize: "1rem" })) },
+            variants: { small: Recipe.flag(Look.make({ fontSize: size("1rem") })) },
           }),
         }),
       });
@@ -1900,6 +1927,82 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       expect(masked).toMatch(
         /outside a box masked by maskImage linear-gradient\(.*\) is not drawn/,
       );
+    }),
+  );
+
+  // Owner's decision 1: what hides or moves an element that takes focus is Focus.shown's, which
+  // the build reads in each cell of focus where the element keeps the browser's ring too.
+  it.effect("reads what Focus.shown writes of an element that keeps the browser's ring", () =>
+    Effect.gen(function* () {
+      const kept = (shown: () => Look.Any) => () => ({
+        ...pages(),
+        control: untyped(Look.merge)(
+          Surface.own({ name: "ringsKept", fill: "#ffffff", ink: "#171717" }),
+          shown(),
+        ),
+      });
+
+      const [hidden] = yield* said_({ a: kept(() => Focus.shown({ opacity: 0 })) });
+
+      expect(hidden).toBe(
+        "SC122 FocusUnseen: r.css.ts control, under :focus-visible: the element takes focus and keeps the browser's ring, and is of opacity 0, so neither is seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.",
+      );
+
+      for (const [shown, said] of [
+        [() => Focus.shown({ scale: { rest: 1, [Cond.active]: 0.25 } }), "scaled by scale .25"],
+        [() => Focus.shown({ clipPath: Css.inset("0px") }), "which cuts the browser's ring"],
+        [() => Focus.shown({ translate: "-100vw" }), "moved off the page by translate -100vw"],
+        [() => Focus.shown({ rotate: Css.turned("x", "90deg") }), "turned by rotate"],
+        [() => Focus.shown({ offsetPath: Css.ray("45deg") }), "moved along offsetPath"],
+      ] as const) {
+        const [found] = yield* said_({ a: kept(shown) });
+
+        expect(found).toMatch(/^SC122 FocusUnseen: r\.css\.ts control, /);
+        expect(found).toContain(said);
+      }
+
+      // A press that shrinks a little, a fade shown under focus and a disabled one are seen.
+      for (const shown of [
+        () => Focus.shown({ scale: { rest: 1, [Cond.active]: 0.98 } }),
+        () => Focus.shown({ opacity: { rest: 0, [Cond.focusVisible]: 1 } }),
+        () =>
+          Look.merge(
+            Focus.shown({ opacity: { rest: 1, [Cond.disabled]: 0.5 } }),
+            Look.make({ contrast: { [Cond.disabled]: Contrast.inactive } }),
+          ),
+      ]) {
+        expect(yield* said_({ a: kept(shown) })).toEqual([]);
+      }
+    }),
+  );
+
+  it.effect("reads Focus.shown in each row of a recipe, a case that disables it among them", () =>
+    Effect.gen(function* () {
+      const part = Part.make(Part.noFacts, {});
+
+      const button = (faded: 0 | 1) => () => ({
+        ...pages(),
+        control: Recipe.make(part, {
+          base: Surface.own({ name: "ringsRecipe", fill: "#ffffff", ink: "#171717" }),
+          variants: {
+            state: {
+              // SAFETY: a look of one opacity, which the recipe reads as a case.
+              gone: Focus.shown({ opacity: faded as 0 }),
+              disabled: Look.merge(
+                Focus.shown({ opacity: 0.5 }),
+                Look.make({ contrast: Contrast.inactive }),
+              ),
+            },
+          },
+        }),
+      });
+
+      const [found] = yield* said_({ a: button(0) });
+
+      expect(found).toMatch(
+        /^SC122 FocusUnseen: r\.css\.ts control \{ state: "gone" \}, under :focus-visible: .* is of opacity 0/,
+      );
+      expect(yield* said_({ a: button(1) })).toEqual([]);
     }),
   );
 
@@ -2734,19 +2837,23 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         // A frame's opacity is a number literal; a scale through a token or `Css.when` is read.
         const frames =
           way === "when"
-            ? Look.keyframes({
-                from: { scale: Css.when([[Cond.dark, 0.2]], 1) },
-                to: { scale: 1 },
-              })
-            : Look.keyframes({ from: { scale: dim.level }, to: { scale: 1 } });
+            ? Motion.keyframes(
+                { from: { scale: Css.when([[Cond.dark, 0.2]], 1) }, to: { scale: 1 } },
+                { reduced: "none" },
+              )
+            : Motion.keyframes(
+                { from: { scale: dim.level }, to: { scale: 1 } },
+                { reduced: "none" },
+              );
 
         return {
           ...made,
-          label: Look.make({
-            color: Css.lightDark("#171717", "#ededed"),
-            animationName: Motion.keyframes(frames, { reduced: "none" }),
-            animationDuration: "2s",
-          }),
+          label: Look.merge(
+            Look.make({
+              color: Css.lightDark("#171717", "#ededed"),
+            }),
+            animated({ animationName: frames, animationDuration: "2s" }),
+          ),
         };
       };
 

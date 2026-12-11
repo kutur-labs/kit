@@ -10,15 +10,18 @@ import * as Motion from "../../src/Motion.ts";
 import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
+import { size } from "../animated.ts";
 
 const row = Cond.mark("accessRow");
 
-const slide = Look.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
+// Frames that move, which keyframes take only with their answer under reduced motion.
+const sliding = { from: { translate: "0px" }, to: { translate: "8px" } } as const;
 
-const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+const tint = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
 const forced = Cond.forcedColors;
 
@@ -105,45 +108,82 @@ Css.quotes(["«\u00a0", "\u00a0»"], ["“", "”"]);
 // run read as still that it did not hold, and an answer nested under another branch.
 
 // @ts-expect-error -- keyframes that move, with no answer
-Look.make({ animationName: slide });
-
-// @ts-expect-error -- an answer written by hand
-Look.make({ animationName: { rest: slide, [reduced]: fade } });
-
-// @ts-expect-error -- and its negation
-Look.make({ animationName: { [Cond.not(reduced)]: slide } });
-
-// @ts-expect-error -- one moving keyframes of a list: a list carries no answer
-Look.make({ animationName: Css.list(fade, slide) });
-
-// @ts-expect-error -- under a pseudo-element
-Look.make({ "::before": { animationName: slide } });
-
-// @ts-expect-error -- the answer nested under another branch, by hand
-Look.make({ animationName: { rest: "none", [Cond.hover]: { rest: slide, [reduced]: "none" } } });
-
-const slid = Motion.keyframes(slide, { reduced: fade });
-
-Look.make({ animationName: slid });
-
-Look.make({
-  animationName: { rest: "none", [Cond.active]: Motion.keyframes(slide, { reduced: "none" }) },
-});
-
-Look.make({ "::before": { animationName: slid } });
-
-Look.make({ animationName: Css.list(fade, tint) });
-
-// Still keyframes take no answer, and may be given one.
-Look.make({ animationName: fade });
-
-Look.make({ animationName: Motion.keyframes(fade, { reduced: "none" }) });
+Motion.keyframes(sliding);
 
 // @ts-expect-error -- keyframes that move ask for their answer
-Motion.keyframes(slide, {});
+Motion.keyframes(sliding, {});
 
 // @ts-expect-error -- an answer that moves too
-Motion.keyframes(slide, { reduced: slide });
+Motion.keyframes(sliding, { reduced: Motion.keyframes(sliding, { reduced: "none" }) });
+
+const slid = Motion.keyframes(sliding, { reduced: fade });
+
+// Still keyframes take no answer, and may be given one.
+Motion.keyframes({ from: { opacity: 0 } }, { reduced: "none" });
+
+// Keyframes are run by Motion.animate alone: a look writes no key of an animation (owner's
+// decision 1, keyframes only through Motion).
+// @ts-expect-error -- keyframes named by a look
+Look.make({ animationName: slid });
+
+// @ts-expect-error -- a duration written by a look
+Look.make({ animationDuration: "1s" });
+
+// @ts-expect-error -- under a pseudo-element
+Look.make({ "::before": { animationName: slid } });
+
+Look.make({ "::before": Motion.animations(Motion.animate(slid, { duration: "200ms" })) });
+
+Motion.animations(Motion.animate(slid, { duration: "200ms", easing: "ease-out" }));
+
+Motion.animations(
+  Motion.animate(fade, { duration: "1s" }),
+  Motion.animate(tint, { duration: "2s" }),
+);
+
+// @ts-expect-error -- keyframes no constructor made
+Motion.animate("slide", { duration: "1s" });
+
+// @ts-expect-error -- an animation of no duration
+Motion.animate(fade, {});
+
+// Every stop and delay known (S7): a delay and a count are literals, whose frames the build reads.
+// A negative delay or half a run is known too: on text the build refuses the frame between two
+// stops it holds (round c1 C11, round c3), and a decor takes it.
+Motion.animate(fade, { duration: "1s", delay: "150ms", iterations: 3 });
+
+Motion.animate(fade, { duration: "1s", iterations: "infinite", direction: "alternate" });
+
+Motion.animate(fade, { duration: "1s", delay: "-500ms", iterations: 0.5, fill: "forwards" });
+
+// @ts-expect-error -- round c2 N3: a delay through a token, a moment the build does not know
+Motion.animate(fade, { duration: "1s", delay: Css.minus("0s", "1s") });
+
+// @ts-expect-error -- a delay by condition
+Motion.animate(fade, { duration: "1s", delay: { rest: "0s", [Cond.hover]: "1s" } });
+
+// @ts-expect-error -- a count below 0
+Motion.animate(fade, { duration: "1s", iterations: -1 });
+
+// @ts-expect-error -- an option that is none
+Motion.animate(fade, { duration: "1s", speed: 2 });
+
+// By condition of the element, as a whole.
+Motion.animations({
+  rest: [Motion.animate(fade, { duration: "1s" })],
+  [Cond.active]: [Motion.animate("none", { duration: "0s" })],
+});
+
+Motion.animations({
+  rest: [Motion.animate("none", { duration: "0s" })],
+  [Cond.active]: [Motion.animate(slid, { duration: "200ms" })],
+});
+
+// @ts-expect-error -- an answer to reduced motion written by hand
+Motion.animations({
+  rest: [Motion.animate(slid, { duration: "200ms" })],
+  [reduced]: [Motion.animate(fade, { duration: "200ms" })],
+});
 
 // @ts-expect-error -- smooth scrolling written by hand
 Look.make({ scrollBehavior: "smooth" });
@@ -582,24 +622,24 @@ Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.hover, touch: "shown" })
 // --- Text that zoom doubles ----------------------------------------------------------------------
 
 // @ts-expect-error -- a size of the viewport alone
-Look.make({ fontSize: "4vw" });
+TypeScale.make({ size: "4vw" });
 
 // Round c3: both terms scale with zoom, so the size doubles at 200%.
-Look.make({ fontSize: Css.minus("2rem", "1px") });
+TypeScale.make({ size: Css.minus("2rem", "1px") });
 
 // @ts-expect-error -- a term subtracted beside one of the viewport
-Look.make({ fontSize: Css.minus("4vw", "1rem") });
+TypeScale.make({ size: Css.minus("4vw", "1rem") });
 
 // Round c2 N24: an attribute of "1vw" drew 12.8 device px at 100% and at 500%.
 // @ts-expect-error -- a size the page gives
-Look.make({ fontSize: Css.attrAs("data-size", "length", "1rem") });
+TypeScale.make({ size: Css.attrAs("data-size", "length", "1rem") });
 
 // Round c2 N34, N35: a zoom or a scale of a share of the viewport does not double the text.
 // @ts-expect-error -- zoomed by a share of the viewport
-Look.make({ fontSize: "1rem", zoom: Css.progress("100vw", "0px", "1280px") });
+Look.make({ fontSize: size("1rem"), zoom: Css.progress("100vw", "0px", "1280px") });
 
 // @ts-expect-error -- scaled by a share of the viewport
-Look.make({ fontSize: "1rem", scale: Css.progress("100vw", "0px", "1280px") });
+Look.make({ fontSize: size("1rem"), scale: Css.progress("100vw", "0px", "1280px") });
 
 export const factors = [
   Look.make({ zoom: 2, scale: 0.5 }),
@@ -610,146 +650,146 @@ export const factors = [
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } });
 
 // @ts-expect-error -- a calculation of the viewport alone
-Look.make({ fontSize: Css.times("4vw", 1) });
+TypeScale.make({ size: Css.times("4vw", 1) });
 
 // @ts-expect-error -- a rem term of 0 scales nothing
-Look.make({ fontSize: Css.plus("0rem", "4vw") });
+TypeScale.make({ size: Css.plus("0rem", "4vw") });
 
 // @ts-expect-error -- the largest of two of the viewport
-Look.make({ fontSize: Css.max("4vw", "2vh") });
+TypeScale.make({ size: Css.max("4vw", "2vh") });
 
 // @ts-expect-error -- clamped between sizes of the viewport
-Look.make({ fontSize: Css.clamp("1vw", "4vw", "8vw") });
+TypeScale.make({ size: Css.clamp("1vw", "4vw", "8vw") });
 
 // @ts-expect-error -- rounded to a step: the step is no term
-Look.make({ fontSize: Css.round("4vw", "1px") });
+TypeScale.make({ size: Css.round("4vw", "1px") });
 
 // @ts-expect-error -- a mix of two of the viewport
-Look.make({ fontSize: Css.calcMix("4vw", 50, "5vw") });
+TypeScale.make({ size: Css.calcMix("4vw", 50, "5vw") });
 
 // @ts-expect-error -- random between two of the viewport
-Look.make({ fontSize: Css.random("2vw", "4vw") });
+TypeScale.make({ size: Css.random("2vw", "4vw") });
 
 // @ts-expect-error -- in a branch
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: Css.abs("4vw") } });
 
 // @ts-expect-error -- one value Css.when chooses
-Look.make({ fontSize: Css.when([[Cond.minWidth("40rem"), "4vw"]], "1rem") });
+TypeScale.make({ size: Css.when([[Cond.minWidth("40rem"), "4vw"]], "1rem") });
 
 const sizes = Token.consts("accessSizes", {
   big: "5vw",
   wide: { rest: "1rem", [Cond.minWidth("40rem")]: "4vw" },
-  body: "1rem",
+  body: size("1rem"),
 });
 
 // @ts-expect-error -- a token whose default is of the viewport alone
-Look.make({ fontSize: sizes.big });
+TypeScale.make({ size: sizes.big });
 
 // @ts-expect-error -- a token one branch of whose default is
-Look.make({ fontSize: sizes.wide });
+TypeScale.make({ size: sizes.wide });
 
-Look.make({ fontSize: sizes.body });
-
-// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.plus(sizes.body, "1vw") });
+TypeScale.make({ size: sizes.body });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.plus("1rem", "1vw") });
+TypeScale.make({ size: Css.plus(sizes.body, "1vw") });
+
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
+TypeScale.make({ size: Css.plus("1rem", "1vw") });
 
 // A value held between ends that scale grows with zoom, but the value can be the one chosen.
 // @ts-expect-error -- clamp() of a value of the viewport between rems
-Look.make({ fontSize: Css.clamp("1rem", "4vw", "1.1rem") });
+TypeScale.make({ size: Css.clamp("1rem", "4vw", "1.1rem") });
 
 // A text size min() can choose of the viewport alone stays as it is once it is the least.
 // @ts-expect-error -- min() of a rem and a length of the viewport
-Look.make({ fontSize: Css.min("1rem", "4vw") });
+TypeScale.make({ size: Css.min("1rem", "4vw") });
 
 // @ts-expect-error -- clamp() whose least end does not scale, and whose value can be chosen
-Look.make({ fontSize: Css.clamp("0px", "4vw", "3rem") });
+TypeScale.make({ size: Css.clamp("0px", "4vw", "3rem") });
 
 // clamp() of a least end of the viewport is max() of it and a rem, which a wide window chooses.
 // @ts-expect-error -- clamp() of a least end of the viewport
-Look.make({ fontSize: Css.clamp("4vw", "1rem", "3rem") });
+TypeScale.make({ size: Css.clamp("4vw", "1rem", "3rem") });
 
 // @ts-expect-error -- random() can draw its least end
-Look.make({ fontSize: Css.random("4vw", "3rem") });
+TypeScale.make({ size: Css.random("4vw", "3rem") });
 
 // Every engine draws it at 102.4 device pixels at 100%, 200% and 500% zoom in a 2560px window.
 // @ts-expect-error -- max() of a rem and a length of the viewport
-Look.make({ fontSize: Css.max("1rem", "4vw") });
+TypeScale.make({ size: Css.max("1rem", "4vw") });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.max("1rem", Css.plus("1rem", "1vw")) });
+TypeScale.make({ size: Css.max("1rem", Css.plus("1rem", "1vw")) });
 
 // A scaling term subtracted shrinks with zoom: 4.8 device pixels at 100% in a 320px window, 0 at
 // 200%.
 // @ts-expect-error -- a rem subtracted from a length of the viewport
-Look.make({ fontSize: Css.minus("4vw", "0.5rem") });
+TypeScale.make({ size: Css.minus("4vw", "0.5rem") });
 
 // @ts-expect-error -- a negative rem
-Look.make({ fontSize: Css.plus("4vw", "-0.5rem") });
+TypeScale.make({ size: Css.plus("4vw", "-0.5rem") });
 
 // @ts-expect-error -- a rem multiplied by a negative number
-Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", -0.5)) });
+TypeScale.make({ size: Css.plus("4vw", Css.times("1rem", -0.5)) });
 
 // @ts-expect-error -- divided by one
-Look.make({ fontSize: Css.plus("4vw", Css.over("1rem", -2)) });
+TypeScale.make({ size: Css.plus("4vw", Css.over("1rem", -2)) });
 
 // @ts-expect-error -- 16px less 1rem, which is no term
-Look.make({ fontSize: Css.minus(Css.plus("4vw", "16px"), "1rem") });
+TypeScale.make({ size: Css.minus(Css.plus("4vw", "16px"), "1rem") });
 
 // @ts-expect-error -- multiplied by a number whose sign is not known
-Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", Css.siblingIndex)) });
+TypeScale.make({ size: Css.plus("4vw", Css.times("1rem", Css.siblingIndex)) });
 
 // @ts-expect-error -- a token whose default subtracts it
-Look.make({ fontSize: Token.consts("accessLess", { less: Css.minus("4vw", "0.5rem") }).less });
+TypeScale.make({ size: Token.consts("accessLess", { less: Css.minus("4vw", "0.5rem") }).less });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.minus("2rem", "1vw") });
+TypeScale.make({ size: Css.minus("2rem", "1vw") });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.plus("1rem", Css.times("1vw", -1)) });
+TypeScale.make({ size: Css.plus("1rem", Css.times("1vw", -1)) });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) });
+TypeScale.make({ size: Css.min("3rem", Css.plus("1rem", "4vw")) });
 
 // A term below 1 scales, printed with no leading 0 or not.
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.plus("1vw", "0.875rem") });
+TypeScale.make({ size: Css.plus("1vw", "0.875rem") });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: Css.plus("0.5em", "2vw") });
+TypeScale.make({ size: Css.plus("0.5em", "2vw") });
 
 // A term that draws 0 whatever zoom is, is no term that scales.
 // @ts-expect-error -- a rem multiplied by 0
-Look.make({ fontSize: Css.plus(Css.times("1rem", 0), "4vw") });
+TypeScale.make({ size: Css.plus(Css.times("1rem", 0), "4vw") });
 
 // @ts-expect-error -- a difference of two equal terms
-Look.make({ fontSize: Css.plus(Css.minus("1rem", "1rem"), "4vw") });
+TypeScale.make({ size: Css.plus(Css.minus("1rem", "1rem"), "4vw") });
 
 // @ts-expect-error -- a sum of a term and its negation
-Look.make({ fontSize: Css.plus(Css.plus("1rem", "-1rem"), "4vw") });
+TypeScale.make({ size: Css.plus(Css.plus("1rem", "-1rem"), "4vw") });
 
 // @ts-expect-error -- a length of the viewport multiplied by a number is one still
-Look.make({ fontSize: Css.times("0.5vw", 8) });
+TypeScale.make({ size: Css.times("0.5vw", 8) });
 
 // A call of a custom function is what its arguments and its result are together.
 const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
 
 // @ts-expect-error -- a call given a length of the viewport alone
-Look.make({ fontSize: CustomFunction.call(passes, { s: "4vw" }) });
+TypeScale.make({ size: CustomFunction.call(passes, { s: "4vw" }) });
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) });
+TypeScale.make({ size: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) });
 
 const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
 
 // @ts-expect-error -- S10: a length of the viewport outside Css.fluid
-Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) });
+TypeScale.make({ size: CustomFunction.call(grows, { s: "4vw" }) });
 
 // S10: a length of the viewport or a container in a text size is Css.fluid's middle term, between
 // bounds of one unit (round c1 Z1: calc(1rem + 1vw) reached 1.95x at 500% in a 5120px window).
-Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") });
+TypeScale.make({ size: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") });
 
 // Round c2: the run refused these bounds, which the types took.
 // @ts-expect-error -- a largest bound over 2.5 times the least
@@ -779,12 +819,30 @@ export const fluidAtBounds = [
   Css.fluid("1rem", "4cqi", "1rem"),
 ];
 
-Look.make({ fontSize: Css.fluid("16px", "4cqi", "32px") });
+TypeScale.make({ size: Css.fluid("16px", "4cqi", "32px") });
 
 // @ts-expect-error -- two bounds of two units
-Look.make({ fontSize: Css.fluid("1rem", "4vw", "40px") });
+TypeScale.make({ size: Css.fluid("1rem", "4vw", "40px") });
 
-Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.25rem" } });
+Look.make({ fontSize: { rest: size("1rem"), [Cond.minWidth("40rem")]: size("1.25rem") } });
+
+// Round c3 Z1 to Z3 (SC118): zoom moves the window across a width condition, so sizes branched by
+// it are within 2.5 times of each other; the types read sizes of one unit, the build every one.
+Look.make({ fontSize: { rest: size("1rem"), [Cond.minWidth("64rem")]: size("2.5rem") } });
+
+// @ts-expect-error -- a heading that grows 3 times past a width
+Look.make({ fontSize: { rest: size("1rem"), [Cond.minWidth("64rem")]: size("3rem") } });
+
+Look.make({
+  // @ts-expect-error -- and one that shrinks past a density, nested under a state
+  fontSize: {
+    rest: size("24px"),
+    [Cond.hover]: { rest: size("24px"), [Cond.minResolution("2dppx")]: size("8px") },
+  },
+});
+
+// A state of the element moves no window: a pressed size may be far from the rest.
+Look.make({ fontSize: { rest: size("1rem"), [Cond.active]: size("3rem") } });
 
 const type = Token.vars("accessType", { size: "1rem", fluid: "4vw" });
 
@@ -845,60 +903,68 @@ Look.make({ scrollbarColor: Css.seq(Css.lightDark("#000000", "#ffffff"), "transp
 
 // Keyframes are held as a look's fields: what they draw is drawn as the key would draw it.
 // @ts-expect-error -- generated text in a frame
-Look.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } });
+Motion.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } });
 
-Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } });
+Motion.keyframes({ from: { content: Css.str("") }, to: { content: "none" } }, { reduced: "none" });
 
-// @ts-expect-error -- a text size zoom does not double, in a frame
-Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } });
+// @ts-expect-error -- S7: a text size in a frame, even one of a type scale
+Motion.keyframes({ from: { fontSize: size("1rem") }, to: { fontSize: size("2rem") } });
 
-// @ts-expect-error -- S10: and one of the viewport outside Css.fluid
-Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: Css.plus("1rem", "4vw") } });
+// @ts-expect-error -- and one zoom does not double
+Motion.keyframes({ from: { fontSize: "4vw" } });
 
-const fill = Look.keyframes({
+const fill = Motion.keyframes({
   from: { WebkitTextFillColor: "#000000" },
   to: { WebkitTextFillColor: "#ffffff" },
 });
 
-const glow = Look.keyframes({
-  from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
-  to: { boxShadow: Css.shadow({ spread: "2px", color: "#000000" }) },
-});
+const glow = Motion.keyframes(
+  {
+    from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
+    to: { boxShadow: Css.shadow({ spread: "2px", color: "#000000" }) },
+  },
+  { reduced: "none" },
+);
+
+// Animations by condition: keyframes of a color take no branch of a scheme or forced colors.
+const run = (frames: "none") => Motion.animate(frames, { duration: "1s" });
 
 // @ts-expect-error -- keyframes of a color by the system's scheme
-Look.make({ animationName: { rest: "none", [Cond.dark]: tint } });
+Motion.animations({ rest: [run("none")], [Cond.dark]: [Motion.animate(tint, { duration: "1s" })] });
 
 // @ts-expect-error -- and by its negation
-Look.make({ animationName: { rest: "none", [Cond.not(Cond.dark)]: tint } });
+Motion.animations({
+  rest: [run("none")],
+  [Cond.not(Cond.dark)]: [Motion.animate(tint, { duration: "1s" })],
+});
 
 // @ts-expect-error -- keyframes of a color under forced colors
-Look.make({ animationName: { rest: "none", [forced]: tint } });
-
-// @ts-expect-error -- none under forced colors is a branch of them too
-Look.make({ animationName: { rest: tint, [forced]: "none" } });
+Motion.animations({ rest: [run("none")], [forced]: [Motion.animate(tint, { duration: "1s" })] });
 
 // @ts-expect-error -- keyframes of a value that carries a color, by the system's scheme
-Look.make({ animationName: { rest: "none", [Cond.dark]: glow } });
+Motion.animations({ rest: [run("none")], [Cond.dark]: [Motion.animate(glow, { duration: "1s" })] });
 
-// @ts-expect-error -- a list of keyframes with one of a color, under forced colors
-Look.make({ animationName: { rest: "none", [forced]: Css.list(fade, tint) } });
-
-Look.make({ animationName: { rest: "none", [Cond.dark]: fade } });
+Motion.animations({ rest: [run("none")], [Cond.dark]: [Motion.animate(fade, { duration: "1s" })] });
 
 // Keyframes of the fill of text, which forced colors paint in the user's colors.
-Look.make({ animationName: fill });
+Motion.animations(Motion.animate(fill, { duration: "1s" }));
 
 // --- A view transition -----------------------------------------------------------------------------
 
 // M4: the stylesheet stops every group under reduced motion, so a transition asks no group.
 ViewTransition.make("accessHero", {
   // @ts-expect-error -- keyframes that move, with no answer under reduced motion
-  old: { animationName: slide },
+  old: { animationName: Motion.keyframes(sliding) },
 });
 
 ViewTransition.make("accessHand", {
   // @ts-expect-error -- an answer by hand
-  old: { animationName: { rest: slide, [Cond.reducedMotion]: "none" } },
+  old: {
+    animationName: {
+      rest: Motion.keyframes(sliding, { reduced: "none" }),
+      [Cond.reducedMotion]: "none",
+    },
+  },
 });
 
 ViewTransition.make("accessFade", { old: { animationName: fade } });
@@ -912,26 +978,21 @@ Token.theme(forcedInks, { line: Forced.as("#999999", "GrayText") });
 
 // Keyframes of a shadow carry its color, as the run reads them: under a scheme and under forced
 // colors they are refused as keyframes of a color are (scratchpad/verify-b2-rules check.out.txt).
-const shadowFrames = Look.keyframes({
-  to: { boxShadow: Css.shadow({ spread: "2px", color: "#0068d6" }) },
+const shadowFrames = Motion.keyframes(
+  { to: { boxShadow: Css.shadow({ spread: "2px", color: "#0068d6" }) } },
+  { reduced: "none" },
+);
+
+// @ts-expect-error -- keyframes of a shadow under the dark scheme
+Motion.animations({
+  rest: [run("none")],
+  [Cond.dark]: [Motion.animate(shadowFrames, { duration: "1s" })],
 });
 
-Look.make({
-  animationName: {
-    rest: "none",
-    // @ts-expect-error -- keyframes of a shadow under the dark scheme
-    [Cond.dark]: shadowFrames,
-  },
-  animationDuration: "1s",
-});
-
-Look.make({
-  animationName: {
-    rest: "none",
-    // @ts-expect-error -- keyframes of a shadow under forced colors
-    [Cond.forcedColors]: shadowFrames,
-  },
-  animationDuration: "1s",
+// @ts-expect-error -- keyframes of a shadow under forced colors
+Motion.animations({
+  rest: [run("none")],
+  [forced]: [Motion.animate(shadowFrames, { duration: "1s" })],
 });
 
 // Round c3: a hover card waits before it opens, so a pass of the pointer opens nothing.

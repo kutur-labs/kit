@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -74,7 +75,18 @@ describe("Css.list and Css.seq refuse", () => {
   });
 
   it("a list with a value the key does not take", () => {
-    expect(thrown(() => make({ animationDirection: Css.list("normal", "sideways") }))).toBe(
+    const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+    expect(
+      thrown(() =>
+        Motion.animations(
+          untyped(Motion.animate)(fade, {
+            duration: "1s",
+            direction: untyped(Css.list)("normal", "sideways"),
+          }),
+        ),
+      ),
+    ).toBe(
       'InvalidValue animationDirection: "sideways" is not taken. It takes "normal", "reverse", "alternate", "alternate-reverse".',
     );
   });

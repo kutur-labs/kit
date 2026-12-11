@@ -17,6 +17,8 @@ import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
+import { type Fields, animated, looked, scaled, size } from "../animated.ts";
 import { untyped } from "../untyped.ts";
 import { table } from "./table.ts";
 
@@ -48,8 +50,8 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
   // Keyframes of `stops` stops of a key that moves, played without end at `duration`.
   // SAFETY: keyframes and a duration, which `Look.make` reads again.
-  const looped = (frames: Css.Frames<string>, duration: string) =>
-    untyped(Look.make)({
+  const looped = (frames: Fields, duration: string) =>
+    animated({
       animationName: untyped(Motion.keyframes)(frames, { reduced: "none" }),
       animationDuration: duration,
       animationIterationCount: "infinite",
@@ -59,13 +61,13 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     Effect.gen(function* () {
       // b2 minor: an element jumping off its place, 4 segments and the jump back, 5 times a cycle.
       const jumps = () =>
-        Look.keyframes({
+        ({
           "0%": { translate: "0px" },
           "25%": { translate: "8px" },
           "50%": { translate: "0px" },
           "75%": { translate: "8px" },
           "100%": { translate: "0px" },
-        });
+        }) as const;
 
       expect(yield* app(() => ({ jumping: looped(jumps(), "500ms") }))).toEqual([
         flashes("jumping", 10),
@@ -79,10 +81,10 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     () =>
       Effect.gen(function* () {
         // Each blinks 4 times in its busiest second; nested, a parent and a child drew 11 changes.
-        const blink = () => Look.keyframes({ "85%": { opacity: 0 } });
+        const blink = () => ({ "85%": { opacity: 0 } }) as const;
 
         const blinking = (duration: string, delay: string) =>
-          untyped(Look.make)({
+          animated({
             animationName: untyped(Motion.keyframes)(blink(), { reduced: "none" }),
             animationDuration: duration,
             animationDelay: delay,
@@ -107,17 +109,21 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
   // flashed five times in the first second in Chromium, Firefox and WebKit.
   it.effect("adds up rows that play once and change after they start", () =>
     Effect.gen(function* () {
-      const shown = () => Look.keyframes({ from: { opacity: 1 }, to: { opacity: 1 } });
+      const shown = () => Motion.keyframes({ from: { opacity: 1 }, to: { opacity: 1 } });
 
       const once = (delay: string) =>
         Look.merge(
           Surface.decor({ fill: "#000000" }),
-          untyped(Look.make)({
-            opacity: 0,
-            animationName: shown(),
-            animationDuration: "100ms",
-            animationDelay: delay,
-          }),
+          Look.merge(
+            untyped(Look.make)({
+              opacity: 0,
+            }),
+            animated({
+              animationName: shown(),
+              animationDuration: "100ms",
+              animationDelay: delay,
+            }),
+          ),
         );
 
       const found = yield* app(() => ({
@@ -145,8 +151,8 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
       const blinking = (count: number) =>
         Look.merge(
           Surface.decor({ fill: "#000000" }),
-          untyped(Look.make)({
-            animationName: Look.keyframes({ "50%": { opacity: 0 } }),
+          animated({
+            animationName: Motion.keyframes({ "50%": { opacity: 0 } }),
             animationDuration: "1s",
             animationIterationCount: count,
             animationTimingFunction: Css.steps(1, "jump-end"),
@@ -163,41 +169,34 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     }),
   );
 
-  it.effect(
-    "counts a key it does not read: a shadow, an image of a decor, a scale to 0, a text size to 0",
-    () =>
-      Effect.gen(function* () {
-        // b1: a shadow, a scale; b2: a text size reaching 0; b3: a scale with one factor 0.
-        const keys = () =>
-          Look.keyframes({
-            from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
-            "50%": { boxShadow: Css.shadow({ spread: "4px", color: "#000000" }) },
-            to: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
-          });
+  it.effect("counts a key it does not read: a shadow, an image of a decor, a scale to 0", () =>
+    Effect.gen(function* () {
+      // b1: a shadow, a scale; b3: a scale with one factor 0. b2, a text size reaching 0, is
+      // closed by construction: keyframes change no text size (test/access.test.ts).
+      const keys = () =>
+        ({
+          from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
+          "50%": { boxShadow: Css.shadow({ spread: "4px", color: "#000000" }) },
+          to: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
+        }) as const;
 
-        const scaled = () => Look.keyframes({ "50%": { scale: Css.factors(0, 1) } });
-        const sized = () => Look.keyframes({ "50%": { fontSize: "0px" } });
+      const scaled = () => ({ "50%": { scale: Css.factors(0, 1) } }) as const;
 
-        // 3 changes every 300ms: a window of one second holds 11 of them.
-        expect(yield* app(() => ({ glow: looped(keys(), "300ms") }))).toEqual([
-          flashes("glow", 11),
-        ]);
-        expect(yield* app(() => ({ squash: looped(scaled(), "250ms") }))).toEqual([
-          flashes("squash", 12),
-        ]);
-        expect(yield* app(() => ({ shrink: looped(sized(), "250ms") }))).toEqual([
-          flashes("shrink", 12),
-        ]);
-      }),
+      // 3 changes every 300ms: a window of one second holds 11 of them.
+      expect(yield* app(() => ({ glow: looped(keys(), "300ms") }))).toEqual([flashes("glow", 11)]);
+      expect(yield* app(() => ({ squash: looped(scaled(), "250ms") }))).toEqual([
+        flashes("squash", 12),
+      ]);
+    }),
   );
 
   it.effect("counts steps(n) as n, a curve that overshoots as 3, and linear() by its turns", () =>
     Effect.gen(function* () {
-      const swing = () => Look.keyframes({ to: { rotate: "90deg" } });
+      const swing = () => ({ to: { rotate: "90deg" } }) as const;
 
       // SAFETY: an easing, which `Look.make` reads again.
       const timed = (timing: Css.Value<"easing"> | "linear") => () => ({
-        swing: untyped(Look.make)({
+        swing: animated({
           animationName: Motion.keyframes(swing(), { reduced: "none" }),
           animationDuration: "1s",
           animationDirection: "alternate",
@@ -211,7 +210,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
       expect(yield* app(timed(Css.cubicBezier(0.3, -1, 0.7, 2)))).toEqual([]);
       expect(
         yield* app(() => ({
-          swing: Look.make({
+          swing: animated({
             animationName: Motion.keyframes(swing(), { reduced: "none" }),
             animationDuration: "300ms",
             animationDirection: "alternate",
@@ -228,15 +227,15 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
   it.effect("lays the animations of a list and of the row's pseudo-elements on one timeline", () =>
     Effect.gen(function* () {
-      const bump = () => Look.keyframes({ "50%": { translate: "4px" } });
+      const bump = () => ({ "50%": { translate: "4px" } }) as const;
 
       // b2: each of a list counted alone was 2 changes a cycle at 500ms, 4 a second.
       // Each turns twice a cycle: down and back.
       const list = yield* app(() => ({
-        pair: Look.make({
+        pair: animated({
           animationName: Css.list(
-            Look.keyframes({ "50%": { opacity: 0.5 } }),
-            Look.keyframes({ "50%": { opacity: 0.4 } }),
+            Motion.keyframes({ "50%": { opacity: 0.5 } }),
+            Motion.keyframes({ "50%": { opacity: 0.4 } }),
           ),
           animationDuration: "500ms",
           animationDelay: Css.list("0s", "100ms"),
@@ -248,18 +247,24 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
       expect(list).toEqual([flashes("pair", 8)]);
 
       const both = yield* app(() => ({
-        pair: Look.make({
-          animationName: Motion.keyframes(bump(), { reduced: "none" }),
-          animationDuration: "700ms",
-          animationIterationCount: "infinite",
-          "::after": {
-            content: Css.str(""),
+        pair: Look.merge(
+          Look.make({
+            "::after": Look.merge(
+              Look.make({ content: Css.str("") }),
+              animated({
+                animationName: Motion.keyframes(bump(), { reduced: "none" }),
+                animationDuration: "700ms",
+                animationDelay: "100ms",
+                animationIterationCount: "infinite",
+              }),
+            ),
+          }),
+          animated({
             animationName: Motion.keyframes(bump(), { reduced: "none" }),
             animationDuration: "700ms",
-            animationDelay: "100ms",
             animationIterationCount: "infinite",
-          },
-        }),
+          }),
+        ),
       }));
 
       // 3 changes every 700ms each, apart in time: 10 in one second at most together.
@@ -276,7 +281,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
       Effect.gen(function* () {
         // b1 FR: a ramp of greys turns once a cycle; a cycle of hues of one lightness never.
         const ramp = () =>
-          Look.keyframes({
+          Motion.keyframes({
             from: { color: "#202020" },
             "25%": { color: "#404040" },
             "50%": { color: "#606060" },
@@ -286,21 +291,21 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
         // b2 FR: a light shimmer, whose darker end is above 0.80; and an opacity of 1 to 0.97.
         const shimmer = () =>
-          Look.keyframes({
+          Motion.keyframes({
             "50%": { color: "#f0f0f0" },
             to: { color: "#ffffff" },
             from: { color: "#ffffff" },
           });
 
-        const faint = () => Look.keyframes({ "50%": { opacity: 0.97 } });
+        const faint = () => Motion.keyframes({ "50%": { opacity: 0.97 } });
 
         // A border's shimmer, written as the group: round c2 found it counted by its stops.
         const edged = () =>
-          Look.keyframes({ from: { borderColor: "#ffffff" }, to: { borderColor: "#f0f0f0" } });
+          Motion.keyframes({ from: { borderColor: "#ffffff" }, to: { borderColor: "#f0f0f0" } });
 
         // SAFETY: still keyframes, which `Look.make` reads again.
         const fast = (frames: Css.Frames<string>, duration = "200ms") =>
-          untyped(Look.make)({
+          animated({
             animationName: frames,
             animationDuration: duration,
             animationIterationCount: "infinite",
@@ -319,26 +324,30 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
         const kept = () =>
           Look.merge(
             Surface.decor({ fill: "#ffffff" }),
-            untyped(Look.make)({
-              borderColor: "#ffffff",
-              animationName: Look.keyframes({ "50%": { borderColor: "#f0f0f0" } }),
-              animationDuration: "200ms",
-              animationIterationCount: "infinite",
-            }),
+            Look.merge(
+              untyped(Look.make)({
+                borderColor: "#ffffff",
+              }),
+              animated({
+                animationName: Motion.keyframes({ "50%": { borderColor: "#f0f0f0" } }),
+                animationDuration: "200ms",
+                animationIterationCount: "infinite",
+              }),
+            ),
           );
 
         const faded = (fill: string, on: boolean) => () => {
           const ground = Surface.ground("owedFadeGround", { fill: "#ffffff", ink: "#171717" });
 
           const fields = {
-            animationName: Look.keyframes({ "50%": { opacity: 0 } }),
+            animationName: Motion.keyframes({ "50%": { opacity: 0 } }),
             animationDuration: "200ms",
             animationIterationCount: "infinite",
           };
 
-          return Look.merge(
+          return untyped(Look.merge)(
             untyped(Surface.decor)({ fill }),
-            on ? untyped(Look.make)({ ...fields, on: [ground] }) : untyped(Look.make)(fields),
+            on ? looked({ ...fields, on: [ground] }) : looked(fields),
           );
         };
 
@@ -365,7 +374,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
   it.effect("keeps every change of a saturated red, and of what it cannot read exactly", () =>
     Effect.gen(function* () {
       const red = () =>
-        Look.keyframes({
+        Motion.keyframes({
           from: { color: "#ff0000" },
           "50%": { color: "#ee0000" },
           to: { color: "#ff0000" },
@@ -373,7 +382,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
       expect(
         yield* app(() => ({
-          alarm: Look.make({
+          alarm: animated({
             animationName: red(),
             animationDuration: "300ms",
             animationIterationCount: "infinite",
@@ -383,12 +392,12 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
       // b2: visibility hidden for an instant blinks in WebKit; it is counted, and answered by a
       // statement (a stated narrowing).
-      const blink = () => Look.keyframes({ "50%": { visibility: "hidden" } });
+      const blink = () => ({ "50%": { visibility: "hidden" } }) as const;
 
       expect(
         yield* app(() => ({
-          caret: Look.make({
-            animationName: blink(),
+          caret: animated({
+            animationName: Motion.keyframes(blink()),
             animationDuration: "300ms",
             animationIterationCount: "infinite",
           }),
@@ -399,11 +408,11 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
   it.effect("takes keyframes stated with Motion.noFlash, and lists the statement", () =>
     Effect.gen(function* () {
-      const spokes = () => Look.keyframes({ to: { rotate: "45deg" } });
+      const spokes = () => ({ to: { rotate: "45deg" } }) as const;
 
       expect(
         yield* app(() => ({
-          spinner: Look.make({
+          spinner: animated({
             animationName: Motion.keyframes(spokes(), {
               reduced: "none",
               flashes: Motion.noFlash({
@@ -423,12 +432,12 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     "refuses a repeating animation whose duration the build cannot evaluate, and takes one a scroll drives",
     () =>
       Effect.gen(function* () {
-        const bump = () => Look.keyframes({ "50%": { translate: "4px" } });
+        const bump = () => ({ "50%": { translate: "4px" } }) as const;
         const facts = Part.facts({ vars: { speed: "time" } });
 
         const refused = yield* app(() => ({
           driven: Recipe.make(Part.make(facts), {
-            base: Look.make({
+            base: animated({
               animationName: Motion.keyframes(bump(), { reduced: "none" }),
               animationDuration: facts.vars.speed,
               animationIterationCount: "infinite",
@@ -444,7 +453,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
         expect(
           yield* app(() => ({
-            scrolled: Look.make({
+            scrolled: animated({
               animationName: Motion.keyframes(bump(), { reduced: "none" }),
               animationDuration: "1ms",
               animationTimeline: Css.scroll(),
@@ -459,7 +468,7 @@ describe("a pattern that moves (SC117 Flashes, owner's answer 7)", () => {
   const refused =
     "SC117 Flashes: a.css.ts stripes, at rest: this row paints a repeating pattern and runs keyframes that move it, which flickers where its stripes pass (WCAG 2.2 2.3.1): stop the pattern moving, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.";
 
-  const slide = () => Look.keyframes({ to: { translate: "16px" } });
+  const slide = () => ({ to: { translate: "16px" } }) as const;
 
   const three = () =>
     Css.repeatingLinearGradient(
@@ -476,7 +485,7 @@ describe("a pattern that moves (SC117 Flashes, owner's answer 7)", () => {
     (stops: 2 | 3, frames: () => Motion.Keyframes<"translate", never, "none">) => () => ({
       stripes: Look.merge(
         Surface.decor({ image: stops === 3 ? three() : two() }),
-        Look.make({
+        animated({
           animationName: frames(),
           animationDuration: "2s",
           animationIterationCount: "infinite",
@@ -516,15 +525,19 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
   it.effect("takes a size Css.fluid bounds, through a token too", () =>
     Effect.gen(function* () {
       const refused = yield* app(() => {
-        const sizes = Token.vars("owedSizes", {
+        const type = TypeScale.make({
           fluid: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem"),
+          heading: Css.fluid("1.5rem", Css.plus("1rem", "4vw"), "3.5rem"),
+          body: Css.times("1rem", 1.25),
         });
+
+        const sizes = Token.vars("owedSizes", { fluid: type.fluid });
 
         return {
           sizes,
           title: Look.make({ fontSize: sizes.fluid }),
-          heading: Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "4vw"), "3.5rem") }),
-          body: Look.make({ fontSize: Css.times("1rem", 1.25) }),
+          heading: Look.make({ fontSize: type.heading }),
+          body: Look.make({ fontSize: type.body }),
         };
       });
 
@@ -540,14 +553,17 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
       for (const [look, said] of [
         [
           () =>
-            Look.make({
-              fontSize: { rest: "1rem", [Cond.not(Cond.minWidth("64rem"))]: "0.25rem" },
+            // The types refuse sizes of one unit past 2.5 times; the build every size.
+            untyped(Look.make)({
+              fontSize: { rest: size("1rem"), [Cond.not(Cond.minWidth("64rem"))]: size("0.25rem") },
             }),
           '"fontSize" branched by a width, a height or a density of the window, or a size of a container, draw the text from 4px to 16px',
         ],
         [
           () =>
-            Look.make({ fontSize: { rest: "1rem", [Cond.minResolution("2dppx")]: "0.375rem" } }),
+            untyped(Look.make)({
+              fontSize: { rest: size("1rem"), [Cond.minResolution("2dppx")]: size("0.375rem") },
+            }),
           "draw the text from 6px to 16px",
         ],
         [
@@ -557,7 +573,7 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
         [
           () =>
             Look.make({
-              fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.5rem" },
+              fontSize: { rest: size("1rem"), [Cond.minWidth("40rem")]: size("1.5rem") },
               zoom: { rest: 1, [Cond.minWidth("64rem")]: 2 },
             }),
           '"fontSize" and "zoom" branched by a width, a height or a density of the window, or a size of a container, draw the text from 16px to 48px',
@@ -575,15 +591,15 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
       expect(
         yield* app(() => ({
           a: Look.make({
-            fontSize: { rest: "1rem", [Cond.not(Cond.minWidth("64rem"))]: "0.5rem" },
+            fontSize: { rest: size("1rem"), [Cond.not(Cond.minWidth("64rem"))]: size("0.5rem") },
           }),
           b: Look.make({
             fontSize: {
-              rest: "1rem",
-              [Cond.minWidth("48rem")]: Css.fluid("1.25rem", "3vw", "2.5rem"),
+              rest: size("1rem"),
+              [Cond.minWidth("48rem")]: scaled(Css.fluid("1.25rem", "3vw", "2.5rem")),
             },
           }),
-          c: Look.make({ fontSize: { rest: "1rem", [Cond.print]: "3rem" } }),
+          c: Look.make({ fontSize: { rest: size("1rem"), [Cond.print]: size("3rem") } }),
         })),
       ).toEqual([]);
     }),
@@ -591,22 +607,14 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
 });
 
 describe("a size zoom does not double (SC118), as verified", () => {
-  it.effect("takes a custom function's size and a size of keyframes in Css.fluid", () =>
+  it.effect("takes a custom function's size in Css.fluid", () =>
     Effect.gen(function* () {
       const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
 
       expect(
         yield* app(() => ({
           a: Look.make({
-            fontSize: Css.fluid("1rem", CustomFunction.call(passes, { s: "5vw" }), "2rem"),
-          }),
-          b: Look.make({
-            animationName: Motion.keyframes(
-              Look.keyframes({ to: { fontSize: Css.fluid("1rem", "5vw", "2rem") } }),
-              { reduced: "none" },
-            ),
-            animationDuration: "1ms",
-            animationFillMode: "forwards",
+            fontSize: scaled(Css.fluid("1rem", CustomFunction.call(passes, { s: "5vw" }), "2rem")),
           }),
         })),
       ).toEqual([]);

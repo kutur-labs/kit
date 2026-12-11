@@ -22,6 +22,7 @@ import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Reveal from "../../src/Reveal.ts";
 import * as Token from "../../src/Token.ts";
+import * as TypeScale from "../../src/TypeScale.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
 // A number the types know as `number`, and a value they know as one of several: computed where
@@ -34,17 +35,20 @@ const A = "#000001";
 
 const B = "#000002";
 
-const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
 // Keyframes of colors move nothing, so the lists below need no answer under reduced motion.
-const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
-
-const wash = Look.keyframes({
-  from: { caretColor: "#000000" },
-  to: { caretColor: "#ffffff" },
-});
+const tint = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
 const plain = Part.make(Part.noFacts, {});
+
+const seamText = TypeScale.make({ body: "1rem" });
+
+const maskA = Css.url("/a.svg");
+
+const maskB = Css.url("/b.svg");
+
+const maskC = Css.url("/c.svg");
 
 const source = FontFace.source(Css.url("/face.woff2"), { format: "woff2" });
 
@@ -651,28 +655,30 @@ export const cases = {
   "Cond.supports value with a semicolon": [true, () => Cond.supports("display", "grid;x")],
 
   // --- Lists a browser reads side by side -----------------------------------------------------------
+  // A mask's layers: an animation's lists are one constructor's (Motion.animations), so the lists
+  // a look writes side by side are of masks and, on a decor, of a background.
   "merge ::before uneven": [
     true,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
-        Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
+        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
       ),
   ],
   "merge ::before even": [
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
-        Look.make({ "::before": { animationDuration: Css.list("1s", "2s") } }),
+        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        Look.make({ "::before": { maskSize: Css.list("cover", "contain") } }),
       ),
   ],
   "merge ::before and ::after apart": [
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
-        Look.make({ "::after": { animationDuration: Css.list("1s", "2s", "3s") } }),
+        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        Look.make({ "::after": { maskSize: Css.list("cover", "contain", "auto") } }),
       ),
   ],
   "merge three ::before uneven": [
@@ -680,24 +686,24 @@ export const cases = {
     () =>
       Look.merge(
         Look.make({ color: A }),
-        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
-        Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
+        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
       ),
   ],
   "replace ::before uneven": [
     true,
     () =>
       Look.replace(
-        Look.make({ "::before": { animationName: Css.list(fade, tint), animationDuration: "1s" } }),
-        Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
+        Look.make({ "::before": { maskImage: Css.list(maskA, maskB), maskSize: "cover" } }),
+        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
       ),
   ],
   "make uneven": [
     true,
     () =>
       Look.make({
-        animationName: Css.list(fade, tint),
-        animationDuration: Css.list("1s", "2s", "3s"),
+        maskImage: Css.list(maskA, maskB),
+        maskSize: Css.list("cover", "contain", "auto"),
       }),
   ],
   "make ::before uneven": [
@@ -705,8 +711,8 @@ export const cases = {
     () =>
       Look.make({
         "::before": {
-          animationName: Css.list(fade, tint),
-          animationDuration: Css.list("1s", "2s", "3s"),
+          maskImage: Css.list(maskA, maskB),
+          maskSize: Css.list("cover", "contain", "auto"),
         },
       }),
   ],
@@ -716,11 +722,11 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: {
           speed: {
-            slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
-            fast: Look.make({ animationDuration: Css.list("1s", "2s") }),
+            slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
+            fast: Look.make({ maskSize: Css.list("cover", "contain") }),
           },
         },
       }),
@@ -729,12 +735,12 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
             when: { a: true, b: true },
-            look: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+            look: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
           },
         },
       }),
@@ -743,12 +749,12 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
             when: { a: true, b: true },
-            look: Look.make({ animationDuration: Css.list("1s", "2s") }),
+            look: Look.make({ maskSize: Css.list("cover", "contain") }),
           },
         },
       }),
@@ -757,10 +763,10 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: fade }),
+        base: Look.make({ maskImage: maskA }),
         variants: {
           speed: {
-            slow: Look.make({ animationName: Css.list(fade, tint, wash) }),
+            slow: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
             fast: Look.empty,
           },
           b: Recipe.flag(),
@@ -768,7 +774,7 @@ export const cases = {
         compound: {
           slowB: {
             when: { speed: "slow", b: true },
-            look: Look.make({ animationDuration: Css.list("1s", "2s") }),
+            look: Look.make({ maskSize: Css.list("cover", "contain") }),
           },
         },
       }),
@@ -777,11 +783,11 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: {
           speed: {
-            slow: Look.make({ animationDuration: Css.list("1s", "2s") }),
-            fast: Look.make({ animationDuration: "1s" }),
+            slow: Look.make({ maskSize: Css.list("cover", "contain") }),
+            fast: Look.make({ maskSize: "cover" }),
           },
         },
       }),
@@ -790,9 +796,9 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: {
-          slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
+          slow: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain", "auto") })),
         },
       }),
   ],
@@ -800,10 +806,10 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: {
           speed: Recipe.optional({
-            slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+            slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
           }),
         },
       }),
@@ -812,12 +818,12 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
         variants: {
           speed: Recipe.withDefault(
             {
-              slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
-              fast: Look.make({ animationDuration: Css.list("1s", "2s") }),
+              slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
+              fast: Look.make({ maskSize: Css.list("cover", "contain") }),
             },
             "fast",
           ),
@@ -829,10 +835,10 @@ export const cases = {
     () =>
       Recipe.make(plain, {
         base: Look.make({
-          animationName: Css.list(fade, tint),
-          animationDuration: Css.list("1s", "2s"),
+          maskImage: Css.list(maskA, maskB),
+          maskSize: Css.list("cover", "contain"),
         }),
-        variants: { more: Recipe.flag(Look.make({ animationName: Css.list(fade, tint, wash) })) },
+        variants: { more: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB, maskC) })) },
       }),
   ],
   "recipe two variants 3 and 2": [
@@ -841,8 +847,8 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { three: Look.make({ animationName: Css.list(fade, tint, wash) }) },
-          durations: { two: Look.make({ animationDuration: Css.list("1s", "2s") }) },
+          names: { three: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }) },
+          durations: { two: Look.make({ maskSize: Css.list("cover", "contain") }) },
         },
       }),
   ],
@@ -852,8 +858,8 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { two: Look.make({ animationName: Css.list(fade, tint) }) },
-          durations: { two: Look.make({ animationDuration: Css.list("1s", "2s") }) },
+          names: { two: Look.make({ maskImage: Css.list(maskA, maskB) }) },
+          durations: { two: Look.make({ maskSize: Css.list("cover", "contain") }) },
         },
       }),
   ],
@@ -863,8 +869,8 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: Recipe.flag(Look.make({ animationName: Css.list(fade, tint, wash) })),
-          durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
+          names: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB, maskC) })),
+          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
         },
       }),
   ],
@@ -872,14 +878,14 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint, wash) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
         variants: {
           names: {
-            a: Look.make({ animationName: Css.list(fade, tint) }),
-            b: Look.make({ animationName: Css.list(tint, fade) }),
+            a: Look.make({ maskImage: Css.list(maskA, maskB) }),
+            b: Look.make({ maskImage: Css.list(maskB, maskA) }),
           },
-          durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
-          delays: Recipe.flag(Look.make({ animationDelay: Css.list("0s", "1s") })),
+          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
+          delays: Recipe.flag(Look.make({ maskRepeat: Css.list("repeat", "no-repeat") })),
         },
       }),
   ],
@@ -887,11 +893,11 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint, wash) }),
+        base: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
         variants: {
-          names: Recipe.flag(Look.make({ animationName: Css.list(fade, tint) })),
-          durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
-          delays: Recipe.flag(Look.make({ animationDelay: Css.list("0s", "1s") })),
+          names: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB) })),
+          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
+          delays: Recipe.flag(Look.make({ maskRepeat: Css.list("repeat", "no-repeat") })),
         },
       }),
   ],
@@ -899,10 +905,10 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
+        base: Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
         variants: {
           slow: Recipe.flag(
-            Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
+            Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
           ),
         },
       }),
@@ -911,9 +917,9 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
+        base: Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
         variants: {
-          slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
+          slow: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain", "auto") })),
         },
       }),
   ],
@@ -921,8 +927,8 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, tint) }),
-        variants: { slow: Recipe.flag(Look.make({ animationDuration: "1s" })) },
+        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        variants: { slow: Recipe.flag(Look.make({ maskSize: "cover" })) },
       }),
   ],
   "recipe backgrounds": [
@@ -1013,9 +1019,9 @@ export const cases = {
   ],
   "Css.list of a union": [
     "types",
-    () => Look.make({ animationDuration: Css.list(oneOf<"1s" | "2s">("1s"), "3s") }),
+    () => Look.make({ maskSize: Css.list(oneOf<"cover" | "contain">("cover"), "auto") }),
   ],
-  "Look a union": ["types", () => Look.make({ animationDuration: oneOf<"1s" | "2s">("1s") })],
+  "Look a union": ["types", () => Look.make({ maskSize: oneOf<"cover" | "contain">("cover") })],
 
   // --- Queries of the page, a container and the browser, and a scope -------------------------
   "Cond.minAspectRatio 16 9": [false, () => under(Cond.minAspectRatio(16, 9))],
@@ -1282,9 +1288,9 @@ export const cases = {
     true,
     () =>
       Look.replace(
-        Look.make({ animationDuration: "1s" }),
-        Look.make({ animationDuration: "2s" }),
-        Look.make({ animationDuration: "3s" }),
+        Motion.animations(Motion.animate(fade, { duration: "1s" })),
+        Motion.animations(Motion.animate(fade, { duration: "2s" })),
+        Motion.animations(Motion.animate(fade, { duration: "3s" })),
       ),
   ],
   // Round 2: a name and a value written as text are at most 256 characters, in the types and
@@ -1685,7 +1691,12 @@ export const cases = {
   ],
   "a text size in Css.fluid": [
     false,
-    () => Look.make({ fontSize: Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem") }),
+    () =>
+      Look.make({
+        fontSize: TypeScale.make({
+          fluid: Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem"),
+        }).fluid,
+      }),
   ],
   // S10: a length of the viewport outside Css.fluid is refused, beside a rem too.
   "a text size of a term below 1 printed with no leading 0": [
@@ -1728,29 +1739,41 @@ export const cases = {
   ],
   "keyframes of generated text": [
     true,
-    () => Look.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } }),
+    () => Motion.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } }),
   ],
   "keyframes of a text size of the viewport": [
     true,
-    () => Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }),
+    () =>
+      Motion.keyframes(
+        { from: { fontSize: seamText.body }, to: { fontSize: "4vw" } },
+        { reduced: "none" },
+      ),
   ],
   "keyframes of a color by the system's scheme": [
     true,
-    () => Look.make({ animationName: { rest: "none", [Cond.dark]: tint } }),
+    () =>
+      Motion.animations({
+        rest: [Motion.animate("none", { duration: "0s" })],
+        [Cond.dark]: [Motion.animate(tint, { duration: "1s" })],
+      }),
   ],
   "keyframes of a color under forced colors": [
     true,
-    () => Look.make({ animationName: { rest: "none", [Cond.forcedColors]: tint } }),
+    () =>
+      Motion.animations({
+        rest: [Motion.animate("none", { duration: "0s" })],
+        [Cond.forcedColors]: [Motion.animate(tint, { duration: "1s" })],
+      }),
   ],
   "keyframes of the fill of text, which forced colors replace": [
     false,
     () =>
-      Look.make({
-        animationName: Look.keyframes({
-          from: { WebkitTextFillColor: A },
-          to: { WebkitTextFillColor: B },
-        }),
-      }),
+      Motion.animations(
+        Motion.animate(
+          Motion.keyframes({ from: { WebkitTextFillColor: A }, to: { WebkitTextFillColor: B } }),
+          { duration: "1s" },
+        ),
+      ),
   ],
   "a scrollbar's colors by the system's scheme": [
     true,

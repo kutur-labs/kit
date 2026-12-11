@@ -10,6 +10,10 @@
  * - `Focus.delegated` removes the element's own ring: `Style.on` names the container that draws
  *   it, `focus: { within }`.
  * - `Focus.waived({ because })` removes the ring and says why no indicator is owed.
+ * - `Focus.shown(fields)` writes what can hide or move an element that takes focus (`opacity`,
+ *   `scale`, `zoom`, `rotate`, `translate`, `transform`, `clipPath`, `offset*`): the build reads it
+ *   in each cell of focus, where the element and its ring are drawn whole. An element that takes
+ *   focus is given these keys by it alone.
  *
  * ```ts
  * import * as Focus from "@kutur-kit/strict-css/Focus"
@@ -39,7 +43,8 @@ import * as Predicate from "effect/Predicate";
 
 import * as Css from "./Css.ts";
 import * as Forced from "./Forced.ts";
-import { InvalidValue, shown } from "./internal/errors.ts";
+import { guardedKeys } from "./internal/classes.ts";
+import { InvalidValue, shown as shownValue } from "./internal/errors.ts";
 import { edgeFields, edgeOf } from "./internal/forced.ts";
 import { fromFields, fromSlots, lookOf, merged } from "./internal/look.ts";
 import {
@@ -232,7 +237,7 @@ const pxOf = (where: string, given: Px, least: number): number => {
   if (!(n >= least)) {
     throw new InvalidValue({
       where,
-      value: shown(given),
+      value: shownValue(given),
       takes:
         least > 0
           ? "It takes a length in pixels of 1px or more, written in decimals as JavaScript prints the number: 1px, 1.5px."
@@ -254,14 +259,14 @@ const colorOf = <C>(where: string, given: C): Entry => {
   ) {
     throw new InvalidValue({
       where,
-      value: shown(given),
+      value: shownValue(given),
       takes:
         "A focus ring's color must be opaque and known to the build: Chromium draws no ring in a clear one, and currentColor is the text's. Write the text's token.",
     });
   }
 
   if (!Predicate.isString(given) && !Predicate.isObject(given)) {
-    throw new InvalidValue({ where, value: shown(given), takes: "It takes a color." });
+    throw new InvalidValue({ where, value: shownValue(given), takes: "It takes a color." });
   }
 
   // SAFETY: a color, which the key reads again when the look is made.
@@ -277,7 +282,7 @@ const edgeGiven = (where: string, given: Forced.Edge | undefined) => {
   if (found === undefined) {
     throw new InvalidValue({
       where: `${where}: edge`,
-      value: shown(given),
+      value: shownValue(given),
       takes: "It takes Forced.edge({ color, inside }).",
     });
   }
@@ -466,7 +471,7 @@ export const inside = <const C, const W extends Px>(values: {
   if (!insideNames.includes(forced)) {
     throw new InvalidValue({
       where: "Focus.inside: forced",
-      value: shown(values.forced),
+      value: shownValue(values.forced),
       takes: `It takes the text of a pair: ${insideNames.join(", ")}.`,
     });
   }
@@ -514,7 +519,7 @@ export const within = <
   if (values.when !== "focus-visible" && values.when !== "focus-within") {
     throw new InvalidValue({
       where: "Focus.within: when",
-      value: shown(values.when),
+      value: shownValue(values.when),
       takes: 'It takes "focus-visible" or "focus-within".',
     });
   }
@@ -577,6 +582,95 @@ export const waived = <const B extends string>(statement: {
 
   // SAFETY: the look's fields are the ones its type names.
   return removed("Focus.waived", "waived") as never;
+};
+
+// --- What an element that takes focus is drawn by ---------------------------------------------
+
+/**
+ * The keys that can hide or move an element and its ring: an element that takes focus is given
+ * them by `Focus.shown` alone, which the build reads in each cell of focus.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Guarded =
+  | "opacity"
+  | "scale"
+  | "zoom"
+  | "rotate"
+  | "translate"
+  | "transform"
+  | "clipPath"
+  | "offsetAnchor"
+  | "offsetDistance"
+  | "offsetPath"
+  | "offsetPosition"
+  | "offsetRotate";
+
+const guarded: ReadonlyArray<string> = guardedKeys;
+
+/**
+ * A field `Focus.shown` wrote: the value, which the build reads in each cell of focus.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Shown<out V> {
+  readonly "~strict-css/Focus/shown": V;
+}
+
+// What `Focus.shown` takes: the keys that hide or move, each a field a look takes.
+type CheckedShown<F> = {
+  readonly [K in keyof F]: K extends Guarded
+    ? Look.Checked<F> extends infer C
+      ? K extends keyof C
+        ? C[K]
+        : C
+      : never
+    : Wrong<`"${K & string}" hides and moves nothing: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys, and a look the rest`>;
+};
+
+/**
+ * What can hide or move an element that takes focus, and its ring: an opacity, a scale or a zoom,
+ * a turn, a move, a transform, a clip, a motion path. The build reads each in every cell of the
+ * element's focus (under `:focus-visible`, forced colors among them) and refuses one where the
+ * element, or the ring around it, is not seen (SC122): an opacity other than 1 outside a disabled
+ * cell, a factor below 0.5, a move off the page, a clip of a ring outside the box or of the
+ * browser's. An element that takes focus (by its tag or its part) is given these keys by this
+ * alone, so the build knows each row that takes focus and moves.
+ *
+ * ```ts
+ * const pressed = Focus.shown({ scale: { [Cond.active]: 0.98 } })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const shown = <const F>(
+  fields: F & CheckedShown<F>,
+): Look.Look<{ readonly [K in keyof F]: Shown<F[K]> }> => {
+  const where = "Focus.shown";
+  // SAFETY: a look's fields, which `fromFields` reads again as the run sees them.
+  const given: Readonly<Record<string, Entry>> = fields as never;
+
+  const other = Predicate.isObject(given)
+    ? Object.keys(given).find((key) => !guarded.includes(key))
+    : undefined;
+
+  if (!Predicate.isObject(given) || Array.isArray(given) || other !== undefined) {
+    throw new InvalidValue({
+      where,
+      value: other === undefined ? shownValue(given) : `the key ${JSON.stringify(other)}`,
+      takes:
+        "It takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys: what hides or moves an element that takes focus.",
+    });
+  }
+
+  const held = fromFields(where, given, unmarked);
+
+  return lookOf(
+    fromSlots([...held.slots.values()].map((slot) => ({ ...slot, shown: true as const }))),
+  );
 };
 
 /**

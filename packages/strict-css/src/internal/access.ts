@@ -248,6 +248,10 @@ export const answered = (where: string, id: string, field: Field): void => {
  * answer.
  */
 export const motionHeld = (where: string, value: Single, at: Placed): void => {
+  // A list of animations each with its answer: `Motion.animations` wrote the branch, of each
+  // keyframes' answer (`Motion.keyframes`).
+  if (at.by === "Motion.animations") return;
+
   if (at.own.some((literal) => literal === reduced || literal === `!${reduced}`)) {
     throw new InvalidValue({
       where,
