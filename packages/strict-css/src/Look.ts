@@ -1052,6 +1052,9 @@ type Narrow =
   | "textDecorationThickness"
   | "WebkitTextStrokeWidth"
   | "fontSize"
+  | "rotate"
+  | "zoom"
+  | "scale"
   | TextKey;
 
 // The keys of text: under forced colors `Forced.as` gives them `currentColor` alone, and text by
@@ -1111,7 +1114,11 @@ type Narrowed<K, V> = K extends "opacity"
                   ? [Unscaled<Leaves<V>>] extends [never]
                     ? ScaleBranched<V>
                     : "a text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4)"
-                  : never;
+                  : K extends "rotate"
+                    ? TurnBranched<V>
+                    : K extends "zoom" | "scale"
+                      ? FactorBranched<V>
+                      : never;
 
 // A leaf of a text size that is no size of a type scale: neither a size, a token whose default
 // is one, nor a keyword every property takes.
@@ -1186,20 +1193,94 @@ type ApartIn<N extends string> = true extends {
 /**
  * A text size branched by the window or a container whose sizes of one unit are more than 2.5
  * times apart: zoom moves the window across the condition, so zoom to 500% may not double the
- * text (WCAG 2.2 1.4.4, SC118). Each unit is read alone: px with the size keywords, rem, pt, em
- * and %, a `Css.fluid` by both its bounds. Sizes of two units, and a calculation, the build reads
- * in pixels.
+ * text (WCAG 2.2 1.4.4, SC118). Sizes of px, rem, pt and the size keywords are read in pixels,
+ * a `Css.fluid` by both its bounds; an em, a percentage and `inherit` are refused, being shares of
+ * the size around. A calculation the build reads.
  */
 type ScaleBranched<V> =
   ByWindow<V> extends true
-    ? true extends
-        | ApartIn<AmountIn<Leaves<V>, "rem">>
-        | ApartIn<AmountIn<Leaves<V>, "px">>
-        | ApartIn<AmountIn<Leaves<V>, "pt">>
-        | ApartIn<AmountIn<Leaves<V>, "em">>
-        | ApartIn<AmountIn<Leaves<V>, "%">>
+    ? [Around<Leaves<V>>] extends [never]
+      ? ApartBranched<V>
+      : "a text size branched by a width, a height or a density of the window, or a size of a container, is of no em, %, or inherit: each is a share of the size around, which may be branched by the window too, and the two multiply (WCAG 2.2 1.4.4). Write the size in rem, px or pt"
+    : never;
+
+// A leaf of a text size that is a share of the size around: an em or a percentage, as written
+// or as a bound of a `Css.fluid`, and the keywords that take the size around (round keys2 Z3:
+// 1rem or 2.4rem around 1em or 2.4em, each within 2.5 times, drew text at 0.34 of its size at
+// 200% zoom in Chromium and WebKit).
+type Around<L> =
+  | (L extends { readonly "~Size": `${string}rem` }
+      ? never
+      : L extends { readonly "~Size": `${string}${"em" | "%"}` }
+        ? L
+        : never)
+  | (L extends { readonly "~SizeMost": `${string}rem` }
+      ? never
+      : L extends { readonly "~SizeMost": `${string}${"em" | "%"}` }
+        ? L
+        : never)
+  | Extract<L, "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule">;
+
+// A number doubled.
+type Doubled<N extends string> = Sum<N, N>;
+
+// The sizes of some leaves in thirds of a CSS pixel, so sizes of px, rem, pt and keywords are
+// compared together as the build compares them: 16px a rem, 4/3px a point (round keys2: medium
+// beside 3rem, and 12pt beside 41px, were taken by the types and refused by the build).
+type Thirds<L> =
+  | (AmountIn<L, "px"> extends infer N extends string ? ThirdsOf<N, 1> : never)
+  | (AmountIn<L, "pt"> extends infer N extends string ? ThirdsOf<N, 2> : never)
+  | (AmountIn<L, "rem"> extends infer N extends string ? ThirdsOf<N, 3> : never);
+
+// Each number of a union in thirds of a pixel: of px (1), of pt (2) or of rem (3).
+type ThirdsOf<N extends string, U extends 1 | 2 | 3> = N extends string
+  ? U extends 1
+    ? Sum<Doubled<N>, N>
+    : U extends 2
+      ? Doubled<Doubled<N>>
+      : Doubled<Doubled<Doubled<Doubled<Sum<Doubled<N>, N>>>>>
+  : never;
+
+// The sizes of a branch by the window that are more than 2.5 times apart.
+type ApartBranched<V> =
+  ByWindow<V> extends true
+    ? true extends ApartIn<Thirds<Leaves<V>>>
       ? "a text size branched by a width, a height or a density of the window, or a size of a container, draws its branches within 2.5 times of each other: zoom moves the window across the condition, so zoom to 500% may not double the text (WCAG 2.2 1.4.4)"
       : never
+    : never;
+
+// The factors of some leaves of `zoom` or `scale` written as numbers, an identity as 1.
+type Factors<L> = L extends number
+  ? `${L}` extends `-${string}`
+    ? never
+    : `${L}`
+  : L extends "none" | "normal" | "reset"
+    ? "1"
+    : never;
+
+/**
+ * A `zoom` or a `scale` branched by the window or a container whose factors written as numbers
+ * are more than 2.5 times apart, as the build reads them with the text size (SC118). A factor of a
+ * percentage or of two axes the build reads.
+ */
+type FactorBranched<V> =
+  ByWindow<V> extends true
+    ? true extends ApartIn<Factors<Leaves<V>>>
+      ? "a zoom or a scale branched by a width, a height or a density of the window, or a size of a container, keeps its factors within 2.5 times of each other: zoom moves the window across the condition, so zoom to 500% may not double the text (WCAG 2.2 1.4.4)"
+      : never
+    : never;
+
+/**
+ * A turn out of the plane branched by the window or a container: it draws the text edge-on by a
+ * factor a perspective around it changes, which the build does not read, and zoom moves the window
+ * across the condition (round keys2 Z4: 84deg about y under 60rem drew text at a tenth of its
+ * width at 200% and 500% zoom). A turn in the plane is an angle, `"45deg"`.
+ */
+type TurnBranched<V> =
+  ByWindow<V> extends true
+    ? [Extract<Leaves<V>, Value<"turned", string>>] extends [never]
+      ? never
+      : 'a turn out of the plane, Css.turned, branched by a width, a height or a density of the window, or a size of a container, draws the text edge-on by a factor the build does not read: zoom moves the window across the condition, so zoom to 500% may not double the text (WCAG 2.2 1.4.4). Turn it in the plane, "45deg", or branch it by a condition zoom does not move'
     : never;
 
 // A leaf written as JavaScript prints it: one that is not is refused by the spelling's sentence,

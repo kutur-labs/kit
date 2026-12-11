@@ -151,12 +151,15 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
   // Round keys1 (correct, case o): a spinner beside three items that fade up 60ms apart was refused
   // at 8, adding the spinner's turns where motion is welcome to the fades that play under reduced
-  // motion in place of the rise, and a jump back to a frame no stop sets.
+  // motion in place of the rise, and a jump back to a frame no stop sets. Round keys2: four, six
+  // items alone, and a spinner beside six, were refused at 8 and 12: each item held at its first
+  // frame by a backwards fill was counted as jumping into it at its delay, and a spinner's full
+  // turn as jumping back.
   it.effect(
     "adds up rows in one preference of motion, and no jump to the element's own values",
     () =>
       Effect.gen(function* () {
-        const staggered = () => {
+        const listed = (count: number, fill: "backwards" | "none", spinners: number) => () => {
           const fade = Motion.keyframes({ from: { opacity: 0 } });
 
           const rise = Motion.keyframes(
@@ -166,30 +169,55 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
           const spin = Motion.keyframes({ to: { rotate: "360deg" } }, { reduced: "none" });
 
-          const options = { duration: "200ms", easing: "ease-out", fill: "backwards" } as const;
+          const spinning: Motion.Animation = Motion.animate(spin, {
+            duration: "1s",
+            iterations: "infinite",
+            easing: "linear",
+          });
 
-          return {
-            spinner: Motion.animations(
-              Motion.animate(spin, { duration: "1s", iterations: "infinite", easing: "linear" }),
+          // SAFETY: options of a run, which `Motion.animate` reads again: the fill and the delay
+          // vary by item.
+          const rising = (index: number): Motion.Animation =>
+            untyped(Motion.animate)(rise, {
+              duration: "200ms",
+              easing: "ease-out",
+              fill,
+              delay: `${index * 50}ms`,
+            });
+
+          const rows: ReadonlyArray<readonly [string, Look.Any]> = [
+            ...Array.from(
+              { length: spinners },
+              (_, index) => [`spinner${index}`, Motion.animations(spinning)] as const,
             ),
-            first: Motion.animations(Motion.animate(rise, options)),
-            second: Motion.animations(Motion.animate(rise, { ...options, delay: "60ms" })),
-            third: Motion.animations(Motion.animate(rise, { ...options, delay: "120ms" })),
-          };
+            ...Array.from(
+              { length: count },
+              (_, index) => [`item${index}`, Motion.animations(rising(index))] as const,
+            ),
+          ];
+
+          return Object.fromEntries(rows);
         };
 
-        expect(yield* app(staggered)).toEqual([]);
+        expect(yield* app(listed(3, "backwards", 1))).toEqual([]);
+        expect(yield* app(listed(4, "backwards", 0))).toEqual([]);
+        expect(yield* app(listed(6, "backwards", 0))).toEqual([]);
+        expect(yield* app(listed(6, "backwards", 1))).toEqual([]);
 
-        // Four such items beside two spinners reach 8 where motion is welcome.
-        const [found] = yield* app(() => ({
-          ...staggered(),
-          spinner2: staggered().spinner,
-          fourth: staggered().third,
-          fifth: staggered().second,
-        }));
+        // Items that fill none are drawn through their delay and jump into their first frame
+        // where they start: six beside a spinner change 12 times where motion is welcome.
+        const [found] = yield* app(listed(6, "none", 1));
 
         expect(found).toMatch(
           /^SC117 Flashes: a\.css\.ts \w+, at rest: this animation .* can change \d+ times/,
+        );
+
+        // Under reduced motion, the fades play: the sentence names their keyframes.
+        const [calm] = yield* app(listed(9, "backwards", 0));
+
+        expect(calm).toMatch(/^SC117 Flashes: a\.css\.ts \w+, under @reduced-motion: /);
+        expect(calm).toContain(
+          "in the options of the keyframes they play under reduced motion, the reduced answers of their Motion.keyframes.",
         );
       }),
   );
@@ -624,7 +652,8 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
           "draw the text from 6px to 16px",
         ],
         [
-          () => Look.make({ zoom: { rest: 1, [Cond.not(Cond.minWidth("64rem"))]: 0.25 } }),
+          // The types refuse factors written as numbers past 2.5 times too (round keys2).
+          () => untyped(Look.make)({ zoom: { rest: 1, [Cond.not(Cond.minWidth("64rem"))]: 0.25 } }),
           '"zoom" branched by a width',
         ],
         [
@@ -704,46 +733,63 @@ describe("a factor of the text zoom does not double (SC118), round keys1", () =>
 
   // Round keys1 (correct, branch.txt): medium beside xxx-large, 16px and 48px, was taken by the
   // types and the build; em, % and a fluid's largest bound were refused by the build alone.
-  it.effect("reads size keywords, em, % and a fluid size's bounds", () =>
-    Effect.gen(function* () {
-      for (const [rest, wider, said] of [
-        ["medium", "xxx-large", "draw the text from 16px to 48px"],
-        ["1em", "3em", "draw the text from 16px to 48px"],
-        ["100%", "300%", "draw the text from 16px to 48px"],
-      ] as const) {
-        const [found] = yield* app(() => {
-          const scale: Readonly<Record<string, TypeScale.Size>> = untyped(TypeScale.make)({
-            rest,
-            wider,
+  it.effect(
+    "reads size keywords and a fluid size's bounds, and refuses a share of the size around",
+    () =>
+      Effect.gen(function* () {
+        const around = "is a share of the size around (an em, a percentage, or inherit)";
+
+        // Round keys2 Z3: 1rem or 2.4rem around 1em or 2.4em, each within 2.5 times, drew text at
+        // 0.34 of its size at 200% zoom in Chromium and WebKit: an em or a percentage branched by
+        // the window is refused, within 2.5 times or not, and so is inherit beside a size.
+        for (const [rest, wider, said] of [
+          ["medium", "xxx-large", "draw the text from 16px to 48px"],
+          // Small is 13px at least (Chromium's table): 34px is more than 2.5 times that.
+          ["small", "34px", "draw the text from 13px to 34px"],
+          ["1em", "3em", around],
+          ["1em", "2.4em", around],
+          ["100%", "120%", around],
+          ["1rem", "1.2em", around],
+        ] as const) {
+          const [found] = yield* app(() => {
+            const scale: Readonly<Record<string, TypeScale.Size>> = untyped(TypeScale.make)({
+              rest,
+              wider,
+            });
+
+            return {
+              a: untyped(Look.make)({ fontSize: { rest: scale["rest"], [wide]: scale["wider"] } }),
+            };
           });
 
-          return {
-            a: untyped(Look.make)({ fontSize: { rest: scale["rest"], [wide]: scale["wider"] } }),
-          };
-        });
+          expect(found, rest).toContain(said);
+        }
 
-        expect(found, rest).toContain(said);
-      }
+        const [fluid] = yield* app(() => ({
+          a: untyped(Look.make)({
+            fontSize: {
+              rest: size("1.5rem"),
+              [wide]: scaled(Css.fluid("2rem", Css.plus("1rem", "3vw"), "4.5rem")),
+            },
+          }),
+        }));
 
-      const [fluid] = yield* app(() => ({
-        a: untyped(Look.make)({
-          fontSize: {
-            rest: size("1.5rem"),
-            [wide]: scaled(Css.fluid("2rem", Css.plus("1rem", "3vw"), "4.5rem")),
-          },
-        }),
-      }));
+        expect(fluid).toContain("draw the text from 24px to 72px");
 
-      expect(fluid).toContain("draw the text from 24px to 72px");
+        const [inherited] = yield* app(() => ({
+          a: untyped(Look.make)({ fontSize: { rest: "inherit", [wide]: size("5.76rem") } }),
+        }));
 
-      expect(
-        yield* app(() => {
-          const scale = TypeScale.make({ rest: "medium", wider: "x-large" });
+        expect(inherited).toContain(around);
 
-          return { a: Look.make({ fontSize: { rest: scale.rest, [wide]: scale.wider } }) };
-        }),
-      ).toEqual([]);
-    }),
+        expect(
+          yield* app(() => {
+            const scale = TypeScale.make({ rest: "medium", wider: "x-large" });
+
+            return { a: Look.make({ fontSize: { rest: scale.rest, [wide]: scale.wider } }) };
+          }),
+        ).toEqual([]);
+      }),
   );
 
   // P5: keyframes held at a scale of 0.2 under 60rem, and none above, drew text at 0.4 times its
@@ -752,15 +798,21 @@ describe("a factor of the text zoom does not double (SC118), round keys1", () =>
     Effect.gen(function* () {
       const small = () => Motion.keyframes({ to: { scale: 0.2 } }, { reduced: "none" });
 
-      const branched = (fill: string) => () => ({
-        a: Look.merge(
-          Look.make({ fontSize: size("1rem") }),
-          untyped(Motion.animations)({
-            rest: [untyped(Motion.animate)(small(), { duration: "10ms", fill })],
-            [wide]: [Motion.animate("none", { duration: "0s" })],
-          }),
-        ),
-      });
+      const branched =
+        (
+          fill: string,
+          more: { readonly playState?: "paused"; readonly iterations?: 0 } = {},
+          made = small,
+        ) =>
+        () => ({
+          a: Look.merge(
+            Look.make({ fontSize: size("1rem") }),
+            untyped(Motion.animations)({
+              rest: [untyped(Motion.animate)(made(), { duration: "10ms", fill, ...more })],
+              [wide]: [Motion.animate("none", { duration: "0s" })],
+            }),
+          ),
+        });
 
       const [held] = yield* app(branched("forwards"));
 
@@ -768,9 +820,24 @@ describe("a factor of the text zoom does not double (SC118), round keys1", () =>
         /^SC118 Unzoomable: a\.css\.ts a, .*"fontSize" and the keyframes of animations branched by a width, .* draw the text from 3\.2px to 16px/,
       );
 
+      // Round keys2 Z1, Z2: keyframes from a scale of 0.2, paused or played 0 times and filling
+      // forwards, drew text at 0.4 times its size at 200% zoom in three engines.
+      const grow = () =>
+        Motion.keyframes({ from: { scale: 0.2 }, to: { scale: 1 } }, { reduced: "none" });
+
+      for (const [fill, more] of [
+        ["none", { playState: "paused" }],
+        ["forwards", { iterations: 0 }],
+      ] as const) {
+        const [found] = yield* app(branched(fill, more, grow));
+
+        expect(found, JSON.stringify(more)).toMatch(/draw the text from 3\.2px to 16px/);
+      }
+
       // One that fills none passes its frames in a moment; one by no such condition scales every
       // branch alike.
       expect(yield* app(branched("none"))).toEqual([]);
+      expect(yield* app(branched("none", {}, grow))).toEqual([]);
 
       expect(
         yield* app(() => ({
@@ -782,6 +849,37 @@ describe("a factor of the text zoom does not double (SC118), round keys1", () =>
               animationFillMode: "forwards",
             }),
           ),
+        })),
+      ).toEqual([]);
+    }),
+  );
+});
+
+// Round keys2 Z4: text turned 84deg about y in a window under 60rem, and not above, was drawn at a
+// tenth of its width at 200% and 500% zoom in Chromium, Firefox and WebKit.
+describe("a turn branched by the window (SC118), round keys2", () => {
+  const wide = Cond.minWidth("60rem");
+
+  it.effect("refuses a turn out of the plane, and takes one in it", () =>
+    Effect.gen(function* () {
+      const [turned] = yield* app(() => ({
+        a: untyped(Look.make)({
+          fontSize: size("1rem"),
+          rotate: { rest: Css.turned("y", "84deg"), [wide]: "none" },
+        }),
+      }));
+
+      expect(turned).toMatch(
+        /^SC118 Unzoomable: a\.css\.ts a, .*"fontSize" and "rotate" branched by a width, .* by a factor the build does not read/,
+      );
+
+      expect(
+        yield* app(() => ({
+          a: Look.make({ fontSize: size("1rem"), rotate: { rest: "45deg", [wide]: "none" } }),
+          b: untyped(Look.make)({
+            fontSize: size("1rem"),
+            rotate: { rest: Css.turned("z", "45deg"), [wide]: "none" },
+          }),
         })),
       ).toEqual([]);
     }),

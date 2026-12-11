@@ -21,7 +21,6 @@ const options = {
   animationDirection: "direction",
   animationFillMode: "fill",
   animationPlayState: "playState",
-  animationComposition: "composition",
   animationTimeline: "timeline",
   animationRangeStart: "rangeStart",
   animationRangeEnd: "rangeEnd",

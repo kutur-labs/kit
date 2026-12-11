@@ -281,6 +281,29 @@ Style.on(
   ),
 );
 
+// Round keys2: the zero forms of a turn, a move, a zoom and a scale, and the initial values of a
+// motion path's keys, hide and move nothing either.
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Look.make({
+      rotate: "0deg",
+      translate: "0px",
+      zoom: "100%",
+      scale: "100%",
+      offsetDistance: "0%",
+      offsetRotate: "auto",
+    }),
+  ),
+);
+
+Style.on(h, "button", Look.merge(fill, Look.make({ translate: 0 })));
+
+// @ts-expect-error -- a move of 1px is one
+Style.on(h, "button", Look.merge(fill, Look.make({ translate: "1px" })));
+
 // @ts-expect-error -- an opacity of 1 at rest is a look's, and of 0.5 when pressed is not
 Style.on(h, "button", Look.merge(fill, Look.make({ opacity: { rest: 1, [Cond.active]: 0.5 } })));
 
@@ -328,6 +351,23 @@ Style.on(
       rest: [Motion.animate(shrink, { duration: "200ms" })],
       [Cond.open]: [Motion.animate("none", { duration: "0s" })],
     }),
+  ),
+);
+
+// Round keys2 (a mutation of GuardedFrames went unseen): keyframes that move nothing, whose answer
+// under reduced motion fades the button to 0, are refused too.
+const calmGone = Motion.keyframes(
+  { to: { color: "#171717" } },
+  { reduced: Motion.keyframes({ to: { opacity: 0 } }) },
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- keyframes whose reduced answer alone sets opacity, run by a look
+  "button",
+  Look.merge(
+    fill,
+    Motion.animations(Motion.animate(calmGone, { duration: "200ms", fill: "forwards" })),
   ),
 );
 

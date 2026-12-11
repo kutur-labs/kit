@@ -87,7 +87,7 @@ describe("Css.list and Css.seq refuse", () => {
         ),
       ),
     ).toBe(
-      'InvalidValue animationDirection: "sideways" is not taken. It takes "normal", "reverse", "alternate", "alternate-reverse".',
+      'InvalidValue Motion.animate: direction: "sideways" is not taken. It takes "normal", "reverse", "alternate", "alternate-reverse".',
     );
   });
 

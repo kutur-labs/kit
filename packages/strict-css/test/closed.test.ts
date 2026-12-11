@@ -103,7 +103,7 @@ describe("a value below 0", () => {
     const animate = untyped(Motion.animate);
 
     expect(said(() => Motion.animations(animate(fade, { duration: "-1s" })))).toBe(
-      'animationDuration: "-1s" is not taken. It takes 0 or more.',
+      'Motion.animate: duration: "-1s" is not taken. It takes 0 or more.',
     );
     expect(
       said(() =>
@@ -112,7 +112,7 @@ describe("a value below 0", () => {
           animate(fade, { duration: "-2s" }),
         ),
       ),
-    ).toBe('animationDuration: "-2s" is not taken. It takes 0 or more.');
+    ).toBe('Motion.animate: duration: "-2s" is not taken. It takes 0 or more.');
   });
 });
 

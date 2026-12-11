@@ -246,8 +246,54 @@ describe("motion under reduced motion", () => {
       "InvalidValue Motion.animate: options: an object of no key is not taken. It takes { duration }: an animation of no duration runs no frame.",
     );
     expect(thrown(() => animate(fade(), { duration: "1s", speed: 2 }))).toBe(
-      'InvalidValue Motion.animate: options: the option "speed" is not taken. It takes duration, delay, easing, iterations, direction, fill, playState, composition, timeline, rangeStart and rangeEnd.',
+      'InvalidValue Motion.animate: options: the option "speed" is not taken. It takes duration, delay, easing, iterations, direction, fill, playState, timeline, rangeStart and rangeEnd.',
     );
+
+    // Round keys2 C1, F4: a frame composed with the element's own value draws neither.
+    expect(thrown(() => animate(fade(), { duration: "1s", composition: "add" }))).toBe(
+      'InvalidValue Motion.animate: options: the option "composition" is not taken. Composition is no option of an animation: a frame added to or accumulated with the element\'s own value draws a value neither states, which the build does not read. Write the value the frame draws.',
+    );
+
+    // Round keys2: an option the key it writes does not take was taken by a bare Motion.animate,
+    // and refused only once Motion.animations wrote it.
+    for (const options of [
+      { duration: "200ms", fill: "auto" },
+      { duration: "200ms", direction: "sideways" },
+      { duration: "200ms", easing: "bounce" },
+      { duration: "-1s" },
+      { duration: 0 },
+      { duration: "200ms", playState: "stop" },
+      { duration: "200ms", timeline: "scroll()" },
+    ]) {
+      expect(
+        thrown(() => animate(fade(), options)),
+        JSON.stringify(options),
+      ).toMatch(/^InvalidValue Motion\.animate: \w+/);
+    }
+
+    expect(thrown(() => animate(fade(), { duration: "200ms", fill: "forwards" }))).toBe("nothing");
+  });
+
+  // Round keys2 (two mutations went unseen): CSS takes no unitless time, so a delay of 0 is
+  // refused as a delay is; and Focus.shown given a look takes one of animations alone.
+  it("refuses a delay of 0 with no unit, and a look of no animations given to Focus.shown", () => {
+    expect(thrown(() => untyped(Motion.animate)(fade(), { duration: "1s", delay: 0 }))).toMatch(
+      /^InvalidValue Motion\.animate: delay: 0 is not taken\. A delay is a time literal/,
+    );
+    expect(thrown(() => Motion.animate(fade(), { duration: "1s", delay: "0s" }))).toBe("nothing");
+
+    for (const [look, said] of [
+      [() => Look.make({ opacity: 0 }), 'a look of the key "opacity"'],
+      [() => Look.empty, "a look of no animation"],
+    ] as const) {
+      expect(thrown(() => untyped(Focus.shown)(look()))).toBe(
+        `InvalidValue Focus.shown: ${said} is not taken. It takes a look of Motion.animations(...) alone, or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys.`,
+      );
+    }
+
+    expect(
+      thrown(() => Focus.shown(Motion.animations(Motion.animate(fade(), { duration: "200ms" })))),
+    ).toBe("nothing");
   });
 
   // S7 by construction: a delay through a token or a calculation started the run at a moment the

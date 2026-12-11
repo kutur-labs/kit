@@ -317,7 +317,12 @@ interface Cycle {
 }
 
 // The changes of one cycle, counted by the stops: each segment's changes spread over it.
-const stopCycle = (made: Keyframes, timing: string, alternate: boolean): Cycle => {
+const stopCycle = (
+  made: Keyframes,
+  timing: string,
+  alternate: boolean,
+  drawsOwn: (offset: number) => boolean = () => false,
+): Cycle => {
   const offsets = [
     ...new Set([
       0,
@@ -369,8 +374,55 @@ const stopCycle = (made: Keyframes, timing: string, alternate: boolean): Cycle =
         ),
     );
 
-  return { at, back, alternate, starts: sets(0), ends: sets(100) };
+  return {
+    at,
+    back,
+    alternate,
+    starts: sets(0) && !drawsOwn(0),
+    ends: sets(100) && !drawsOwn(100),
+  };
 };
+
+// The turns of a whole number of rounds: 360deg, 1turn, 400grad, or 2π rad, each drawn as no
+// turn at all.
+const isRound = (text: string): boolean => {
+  const found = /^(-?(?:\d+\.?\d*|\.\d+))(deg|turn|grad|rad)$/.exec(text.trim());
+
+  if (found === null) return text.trim() === "none" || text.trim() === "0";
+
+  const per = new Map([
+    ["deg", 360],
+    ["turn", 1],
+    ["grad", 400],
+    ["rad", 2 * Math.PI],
+  ]).get(found[2] ?? "");
+
+  const rounds = Number(found[1]) / (per ?? Number.NaN);
+
+  return Math.abs(rounds - Math.round(rounds)) < 1e-6;
+};
+
+// Whether a stop of keyframes draws what the element draws of its own: each key it sets a turn of
+// whole rounds where the element's own turn is none. A spinner of `to: { rotate: "360deg" }` ends
+// where the next round starts, and jumps by nothing between two rounds.
+const ownAt =
+  (app: App, row: Row, pseudo: string, cell: Cell, made: Keyframes) =>
+  (offset: number): boolean => {
+    const declarations = made.stops
+      .filter((stop) => stop.stop.split(",").some((each) => offsetOf(each.trim()) === offset))
+      .flatMap((stop) => stop.declarations)
+      .filter((declaration) => declaration.property !== "animation-timing-function");
+
+    const own = keptIn(app, row, pseudo, "rotate", cell);
+
+    return (
+      declarations.length > 0 &&
+      (own === undefined || isRound(own)) &&
+      declarations.every(
+        (declaration) => declaration.property === "rotate" && isRound(shownOf(declaration.value)),
+      )
+    );
+  };
 
 // The luminance of a value of a key at a stop in a scheme, or `undefined` where it is not known
 // or a saturated red, whose every change WCAG counts.
@@ -634,6 +686,11 @@ const endChange = (
 // the last run returns to the element's own values where its fill keeps no end and it ends on a
 // frame a stop sets (round keys1: a fade-up from 0 played once was 2 changes, its end among them,
 // where it ends on the element's own values).
+//
+// A run that fills backwards draws its first frame from the moment it is given, through its delay:
+// the change into that frame is then at 0, the moment the element appears or its condition
+// starts the run, not at the end of the delay (round keys2: four items that rise in turn, each
+// held at its first frame by a backwards fill, were counted as jumping into it 60ms apart).
 const timeline = (
   cycle: Cycle,
   duration: number,
@@ -641,6 +698,7 @@ const timeline = (
   count: number,
   until: number,
   holdsEnd: boolean,
+  holdsStart: boolean,
 ): ReadonlyArray<number> => {
   const times: Array<number> = [];
   const cycles = Math.min(count, Math.ceil((until - Math.min(delay, 0)) / duration) + 1);
@@ -650,7 +708,17 @@ const timeline = (
 
     if (start > until) break;
 
-    times.push(...cycleTimes(cycle, index, start, duration, count));
+    const each = cycleTimes(cycle, index, start, duration, count);
+
+    times.push(
+      ...(index === 0 && holdsStart && delay > 0
+        ? each.map((time) => (Math.abs(time - delay) < 1e-9 ? 0 : time))
+        : each),
+    );
+
+    // A run that fills none draws the element's own values through its delay, and jumps into its
+    // first frame where it starts, after the element has appeared.
+    if (index === 0 && cycle.starts && delay > 0 && !holdsStart) times.push(delay);
   }
 
   const ended = holdsEnd ? undefined : endChange(cycle, duration, delay, count);
@@ -791,6 +859,7 @@ const changesOf = (
         total,
         Math.max(delay, 0) + 3,
         /^(?:forwards|both)$/.test(fill),
+        /^(?:backwards|both)$/.test(fill),
       ),
     );
   });
@@ -822,8 +891,31 @@ const cycleOf = (
 
   const lights = smooth ? lightCycle(app, row, pseudo, at, made, alternate, schemes) : undefined;
 
-  return lights === undefined ? stopCycle(made, timing, alternate) : evenCycle(lights, alternate);
+  return lights === undefined
+    ? stopCycle(made, timing, alternate, ownAt(app, row, pseudo, at.cell, made))
+    : evenCycle(lights, alternate);
 };
+
+/**
+ * What a row changes in one preference of motion: the most in a second, the most after the moment
+ * each run is given, and whether one changes at that moment. Rows that change as they appear
+ * change together, at one moment, so the sum of the app counts that moment once (round keys2:
+ * four items held at their first frame by a backwards fill, each rising in turn, were counted as
+ * 8 changes in a second).
+ */
+interface Counted {
+  readonly most: number;
+  readonly later: number;
+  readonly starts: boolean;
+}
+
+const uncounted: Counted = { most: 0, later: 0, starts: false };
+
+const widened = (a: Counted, b: Counted): Counted => ({
+  most: Math.max(a.most, b.most),
+  later: Math.max(a.later, b.later),
+  starts: a.starts || b.starts,
+});
 
 /** What a row's animations change in their busiest second, where they change something. */
 interface Busiest {
@@ -833,8 +925,8 @@ interface Busiest {
    * for the whole page, so the rows added up are read in the same one (round keys1: a spinner
    * at rest was added to fades that play under reduced motion in its place).
    */
-  readonly calm: number;
-  readonly moving: number;
+  readonly calm: Counted;
+  readonly moving: Counted;
   readonly repeats: boolean;
   /** Whether a run of it that plays once changes later than it starts (`changesOf`). */
   readonly staggered: boolean;
@@ -843,6 +935,18 @@ interface Busiest {
   readonly said: string;
   readonly field: Field | undefined;
 }
+
+// What some changes of a row count in a second: the most, the most after the moment the runs are
+// given, and whether one changes at that moment.
+const countedOf = (times: ReadonlyArray<number>): Counted => {
+  const sorted = [...times].sort((a, b) => a - b);
+
+  return {
+    most: busiest(sorted),
+    later: busiest(sorted.filter((time) => time > 1e-9)),
+    starts: sorted.some((time) => time <= 1e-9),
+  };
+};
 
 /** What the flash count reads of a row: its own refusals, and its busiest second. */
 interface Flashed {
@@ -915,8 +1019,8 @@ const flashes = (app: App, row: Row): Flashed => {
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
   const schemes = drawnUnder(app, on);
   let busiestAt: Omit<Busiest, "calm" | "moving"> | undefined;
-  let calm = 0;
-  let moving = 0;
+  let calm = uncounted;
+  let moving = uncounted;
   let anyRepeats = false;
   let anyStaggered = false;
   let allAlone = true;
@@ -948,12 +1052,13 @@ const flashes = (app: App, row: Row): Flashed => {
       continue;
     }
 
-    const most = busiest([...times].sort((a, b) => a - b));
+    const here = countedOf(times);
+    const { most } = here;
     const reduced = at.cell.has("@reduced-motion");
 
-    if (!byReduced || reduced) calm = Math.max(calm, most);
+    if (!byReduced || reduced) calm = widened(calm, here);
 
-    if (!byReduced || !reduced) moving = Math.max(moving, most);
+    if (!byReduced || !reduced) moving = widened(moving, here);
 
     if (most > (busiestAt?.most ?? 0)) {
       busiestAt = { most, repeats, staggered, alone, said: at.said, field: first };
@@ -1005,21 +1110,38 @@ const flashesTogether = (
   const added = under.filter(({ busiest }) => busiest.repeats || busiest.staggered);
   const others = under.filter(({ busiest }) => !busiest.repeats && !busiest.staggered);
 
-  const totalIn = (world: "calm" | "moving"): number =>
-    added.reduce(
-      (sum, { busiest }) => sum + busiest[world],
-      Math.max(0, ...others.map(({ busiest }) => busiest[world])),
+  // Each row's busiest second added up, beside the busiest of the others; or each row's changes
+  // after the moment it is given, with the moment they all change together, as they appear,
+  // counted once. Both bound what a second can hold, so the smaller is read.
+  const totalIn = (world: "calm" | "moving"): number => {
+    const most = Math.max(0, ...others.map(({ busiest }) => busiest[world].most));
+    const each = added.reduce((sum, { busiest }) => sum + busiest[world].most, most);
+    const starts = added.some(({ busiest }) => busiest[world].starts) ? 1 : 0;
+
+    const apart = added.reduce(
+      (sum, { busiest }) => sum + busiest[world].later,
+      Math.max(most, starts),
     );
 
-  const total = Math.max(totalIn("calm"), totalIn("moving"));
+    return Math.min(each, apart);
+  };
+
+  const calmTotal = totalIn("calm");
+  const total = Math.max(calmTotal, totalIn("moving"));
 
   if (added.length === 0 || total < 8) return [];
+
+  // Under reduced motion the keyframes that play are the answers Motion.keyframes was given.
+  const where =
+    calmTotal >= total && calmTotal > totalIn("moving")
+      ? "of the keyframes they play under reduced motion, the reduced answers of their Motion.keyframes"
+      : "of their Motion.keyframes";
 
   return added.map(({ row, busiest }) => ({
     row,
     said: busiest.said,
     field: busiest.field,
-    issue: `this animation ${busiest.repeats ? "repeats" : "changes after it starts"}, and with the app's others can change ${total} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another or beside it: the build adds up every row that repeats or is staggered, as it does not know which lie together. Slow them, or state flashes: Motion.noFlash({ because }) in the options of their Motion.keyframes.`,
+    issue: `this animation ${busiest.repeats ? "repeats" : "changes after it starts"}, and with the app's others can change ${total} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another or beside it: the build adds up every row that repeats or is staggered, as it does not know which lie together. Slow them, or state flashes: Motion.noFlash({ because }) in the options ${where}.`,
   }));
 };
 
@@ -1379,6 +1501,31 @@ const factorIn = (text: string | undefined): number | undefined => {
     : Math.min(...factors.flatMap((factor) => (factor === undefined ? [] : [factor])));
 };
 
+// What a factor of `rotate` is, where the build reads it: a turn in the plane, about z, keeps
+// the size it draws; a turn about x, y or another axis draws it edge-on toward 0, by a factor a
+// perspective around it changes, which the build does not read (round keys2 Z4: text turned 84deg
+// about y in a narrow window was drawn at a tenth of its width at 200% and 500% zoom).
+const rotateIn = (text: string | undefined): number | undefined => {
+  const parts = (text ?? "none").trim().split(/\s+/);
+
+  if (parts.length === 1) {
+    return /^(?:none|0|-?(?:\d+\.?\d*|\.\d+)(?:deg|grad|rad|turn))$/.test(parts[0] ?? "")
+      ? 1
+      : undefined;
+  }
+
+  const axis = parts.slice(0, -1);
+
+  if (axis.length === 1 && axis[0] === "z") return 1;
+
+  return axis.length === 3 &&
+    Number(axis[0]) === 0 &&
+    Number(axis[1]) === 0 &&
+    Number(axis[2]) !== 0
+    ? 1
+    : undefined;
+};
+
 // The CSS pixels a size keyword is drawn at, at a size of 16px: the least of Chromium's table and
 // of CSS Fonts 4's ratios, and the larger (round keys1: medium beside xxx-large, 16px and 48px,
 // was taken).
@@ -1419,6 +1566,20 @@ const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] |
   return size === undefined ? undefined : [size, size];
 };
 
+// Whether a text size is a share of the size around: an em, a percentage, a unit of the font
+// around, or a keyword that takes its size. Where the size around is branched by the window too,
+// the two multiply (round keys2 Z3: 1rem or 2.4rem around 1em or 2.4em, each within 2.5 times,
+// drew text at 0.34 of its size at 200% zoom in Chromium and WebKit, 0.41 in Firefox).
+const aroundIn = (at: At, tree: Tree | undefined): boolean => {
+  if (tree === undefined) return false;
+
+  const text = known(() => numeric(at.scope, tree)) ?? "";
+
+  return /\d(?:em|ex|ch|cap|ic|lh)(?![a-z])|\d%|^(?:inherit|unset|revert|revert-layer|revert-rule)$/.test(
+    text.trim(),
+  );
+};
+
 // The least and the most size a row draws its text at, in each cell of the conditions zoom does
 // not move and each theme: its size by its zoom, its scale and its transform, where the build
 // reads each. A place of a factor it does not read is `unread`.
@@ -1431,6 +1592,8 @@ const drawnApart = (
 ): Apart => {
   const drawn = new Map<string, Drawn>();
   let unread: At | undefined;
+  let around: At | undefined;
+  const sizeMoves = size?.branches.some((branch) => branch.lits.some(zoomMoved)) === true;
 
   for (const at of placesOf(
     app,
@@ -1439,10 +1602,13 @@ const drawnApart = (
     [],
     () => true,
   )) {
-    const bounds = sizeBounds(at, branchIn(size, at.cell)?.value);
+    const tree = branchIn(size, at.cell)?.value;
+    const bounds = sizeBounds(at, tree);
     const times = factorsAt(app, row, at, factors, framing.length > 0);
 
-    if (times === undefined) unread ??= at;
+    if (times === undefined || (bounds === undefined && sizeMoves)) unread ??= at;
+
+    if (sizeMoves && aroundIn(at, tree)) around ??= at;
 
     if (bounds === undefined || times === undefined) continue;
 
@@ -1454,13 +1620,17 @@ const drawnApart = (
     drawn.set(key, seen === undefined ? here : widest(seen, here));
   }
 
-  return { drawn, unread };
+  return { drawn, unread, around };
 };
 
-/** The sizes a row draws its text at, by the cell zoom does not move, and a place it does not read. */
+/**
+ * The sizes a row draws its text at, by the cell zoom does not move, a place it does not read,
+ * and one where a size branched by the window is a share of the size around.
+ */
 interface Apart {
   readonly drawn: ReadonlyMap<string, Drawn>;
   readonly unread: At | undefined;
+  readonly around: At | undefined;
 }
 
 /** A key that scales what a row draws, and how a value of it is read as a factor. */
@@ -1524,6 +1694,10 @@ const factorsAt = (
   return [Math.min(...all), Math.max(...all)];
 };
 
+// Where a row of a pseudo-element, or the element, is read.
+const placeText = (pseudo: string, at: At): string =>
+  `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`;
+
 /**
  * A text size, a zoom or a scale branched by a condition zoom moves the window across, whose
  * branches draw the text more than 2.5 times apart: at zoom 5 the size is at least 5 times the
@@ -1542,6 +1716,7 @@ const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure
     { name: "zoom", field: fieldIn(row, "", "zoom"), read: factorIn },
     { name: "scale", field: fieldIn(row, "", "scale"), read: factorIn },
     { name: "transform", field: fieldIn(row, "", "transform"), read: transformOf },
+    { name: "rotate", field: fieldIn(row, "", "rotate"), read: rotateIn },
   ];
 
   // Round keys1 P5: keyframes held at a scale of 0.2 in a window under 60rem, and none above,
@@ -1558,6 +1733,7 @@ const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure
       "animationFillMode",
       "animationTimeline",
       "animationTimingFunction",
+      "animationPlayState",
     ].map((key) => fieldIn(row, "", key)),
   );
 
@@ -1569,7 +1745,7 @@ const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure
 
   if (!fields.some(moving) && framing.length === 0) return [];
 
-  const { drawn, unread } = drawnApart(app, row, size, factors, framing);
+  const { drawn, unread, around } = drawnApart(app, row, size, factors, framing);
 
   const keys = [
     ...(size === undefined ? [] : ['"fontSize"']),
@@ -1579,13 +1755,24 @@ const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure
 
   const branched = [...fields, ...framing].find(moving);
 
+  if (around !== undefined) {
+    return [
+      {
+        row,
+        said: placeText(pseudo, around),
+        field: size,
+        issue: `"fontSize" branched by a width, a height or a density of the window, or a size of a container, is a share of the size around (an em, a percentage, or inherit), which may be branched by the window too: the two multiply, so zoom up to 500% may not bring the text to twice its size (WCAG 2.2 1.4.4). Write the size in rem, px or pt, or branch it by a condition zoom does not move.`,
+      },
+    ];
+  }
+
   if (unread !== undefined) {
     return [
       {
         row,
-        said: `${pseudo === "" ? "" : `${pseudo}, `}${unread.said}`,
+        said: placeText(pseudo, unread),
         field: branched,
-        issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, scale the text by a factor the build does not read, so it cannot know that zoom up to 500% brings the text to twice its size (WCAG 2.2 1.4.4). Write the factor as a number, a scale() or a translate(), or branch by a condition zoom does not move.`,
+        issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, scale the text by a factor the build does not read, so it cannot know that zoom up to 500% brings the text to twice its size (WCAG 2.2 1.4.4). Write the factor as a number, a scale(), a translate() or a turn in the plane, or branch by a condition zoom does not move.`,
       },
     ];
   }
@@ -1596,7 +1783,7 @@ const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure
     return [
       {
         row,
-        said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
+        said: placeText(pseudo, at),
         field: branched,
         issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, draw the text from ${pixels(least)} to ${pixels(most)}, more than 2.5 times apart: zoom moves the window across the condition, so zoom up to 500% may not bring the text to twice its size (WCAG 2.2 1.4.4). Keep every branch within 2.5 times of the others, or branch by a condition zoom does not move.`,
       },

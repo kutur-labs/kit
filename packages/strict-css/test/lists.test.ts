@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import * as Focus from "../src/Focus.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -107,17 +108,86 @@ describe("the lists of one element's animations", () => {
     ).not.toThrow();
   });
 
+  // Round keys2: keyframes with an answer under reduced motion beside an empty list, or a list of
+  // keyframes with none, under a condition were refused as an ambiguous branch of reduced motion
+  // and of the condition, in 16 shapes; the types took each.
+  it("nests the answer under reduced motion in each branch of lists by condition", () => {
+    const pop = Motion.keyframes({ from: { opacity: 0, scale: 0.9 } }, { reduced: fade() });
+
+    for (const other of [
+      [],
+      [Motion.animate("none", { duration: "0s" })],
+      [Motion.animate(fade(), { duration: "1s" })],
+    ]) {
+      const css = Sheet.css(
+        Motion.animations({
+          rest: [Motion.animate(pop, { duration: "200ms" })],
+          [Cond.open]: other,
+        }),
+      );
+
+      expect(css).toContain("prefers-reduced-motion");
+      expect(css).toMatch(/:where\(:open\)\{animation-name:(?:none|\S+)/);
+    }
+
+    const css = Sheet.css(
+      Motion.animations({ rest: [Motion.animate(pop, { duration: "200ms" })], [Cond.open]: [] }),
+    );
+
+    // Under :open no animation runs, in either preference.
+    expect(css.match(/:open\)\{animation-name:none/g)?.length).toBe(2);
+
+    // As test/types/focus.ts writes it on an element that takes focus.
+    expect(() =>
+      Focus.shown(
+        Motion.animations({
+          rest: [Motion.animate(pop, { duration: "200ms" })],
+          [Cond.open]: [Motion.animate("none", { duration: "0s" })],
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  // Round keys2: one animation at rest and two under `:open` was refused, the lists of each
+  // branch read side by side with the other's.
+  it("reads each branch's lists side by side within the branch", () => {
+    const tint = () => Motion.keyframes({ to: { color: "#171717" } });
+
+    const css = Sheet.css(
+      Motion.animations({
+        rest: [Motion.animate(fade(), { duration: "200ms" })],
+        [Cond.open]: [
+          Motion.animate(fade(), { duration: "200ms" }),
+          Motion.animate(tint(), { duration: "1s" }),
+        ],
+      }),
+    );
+
+    expect(css).toMatch(/:open\)\{[^}]*animation-duration:200ms,1s/);
+    expect(
+      said(() =>
+        // The types refuse lists of two lengths too.
+        untyped(Look.make)({
+          maskImage: { rest: Css.list(Css.url("/a.png"), Css.url("/b.png")), [Cond.open]: "none" },
+          maskSize: { rest: "cover", [Cond.open]: Css.list("cover", "contain") },
+        }),
+      ),
+    ).toMatch(/^Look\.make: lists of maskImage \(1\), maskSize \(2\) under :open is not taken\./);
+  });
+
   it("refuses keyframes in an option of another key, and a list where a key takes one value", () => {
     const animate = untyped(Motion.animate);
 
     expect(
       said(() => Motion.animations(animate(fade(), { duration: Css.list(fade(), "1s") }))),
-    ).toBe("animationDuration: keyframes is not taken. Keyframes are a value of animationName.");
+    ).toBe(
+      "Motion.animate: duration: keyframes is not taken. Keyframes are a value of animationName.",
+    );
     expect(
       said(() =>
         Motion.animations(animate(fade(), { duration: "1s", rangeStart: Css.list("10%", "20%") })),
       ),
-    ).toMatch(/^animationRangeStart: a list is not taken\./);
+    ).toMatch(/^Motion\.animate: rangeStart: a list is not taken\./);
   });
 });
 
@@ -139,7 +209,7 @@ describe("a value for each layer", () => {
   it("refuses a size for a layer the background does not have, and a size below 0 in the list", () => {
     expect(
       said(() => make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") })),
-    ).toMatch(/^Look\.make: lists of maskImage 1, maskSize 2 is not taken\./);
+    ).toMatch(/^Look\.make: lists of maskImage \(1\), maskSize \(2\) is not taken\./);
     expect(said(() => make({ maskSize: Css.list("10px", "-5px") }))).toBe(
       'maskSize: "-5px" is not taken. It takes 0 or more.',
     );

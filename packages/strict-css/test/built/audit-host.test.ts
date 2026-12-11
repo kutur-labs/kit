@@ -46,7 +46,12 @@ const halves = `<div style="height: 1600px"></div><div id="backdrop" style="back
 // asked follows the part the viewport shows and each corner's two radii.
 const rings = `<style>:focus-visible { outline: 2px solid #000; outline-offset: 2px; } #far:focus-visible { outline-color: #fff; } #oval:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #000; }</style><div style="forced-color-adjust: none"><div style="padding: 20px; background: linear-gradient(#fff, #fff)"><pre id="code" tabindex="0" style="margin: 0; height: 1500px; background: #fff">code</pre><button id="oval" style="width: 200px; height: 44px; border: 0; border-radius: 50%; background: linear-gradient(#fff, #fff)">Go</button></div><div style="height: 2400px"></div><div style="padding: 20px; background: linear-gradient(#000, #000)"><input id="far" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #fff; border-radius: 0; background: #000"></div><div style="height: 2400px"></div></div>`;
 
+// A button of an author's fill and white text that keeps the engine's own focus ring, on a white
+// page: the ring WCAG exempts and the build takes.
+const own = `<button id="own" style="background: #1d4ed8; color: #ffffff; border: 0; padding: 12px 16px">First</button>`;
+
 const pages = new Map([
+  ["/own", { body: own, csp: undefined }],
   ["/rings", { body: rings, csp: undefined }],
   ["/halves", { body: halves, csp: undefined }],
   ["/halves-strict", { body: halves, csp: "script-src 'self'" }],
@@ -165,6 +170,22 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
             'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
         }),
       ]);
+    }),
+  );
+
+  // Round keys2: Firefox reported Focus/LowContrast and Thin, and WebKit LowContrast, of the
+  // engine's ring on such a button: both compute the ring's color as the text's, white on white.
+  it.effect("passes the engine's own ring on a button of an author's fill and text", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/own");
+
+        return yield* Audit.run({ level: "strict" });
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(tagsOf(findings).filter(({ rule }) => rule === "Focus")).toEqual([]);
     }),
   );
 

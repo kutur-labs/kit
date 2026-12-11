@@ -691,8 +691,10 @@ const checkShadow = (
  * colors: read on buttons no author style reaches, in a shadow root, focused as by keyboard,
  * where the page lets one take focus, one as forced colors adjust it and one they leave alone.
  * Chromium computes its focus ring color, WebKit its own, Firefox the button's text color and
- * draws its accent. Empty where no button can take focus there, as under a modal dialog of
- * another tree.
+ * draws its accent: where the engine's color is the text's, `currentcolor` stands for it, so a
+ * button of an author's fill and text keeps the engine's ring (round keys2: Firefox's ring on a
+ * button of white text was held as an author's outline of white). Empty where no button can take
+ * focus there, as under a modal dialog of another tree.
  */
 const autoRingColors = (): ReadonlySet<string> => {
   const host = document.createElement("div");
@@ -705,9 +707,11 @@ const autoRingColors = (): ReadonlySet<string> => {
     button.style.setProperty("forced-color-adjust", adjust);
     root.append(button);
     button.focus({ preventScroll: true, focusVisible: true });
-    const { outlineStyle, outlineColor } = getComputedStyle(button);
+    const { outlineStyle, outlineColor, color } = getComputedStyle(button);
 
-    return button.matches(":focus-visible") && outlineStyle === "auto" ? [outlineColor] : [];
+    return button.matches(":focus-visible") && outlineStyle === "auto"
+      ? [outlineColor, ...(outlineColor === color ? ["currentcolor"] : [])]
+      : [];
   });
 
   host.remove();
@@ -754,7 +758,7 @@ const checkRing = (
   }
 
   const { member, pseudo } = ringed;
-  const { outlineColor, outlineOffset, outlineStyle, outlineWidth } = style(member, pseudo);
+  const { outlineColor, outlineOffset, outlineStyle, outlineWidth, color } = style(member, pseudo);
 
   const clipper = clipperOfRing(member, pseudo);
 
@@ -775,7 +779,13 @@ const checkRing = (
   // color of style auto is drawn in that color, by Chromium, and is held to it as a solid one.
   const isAuto = outlineStyle === "auto";
 
-  if (isAuto && autoColors.has(outlineColor)) return [];
+  if (
+    isAuto &&
+    (autoColors.has(outlineColor) || (autoColors.has("currentcolor") && outlineColor === color))
+  ) {
+    return [];
+  }
+
   // A pseudo-element's ring is measured against its element's surfaces.
   const isInside = Number.parseFloat(outlineOffset) < 0;
   const surface = underlay(page, member) ?? backdrop(page, isInside ? member : holderOf(member));

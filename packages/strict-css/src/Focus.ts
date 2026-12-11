@@ -631,11 +631,11 @@ type CheckedShown<F> = {
 };
 
 // A look `Focus.shown` takes: the keys of animations alone, as `Motion.animations` writes them.
-type CheckedAnimations<L> = [Exclude<keyof Look.FieldsOf<L>, `animation${string}`>] extends [never]
-  ? "animationName" extends keyof Look.FieldsOf<L>
+type CheckedAnimations<L> = "animationName" extends keyof Look.FieldsOf<L>
+  ? [Exclude<keyof Look.FieldsOf<L>, `animation${string}`>] extends [never]
     ? unknown
-    : Wrong<"Focus.shown takes a look of Motion.animations(...), or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys">
-  : Wrong<"Focus.shown takes a look of Motion.animations(...) alone: write the other keys in a look of their own">;
+    : Wrong<"Focus.shown takes a look of Motion.animations(...) alone: write the other keys in a look of their own">
+  : Wrong<"Focus.shown takes a look of Motion.animations(...), or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys">;
 
 /**
  * The fields of animations `Focus.shown` ran: their keyframes, which the build reads in each cell
@@ -655,12 +655,24 @@ export type ShownAnimations<F> = {
  * @since 0.1.0
  * @category models
  */
-export interface ShownOf {
-  <const L extends Look.Any>(
-    animations: L & CheckedAnimations<L>,
-  ): Look.Look<ShownAnimations<Look.FieldsOf<L>>>;
-  <const F>(fields: F & CheckedShown<F>): Look.Look<{ readonly [K in keyof F]: Shown<F[K]> }>;
-}
+export type ShownOf = <const F>(given: F & CheckedGiven<F>) => ShownLook<F>;
+
+// What `Focus.shown` says of what it is given, in one signature, so its sentence is the one an
+// author reads (round keys2: two overloads showed `Wrong<never>` of the last one): a look of
+// animations, fields of the keys that hide or move, and a run or a list of runs, which a look of
+// animations wraps.
+type CheckedGiven<F> = F extends Look.Any
+  ? CheckedAnimations<F>
+  : F extends { readonly "~strict-css/Motion/animation": unknown }
+    ? Wrong<"Focus.shown takes a look of animations: wrap the run in Motion.animations(Motion.animate(keyframes, { duration }))">
+    : F extends ReadonlyArray<unknown>
+      ? Wrong<"Focus.shown takes a look of animations: wrap the runs in Motion.animations(...runs)">
+      : CheckedShown<F>;
+
+// The look `Focus.shown` makes of what it is given.
+type ShownLook<F> = F extends Look.Any
+  ? Look.Look<ShownAnimations<Look.FieldsOf<F>>>
+  : Look.Look<{ readonly [K in keyof F]: Shown<F[K]> }>;
 
 // The keys a look of animations writes.
 const isAnimationKey = (id: string): boolean => id.startsWith("animation");
@@ -690,7 +702,7 @@ const isAnimationKey = (id: string): boolean => id.startsWith("animation");
  */
 // SAFETY: the overloads are what the function reads its argument as: a look, which it holds to
 // animations, or fields, which `fromFields` reads again.
-export const shown: ShownOf = (<const F>(fields: F & CheckedShown<F>) => {
+export const shown: ShownOf = (<const F>(fields: F & CheckedGiven<F>) => {
   const where = "Focus.shown";
   const look = Predicate.isObjectOrArray(fields) ? lookIn(fields) : undefined;
 

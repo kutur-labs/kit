@@ -903,7 +903,7 @@ interface Animated {
   readonly animationIterationCount?: number | string;
   readonly animationFillMode?: string;
   readonly animationDelay?: Loose;
-  readonly animationPlayState?: string;
+  readonly animationPlayState?: Loose;
   readonly animationTimingFunction?: Loose;
   readonly animationTimeline?: Loose;
 }
@@ -1152,7 +1152,7 @@ describe("the frames keyframes draw an element in", () => {
         });
 
         expect(found).toMatch(
-          /^SC114 Unresolved: k\.css\.ts label, at rest: text color #000 on backgroundColor #767676, held by its keyframes reads a timeline of (?:scroll|view)\(.*\), which holds it between two frames for as long as the page is scrolled there, so the build cannot know the ratio\. Run it on the document's clock, with no timeline, or draw it on a Surface\.decor\.$/,
+          /^SC114 Unresolved: k\.css\.ts label, at rest: text color #000 on backgroundColor #767676, held by its keyframes reads a timeline of (?:scroll|view)\(.*\), which holds it between two frames for as long as the page is scrolled there, so the build cannot know the ratio\. Run it on the document's clock, with no timeline\.$/,
         );
       }
 
@@ -1164,6 +1164,40 @@ describe("the frames keyframes draw an element in", () => {
             animationName: Motion.keyframes({ to: { rotate: "10deg" } }, { reduced: "none" }),
             animationDuration: "1s",
             animationTimeline: Css.scroll(),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // Round keys2 F1: a run paused in a cell holds the frame it was paused at, which may be between
+  // two stops for as long as the cell holds; a run that is running there is read as before.
+  it.effect("refuses a run paused where it holds text, which holds it between two stops", () =>
+    Effect.gen(function* () {
+      const tint = () => Motion.keyframes({ from: { color: "#000000" }, to: { color: "#171717" } });
+
+      for (const playState of ["paused", { rest: "running", [Cond.hover]: "paused" }] as const) {
+        const [found] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: tint(),
+            animationDuration: "1s",
+            animationPlayState: playState,
+          }),
+        });
+
+        expect(found).toContain(
+          "held by its keyframes reads a play state of paused, which holds it between two frames for as long as it is paused",
+        );
+      }
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: tint(),
+            animationDuration: "1s",
+            animationPlayState: "running",
           }),
         }),
       ).toEqual([]);
@@ -2135,12 +2169,42 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           "past its stops, played without end",
         ],
         [shrink, { animationTimeline: Css.scroll() }, "a timeline of scroll()"],
+        // Round keys2 F1, F2: a fade-in paused, or played 0 times and filling forwards, held a
+        // button at opacity 0 in Chromium, Firefox and WebKit: a paused run holds any frame, and
+        // a count of 0 ends where it starts.
+        [
+          () => Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+          { animationPlayState: "paused" },
+          "of opacity 0",
+        ],
+        [
+          () => Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+          { animationPlayState: { rest: "running", [Cond.hover]: "paused" } },
+          "of opacity 0",
+        ],
+        [
+          () => Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+          { animationIterationCount: 0, animationFillMode: "forwards" },
+          "of opacity 0",
+        ],
       ] as const) {
-        const [said] = yield* said_({ a: ran(frames, options) });
+        // A paused fade holds its text between two stops too, which SC114 says beside it.
+        const said = (yield* said_({ a: ran(frames, options) })).find((each) =>
+          each.startsWith("SC122"),
+        );
 
         expect(said, found).toMatch(/^SC122 FocusUnseen: r\.css\.ts control, /);
         expect(said).toContain(found);
       }
+
+      // Round keys2: a pulse to 0.5 draws the button and its ring, faded.
+      const [pulsed] = yield* said_({
+        a: ran(pulse, { animationDuration: "2s", animationIterationCount: "infinite" }),
+      });
+
+      expect(pulsed).toContain(
+        "is of opacity .5, in a frame its keyframes hold it in, which fades it and its ring where it is not disabled (WCAG 2.2 2.4.7)",
+      );
 
       // Under reduced motion the answer is read in its place: a fade to 0, held.
       const [calm] = yield* said_({ a: ran(away, { animationFillMode: "forwards" }) });
@@ -2167,6 +2231,8 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
             animationFillMode: "forwards",
           },
         ],
+        // A fade-out played 0 times ends where it starts, on the element's own opacity.
+        [gone, { animationIterationCount: 0, animationFillMode: "forwards" }],
       ] as const) {
         expect(yield* said_({ a: ran(frames, options) })).toEqual([]);
       }
@@ -2225,6 +2291,36 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         /^SC122 FocusUnseen: r\.css\.ts control \{ state: "gone" \}, under :focus-visible: .* is of opacity 0/,
       );
       expect(yield* said_({ a: button(1) })).toEqual([]);
+
+      // Round keys2: a recipe's rows kept no duration, timeline or timing function of its
+      // animations, so a run on a scroll timeline, or of an hour, was read as one of 0s.
+      for (const [options, found] of [
+        [{ duration: "200ms", timeline: Css.scroll() }, "a timeline of scroll()"],
+        [{ duration: "3600s", fill: "none" }, "scaled by scale .2"],
+      ] as const) {
+        const [refused] = yield* said_({
+          a: () => ({
+            ...pages(),
+            control: Recipe.make(part, {
+              base: Look.merge(
+                Surface.own({ name: "ringsRecipeRun", fill: "#ffffff", ink: "#171717" }),
+                Focus.shown(
+                  Motion.animations(
+                    untyped(Motion.animate)(
+                      Motion.keyframes({ to: { scale: 0.2 } }, { reduced: "none" }),
+                      options,
+                    ),
+                  ),
+                ),
+              ),
+              variants: {},
+            }),
+          }),
+        });
+
+        expect(refused, found).toMatch(/^SC122 FocusUnseen: r\.css\.ts control/);
+        expect(refused).toContain(found);
+      }
     }),
   );
 
@@ -2256,10 +2352,10 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       // Round c2 N10, N12, N20, and a decor at 0.05: after Tab, no ring pixel in Chromium,
       // Firefox and WebKit, under forced colors too where the scale is forced's alone.
       for (const [look, said] of [
-        [() => Look.make({ scale: 0 }), "scaled by scale 0, below 0.5"],
+        [() => Look.make({ scale: 0 }), "scaled by scale 0, 0 together, below 0.5"],
         [
           () => Look.make({ transform: Css.transform({ skewX: "10deg" }) }),
-          "scaled by transform skewX(10deg), below 0.5 or by a factor the build cannot read",
+          "scaled by transform skewX(10deg), by a factor the build cannot read",
         ],
         [() => Look.make({ scale: { rest: 1, [Cond.forcedColors]: 0 } }), "scaled by scale 0"],
         [
@@ -2271,8 +2367,14 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         // Round c3 F4, F9 and the transform's move: focus on the element, and no ring pixel in
         // Chromium, Firefox and WebKit (scratchpad/verify-c3-sound focus-draw.out.txt,
         // verify-c3-measure engine-focus.mjs).
-        [() => Look.make({ scale: 0.001 }), "scaled by scale .001, below 0.5"],
-        [() => Look.make({ zoom: 0.25 }), "scaled by zoom .25, below 0.5"],
+        [() => Look.make({ scale: 0.001 }), "scaled by scale .001, 0.001 together, below 0.5"],
+        [() => Look.make({ zoom: 0.25 }), "scaled by zoom .25, 0.25 together, below 0.5"],
+        // Round keys2 F3: a zoom, a scale and a transform of 0.5 each drew a button at an
+        // eighth, its ring under 0.4px, in Chromium, Firefox and WebKit: the factors multiply.
+        [
+          () => Look.make({ zoom: 0.7, scale: 0.7, transform: Css.transform({ scale: 0.9 }) }),
+          "scaled by zoom .7, scale .7, transform scale(.9), 0.441 together, below 0.5",
+        ],
         [
           () => Look.make({ transform: Css.transform({ translateX: "-9999px" }) }),
           "moved off the page by transform translateX(-9999px)",
@@ -2296,6 +2398,9 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         expect(refused.join("\n")).toContain(`it is ${said}`);
         expect(refused.join("\n")).toContain("SC122 FocusUnseen");
       }
+
+      // Two factors whose product keeps half the size are taken.
+      expect(yield* said_({ a: faded(() => Look.make({ zoom: 0.75, scale: 0.75 })) })).toEqual([]);
 
       // A slider's thumb is a decor that takes focus: at 0.05 its ring is about 1.05:1.
       const [thumb] = yield* said_({

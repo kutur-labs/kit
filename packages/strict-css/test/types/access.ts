@@ -168,6 +168,12 @@ Motion.animate(fade, { duration: "1s", iterations: -1 });
 // @ts-expect-error -- an option that is none
 Motion.animate(fade, { duration: "1s", speed: 2 });
 
+// Round keys2 C1, F4: a frame added to the element's own value draws a value neither states.
+// @ts-expect-error -- a composition with the element's own value
+Motion.animate(fade, { duration: "1s", fill: "forwards", composition: "add" });
+
+Motion.animate(fade, { duration: "1s", playState: { rest: "running", [Cond.hover]: "paused" } });
+
 // By condition of the element, as a whole.
 Motion.animations({
   rest: [Motion.animate(fade, { duration: "1s" })],
@@ -877,6 +883,56 @@ Look.make({ fontSize: { rest: branchedScale.kwMedium, [wideWindow]: branchedScal
 Look.make({ fontSize: { rest: branchedScale.kwMedium, [wideWindow]: branchedScale.kwLarge } });
 
 Look.make({ fontSize: { rest: size("2rem"), [wideWindow]: branchedScale.display } });
+
+// Round keys2 Z3: 1rem or 2.4rem around 1em or 2.4em, each within 2.5 times, drew text at 0.34 of
+// its size at 200% zoom: an em, a % and inherit, shares of the size around, are refused in a size
+// branched by the window, within 2.5 times or not; unbranched, they are taken.
+const aroundScale = TypeScale.make({ em: "1em", emWide: "1.2em", share: "100%" });
+
+// @ts-expect-error -- em with em, 1.2 times apart
+Look.make({ fontSize: { rest: aroundScale.em, [wideWindow]: aroundScale.emWide } });
+
+// @ts-expect-error -- rem beside em
+Look.make({ fontSize: { rest: size("1rem"), [wideWindow]: aroundScale.emWide } });
+
+// @ts-expect-error -- inherit beside a size
+Look.make({ fontSize: { rest: "inherit", [wideWindow]: size("5.76rem") } });
+
+Look.make({ fontSize: aroundScale.share });
+
+Look.make({ fontSize: { rest: aroundScale.em, [Cond.active]: aroundScale.emWide } });
+
+// Round keys2: sizes of two units are read in pixels, 16px a rem and 4/3px a point.
+const mixedScale = TypeScale.make({ twelvePt: "12pt", px41: "41px", px40: "40px", rem3: "3rem" });
+
+// @ts-expect-error -- medium (16px) beside 3rem (48px)
+Look.make({ fontSize: { rest: branchedScale.kwMedium, [wideWindow]: mixedScale.rem3 } });
+
+// @ts-expect-error -- 12pt (16px) beside 41px
+Look.make({ fontSize: { rest: mixedScale.twelvePt, [wideWindow]: mixedScale.px41 } });
+
+Look.make({ fontSize: { rest: mixedScale.twelvePt, [wideWindow]: mixedScale.px40 } });
+
+Look.make({ fontSize: { rest: size("1rem"), [wideWindow]: mixedScale.px40 } });
+
+// Round keys2: a zoom or a scale written as numbers, branched by the window, within 2.5 times.
+// @ts-expect-error -- a zoom of 0.39 in a wide window
+Look.make({ zoom: { rest: 1, [wideWindow]: 0.39 } });
+
+// @ts-expect-error -- a scale of 2.6 in a wide window
+Look.make({ scale: { rest: "none", [wideWindow]: 2.6 } });
+
+Look.make({ zoom: { rest: 1, [wideWindow]: 0.4 } });
+
+Look.make({ scale: { rest: 1, [Cond.active]: 3 } });
+
+// Round keys2 Z4: text turned 84deg about y in a narrow window drew at a tenth of its width.
+// @ts-expect-error -- a turn out of the plane branched by the window
+Look.make({ rotate: { rest: Css.turned("y", "84deg"), [wideWindow]: "none" } });
+
+Look.make({ rotate: { rest: "45deg", [wideWindow]: "none" } });
+
+Look.make({ rotate: { rest: Css.turned("y", "84deg"), [Cond.active]: "none" } });
 
 const type = Token.vars("accessType", { size: "1rem", fluid: "4vw" });
 

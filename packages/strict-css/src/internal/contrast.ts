@@ -105,6 +105,12 @@ const keysRead = new Set([
   "animationIterationCount",
   "animationPlayState",
   "animationDelay",
+  // A recipe's rows keep these too: the frames a run holds an element in are chosen by its
+  // duration, timeline and timing function (round keys2: a recipe's rows read every run as one
+  // of 0s on the document's clock).
+  "animationDuration",
+  "animationTimeline",
+  "animationTimingFunction",
   "contrast",
   "on",
   "surface",
@@ -1874,7 +1880,9 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
     verdicts.unseen.push({
       row,
       branch: cellText(cell),
-      issue: `the element takes focus and keeps the browser's ring, and is ${hidden}, so neither is seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.`,
+      // An opacity between 0 and 1 draws both, faded (round keys2: "neither is seen" was said of
+      // a button breathing to 0.6).
+      issue: `the element takes focus and keeps the browser's ring, and is ${hidden}, ${/^of opacity (?!0,|0$)/.test(hidden) ? "which fades it and its ring where it is not disabled" : "so neither is seen"} (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.`,
       field: at === undefined ? undefined : fieldAt(at),
     });
   }
@@ -1890,6 +1898,7 @@ const animationKeys = [
   "animationFillMode",
   "animationTimeline",
   "animationTimingFunction",
+  "animationPlayState",
 ];
 
 // The surfaces a ring may lie on: those it names, or every one.
@@ -2194,8 +2203,8 @@ const translatesOf = (text: string | undefined): ReadonlyArray<string> =>
 const leastFactor = 0.5;
 
 // What hides a ringed element in a cell of its focus, or `undefined`: an opacity other than 1
-// outside a disabled cell, or 0 anywhere; a zoom, scale or transform below 0.5 or one the build
-// cannot read; a box of no size whose overflow is hidden, for a ring inside it; a move of 100px or
+// outside a disabled cell, or 0 anywhere; a zoom, scale and transform whose product is below 0.5,
+// or one the build cannot read; a box of no size whose overflow is hidden, for a ring inside it; a move of 100px or
 // more off the start of the page by an inset, a margin, a translate or a transform; and a box
 // fixed to the window that is placed past it. Tab focuses the element and its ring is drawn where
 // it is (round c1 F3; round c2 N9 to N11, N20; round c3 F4, F9: no ring pixel in Chromium,
@@ -2216,10 +2225,17 @@ const ringHidden = (
     return `of opacity ${opacity}`;
   }
 
+  // The factors multiply: a zoom, a scale and a transform of 0.5 each drew a button at an eighth
+  // of its size, its ring under 0.4px, in Chromium, Firefox and WebKit (round keys2 F3).
   const factors = [zoomOf(say("zoom")), scaleOf(say("scale")), transformOf(say("transform"))];
 
-  if (factors.some((factor) => factor === undefined || factor < leastFactor)) {
-    return `scaled by ${["zoom", "scale", "transform"].flatMap((id) => (say(id) === undefined ? [] : [`${id} ${say(id) ?? ""}`])).join(", ")}, below ${leastFactor} or by a factor the build cannot read`;
+  const product = factors.reduce<number | undefined>(
+    (all, factor) => (all === undefined || factor === undefined ? undefined : all * factor),
+    1,
+  );
+
+  if (product === undefined || product < leastFactor - 1e-9) {
+    return `scaled by ${["zoom", "scale", "transform"].flatMap((id) => (say(id) === undefined ? [] : [`${id} ${say(id) ?? ""}`])).join(", ")}, ${product === undefined ? "by a factor the build cannot read" : `${Math.round(product * 1000) / 1000} together, below ${leastFactor}`}`;
   }
 
   const clipped = ["overflow", "overflowInline", "overflowBlock"].some((id) =>
@@ -3330,11 +3346,19 @@ interface Run {
   readonly fill: string;
   /** The timeline, as written: `auto` is the document's clock. */
   readonly timeline: string;
+  /**
+   * The play state, as written: a run that is not `running` in a cell may have been paused there
+   * at any moment, and holds the frame it was paused at for as long as the cell holds.
+   */
+  readonly playState: string;
 }
 
 // The progress of its keyframes a run that fills forwards ends on, from 0 to 1, or `undefined`
 // where it ends on no frame (an infinite count, or a fill that keeps no end): a count of 0.5
-// ends half way, played backwards where the direction reverses the last iteration.
+// ends half way, played backwards where the direction reverses the last iteration. A count of 0
+// has no active duration and ends where it starts, at progress 0 of its first iteration (round
+// keys2 F2: a fade-in played 0 times and filling forwards held a button at opacity 0 in
+// Chromium, Firefox and WebKit, where its last frame was read).
 const endOf = (run: Run): number | undefined => {
   if (!/^(?:forwards|both)$/.test(run.fill) || run.count === "infinite") return undefined;
 
@@ -3346,7 +3370,7 @@ const endOf = (run: Run): number | undefined => {
   const part = count - whole;
   // The iteration the run ends in: the last whole one where the count is whole.
   const last = part === 0 ? Math.max(whole - 1, 0) : whole;
-  const progress = part === 0 ? 1 : part;
+  const progress = count === 0 ? 0 : part === 0 ? 1 : part;
 
   const reversed =
     run.direction === "reverse" ||
@@ -3391,17 +3415,14 @@ const offClock = (run: Run): ReadonlyArray<Held> | Unheld | undefined => {
 
   return {
     unheld: `a timeline of ${run.timeline}, which holds it between two frames for as long as the page is scrolled there`,
-    fix: "Run it on the document's clock, with no timeline, or draw it on a Surface.decor.",
+    // A decor holds no text, so it is no fix of text a timeline reveals (round keys2).
+    fix: "Run it on the document's clock, with no timeline.",
   };
 };
 
-const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => {
-  if (!readsFrames(made)) return [];
-
-  const clock = offClock(run);
-
-  if (clock !== undefined) return clock;
-
+// Why a run on the document's clock holds text between two stops for as long as it is read, or
+// `undefined`: a delay that starts it there, a pause, and a run longer than 5 seconds.
+const heldBetween = (run: Run): Unheld | undefined => {
   if (run.delayed === undefined || run.delayed < 0) {
     return {
       unheld:
@@ -3411,11 +3432,28 @@ const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => 
     };
   }
 
+  if (run.playState !== "running") {
+    return {
+      unheld: `a play state of ${run.playState}, which holds it between two frames for as long as it is paused`,
+      fix: 'Pause it where it holds no text, or run it with playState "running".',
+    };
+  }
+
   if (run.lasts === undefined || run.lasts > lasting) {
     return {
       unheld: `the frames between two stops, drawn for ${run.lasts === undefined ? "a duration the build cannot evaluate" : `${run.lasts}s, more than 5 seconds`}`,
     };
   }
+
+  return undefined;
+};
+
+const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => {
+  if (!readsFrames(made)) return [];
+
+  const unheld = offClock(run) ?? heldBetween(run);
+
+  if (unheld !== undefined) return unheld;
 
   const offsets = [
     ...new Set(made.stops.flatMap((stop) => stop.stop.split(",").map((each) => offsetOf(each)))),
@@ -3476,6 +3514,7 @@ export const scalingFramed: ReadonlyMap<string, string> = new Map([
   ["scale", "scale"],
   ["zoom", "zoom"],
   ["transform", "transform"],
+  ["rotate", "rotate"],
 ]);
 
 // Whether a timing function leaves the range of its stops: a cubic Bézier curve whose points pass
@@ -3519,7 +3558,14 @@ const focusHeld = (
     return { unheld: "a delay the build cannot evaluate, which may hold it at any frame" };
   }
 
-  if (run.count === "infinite" || run.lasts === undefined || run.lasts > lasting) {
+  // A run paused in a cell holds the frame it was paused at, which may be any of them (round
+  // keys2 F1: a fade-in paused held a button at opacity 0 in Chromium, Firefox and WebKit).
+  if (
+    run.playState !== "running" ||
+    run.count === "infinite" ||
+    run.lasts === undefined ||
+    run.lasts > lasting
+  ) {
     return everyStop(made, run);
   }
 
@@ -3538,7 +3584,7 @@ const everyStop = (
 ): ReadonlyArray<number> | Unheld => {
   if (overshoots(run.easing)) {
     return {
-      unheld: `a timing function of ${run.easing}, which draws it past its stops, played ${run.count === "infinite" ? "without end" : "for more than 5 seconds"}`,
+      unheld: `a timing function of ${run.easing}, which draws it past its stops, ${run.playState === "running" ? `played ${run.count === "infinite" ? "without end" : "for more than 5 seconds"}` : "held where it is paused"}`,
     };
   }
 
@@ -3585,6 +3631,7 @@ export const framesShown = (
         direction: listed(say("animationDirection"), index, "normal"),
         fill: listed(say("animationFillMode"), index, "none"),
         timeline: listed(say("animationTimeline"), index, "auto"),
+        playState: listed(say("animationPlayState"), index, "running"),
         easing: listed(say("animationTimingFunction"), index, "ease"),
       },
       keys,
@@ -3647,6 +3694,7 @@ const heldOf = (at: CellRead): ReadonlyArray<Held> | Unheld => {
             direction: listed(say("animationDirection"), index, "normal"),
             fill: listed(say("animationFillMode"), index, "none"),
             timeline: listed(say("animationTimeline"), index, "auto"),
+            playState: listed(say("animationPlayState"), index, "running"),
           });
 
     if (isUnheld(frames)) return frames;

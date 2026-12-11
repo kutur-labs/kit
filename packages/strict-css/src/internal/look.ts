@@ -289,30 +289,59 @@ const counted = shared("counted/1", () => new WeakMap<Tree, number>());
 /**
  * Refuses lists a browser reads side by side that are not of one count: two keyframes with
  * three durations. A key that is one value beside lists is the value of each, and the key that
- * leads the set (`animationName`) is one where it is no list.
+ * leads the set (`animationName`) is one where it is no list. The lists are read side by side
+ * where they hold together: a branch of one condition may hold lists of another count than the
+ * branch of another (round keys2: one animation at rest and two under `:open` was refused).
  */
 export const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
-  for (const [at, found] of countsOf(slots)) {
-    if (new Set(found.values()).size < 2) continue;
-
+  for (const [at, set] of setsOf(slots)) {
     const lead = at.slice(at.indexOf("|") + 1);
 
-    throw new InvalidValue({
-      where,
-      value: `lists of ${[...found.keys()].sort().join(", ")}`,
-      takes: `A browser reads these lists side by side: each has as many values as ${lead}, or is one value for every one of them.`,
-    });
+    for (const cell of cellsOfSet(set)) {
+      const found = countsIn(set, lead, cell);
+
+      if (new Set(found.values()).size < 2) continue;
+
+      const under = [...cell].filter((literal) => !literal.startsWith("!"));
+
+      throw new InvalidValue({
+        where,
+        value: `lists of ${[...found]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([name, count]) => `${name} (${count})`)
+          .join(", ")}${under.length === 0 ? "" : ` under ${under.join(" and ")}`}`,
+        takes: `A browser reads these lists side by side: each has as many values as ${lead}, or is one value for every one of them.`,
+      });
+    }
   }
 };
+
+// The count of each list of a set where some literals hold: one value beside lists is none, and
+// the key that leads the set is one where it is no list.
+const countsIn = (
+  set: ReadonlyMap<string, Field>,
+  lead: string,
+  cell: ReadonlyArray<string>,
+): ReadonlyMap<string, number> =>
+  new Map(
+    [...set].flatMap(([name, field]) => {
+      const value = valueIn(field, cell);
+      const count = value === undefined ? undefined : counted.get(value);
+      const each = count ?? (value !== undefined && name === lead ? 1 : undefined);
+
+      return each === undefined ? [] : [[name, each] as const];
+    }),
+  );
 
 /** Whether a slot is of a set of lists a browser reads side by side: `animationName`'s. */
 export const sided = (slot: Slot): boolean =>
   leadOf(slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1)) !== undefined;
 
-// The counts of each set's lists, by the element they are of and the key that leads the set:
-// each as `key count`, so the sentence names them.
-const countsOf = (slots: ReadonlyMap<string, Slot>): ReadonlyMap<string, Map<string, number>> => {
-  const sets = new Map<string, Map<string, number>>();
+// The fields of each set of lists, by the element they are of and the key that leads the set.
+const setsOf = (
+  slots: ReadonlyMap<string, Slot>,
+): ReadonlyMap<string, ReadonlyMap<string, Field>> => {
+  const sets = new Map<string, Map<string, Field>>();
 
   for (const slot of slots.values()) {
     const name = slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1);
@@ -321,18 +350,49 @@ const countsOf = (slots: ReadonlyMap<string, Slot>): ReadonlyMap<string, Map<str
     if (lead === undefined) continue;
 
     const at = `${slot.pseudo}|${lead}`;
-    const found = sets.get(at) ?? new Map<string, number>();
 
-    sets.set(at, found);
-
-    for (const branch of slot.field.branches) {
-      const count = counted.get(branch.value) ?? (name === lead ? 1 : undefined);
-
-      if (count !== undefined) found.set(`${name} ${count}`, count);
-    }
+    sets.set(at, (sets.get(at) ?? new Map<string, Field>()).set(name, slot.field));
   }
 
   return sets;
+};
+
+// Whether the literals of a branch hold where some do: `!` before one that does not.
+const holdsIn = (lits: ReadonlyArray<string>, cell: ReadonlyArray<string>): boolean =>
+  lits.every((literal) =>
+    literal.startsWith("!") ? !cell.includes(literal.slice(1)) : cell.includes(literal),
+  );
+
+// A field's value where some literals hold: of the branches that hold, the last.
+const valueIn = (field: Field, cell: ReadonlyArray<string>): Tree | undefined =>
+  field.branches.reduce<Tree | undefined>(
+    (found, branch) => (holdsIn(branch.lits, cell) ? branch.value : found),
+    undefined,
+  );
+
+// Each choice of the literals a set's branches read, as the literals that hold, each with `!`
+// before those that do not: past 12 literals, the branches' own, which a set of lists by
+// condition writes alike in each key.
+const cellsOfSet = (set: ReadonlyMap<string, Field>): ReadonlyArray<ReadonlyArray<string>> => {
+  const atoms = [
+    ...new Set(
+      [...set.values()].flatMap((field) =>
+        field.branches.flatMap((branch) =>
+          branch.lits.map((literal) => (literal.startsWith("!") ? literal.slice(1) : literal)),
+        ),
+      ),
+    ),
+  ];
+
+  if (atoms.length > 12) {
+    return [...set.values()].flatMap((field) =>
+      field.branches.map((branch) => branch.lits.filter((literal) => !literal.startsWith("!"))),
+    );
+  }
+
+  return Array.from({ length: 2 ** atoms.length }, (_, index) =>
+    atoms.flatMap((atom, bit) => (((index >> bit) & 1) === 1 ? [atom] : [`!${atom}`])),
+  );
 };
 
 // The longhands keyframes animate are keys of the look that names them: an animation beats
@@ -698,6 +758,30 @@ const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Ar
  * What `Look.make` holds of its fields. `markOf` reads the field `mark`. `writes` names the keys
  * a constructor writes that a look does not (`constructed`): a Surface's fill, a page's scheme.
  */
+/**
+ * Checks one value of a key as a look's field takes it, with the keys a constructor writes, and
+ * keeps nothing: what an option of a constructor is held to where it is written (round keys2:
+ * `Motion.animate(k, { fill: "auto" })` was refused by the types and taken by the run until a
+ * look wrote it).
+ */
+export const fieldHeld = (
+  where: string,
+  name: string,
+  written: Entry,
+  writes: ReadonlySet<string>,
+): void => {
+  try {
+    slotsOf(where, name, written, "", writes);
+  } catch (cause) {
+    // The key's own check names the key: the author wrote the option.
+    if (cause instanceof InvalidValue && !cause.where.startsWith(where)) {
+      throw new InvalidValue({ where, value: cause.value, takes: cause.takes });
+    }
+
+    throw cause;
+  }
+};
+
 export const fromFields = (
   where: string,
   fields: Fields,

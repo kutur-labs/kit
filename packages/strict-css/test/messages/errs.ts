@@ -2147,6 +2147,30 @@ Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.active]: 
 // expect: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys alone: write "color" in a look
 Focus.shown({ color: "#171717" });
 
+// expect: Focus.shown takes a look of Motion.animations(...), or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys
+Focus.shown(Look.make({ opacity: 0 }));
+
+// expect: Focus.shown takes a look of animations: wrap the run in Motion.animations(Motion.animate(keyframes, { duration }))
+Focus.shown(Motion.animate(errsRun, { duration: "1s" }));
+
+// expect: Focus.shown takes a look of animations: wrap the runs in Motion.animations(...runs)
+Focus.shown([Motion.animate(errsRun, { duration: "1s" })]);
+
+// expect: composition is no option of an animation: a frame added to or accumulated with the element's own value draws a value neither states
+Motion.animate(errsRun, { duration: "1s", composition: "add" });
+
+// expect: a text size branched by a width, a height or a density of the window, or a size of a container, is of no em, %, or inherit
+Look.make({ fontSize: { rest: "inherit", [Cond.minWidth("64rem")]: errsType.body } });
+
+// expect: a turn out of the plane, Css.turned, branched by a width, a height or a density of the window, or a size of a container
+Look.make({ rotate: { rest: Css.turned("y", "84deg"), [Cond.minWidth("64rem")]: "none" } });
+
+// expect: a zoom or a scale branched by a width, a height or a density of the window, or a size of a container, keeps its factors within 2.5 times of each other
+Look.make({ zoom: { rest: 1, [Cond.minWidth("64rem")]: 0.3 } });
+
+// expect: or give it a value that hides and moves nothing: an opacity, a scale or a zoom of 1, a turn or a move of 0, or "none"
+Style.on(h, "a", Look.make({ color: "#171717", translate: "1px" }));
+
 // expect: keyframes that set "opacity" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus
 Style.on(
   h,

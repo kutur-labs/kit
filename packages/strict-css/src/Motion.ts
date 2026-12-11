@@ -43,7 +43,7 @@ import { expandedOf, expanding, expansionOf, isBranched } from "./internal/branc
 import { literals, whereOf } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { keyframesOf } from "./internal/keyframes.ts";
-import { fromFields, lookOf } from "./internal/look.ts";
+import { fieldHeld, fromFields, lookOf } from "./internal/look.ts";
 import { madeKeyframes, madeVariable } from "./internal/registry.ts";
 import { becauseOf, putNoFlash, putStatement } from "./internal/statement.ts";
 import { isStill, isStillName, keyOfName } from "./internal/table.ts";
@@ -858,7 +858,6 @@ interface OptionKeys {
   readonly direction: "animationDirection";
   readonly fill: "animationFillMode";
   readonly playState: "animationPlayState";
-  readonly composition: "animationComposition";
   readonly timeline: "animationTimeline";
   readonly rangeStart: "animationRangeStart";
   readonly rangeEnd: "animationRangeEnd";
@@ -872,7 +871,6 @@ const optionKeys = {
   direction: "animationDirection",
   fill: "animationFillMode",
   playState: "animationPlayState",
-  composition: "animationComposition",
   timeline: "animationTimeline",
   rangeStart: "animationRangeStart",
   rangeEnd: "animationRangeEnd",
@@ -937,7 +935,6 @@ export interface AnimateOptions {
   readonly direction?: unknown;
   readonly fill?: unknown;
   readonly playState?: unknown;
-  readonly composition?: unknown;
   readonly timeline?: unknown;
   readonly rangeStart?: unknown;
   readonly rangeEnd?: unknown;
@@ -952,7 +949,6 @@ interface OptionTakes {
   readonly direction: '"normal", "reverse", "alternate" or "alternate-reverse"';
   readonly fill: '"none", "forwards", "backwards" or "both"';
   readonly playState: '"running" or "paused"';
-  readonly composition: '"replace", "add" or "accumulate"';
   readonly timeline: '"auto", "none", Css.scroll() or Css.view()';
   readonly rangeStart: '"normal", or a range of a timeline and an offset';
   readonly rangeEnd: '"normal", or a range of a timeline and an offset';
@@ -991,13 +987,30 @@ type CheckedOptions<O> = {
           ? O[K] & KnownCount<O[K]>
           : Optioned<K, O[K]>
         : Optioned<K, O[K]>
-    : Wrong<`"${K & string}" is no option of an animation: duration, delay, easing, iterations, direction, fill, playState, composition, timeline, rangeStart or rangeEnd`>;
+    : K extends "composition"
+      ? Wrong<Uncomposed>
+      : Wrong<`"${K & string}" is no option of an animation: duration, delay, easing, iterations, direction, fill, playState, timeline, rangeStart or rangeEnd`>;
 };
+
+// Why an animation is not composed with the element's own value (round keys2 C1, F4: #595959
+// added to #595959 drew text at 2.12:1, and a scale of 0.5 added to one of 0.5 drew a button at a
+// quarter, in Chromium, Firefox and WebKit). The build reads a frame as the value drawn.
+type Uncomposed =
+  "composition is no option of an animation: a frame added to or accumulated with the element's own value draws a value neither states, which the build does not read. Write the value the frame draws";
+
+const uncomposed =
+  "Composition is no option of an animation: a frame added to or accumulated with the element's own value draws a value neither states, which the build does not read. Write the value the frame draws.";
 
 // Keyframes an animation runs: what `Motion.keyframes` made, or none.
 type Runnable<A> = A extends "none" | Frames<string, string>
   ? unknown
   : Wrong<'Motion.animate runs keyframes Motion.keyframes made, or "none"'>;
+
+// The keys a look of animations writes.
+const animationWrites: ReadonlySet<string> = new Set<string>([
+  ...Object.values(optionKeys),
+  "animationName",
+]);
 
 const AnimationTypeId = "~strict-css/Motion/animation";
 
@@ -1043,6 +1056,48 @@ const knownDelay = (value: Loose): boolean =>
 const knownCount = (value: Loose): boolean =>
   value === "infinite" || (Predicate.isNumber(value) && Number.isFinite(value) && value >= 0);
 
+// The key an option of `Motion.animate` writes, once its value is held as the types hold it: a
+// known delay and count, and a value of the key.
+const optionHeld = (where: string, option: string, value: Loose): string => {
+  const named = optionOf(option);
+  const key = named === undefined ? undefined : optionKeys[named];
+
+  if (key === undefined) {
+    throw new InvalidValue({
+      where: `${where}: options`,
+      value: `the option ${JSON.stringify(option)}`,
+      takes:
+        option === "composition"
+          ? uncomposed
+          : "It takes duration, delay, easing, iterations, direction, fill, playState, timeline, rangeStart and rangeEnd.",
+    });
+  }
+
+  if (option === "delay" && !knownDelay(value)) {
+    throw new InvalidValue({
+      where: `${where}: delay`,
+      value: shown(value),
+      takes:
+        "A delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
+    });
+  }
+
+  if (option === "iterations" && !knownCount(value)) {
+    throw new InvalidValue({
+      where: `${where}: iterations`,
+      value: shown(value),
+      takes:
+        'A count is a number literal of 0 or more, or "infinite", so the build knows the frame the run ends at.',
+    });
+  }
+
+  // Each option is held as the key it writes takes it, where the call is written.
+  // SAFETY: an option's value, read again by the key's own check.
+  fieldHeld(`${where}: ${option}`, key, value as Entry, animationWrites);
+
+  return key;
+};
+
 /**
  * An animation: keyframes `Motion.keyframes` made, or `"none"`, run for `duration`, with the
  * other options of `AnimateOptions`. `Motion.animations` writes it, alone or with others.
@@ -1086,37 +1141,7 @@ export const animate = <const A, const O extends AnimateOptions>(
   const given_: Readonly<Record<string, Loose>> = options as never;
 
   for (const [option, value] of Object.entries(given_)) {
-    const named = optionOf(option);
-    const key = named === undefined ? undefined : optionKeys[named];
-
-    if (key === undefined) {
-      throw new InvalidValue({
-        where: `${where}: options`,
-        value: `the option ${JSON.stringify(option)}`,
-        takes:
-          "It takes duration, delay, easing, iterations, direction, fill, playState, composition, timeline, rangeStart and rangeEnd.",
-      });
-    }
-
-    if (option === "delay" && !knownDelay(value)) {
-      throw new InvalidValue({
-        where: `${where}: delay`,
-        value: shown(value),
-        takes:
-          "A delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
-      });
-    }
-
-    if (option === "iterations" && !knownCount(value)) {
-      throw new InvalidValue({
-        where: `${where}: iterations`,
-        value: shown(value),
-        takes:
-          'A count is a number literal of 0 or more, or "infinite", so the build knows the frame the run ends at.',
-      });
-    }
-
-    fields.set(key, value);
+    fields.set(optionHeld(where, option, value), value);
   }
 
   if (!fields.has("animationDuration")) {
@@ -1158,11 +1183,6 @@ export type Animations<A, K extends string = never> = {
   readonly animationDirection: Written;
   readonly animationFillMode: Written;
 } & { readonly [P in Exclude<K, keyof typeof always | "animationDuration">]: Written };
-
-const animationWrites: ReadonlySet<string> = new Set<string>([
-  ...Object.values(optionKeys),
-  "animationName",
-]);
 
 // The value of a key in each animation of a list, by its place: one value where the list holds
 // one, and a list of each otherwise. A value by condition is one animation's alone: a list's
@@ -1272,12 +1292,18 @@ const animationsOf = (
   const [first, ...more] = given;
 
   // Under a condition, an empty list runs none, as `Motion.animations.none` does (round keys1:
-  // the types took `{ rest: [], [condition]: [...] }`, and the run refused it).
+  // the types took `{ rest: [], [condition]: [...] }`, and the run refused it). Where a list of
+  // another branch plays keyframes with an answer under reduced motion, each list names its
+  // keyframes in both preferences, so the answer is nested in each branch (round keys2: an empty
+  // list under `:open` beside keyframes with `{ reduced }` was refused as an ambiguous branch).
   const fields =
     first !== undefined && more.length === 0 && !isAnimation(first) && !Array.isArray(first)
-      ? branchedFields(where, first, (list) =>
-          Array.isArray(list) && list.length === 0 ? noneFields : animationFields(where, list),
-        )
+      ? branchedFields(where, first, (list) => {
+          const listed =
+            Array.isArray(list) && list.length === 0 ? noneFields : animationFields(where, list);
+
+          return answered(first) ? bothPreferences(listed) : listed;
+        })
       : animationFields(
           where,
           given.flatMap((each) => (isAnimation(each) ? [each] : notAnimations(where, each))),
@@ -1286,6 +1312,30 @@ const animationsOf = (
   return lookOf<Look.Look<Animations<unknown>>>(
     fromFields(where, Object.fromEntries(fields), unmarked, animationWrites),
   );
+};
+
+// Whether lists by condition play keyframes with an answer under reduced motion, at any depth.
+const answered = (given: Loose): boolean =>
+  Array.isArray(given)
+    ? given.some(
+        (each: Loose) => isAnimation(each) && expansionOf(runs.get(each)?.keyframes) !== undefined,
+      )
+    : // SAFETY: a record of conditions, each entry asked again where it is walked.
+      Predicate.isObject(given) &&
+      Object.values(given as Readonly<Record<string, Loose>>).some(answered);
+
+// The fields of a list with its keyframes named in both preferences of motion: the same where
+// they have no answer of their own.
+const bothPreferences = (fields: ReadonlyMap<string, Entry>): ReadonlyMap<string, Entry> => {
+  const name = fields.get("animationName");
+
+  if (name === undefined || expansionOf(name) !== undefined) return fields;
+
+  return new Map([
+    ...fields,
+    // SAFETY: the list's own value of `animationName` in each preference, an entry of the key.
+    ["animationName", expanding("Motion.animations", { rest: name, [reduced]: name }) as never],
+  ]);
 };
 
 // The fields of no animation.

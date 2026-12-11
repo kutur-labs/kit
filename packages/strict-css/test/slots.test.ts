@@ -48,7 +48,7 @@ describe("a constructor's text, spelt as a key spells it", () => {
           untyped(Motion.animate)(fade, { duration: untyped(Css.list)("1e3s", "1s") }),
         ),
       ),
-    ).toBe('InvalidValue animationDuration: "1e3s" is not taken. It takes a time, "auto".');
+    ).toBe('InvalidValue Motion.animate: duration: "1e3s" is not taken. It takes a time, "auto".');
   });
 });
 

@@ -451,19 +451,31 @@ export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
             : BrowserClipped<R>
           : BrowserClipped<R>
         : Wrong<`keyframes that set "${UnshownFrames<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus`>
-      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus, or give it a value that hides and moves nothing`>
+      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus, or give it a value that hides and moves nothing: an opacity, a scale or a zoom of 1, a turn or a move of 0, or "none"`>
     : unknown;
 
-// The values of a key that hide and move nothing: an opacity, a scale or a zoom of 1, and none.
+// The values of a key that hide and move nothing: an opacity, a scale or a zoom of 1 or 100%, a
+// turn of 0, a move of 0, none, and the initial values of the keys of a motion path, which draw
+// nothing without a path (round keys2: "0deg", "0px" and "100%" were refused on a button).
 type Unmoved<K> = K extends "opacity"
-  ? 1 | "1"
+  ? 1
   : K extends "scale"
-    ? 1 | "1" | "none"
+    ? 1 | "1" | "100%" | "none"
     : K extends "zoom"
-      ? 1 | "1" | "normal"
-      : K extends "rotate" | "translate" | "transform" | "clipPath" | "offsetPath"
-        ? "none"
-        : never;
+      ? 1 | "1" | "100%" | "normal"
+      : K extends "rotate"
+        ? "none" | 0 | "0" | "0deg" | "0turn" | "0rad" | "0grad"
+        : K extends "translate"
+          ? "none" | 0 | "0" | "0px"
+          : K extends "transform" | "clipPath" | "offsetPath"
+            ? "none"
+            : K extends "offsetDistance"
+              ? 0 | "0" | "0px" | "0%"
+              : K extends "offsetRotate" | "offsetAnchor"
+                ? "auto"
+                : K extends "offsetPosition"
+                  ? "normal" | "auto"
+                  : never;
 
 // The keys that hide or move an element that takes focus, written in some look of its drawing by
 // no `Focus.shown`, in a value that hides or moves it.

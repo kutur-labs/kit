@@ -129,6 +129,12 @@ const spoken = refused(
   "1.3.1, 4.1.2",
 );
 
+const composed = refused(
+  "is refused: a frame of keyframes is the value drawn, so Motion.animate writes no composition with the element's own value",
+  "A frame added to or accumulated with the element's own value draws a value neither states: #595959 added to #595959 drew text at 2.12:1, and a scale of 0.5 added to one of 0.5 drew a button at a quarter, in Chromium, Firefox and WebKit (round keys2 C1, F4).",
+  "1.4.3, 1.4.4, 2.4.7",
+);
+
 // --- Neutral ------------------------------------------------------------------------------------
 
 const ink = neutral(
@@ -250,7 +256,6 @@ export const classes = [
   [
     animation,
     [
-      "animationComposition",
       "animationDelay",
       "animationDirection",
       "animationDuration",
@@ -284,6 +289,7 @@ export const classes = [
     ],
   ],
   [spoken, ["speak", "speakAs"]],
+  [composed, ["animationComposition"]],
   [ink, ["color", "WebkitTextFillColor"]],
   [
     narrow,
