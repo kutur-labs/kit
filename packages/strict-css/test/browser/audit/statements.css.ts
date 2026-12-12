@@ -34,7 +34,7 @@ export const well = Surface.make(ground, {
 });
 
 /** A box a caller may theme the ground of, as a region does. */
-const holder = Part.make(Part.noFacts, { tokens: [ground] });
+const holder = Part.make("holder", Part.noFacts, { tokens: [ground] });
 
 /** A caller's override that paints the well on such a box. */
 export const wellOverride = Part.override(holder, well);

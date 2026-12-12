@@ -16,12 +16,10 @@ import {
   disabled,
   field,
   focus,
-  free,
   list,
   listBox,
   motion,
   origin,
-  positioned,
   sizes,
   surface,
   surfaces,
@@ -32,22 +30,22 @@ import { color, layers, moves, size, space, time, type } from "../design/tokens.
 
 const placed = Facts.menuPopup.vars;
 
-const parts = {
+export const parts = {
   // effect/ui/kit says inline whether it takes the pointer.
-  backdrop: Part.make(Facts.menuBackdrop, { tokens: themes }),
+  backdrop: Part.make("@kutur-kit/effect-ui/Menu.backdrop", Facts.menuBackdrop, { tokens: themes }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make(Facts.menuPopup, {
+  popup: Part.make("@kutur-kit/effect-ui/Menu.popup", Facts.menuPopup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
   // A shortcut stands at its item's end, a gap past the label.
-  shortcut: Part.make(Part.noFacts, {
+  shortcut: Part.make("@kutur-kit/effect-ui/Menu.shortcut", Part.noFacts, {
     deny: ["marginInlineStart", "marginInlineEnd", "paddingInlineStart", "paddingInlineEnd"],
     tokens: themes,
   }),
   // The filter's shadow holds its focus ring, and its end padding is the clear button's room.
-  input: Part.make(Part.noFacts, {
+  input: Part.make("@kutur-kit/effect-ui/Menu.input", Part.noFacts, {
     deny: [
       "boxShadow",
       "paddingInlineStart",
@@ -58,9 +56,26 @@ const parts = {
     tokens: [...themes, layers],
   }),
   // An item's shadow holds its focus ring.
-  item: Part.make(Facts.menuItem, { deny: ["boxShadow"], tokens: [...themes, layers] }),
+  item: Part.make("@kutur-kit/effect-ui/Menu.item", Facts.menuItem, {
+    deny: ["boxShadow"],
+    tokens: [...themes, layers],
+  }),
   // The items under a filter scroll.
-  list: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
+  list: Part.make("@kutur-kit/effect-ui/Menu.list", Part.noFacts, {
+    deny: ["overflowInline", "overflowBlock"],
+    tokens: themes,
+  }),
+  positioner: Part.make("@kutur-kit/effect-ui/Menu.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  chevron: Part.make("@kutur-kit/effect-ui/Menu.chevron", Part.noFacts, { tokens: themes }),
+  indicator: Part.make("@kutur-kit/effect-ui/Menu.indicator", Part.noFacts, { tokens: themes }),
+  next: Part.make("@kutur-kit/effect-ui/Menu.next", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/effect-ui/Menu.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/effect-ui/Menu.groupLabel", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/effect-ui/Menu.separator", Part.noFacts, { tokens: themes }),
+  empty: Part.make("@kutur-kit/effect-ui/Menu.empty", Part.noFacts, { tokens: themes }),
 };
 
 /**
@@ -70,7 +85,7 @@ const parts = {
 export const backdrop = Recipe.make(parts.backdrop, { base: surface.topLayer });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
-export const positioner = Recipe.make(positioned, {
+export const positioner = Recipe.make(parts.positioner, {
   base: Look.merge(surface.topLayer, anchored),
 });
 
@@ -113,7 +128,7 @@ export const popup = Recipe.make(parts.popup, {
 export const holdsClear = Part.override(parts.popup, Look.make({ position: "relative" }));
 
 /** A chevron for the end of a trigger's label, which turns over while the menu is open. */
-export const chevron = Recipe.make(free, {
+export const chevron = Recipe.make(parts.chevron, {
   base: Look.merge(list.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
@@ -168,7 +183,7 @@ export const linkItem = Recipe.make(parts.item, {
 const endMark = Look.merge(list.mark, Look.make({ marginInlineStart: "auto" }));
 
 /** The tick of a checkbox item, the dot of a radio item. */
-export const indicator = Recipe.make(free, {
+export const indicator = Recipe.make(parts.indicator, {
   base: endMark,
 });
 
@@ -176,7 +191,7 @@ export const indicator = Recipe.make(free, {
  * The chevron of an item that opens a submenu. It points where the submenu opens: to the end of
  * the line.
  */
-export const next = Recipe.make(free, {
+export const next = Recipe.make(parts.next, {
   base: Look.merge(endMark, Look.make({ scale: { [rtl]: Css.factors(-1, 1) } })),
 });
 
@@ -197,13 +212,13 @@ export const shortcut = Recipe.make(parts.shortcut, {
 });
 
 /** The items of one setting, or under one heading. */
-export const group = Recipe.make(free, { base: list.group });
+export const group = Recipe.make(parts.group, { base: list.group });
 
 /** The heading of a group: where the items' labels start, quiet by weight and color. */
-export const groupLabel = Recipe.make(free, { base: list.label });
+export const groupLabel = Recipe.make(parts.groupLabel, { base: list.label });
 
 /** A hairline between items, across the popup. */
-export const separator = Recipe.make(free, { base: list.separator });
+export const separator = Recipe.make(parts.separator, { base: list.separator });
 
 /**
  * The filter, first in the popup: a field, with the clear button's room at its end. It keeps
@@ -257,7 +272,7 @@ export const items = Recipe.make(parts.list, {
 });
 
 /** What shows where no item matches the filter. */
-export const empty = Recipe.make(free, {
+export const empty = Recipe.make(parts.empty, {
   base: Look.make({
     paddingBlock: space.x2,
     paddingInline: size.cap,

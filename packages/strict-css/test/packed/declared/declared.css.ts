@@ -38,17 +38,22 @@ export const facts = Part.facts({
 export const row = Cond.mark("declaredRow", facts);
 
 // Two allowed keys: the contract a library could not emit.
-export const allowTwo = Part.make(Part.noFacts, { allow: ["alignItems", "justifyContent"] });
+export const allowTwo = Part.make("allowTwo", Part.noFacts, {
+  allow: ["alignItems", "justifyContent"],
+});
 
-export const allowGroup = Part.make(facts, {
+export const allowGroup = Part.make("allowGroup", facts, {
   allow: ["paddingInline", "color"],
   tokens: [tone],
   pseudos: ["::before"],
 });
 
-export const denyTwo = Part.make(facts, { deny: ["boxShadow", "color"], tokens: [tone, own] });
+export const denyTwo = Part.make("denyTwo", facts, {
+  deny: ["boxShadow", "color"],
+  tokens: [tone, own],
+});
 
-export const open = Part.make(Part.noFacts, {});
+export const open = Part.make("open", Part.noFacts, {});
 
 export const spin = {
   from: { opacity: 0, paddingInline: "1rem" },

@@ -333,7 +333,7 @@ describe("what the port of the components asked for", () => {
       vars: { anchorWidth: ["length", "0px"], origin: ["position", "center"], gap: "length" },
     });
 
-    const popup = Recipe.make(Part.make(facts, {}), {
+    const popup = Recipe.make(Part.make("popup", facts, {}), {
       base: Look.make({
         minInlineSize: Css.max("12rem", Css.plus(facts.vars.anchorWidth, "0.5rem")),
         transformOrigin: facts.vars.origin,
@@ -453,7 +453,7 @@ describe("what the rest of the components asked for", () => {
   it("a corner a popup grows from until its positioner names the point", () => {
     const facts = Part.facts({ vars: { transformOrigin: ["position", "top left"] } });
 
-    const popup = Recipe.make(Part.make(facts, {}), {
+    const popup = Recipe.make(Part.make("popup", facts, {}), {
       base: Look.merge(
         Look.make({ transformOrigin: facts.vars.transformOrigin }),
         Surface.mask({ because: "a probe of what a mask draws", position: "bottom right" }),

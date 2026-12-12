@@ -6,14 +6,16 @@ import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
-import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { parts } from "@kutur-kit/effect-ui/button.css";
 
-/** What a caller of `Button` may set: its recipe's contract. */
-const contract = Recipe.part(button);
+/**
+ * What a caller of `Button` may set: the button's contract. An override made for it is a
+ * `Button`'s alone: another component's `style` refuses it.
+ */
+const contract = parts.button;
 
 /** A one-off: it replaces a key of the element it is given to, in every state. */
 export const wide = Part.override(contract, Look.make({ inlineSize: "100%" }));

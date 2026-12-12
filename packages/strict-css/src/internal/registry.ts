@@ -16,7 +16,7 @@ import { dynamicName } from "./names.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref } from "./value.ts";
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/5");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/6");
 
 interface Realm {
   [slot]?: Store;
@@ -43,6 +43,8 @@ export const empty = (): Store => ({
   surfaces: new Map(),
   definitions: new Map(),
   makers: new Map(),
+  overrideKeys: new Map(),
+  overrideNarrowed: new Map(),
 });
 
 // The tables an entry is refused in under a second content, and so withdrawn from with the

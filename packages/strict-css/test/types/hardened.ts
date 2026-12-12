@@ -387,7 +387,7 @@ export const localTypes = [
       }
     >
   >(),
-  Part.make(Part.noFacts, { tokens: [own] }),
+  Part.make("part", Part.noFacts, { tokens: [own] }),
 ];
 
 // --- Style.on: the element `h` makes for the tag, sealed -----------------------------------------

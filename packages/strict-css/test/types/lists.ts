@@ -75,7 +75,7 @@ export const others = Look.make({
 
 // A part that writes a longhand inline refuses a look whose keyframes animate it, in a list as
 // alone.
-const faded = Part.make(Part.facts({ writes: ["opacity"] }), {});
+const faded = Part.make("faded", Part.facts({ writes: ["opacity"] }), {});
 
 Recipe.make(faded, {
   // @ts-expect-error -- keyframes in a list animate a longhand the part writes inline

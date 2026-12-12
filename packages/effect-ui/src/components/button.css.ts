@@ -1,6 +1,7 @@
 // A style module: everything a Button can be drawn with, as one recipe. A variant, a tone and a
 // size, the same three names every pressable control of the package takes.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import {
@@ -10,17 +11,25 @@ import {
   fills,
   focus,
   held,
-  ringed,
+  layered,
   sizes,
   tones,
 } from "../design/looks.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  button: Part.make("@kutur-kit/effect-ui/Button", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+};
 
 /**
  * A button. Draw another element with it, as a link that reads as a button:
  * `Style.on(h, "a", button, { props })`. `Recipe.part(button)` is its contract: the button's
  * shadow holds its focus ring, so an override themes `layers` and sets no `boxShadow`.
  */
-export const button = Recipe.make(ringed, {
+export const button = Recipe.make(parts.button, {
   base: Look.merge(focus.ring, control.base),
   variants: {
     /** `solid` for the one main action of a view, `outline` (default) for the rest. */

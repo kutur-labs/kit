@@ -23,7 +23,7 @@ import { size } from "../animated.ts";
 
 const facts = Part.facts({ states: { on: true, busy: true } });
 
-const part = Part.make(facts, { deny: ["boxShadow"] });
+const part = Part.make("part", facts, { deny: ["boxShadow"] });
 
 const { on, busy } = facts.states;
 
@@ -49,11 +49,11 @@ const open = Token.vars("drawTestOpen", { fill: "#000020" });
 
 // Each refuses a caller the fill. The first lists no group, the second the inherited one, and
 // the third the local one, for an override.
-const kept = Part.make(Part.noFacts, { deny: ["backgroundColor"] });
+const kept = Part.make("kept", Part.noFacts, { deny: ["backgroundColor"] });
 
-const themed = Part.make(Part.noFacts, { deny: ["backgroundColor"], tokens: [open] });
+const themed = Part.make("themed", Part.noFacts, { deny: ["backgroundColor"], tokens: [open] });
 
-const lent = Part.make(Part.noFacts, { deny: ["backgroundColor"], tokens: [own] });
+const lent = Part.make("lent", Part.noFacts, { deny: ["backgroundColor"], tokens: [own] });
 
 const sm = Cond.minWidth("40rem");
 
@@ -84,7 +84,7 @@ const recipes = {
     base: Look.make({ color: soft.fg }),
     variants: { tone: Recipe.optional({ red: Token.theme(ink, { fg: "#ff0000" }) }) },
   }),
-  row: Recipe.make(Part.make(rowFacts, {}), { base: Look.make({ mark: row }) }),
+  row: Recipe.make(Part.make("row", rowFacts, {}), { base: Look.make({ mark: row }) }),
   cell: Look.make({
     opacity: { rest: 0.5, [Cond.within(row, rowFacts.states.open)]: 1 },
   }),

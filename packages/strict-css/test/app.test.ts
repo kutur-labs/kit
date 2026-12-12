@@ -43,8 +43,12 @@ it.effect("draws a caller's override the contract allows, and refuses one it den
   Effect.gen(function* () {
     const ringed = Recipe.part(button);
     const corner = Part.override(ringed, Look.make({ position: "absolute" }));
+
     // An override of the key the button's contract denies, made for a contract that allows it.
-    const flat = Part.override(Part.make(Part.noFacts, {}), Look.make({ boxShadow: "none" }));
+    const flat = Part.override(
+      Part.make("flat", Part.noFacts, {}),
+      Look.make({ boxShadow: "none" }),
+    );
 
     const allowed = yield* rendered((h) => Button(h, { style: corner }));
     const denied = yield* rendered((h) => untyped(Button)(h, { style: flat }));

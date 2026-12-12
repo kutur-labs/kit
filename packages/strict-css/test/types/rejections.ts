@@ -15,6 +15,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
+import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -287,24 +288,28 @@ Look.replace(control.disabled, Look.make({ cursor: "default" }));
 // --- 4. Contracts -------------------------------------------------------------------------------
 
 // @ts-expect-error -- 4.1 a token group is a value, not its name
-Part.make(Part.noFacts, { tokens: ["--pallete"] });
+Part.make("part", Part.noFacts, { tokens: ["--pallete"] });
 
 // @ts-expect-error -- 4.2 a property that is none
-Part.make(Part.noFacts, { deny: ["boxShadw"] });
+Part.make("part", Part.noFacts, { deny: ["boxShadw"] });
 
 // @ts-expect-error -- 4.3 a contract cannot allow what the part writes inline
-Part.make(Facts.backdrop, { allow: ["userSelect"] });
+Part.make("part", Facts.backdrop, { allow: ["userSelect"] });
 
 // @ts-expect-error -- 4.4 `deny` or `allow`, not both
-Part.make(Part.noFacts, { deny: ["boxShadow"], allow: ["color"] });
+Part.make("part", Part.noFacts, { deny: ["boxShadow"], allow: ["color"] });
 
 // A contract made with `allow` has a grant of its own, which an error prints by its keys.
-const painted = Part.make(Part.noFacts, { allow: ["color", "paddingInline"], tokens: [tone] });
+const painted = Part.make("painted", Part.noFacts, {
+  allow: ["color", "paddingInline"],
+  tokens: [tone],
+});
 
 holds<
   Equal<
     typeof painted,
     Part.Part<
+      "painted",
       never,
       never,
       Part.Only<"color" | "paddingInlineStart" | "paddingInlineEnd" | "--tone", typeof tone>
@@ -334,6 +339,79 @@ Part.override(ringed, popup.positioner);
 
 // @ts-expect-error -- 4.9 an override is made from a look, not from fields or a class
 Part.override(ringed, "card");
+
+// A contract per component: its key is in its type, and an override is made for the key. Two
+// contracts of one grant and facts are apart where their keys are.
+const chipPart = Part.make("app/Chip", Part.noFacts, { tokens: [tone] });
+
+const badgePart = Part.make("app/Badge", Part.noFacts, { tokens: [tone] });
+
+const chip = Recipe.make(chipPart, { base: Look.make({ display: "inline-flex" }) });
+
+const badge = Recipe.make(badgePart, { base: Look.make({ display: "inline-flex" }) });
+
+const roomy = Part.override(chipPart, Look.make({ paddingInline: "1rem" }));
+
+holds<Equal<Part.Key<typeof chipPart>, "app/Chip">>();
+
+holds<
+  Equal<typeof roomy, Part.Override<"app/Chip", "paddingInlineStart" | "paddingInlineEnd", never>>
+>();
+
+export const chipStyled: Recipe.Override<typeof chip> = roomy;
+
+// @ts-expect-error -- 4.10 an override made for one component is not another's, whatever it sets
+export const badgeStyled: Recipe.Override<typeof badge> = roomy;
+
+// @ts-expect-error -- 4.11 the same, as Style.on takes it
+export const badgeDrawn = <Msg>(h: Html.H<Msg>) => Style.on(h, "span", badge, { override: roomy });
+
+// Two contracts of one key are one component: an arrow drawn with two sets of facts takes one
+// override, which each contract holds to its grant.
+const arrowAt = {
+  block: Part.make("app/Popover.arrow", Facts.arrow.block, { deny: ["display"] }),
+  inline: Part.make("app/Popover.arrow", Facts.arrow.inline, { deny: ["display"] }),
+};
+
+const tinted = Part.override(arrowAt.block, Look.make({ color: "#000" }));
+
+export const tintedInline: Part.OverrideOf<typeof arrowAt.inline> = tinted;
+
+// A narrowed contract keeps its key: its override passes to the recipe it narrows.
+const chipNarrowed = Part.narrow(chipPart, roomy);
+
+export const narrowedStyled: Recipe.Override<typeof chip> = Part.override(
+  chipNarrowed,
+  Look.make({ zIndex: 1 }),
+);
+
+holds<Equal<Part.Key<typeof chipNarrowed>, "app/Chip">>();
+
+declare const someKey: string;
+
+// @ts-expect-error -- 4.12 a contract's key is a literal: a string names no component
+Part.make(someKey, Part.noFacts);
+
+// @ts-expect-error -- 4.13 nor is it empty
+Part.make("", Part.noFacts);
+
+// @ts-expect-error -- 4.14 a wrapper's own override and its caller's are of one key
+Override.compose(roomy, Part.override(badgePart, Look.make({ zIndex: 1 })));
+
+// @ts-expect-error -- 4.15 a contract narrowed by an override of another component
+Part.narrow(badgePart, roomy);
+
+// A wrapper's own override joins a caller's made for the contract it narrowed, and no other: the
+// build reads the two together only there.
+export const composed = Override.compose(
+  roomy,
+  Part.override(chipNarrowed, Look.make({ zIndex: 1 })),
+);
+
+export const composedAlone = Override.compose(roomy, undefined);
+
+// @ts-expect-error -- 4.16 the caller's override was not made for a contract Part.narrow made of an override of these keys
+Override.compose(roomy, Part.override(chipPart, Look.make({ zIndex: 1 })));
 
 // --- 5. Recipes ---------------------------------------------------------------------------------
 
@@ -621,7 +699,7 @@ Recipe.make(free, {
   },
 });
 
-const arrowBlock = Part.make(Facts.arrow.block, { deny: ["display"] });
+const arrowBlock = Part.make("arrowBlock", Facts.arrow.block, { deny: ["display"] });
 
 Recipe.make(arrowBlock, {
   // @ts-expect-error -- 5.21 a look that sets what effect/ui/kit writes inline on the part

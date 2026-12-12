@@ -97,9 +97,12 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // mask), and `Motion.animations.none` writes every one of them where a popup opens instantly.
 // Token group ids (packages/strict-css/scratchpad/design/token-ids/SPEC.md): 60,109 of CSS once
 // the groups' ids hold a hash; the 9 bytes were not traced (size is no constraint now).
+// Contracts per component (packages/strict-css/scratchpad/design/contracts/SPEC.md): 60,583 /
+// 10,916 of CSS. The shell's resting buttons and the Button page's link draw their own fill with
+// their text, as an override is read over every variant of the button (size is no constraint now).
 const held = {
-  cssBytes: 60_200,
-  cssGzip: 10_900,
+  cssBytes: 60_700,
+  cssGzip: 11_000,
   jsBytes: 941_600,
   jsGzip: 314_600,
   classBytes: 805_000,

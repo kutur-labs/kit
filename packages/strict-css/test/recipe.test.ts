@@ -18,7 +18,7 @@ import { untyped } from "./untyped.ts";
 
 const facts = Part.facts({ states: { open: true }, writes: ["translate"] });
 
-const part = Part.make(facts, { deny: ["boxShadow"] });
+const part = Part.make("part", facts, { deny: ["boxShadow"] });
 
 // Looks of one key, told apart by the colour: the type keeps the key and forgets which colour.
 const ink = (color: `#${string}`): Look.Look<{ readonly color: "#000" }> =>
@@ -443,14 +443,19 @@ describe("a key the contract refuses, and the tokens it reads", () => {
   const through = Token.local("recipeTestThrough", { ink: open.ink });
   const follows = Token.vars("recipeTestFollows", { ink: open.ink });
   const shadowOf = (color: Css.Value<"color">) => Css.shadow({ spread: "1px", color });
-  const granted = Part.make(facts, { deny: ["boxShadow"], tokens: [open] });
-  const grantedFollows = Part.make(facts, { deny: ["boxShadow"], tokens: [follows] });
+  const granted = Part.make("granted", facts, { deny: ["boxShadow"], tokens: [open] });
+
+  const grantedFollows = Part.make("grantedFollows", facts, {
+    deny: ["boxShadow"],
+    tokens: [follows],
+  });
+
   const plain = Token.vars("recipeTestPlain", { ink: "#000003" });
-  const grantedPlain = Part.make(facts, { deny: ["boxShadow"], tokens: [plain] });
+  const grantedPlain = Part.make("grantedPlain", facts, { deny: ["boxShadow"], tokens: [plain] });
   const second = Token.vars("recipeTestSecond", { size: "2px" });
   const page = Token.consts("recipeTestPage", { ink: "#000004", size: "3px" });
   const pageFollows = Token.consts("recipeTestPageFollows", { ink: open.ink });
-  const listed = Part.make(Part.noFacts, { allow: ["opacity"] });
+  const listed = Part.make("listed", Part.noFacts, { allow: ["opacity"] });
 
   it.each([
     [
@@ -546,7 +551,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     [
       "a refused key that reads a token of Token.consts, under the strictest contract",
       () =>
-        Recipe.make(Part.make(Part.noFacts, { allow: [] }), {
+        Recipe.make(Part.make("part", Part.noFacts, { allow: [] }), {
           base: Look.make({ color: page.ink, rowGap: page.size }),
         }),
     ],
@@ -576,7 +581,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
 
   // A build stops at its first refusal: one that named a group a run was a build a group.
   it("names every group the recipe's refused keys read, in one refusal", () => {
-    const strict = Part.make(Part.noFacts, { allow: [] });
+    const strict = Part.make("strict", Part.noFacts, { allow: [] });
 
     const run = () =>
       make(strict, {
@@ -595,7 +600,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
   it("names the group the contract lists and the one of its label a key reads, by place", () => {
     const listedTone = Token.vars("recipeTestAlike", { ink: "#000007" });
     const ownTone = Token.vars("recipeTestAlike", { ink: "#000008" });
-    const lists = Part.make(facts, { deny: ["boxShadow"], tokens: [listedTone] });
+    const lists = Part.make("lists", facts, { deny: ["boxShadow"], tokens: [listedTone] });
 
     expect(
       said(() => make(lists, { base: Look.make({ boxShadow: shadowOf(ownTone.ink) }) })),
@@ -616,7 +621,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     const listed = Token.vars("recipeTestFollowed", { ink: "#000021" });
     const other = Token.vars("recipeTestFollowed", { ink: "#000022" });
     const fixed = Token.consts("recipeTestFollowedPage", { ink: "#000023" });
-    const lists = Part.make(facts, { deny: ["color"], tokens: [listed] });
+    const lists = Part.make("lists", facts, { deny: ["color"], tokens: [listed] });
 
     expect(
       said(() =>
@@ -650,7 +655,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     const listed = Token.vars("recipeTestSecret", { ink: "#000024" });
     const other = Token.vars("recipeTestSecret", { ink: "#000025" });
     const secret = Token.vars("recipeTestSecretOther", { ink: "#000026" });
-    const lists = Part.make(facts, { deny: ["color"], tokens: [listed] });
+    const lists = Part.make("lists", facts, { deny: ["color"], tokens: [listed] });
 
     expect(
       said(() =>
@@ -670,7 +675,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     expect(said(() => untyped(Token.theme)(page, { ink: "#000006" }))).toBe(
       "Token.theme(recipeTestPage): a group made by Token.consts is not taken. Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",
     );
-    expect(thrown(() => untyped(Part.make)(Part.noFacts, { tokens: [page] }))).toBe(
+    expect(thrown(() => untyped(Part.make)("k", Part.noFacts, { tokens: [page] }))).toBe(
       "InvalidValue Part.make: the group recipeTestPage is not taken. tokens takes the groups a theme sets. A group made by Token.consts takes none, and every recipe reads it as it is.",
     );
   });

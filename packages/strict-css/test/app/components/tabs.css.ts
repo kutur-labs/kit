@@ -47,7 +47,7 @@ const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.
 const measured = Facts.tabs.indicator.vars;
 
 const parts = {
-  list: Part.make(Part.noFacts, {
+  list: Part.make("list", Part.noFacts, {
     deny: [
       "boxShadow",
       "overflowInline",
@@ -60,7 +60,7 @@ const parts = {
     tokens: themes,
   }),
   // effect/ui/kit's measures place it: no caller sets where it is.
-  indicator: Part.make(Facts.tabs.indicator, {
+  indicator: Part.make("indicator", Facts.tabs.indicator, {
     deny: [
       "display",
       "position",
@@ -71,7 +71,7 @@ const parts = {
     ],
     tokens: themes,
   }),
-  panel: Part.make(Facts.tabs.panel, { deny: ["boxShadow"], tokens: themes }),
+  panel: Part.make("panel", Facts.tabs.panel, { deny: ["boxShadow"], tokens: themes }),
 };
 
 // The variants the five elements share, each declared once. An element draws one with its own

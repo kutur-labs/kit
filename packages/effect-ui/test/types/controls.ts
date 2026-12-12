@@ -12,6 +12,8 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as avatar from "../../src/components/avatar.css.ts";
 import { AvatarRoot, type AvatarParts } from "../../src/components/avatar.ts";
+import * as buttonLooks from "../../src/components/button.css.ts";
+import { Button } from "../../src/components/button.ts";
 import * as calendar from "../../src/components/calendar.css.ts";
 import { CalendarContent, type Calendar } from "../../src/components/calendar.ts";
 import * as checkbox from "../../src/components/checkbox.css.ts";
@@ -24,6 +26,7 @@ import { RadioGroupRadio } from "../../src/components/radio-group.ts";
 import * as rangeCalendar from "../../src/components/range-calendar.css.ts";
 import * as slider from "../../src/components/slider.css.ts";
 import * as switchLooks from "../../src/components/switch.css.ts";
+import { SwitchRoot, type SwitchParts } from "../../src/components/switch.ts";
 import { ToggleGroupItem, type ToggleGroup } from "../../src/components/toggle-group.ts";
 import { Toggle } from "../../src/components/toggle.ts";
 import { shadow } from "../../src/design/tokens.css.ts";
@@ -128,3 +131,27 @@ Part.override(Recipe.part(calendar.day), s.glowing);
 
 // @ts-expect-error -- the band rounds the range's ends alone
 Part.override(Recipe.part(rangeCalendar.day), s.round);
+
+// 6. A contract per component: an override is made for one element of one component, and no
+// other takes it. The gallery's segmented button was read over a switch's rows, which share a
+// grant with the button: 47 refusals of elements no app draws. Now it cannot be written.
+
+const segment = Part.override(buttonLooks.parts.button, Look.make({ minInlineSize: 0 }));
+
+export const ok2 = Button(h, { variant: "ghost", style: segment });
+
+declare const switchParts: Pick<
+  SwitchParts<never>,
+  "root" | "thumb" | "checked" | "disabled" | "readOnly"
+>;
+
+// @ts-expect-error -- an override made for the button is no switch's
+export const e16 = SwitchRoot(h, switchParts, { style: segment });
+
+// @ts-expect-error -- nor a toggle's, whose grant is the button's
+export const e17 = Toggle(h, { props: { pressed: false }, style: segment });
+
+// The same look, made for the switch, is the switch's.
+export const ok3 = SwitchRoot(h, switchParts, {
+  style: Part.override(switchLooks.parts.root, Look.make({ minInlineSize: 0 })),
+});

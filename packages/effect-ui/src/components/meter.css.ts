@@ -5,19 +5,28 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import { bar, free, sizes, themes, tones } from "../design/looks.css.ts";
+import { bar, sizes, themes, tones } from "../design/looks.css.ts";
 
-const parts = {
+export const parts = {
   // The track clips the indicator to its round ends.
-  track: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
-  indicator: Part.make(Facts.meterIndicator, { deny: ["insetInlineEnd"], tokens: themes }),
+  track: Part.make("@kutur-kit/effect-ui/Meter.track", Part.noFacts, {
+    deny: ["overflowInline", "overflowBlock"],
+    tokens: themes,
+  }),
+  indicator: Part.make("@kutur-kit/effect-ui/Meter.indicator", Facts.meterIndicator, {
+    deny: ["insetInlineEnd"],
+    tokens: themes,
+  }),
+  root: Part.make("@kutur-kit/effect-ui/Meter.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/effect-ui/Meter.label", Part.noFacts, { tokens: themes }),
+  value: Part.make("@kutur-kit/effect-ui/Meter.value", Part.noFacts, { tokens: themes }),
 };
 
 /**
  * The label at the start and the value at the end, over the track. Either may be left out: the
  * value keeps the end and the track a row of its own.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: bar.root,
   variants: {
     /** `accent` when left out; `danger` for a value that warns. */
@@ -28,13 +37,13 @@ export const root = Recipe.make(free, {
 });
 
 /** What names the bar, at the weight of a field's label. */
-export const label = Recipe.make(free, { base: bar.label });
+export const label = Recipe.make(parts.label, { base: bar.label });
 
 /**
  * The value's text, quiet by its weight and color. Its digits keep one width, so the text does
  * not shake as the value moves.
  */
-export const value = Recipe.make(free, { base: bar.value });
+export const value = Recipe.make(parts.value, { base: bar.value });
 
 /**
  * A well as wide as the root, which sets the bar's thickness: effect/ui/kit gives the indicator

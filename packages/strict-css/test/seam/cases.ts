@@ -41,7 +41,7 @@ const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 // Keyframes of colors move nothing, so the lists below need no answer under reduced motion.
 const tint = Motion.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-const plain = Part.make(Part.noFacts, {});
+const plain = Part.make("plain", Part.noFacts, {});
 
 const seamText = TypeScale.make({ body: "1rem" });
 

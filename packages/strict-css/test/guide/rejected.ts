@@ -17,7 +17,7 @@ declare const h: Html.H<never>;
 declare const wide: boolean;
 
 /** A contract that refuses a caller the color, and lists no token group. */
-const inked = Part.make(Part.noFacts, { deny: ["color"] });
+const inked = Part.make("app/Inked", Part.noFacts, { deny: ["color"] });
 
 const forced = Cond.forcedColors;
 
@@ -49,6 +49,9 @@ Look.make({ filter: "blur(4px)" });
 
 // @ts-expect-error -- this contract refuses these keys
 Part.override(root, Look.make({ boxShadow: "none" }));
+
+// @ts-expect-error -- Type '"app/Inked"' is not assignable to type '"app/Button"': the override was made for another component
+Button(h, { style: Part.override(inked, Look.make({ zIndex: 1 })) });
 
 // @ts-expect-error -- a key this contract refuses a caller reads these token groups, which an element around can set: list each in the contract's tokens, or make it with Token.local or Token.consts
 Recipe.make(inked, { base: Look.make({ color: palette.text }) });

@@ -48,13 +48,16 @@ const placed = Facts.popup.vars;
 export const themes = [palette, corners, tone, box, ground] as const;
 
 /** An element nothing writes on: a caller may set every property. */
-export const free = Part.make(Part.noFacts, { tokens: themes });
+export const free = Part.make("free", Part.noFacts, { tokens: themes });
 
 /** An element whose `boxShadow` holds its edge and its focus ring. */
-export const ringed = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: themes });
+export const ringed = Part.make("ringed", Part.noFacts, { deny: ["boxShadow"], tokens: themes });
 
 /** An element effect/ui/kit places, and hides with a rule any `display` would beat. */
-export const positioned = Part.make(Facts.positioner, { deny: ["display"], tokens: themes });
+export const positioned = Part.make("positioned", Facts.positioner, {
+  deny: ["display"],
+  tokens: themes,
+});
 
 // --- Cases shared by more than one recipe ------------------------------------------------------
 

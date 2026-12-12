@@ -374,7 +374,7 @@ describe("a stylesheet's source map", () => {
     expect(css).toContain(`/*# sourceMappingURL=${name.replace("assets/", "")}.map */`);
     expect(at?.source).toMatch(/page\.css\.ts$/);
     expect(source.split("\n")[at?.line ?? -1]).toBe(
-      'export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {',
+      'export const meter = Recipe.make(Part.make("meter", Part.noFacts, { allow: ["backgroundColor"] }), {',
     );
   });
 });

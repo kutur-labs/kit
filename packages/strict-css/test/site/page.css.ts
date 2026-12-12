@@ -19,7 +19,7 @@ const facts = Part.facts({ states: { on: true } });
  * fill reads `tone` and, where no tone is set, `ink`: a key the contract refuses a caller reads
  * a group a theme inherits only where the contract lists the group.
  */
-export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone, ink] });
+export const toggle = Part.make("toggle", facts, { allow: ["color"], tokens: [tone, ink] });
 
 export const card = Look.merge(
   Surface.own({ label: "page1", fill: ink.bg, ink: ink.fg }),
@@ -67,10 +67,10 @@ export const switcher = Recipe.make(toggle, {
 /** A caller's override of the toggle: its color, and the tone it reads. */
 export const brand = Part.override(
   toggle,
-  Look.merge(Look.make({ color: "#7c3aed" }), Token.theme(tone, { base: "#7c3aed" })),
+  Look.merge(Look.make({ color: "#5b21b6" }), Token.theme(tone, { base: "#7c3aed" })),
 );
 
-export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {
+export const meter = Recipe.make(Part.make("meter", Part.noFacts, { allow: ["backgroundColor"] }), {
   base: Look.merge(
     Surface.decor({ fill: tone.base }),
     Look.make({ inlineSize: progress, blockSize: "4px" }),

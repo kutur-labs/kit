@@ -8,10 +8,10 @@ import { bar, themes } from "../design/looks.css.ts";
 
 export { label, root, track, value } from "./meter.css.ts";
 
-const parts = {
+export const parts = {
   // effect/ui/kit writes the indicator's start, its height and its width inline while the value
   // is known, and nothing while it is not: no fact, and a caller sets none of them.
-  indicator: Part.make(Facts.progressIndicator, {
+  indicator: Part.make("@kutur-kit/effect-ui/Progress.indicator", Facts.progressIndicator, {
     deny: ["insetInlineStart", "insetInlineEnd", "blockSize", "inlineSize"],
     tokens: themes,
   }),

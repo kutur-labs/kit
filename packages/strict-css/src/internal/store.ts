@@ -158,6 +158,16 @@ export interface Store {
    * server takes an edited module's entries out with `withdraw`.
    */
   readonly makers: Makers;
+  /**
+   * The keys of the contracts each override was made for, by its text: the build joins it to the
+   * rows of every recipe of each key. One text made for two contracts holds both keys.
+   */
+  readonly overrideKeys: Map<string, ReadonlySet<string>>;
+  /**
+   * The class keys a wrapper's own override set, by the text of each override made for a contract
+   * `Part.narrow` made: `Override.compose` joins it with an override of those keys alone.
+   */
+  readonly overrideNarrowed: Map<string, ReadonlySet<string>>;
 }
 
 /** A class of a stylesheet, and what it declares: what `Sheet.classes` lists. */

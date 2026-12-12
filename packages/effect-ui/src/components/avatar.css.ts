@@ -9,7 +9,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { rtl } from "../design/conds.css.ts";
-import { edge, free, sizes, themes } from "../design/looks.css.ts";
+import { edge, sizes, themes } from "../design/looks.css.ts";
 import { box, color, font, pill, shadow, size, space, type } from "../design/tokens.css.ts";
 
 // How far an avatar in a stack overlaps the one before it.
@@ -31,9 +31,15 @@ const stack = Cond.mark("avatarStack");
 
 const stacked = Cond.within(stack);
 
-const parts = {
+export const parts = {
   // The circle clips its picture.
-  root: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
+  root: Part.make("@kutur-kit/effect-ui/Avatar.root", Part.noFacts, {
+    deny: ["overflowInline", "overflowBlock"],
+    tokens: themes,
+  }),
+  image: Part.make("@kutur-kit/effect-ui/Avatar.image", Part.noFacts, { tokens: themes }),
+  fallback: Part.make("@kutur-kit/effect-ui/Avatar.fallback", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/effect-ui/Avatar.group", Part.noFacts, { tokens: themes }),
 };
 
 /**
@@ -87,7 +93,7 @@ export const root = Recipe.make(parts.root, {
 });
 
 /** Fills the circle whatever the picture's shape: a wide one is cropped, not squeezed. */
-export const image = Recipe.make(free, {
+export const image = Recipe.make(parts.image, {
   base: Look.make({ display: "block", inlineSize: "100%", blockSize: "100%", objectFit: "cover" }),
 });
 
@@ -95,7 +101,7 @@ export const image = Recipe.make(free, {
  * Initials or an icon, centred, at the size of the text of the controls beside it, in the ink of
  * the avatar's own surface, which the build reads over its fill.
  */
-export const fallback = Recipe.make(free, {
+export const fallback = Recipe.make(parts.fallback, {
   base: Look.make({
     display: "inline-flex",
     alignItems: "center",
@@ -107,7 +113,7 @@ export const fallback = Recipe.make(free, {
 });
 
 /** Avatars in a row, a gap apart. Stacked, the avatars draw the overlap and stand side by side. */
-export const group = Recipe.make(free, {
+export const group = Recipe.make(parts.group, {
   base: Look.make({ display: "inline-flex", alignItems: "center", gap: space.x2 }),
   variants: { stacked: Recipe.flag(Look.make({ mark: stack, gap: 0 })) },
 });

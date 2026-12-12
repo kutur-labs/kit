@@ -11,7 +11,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import { describe, expect, it } from "vitest";
 
-import { focus, free } from "../src/design/looks.css.ts";
+import { focus, themes } from "../src/design/looks.css.ts";
 
 // What a style module of the components exports: a recipe, a look, a contract, an override, or
 // a record of looks.
@@ -19,7 +19,7 @@ type Exported =
   | Recipe.Any
   | Look.Any
   | Part.Any
-  | Part.Override<string, string>
+  | Part.Override<string, string, string>
   | Readonly<Record<string, Look.Any>>;
 
 // Every style module of the components, and what each exports.
@@ -43,7 +43,7 @@ const shadowed = Look.make({ boxShadow: "none" });
 // `Part.override` and `Recipe.part` as JavaScript calls them: the types refuse the override
 // this asks about, and say nothing of a recipe whose own type is not known.
 // SAFETY: the call is of what the runtime refuses, which no typed call reaches.
-const override: (contract: Part.Any, look: Look.Any) => Part.Override<string, string> =
+const override: (contract: Part.Any, look: Look.Any) => Part.Override<string, string, string> =
   Part.override as never;
 
 // SAFETY: a recipe made here holds its contract, which `isRecipe` has found it to be.
@@ -97,6 +97,6 @@ describe("a focus ring", () => {
   });
 
   it("is reported open on a contract that leaves a caller the shadow", () => {
-    expect(takesShadow(free)).toBe(true);
+    expect(takesShadow(Part.make("test/Free", Part.noFacts, { tokens: themes }))).toBe(true);
   });
 });

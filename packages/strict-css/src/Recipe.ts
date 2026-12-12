@@ -2,7 +2,7 @@
  * Recipes: everything one element of a component can be drawn with, as one value.
  *
  * ```ts
- * export const button = Recipe.make(ringed, {
+ * export const button = Recipe.make(Part.make("app/Button", Part.noFacts), {
  *   base: control,
  *   variants: {
  *     variant: Recipe.withDefault({ solid, outline }, "outline"),
@@ -801,7 +801,8 @@ type Given<Dy> = `~dynamic:${NameOf<Dy[keyof Dy]>}`;
 // --- Constructors -------------------------------------------------------------------------------
 
 /**
- * Makes a recipe for an element with a contract.
+ * Makes a recipe for an element with a contract. The recipe takes the overrides made for the
+ * contract's key, and the build reads each exported one over every row of the recipe.
  *
  * - `base`: the look every combination has.
  * - `variants`: for each variant, a look for each of its cases. A variant is required unless it
@@ -814,6 +815,7 @@ type Given<Dy> = `~dynamic:${NameOf<Dy[keyof Dy]>}`;
  * @category constructors
  */
 export const make = <
+  K extends string,
   S extends string,
   W extends PropName,
   A extends Grant,
@@ -822,7 +824,7 @@ export const make = <
   const C extends Rules = {},
   const Dy extends Dynamics = {},
 >(
-  part: Part<S, W, A> & Known<S>,
+  part: Part<K, S, W, A> & Known<S>,
   definition: {
     // The look and not its fields: `flag ? a : b` is then inferred as the two, and named.
     readonly base: B & FitBase<B, S | Given<Dy>, W, A>;
@@ -836,7 +838,7 @@ export const make = <
     readonly dynamic?: Dy & CheckedDynamic<V, Dy>;
   },
 ): Recipe<
-  Part<S, W, A>,
+  Part<K, S, W, A>,
   {
     readonly base: Look.FieldsOf<B>;
     readonly variants: V;
@@ -989,7 +991,8 @@ export type Props<R> =
   R extends Recipe<unknown, infer D> ? PropsOf<D["variants"], D["dynamic"]> : never;
 
 /**
- * What a caller may put over a recipe's element: an override its contract allows, or nothing.
+ * What a caller may put over a recipe's element: an override made for its contract's key that
+ * the contract allows, or nothing.
  *
  * @since 0.1.0
  * @category models

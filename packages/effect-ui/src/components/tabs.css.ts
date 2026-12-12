@@ -18,8 +18,7 @@ import {
   control,
   disabled,
   focus,
-  free,
-  ringed,
+  layered,
   segmentCaps,
   segments,
   sizes,
@@ -57,8 +56,8 @@ const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.
 
 const measured = Facts.tabs.indicator.vars;
 
-const parts = {
-  list: Part.make(Part.noFacts, {
+export const parts = {
+  list: Part.make("@kutur-kit/effect-ui/Tabs.list", Part.noFacts, {
     deny: [
       "boxShadow",
       "overflowInline",
@@ -71,7 +70,7 @@ const parts = {
     tokens: themes,
   }),
   // effect/ui/kit's measures place it: no caller sets where it is.
-  indicator: Part.make(Facts.tabs.indicator, {
+  indicator: Part.make("@kutur-kit/effect-ui/Tabs.indicator", Facts.tabs.indicator, {
     deny: [
       "display",
       "position",
@@ -82,7 +81,15 @@ const parts = {
     ],
     tokens: themes,
   }),
-  panel: Part.make(Facts.tabs.panel, { deny: ["boxShadow"], tokens: themes }),
+  panel: Part.make("@kutur-kit/effect-ui/Tabs.panel", Facts.tabs.panel, {
+    deny: ["boxShadow"],
+    tokens: themes,
+  }),
+  root: Part.make("@kutur-kit/effect-ui/Tabs.root", Part.noFacts, { tokens: themes }),
+  tab: Part.make("@kutur-kit/effect-ui/Tabs.tab", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
 };
 
 // The variants the five elements share, each declared once. An element draws one with its own
@@ -98,7 +105,7 @@ const size = Recipe.optional(sizes);
 
 // --- Root --------------------------------------------------------------------------------------
 
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({
     display: "grid",
     gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr")]),
@@ -173,7 +180,7 @@ export const list = Recipe.make(parts.list, {
 
 const underline = Css.times(Css.plus(below, "1px"), -1);
 
-export const tab = Recipe.make(ringed, {
+export const tab = Recipe.make(parts.tab, {
   base: Look.merge(focus.ring, control.base, tones.neutral),
   variants: {
     variant: Recipe.like(variant, {

@@ -9,7 +9,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { choice, ringed, themes } from "../design/looks.css.ts";
+import { choice, layered, themes } from "../design/looks.css.ts";
 import { moves, palette, pill, shadow, time, tone } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
@@ -26,11 +26,15 @@ const inset = "0.125rem";
 // The thumb: the line less the inset on both sides.
 const thumbSize = Css.minus("1lh", Css.times(inset, 2));
 
-const parts = {
+export const parts = {
   // The thumb slides along its start margin.
-  thumb: Part.make(Part.noFacts, {
+  thumb: Part.make("@kutur-kit/effect-ui/Switch.thumb", Part.noFacts, {
     deny: ["marginInlineStart", "marginInlineEnd"],
     tokens: themes,
+  }),
+  root: Part.make("@kutur-kit/effect-ui/Switch.root", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
   }),
 };
 
@@ -39,7 +43,7 @@ const parts = {
  * toward the line's end, in either direction: a field's fill in a hairline while off, the accent
  * while on. Its shadow holds its focus ring, so an override sets no `boxShadow`.
  */
-export const root = Recipe.make(ringed, {
+export const root = Recipe.make(parts.root, {
   base: Look.replace(
     choice.round,
     Look.make({

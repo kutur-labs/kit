@@ -1,4 +1,4 @@
-import { choice, corner, free, sizes, surface } from "@kutur-kit/effect-ui/looks";
+import { choice, corner, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
 import { box, color, font, glyph, size, space, textSize } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: what the pages of the form components lay their demos out with, and the
@@ -188,7 +188,10 @@ export const combos = {
 };
 
 /** A label, a combobox and a caption, at a size or at the one around them. */
-export const comboField = Recipe.make(free, {
-  base: comboFieldLook,
-  variants: { size: Recipe.optional(sizes) },
-});
+export const comboField = Recipe.make(
+  Part.make("gallery/comboField", Part.noFacts, { tokens: themes }),
+  {
+    base: comboFieldLook,
+    variants: { size: Recipe.optional(sizes) },
+  },
+);

@@ -26,7 +26,7 @@ const row = Cond.mark("row");
 export const rowLook = Look.make({ mark: row, display: "grid", gap: "0.25rem" });
 
 /** A caller may set the height, and nothing else. */
-export const track = Part.make(Part.noFacts, { allow: ["blockSize"] });
+export const track = Part.make("app/Meter.track", Part.noFacts, { allow: ["blockSize"] });
 
 export const meter = Recipe.make(track, {
   base: Look.merge(

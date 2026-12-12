@@ -233,7 +233,7 @@ describe("a hue", () => {
 
   // A hue a dynamic property gives is a fact the color reads: a recipe lists it under `dynamic`.
   const turn = Token.dynamic("valuesTestTurn", { unit: "deg", initial: 0 });
-  const part = Part.make(Part.noFacts);
+  const part = Part.make("part", Part.noFacts);
 
   it.each([
     ["alone", Look.make({ color: Css.hsl(turn, 50, 50) })],

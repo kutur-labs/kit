@@ -48,7 +48,7 @@ const facts = Part.facts({ states: { on: true } });
 const card = () => {
   const ink = Token.vars("compilerInk", { fg: "#102030" });
   const size = Token.dynamic("compilerSize", { unit: "px", initial: 0 });
-  const part = Part.make(facts, { allow: ["color"] });
+  const part = Part.make("part", facts, { allow: ["color"] });
   const quiet = Look.make({ opacity: 0.5 });
   const lit = Look.make({ color: { rest: "#000011", [facts.states.on]: "#000012" } });
 
@@ -289,7 +289,7 @@ describe("a pass's stylesheet", () => {
         Effect.provide(
           table({
             kept: () => {
-              const part = Part.make(Part.noFacts, {});
+              const part = Part.make("part", Part.noFacts, {});
 
               Look.make({ color: "#000020", cursor: "grab" });
 
@@ -330,7 +330,7 @@ describe("a pass's stylesheet", () => {
         Effect.provide(
           table({
             listed: () => ({
-              bar: Recipe.make(Part.make(Part.noFacts, {}), {
+              bar: Recipe.make(Part.make("bar", Part.noFacts, {}), {
                 base: Look.make({ display: "grid" }),
                 dynamic: { value: Token.dynamic("compilerUnread", { unit: "px", initial: 0 }) },
               }),
@@ -461,7 +461,7 @@ describe("a pass that is refused", () => {
 
       const diagnostic = yield* refusedBy(() => ({
         // SAFETY: a recipe the types refuse, as JavaScript writes it. marker: tie, a line above
-        chip: Recipe.make(Part.make(Part.noFacts, {}), {
+        chip: Recipe.make(Part.make("chip", Part.noFacts, {}), {
           base: Look.empty,
           variants: { loud: Recipe.flag(loud), quiet: Recipe.flag(quiet) } as never,
         }),

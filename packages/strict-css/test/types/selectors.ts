@@ -82,9 +82,9 @@ Look.make({
 ShadowPart.pseudoElement("label");
 
 // @ts-expect-error -- a contract leaves no pseudo-element with an argument to a caller
-Part.make(Part.noFacts, { allow: [], pseudos: ["::highlight(hit)"] });
+Part.make("part", Part.noFacts, { allow: [], pseudos: ["::highlight(hit)"] });
 
-Part.make(Part.noFacts, { allow: [], pseudos: ["::scrollbar-thumb", "::slider-thumb"] });
+Part.make("part", Part.noFacts, { allow: [], pseudos: ["::scrollbar-thumb", "::slider-thumb"] });
 
 // === 3. A view transition's pseudo-elements ====================================================
 

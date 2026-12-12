@@ -7,10 +7,15 @@
  * placed.states["anchor-hidden"]    // "[data-anchor-hidden]": a condition
  * placed.states.side.top            // "[data-side=top]"
  *
- * export const ringed = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: [palette, tone] })
+ * export const button = Part.make("app/Button", Part.noFacts, { deny: ["boxShadow"], tokens: [palette, tone] })
  *
- * export const corner = Part.override(ringed, Look.make({ position: "absolute" }))
+ * export const corner = Part.override(button, Look.make({ position: "absolute" }))
  * ```
+ *
+ * A contract's key names the element of a component it is made for. An override is made for a
+ * key, and only a recipe made with a contract of that key takes it: an override made for one
+ * component is a type error on another's, and the build reads it over every row of every recipe
+ * of its key.
  *
  * A style module imports this module.
  *
@@ -19,7 +24,14 @@
 
 import type { In, Kind, Value } from "./Css.ts";
 import type { ThemedUnlisted } from "./internal/identity.ts";
-import type { FixedPseudo, GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
+import type {
+  FixedPseudo,
+  GroupName,
+  Key as LookKey,
+  PropName,
+  PseudoName,
+  Sets,
+} from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Group, IsConstant } from "./Token.ts";
@@ -50,15 +62,42 @@ declare const TypeId: unique symbol;
 declare const OverrideTypeId: unique symbol;
 
 /**
- * A contract. `S` is the facts of the part, `W` the longhands written in its inline style, `R`
- * what a caller's override may set. Opaque: a compiled contract is a string.
+ * A contract. `K` is its key, the element of a component it is made for; `S` the facts of the
+ * part, `W` the longhands written in its inline style, `R` what a caller's override may set.
+ * Opaque: a compiled contract is a string.
  *
  * @since 0.1.0
  * @category models
  */
-export interface Part<in out S extends string, in out W extends PropName, in out R extends Rule> {
-  readonly [TypeId]: { readonly facts: S; readonly writes: W; readonly rule: R };
+export interface Part<
+  in out K extends string,
+  in out S extends string,
+  in out W extends PropName,
+  in out R extends Rule,
+> {
+  readonly [TypeId]: { readonly key: K; readonly facts: S; readonly writes: W; readonly rule: R };
 }
+
+/**
+ * The key of a contract: the element of a component it was made for.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Key<P> = P extends Part<infer K, infer _S, infer _W, infer _R> ? K : never;
+
+/**
+ * `unknown` for a key written as a literal, and a sentence for one widened to `string` or left
+ * empty: the key is what holds an override to its component, so it is known where it is written.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Keyed<K extends string> = string extends K
+  ? Wrong<"a contract's key is a string literal, written in place: it names the component's element, and an override made for it is held to it by the key">
+  : K extends ""
+    ? Wrong<"a contract's key is not empty: it names the component's element, as \"app/Button\"">
+    : unknown;
 
 // What a part's facts hold where it takes focus: no state, and no attribute of its element.
 type Focus = "~focusable";
@@ -72,7 +111,7 @@ type Focus = "~focusable";
  * @category models
  */
 export type Focusable<P> =
-  P extends Part<infer S, infer _W, infer _R> ? (Focus extends S ? true : false) : false;
+  P extends Part<infer _K, infer S, infer _W, infer _R> ? (Focus extends S ? true : false) : false;
 
 /**
  * The facts of a contract's part and the longhands the part writes inline on it: `never`
@@ -81,7 +120,7 @@ export type Focusable<P> =
  * @since 0.1.0
  * @category models
  */
-export type Owned<P> = P extends Part<infer S, infer W, infer _R> ? S | W : never;
+export type Owned<P> = P extends Part<infer _K, infer S, infer W, infer _R> ? S | W : never;
 
 /**
  * What a contract lets a caller set, as it was written: every property but `D`, and the keys `A`
@@ -93,13 +132,22 @@ export type Owned<P> = P extends Part<infer S, infer W, infer _R> ? S | W : neve
  * are known by their label (`--palette`), and a group's identity (`Token.Group.Identity`) tells
  * the group listed from another of its label.
  *
+ * `N` is the keys a wrapper's own override set where `Part.narrow` made the contract: an override
+ * made for it is the one `Override.compose` joins with an override of those keys.
+ *
  * @since 0.1.0
  * @category models
  */
-export interface Grant<out D extends PropName, out A extends string, out L = unknown> {
+export interface Grant<
+  out D extends PropName,
+  out A extends string,
+  out L = unknown,
+  out N extends string = never,
+> {
   readonly deny: D;
   readonly allow: A;
   readonly groups: L;
+  readonly narrowed: N;
 }
 
 /**
@@ -112,7 +160,7 @@ export interface Grant<out D extends PropName, out A extends string, out L = unk
 export interface Only<out A extends string, out L = unknown> extends Grant<PropName, A, L> {}
 
 /** Any grant. */
-export type Rule = Grant<PropName, string>;
+export type Rule = Grant<PropName, string, unknown, string>;
 
 /**
  * The keys a grant allows.
@@ -129,9 +177,14 @@ export type Allowed<R extends Rule> = Exclude<PropName, R["deny"]> | R["allow"];
  * @category models
  */
 export interface Any {
-  // A contract is invariant in its three parameters, so no `Part<…>` takes every contract: this
+  // A contract is invariant in its four parameters, so no `Part<…>` takes every contract: this
   // is the widest each member can be. What reads a contract's facts refuses it (`Known`).
-  readonly [TypeId]: { readonly facts: string; readonly writes: PropName; readonly rule: Rule };
+  readonly [TypeId]: {
+    readonly key: string;
+    readonly facts: string;
+    readonly writes: PropName;
+    readonly rule: Rule;
+  };
 }
 
 /**
@@ -160,7 +213,7 @@ export const isPart = (u: unknown): u is Any => Predicate.isObject(u) && isContr
  * @since 0.1.0
  * @category guards
  */
-export const isOverride = (u: unknown): u is Override<string, string> =>
+export const isOverride = (u: unknown): u is Override<string, string, string> =>
   Predicate.isString(u) && madeHere(u);
 
 type States = Readonly<Record<string, true | ReadonlyArray<string>>>;
@@ -472,7 +525,7 @@ type Themes<G> = G extends Group.Any ? `--${Group.Name<G>}` : never;
 // declaration file, and `Sets` is exported from a file a package's exports do not reach: a
 // library that exports a contract of two allowed keys could not emit its declarations (TS2883).
 // An alias no module exports is printed as the union it is.
-type Longhands<K> = K extends Key ? Sets<K> : never;
+type Longhands<K> = K extends LookKey ? Sets<K> : never;
 
 // A group whose name is not known would let a caller theme every group.
 type Named<G> =
@@ -485,20 +538,24 @@ type Named<G> =
 /**
  * Makes a contract from a part's facts: what a caller's override may set on the element.
  *
+ * - `key`: the element of a component the contract is made for, as a string literal. An override
+ *   made for it passes only to a recipe made with a contract of the same key, and the build reads
+ *   it over every row of each. A library starts its keys with its package's name.
  * - `deny`: every property but these. Or `allow`: these keys and no other. Neither is every
  *   key: `Part.make(facts)` is `Part.make(facts, {})`.
  * - `tokens`: the token groups a caller may theme, as the groups themselves.
  * - `pseudos`: the pseudo-elements a caller may draw.
  *
  * ```ts
- * export const ringed = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: [palette, tone] })
- * export const sealed = Part.make(Facts.arrow, { allow: ["color"] })
+ * export const button = Part.make("app/Button", Part.noFacts, { deny: ["boxShadow"], tokens: [palette, tone] })
+ * export const arrow = Part.make("app/Popover.arrow", Facts.arrow, { allow: ["color"] })
  * ```
  *
  * @since 0.1.0
  * @category constructors
  */
 export const make: <
+  const K extends string,
   S extends string,
   W extends PropName,
   const D extends ReadonlyArray<string> = never,
@@ -506,6 +563,7 @@ export const make: <
   const G extends ReadonlyArray<Group.Any> = readonly [],
   const E extends ReadonlyArray<string> = readonly [],
 >(
+  key: K & Keyed<K>,
   facts: Facts<S, W, unknown, unknown>,
   options?: {
     readonly deny?: Names<D, PropName, "deny", "is no longhand: a contract denies longhands">;
@@ -525,6 +583,7 @@ export const make: <
     >;
   },
 ) => Part<
+  K,
   S,
   W,
   [A] extends [never]
@@ -537,9 +596,9 @@ export const make: <
 > =
   // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
   // member again when the style module runs.
-  ((facts: Stated, options: Listed = {}): Any =>
+  ((key: string, facts: Stated, options: Listed = {}): Any =>
     partOf(
-      contractFrom(factsIn("Part.make", facts), {
+      contractFrom(keyIn(key), factsIn("Part.make", facts), {
         ...options,
         tokens: (options.tokens ?? []).map((group) => {
           // What a cast gives in place of a group has no name.
@@ -574,6 +633,20 @@ type Names<L extends ReadonlyArray<string>, Takes, What extends string, Why exte
 
 const groupId = "~strict-css/Token";
 
+// A key as `Part.make` takes it: what a cast gives in its place is refused here.
+const keyIn = (key: string): string => {
+  if (!Predicate.isString(key) || key.length === 0 || key.length > 256) {
+    throw new InvalidValue({
+      where: "Part.make",
+      value: shown(key),
+      takes:
+        "Its first argument is the contract's key, a string of 1 to 256 characters that names the component's element: Part.make(\"app/Button\", facts, options).",
+    });
+  }
+
+  return key;
+};
+
 // A state's condition, or the condition of each of its values.
 type StateCond = readonly [string, string | Readonly<Record<string, string>>];
 
@@ -586,16 +659,30 @@ interface Listed {
 }
 
 /**
- * A caller's override: a look held to a contract where it is made. `A` is the keys it sets and
- * `S` the facts it reads, so it fits every contract that allows as much.
+ * A caller's override: a look held to a contract where it is made. `K` is the contract's key, `A`
+ * the keys it sets and `S` the facts it reads, so it fits every contract of that key that allows
+ * as much. `N` is the keys a contract `Part.narrow` made leaves to the wrapper: an override made
+ * for it fits that contract, and `Override.compose` joins it with the wrapper's own override of
+ * those keys. Of a contract no wrapper narrowed, `N` is `never`, and the override fits no
+ * contract that one narrowed.
  *
  * Opaque: a compiled override is its classes, in the layer above every recipe's.
  *
  * @since 0.1.0
  * @category models
  */
-export interface Override<out A extends string, out S extends string> {
-  readonly [OverrideTypeId]: { readonly keys: A; readonly facts: S };
+export interface Override<
+  out K extends string,
+  out A extends string,
+  out S extends string,
+  in N extends string = never,
+> {
+  readonly [OverrideTypeId]: {
+    readonly key: K;
+    readonly keys: A;
+    readonly facts: S;
+    readonly narrowed: (_: N) => void;
+  };
 }
 
 type Held<F, S extends string, A extends string, L> =
@@ -622,11 +709,13 @@ type HeldFacts<F, S extends string> = [Extract<Look.Facts<F>, `~dynamic:${string
         >
   : Wrong<"an override reads no dynamic property: its number is the recipe's to give">;
 
-type FactsOf<P> = P extends Part<infer S, infer _W, infer _R> ? S : string;
+type FactsOf<P> = P extends Part<infer _K, infer S, infer _W, infer _R> ? S : string;
 
-type AllowedOf<P> = P extends Part<infer _S, infer _W, infer R> ? Allowed<R> : never;
+type AllowedOf<P> = P extends Part<infer _K, infer _S, infer _W, infer R> ? Allowed<R> : never;
 
-type GroupsOf<P> = P extends Part<infer _S, infer _W, infer R> ? R["groups"] : never;
+type GroupsOf<P> = P extends Part<infer _K, infer _S, infer _W, infer R> ? R["groups"] : never;
+
+type NarrowedOf<P> = P extends Part<infer _K, infer _S, infer _W, infer R> ? R["narrowed"] : never;
 
 /**
  * What `Part.override(part)` gives: a function of the look the contract holds.
@@ -643,7 +732,7 @@ export interface OverrideFor<P> {
           ? Wrong<Said>
           : Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>, GroupsOf<P>>
       >,
-  ): Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>;
+  ): Override<Key<P>, Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>, NarrowedOf<P>>;
 }
 
 /**
@@ -651,8 +740,8 @@ export interface OverrideFor<P> {
  * not have, is a type error where the override is written.
  *
  * ```ts
- * export const corner = Part.override(ringed, Look.make({ position: "absolute" }))
- * export const raised = pipe(Look.make({ zIndex: 1 }), Part.override(ringed))
+ * export const corner = Part.override(button, Look.make({ position: "absolute" }))
+ * export const raised = pipe(Look.make({ zIndex: 1 }), Part.override(button))
  *
  * Button(h, { variant: "ghost", style: corner })
  * ```
@@ -673,7 +762,12 @@ export const override: <
     // component), the compiler would infer the look back from every key the contract allows,
     // a type for each key of the table at each such call: two thirds of the types a library's
     // tests made. The arguments say all there is to infer.
-    Override<NoInfer<Look.Keys<Look.FieldsOf<L>>>, NoInfer<Look.Facts<Look.FieldsOf<L>>>>
+    Override<
+      NoInfer<Key<P>>,
+      NoInfer<Look.Keys<Look.FieldsOf<L>>>,
+      NoInfer<Look.Facts<Look.FieldsOf<L>>>,
+      NoInfer<NarrowedOf<P>>
+    >
   : OverrideFor<P> =
   // One signature for both forms, as `Look.merge` has. The contract is first in both: with it
   // alone the result is a function of the look, as `Schema.decodeUnknown(schema)` is one of
@@ -683,22 +777,21 @@ export const override: <
   ((
     part: Any,
     ...looks: ReadonlyArray<Look.Any>
-  ): Override<string, string> | ((look: Look.Any) => Override<string, string>) => {
+  ): Override<string, string, string> | ((look: Look.Any) => Override<string, string, string>) => {
     const [look] = looks;
 
     // A look given as `undefined`, as JavaScript gives one, is no look: `made` refuses it.
     return looks.length === 0 ? (given: Look.Any) => made(part, given) : made(part, look);
   }) as never;
 
-const made = (part: Any, look: Look.Any | undefined): Override<string, string> => {
+const made = (part: Any, look: Look.Any | undefined): Override<string, string, string> => {
   const contract = contractOf("Part.override", part);
   // SAFETY: `heldBy` refuses what is no look, `undefined` among it.
   const held = heldBy("Part.override", look as Look.Any);
   const slots = [...held.slots.values()];
 
-  // A statement for the check of contrast is no class, and no key a contract holds. The build
-  // reads no override: a contract is shared by recipes, so the element an override is drawn on
-  // is not known, and what it states changes nothing.
+  // A statement for the check of contrast is no class, and no key a contract holds: the build
+  // reads it where it joins the override to the rows of its key's recipes.
   const refused = slots.flatMap((slot) =>
     slot.statement === undefined && !leaves(contract, slot) ? [slot.id] : [],
   );
@@ -752,7 +845,7 @@ const made = (part: Any, look: Look.Any | undefined): Override<string, string> =
 
   // SAFETY: an override is opaque. It is its classes, in the layer above every recipe's, as a
   // compiled one is.
-  return overrideOf(slots) as never;
+  return overrideOf(slots, contract.key, contract.narrowed) as never;
 };
 
 /**
@@ -762,19 +855,23 @@ const made = (part: Any, look: Look.Any | undefined): Override<string, string> =
  * @category models
  */
 export type OverrideOf<P> =
-  P extends Part<infer S, infer _W, infer R extends Rule> ? Fitting<R, S> | undefined : never;
+  P extends Part<infer K, infer S, infer _W, infer R extends Rule>
+    ? Fitting<K, R, S> | undefined
+    : never;
 
 /**
- * An override a contract takes: one that sets keys the grant allows and reads facts among `S`.
- * An interface, so an error names the grant as it was written and not every key it allows.
+ * An override a contract takes: one made for its key `K` that sets keys the grant allows and
+ * reads facts among `S`. An interface, so an error names the grant as it was written and not
+ * every key it allows.
  *
  * @since 0.1.0
  * @category models
  */
-export interface Fitting<in out R extends Rule, out S extends string> extends Override<
-  Allowed<R>,
-  S
-> {}
+export interface Fitting<
+  out K extends string,
+  in out R extends Rule,
+  out S extends string,
+> extends Override<K, Allowed<R>, S, R["narrowed"]> {}
 
 type Made<K extends string, A extends string> = [K] extends [never]
   ? Wrong<"this override sets no key, so it narrows nothing: the wrapped part is the contract">
@@ -783,23 +880,29 @@ type Made<K extends string, A extends string> = [K] extends [never]
     : WrongKeys<"this override was not made for this contract: it sets these keys", Exclude<K, A>>;
 
 /**
- * The contract of a component that wraps another and restyles it: the wrapped part's, less the
- * keys the wrapper's own override sets. The wrapper takes `Part.OverrideOf<typeof narrowed>` as
+ * The contract of a component that wraps another and restyles it: the wrapped part's, of its key,
+ * less the keys the wrapper's own override sets. The wrapper takes `Part.OverrideOf<typeof narrowed>` as
  * its `style` and gives `Override.compose(own, style)` to the component it wraps.
  *
  * @since 0.1.0
  * @category constructors
  */
 export const narrow = <
+  N extends string,
   S extends string,
   W extends PropName,
   R extends Rule,
   K extends string,
   T extends string,
 >(
-  part: Part<S, W, R> & Known<S>,
-  own: Override<K, T> & Made<K, Allowed<R>>,
-): Part<S, W, Grant<R["deny"] | Extract<K, PropName>, Exclude<R["allow"], K>, R["groups"]>> => {
+  part: Part<N, S, W, R> & Known<S>,
+  own: Override<NoInfer<N>, K, T, R["narrowed"]> & Made<K, Allowed<R>>,
+): Part<
+  N,
+  S,
+  W,
+  Grant<R["deny"] | Extract<K, PropName>, Exclude<R["allow"], K>, R["groups"], R["narrowed"] | K>
+> => {
   const contract = contractOf("Part.narrow", part);
   // A compiled override is its classes, and a class is `O`, its key's letters and an id that
   // starts with a digit.

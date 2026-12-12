@@ -1,9 +1,10 @@
-import { free, page } from "@kutur-kit/effect-ui/looks";
+import { page, themes } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -30,7 +31,7 @@ export const roomy = Token.theme(scale, { density: 1.125 });
  * chose is a case of `Surface.page(ground, { scheme })`, which sets `colorScheme` over it. The server renders its class, so the first paint has it, and
  * the top layer inherits it.
  */
-export const html = Recipe.make(free, {
+export const html = Recipe.make(Part.make("test-app/html", Part.noFacts, { tokens: themes }), {
   base: Look.merge(page.root, brand),
   variants: {
     scheme: Recipe.withDefault(

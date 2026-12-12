@@ -18,7 +18,7 @@ import * as Token from "../src/Token.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
-const part = Part.make(Part.noFacts, {});
+const part = Part.make("part", Part.noFacts, {});
 
 // A group's id, as `Token.vars` holds it under its key.
 const idOf = (group: Token.Group.Any): string => {
@@ -36,7 +36,7 @@ const customOf = (token: Css.Value<Css.Kind, string>): string => {
 
 // The slot an older copy of the package held its store under, before the store held group
 // definitions.
-const olderSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/4");
+const olderSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/5");
 
 interface OlderRealm {
   [olderSlot]?: object;
@@ -278,9 +278,9 @@ describe("Token.local", () => {
     );
   });
 
-  // The store moved to the slot `registry/5` when its shape gained `groupDefinitions`: a store an
+  // The store moved to the slot `registry/6` when its shape gained `overrideKeys`: a store an
   // older copy of the package left in the slot before holds none, and is not read.
-  it("reads no store an older copy left under the slot before, which lacks group definitions", () => {
+  it("reads no store an older copy left under the slot before, which lacks override keys", () => {
     // SAFETY: the slot is the package's own, under a name no other code writes, as registry.ts
     // reads it: empty, or a store an older copy made.
     const realm = globalThis as typeof globalThis & OlderRealm;
@@ -290,8 +290,10 @@ describe("Token.local", () => {
 
     try {
       const group = untyped(Token.vars)("sheetTestOlderStore", { a: "#0a0b0c" });
+      const part = Part.make("sheetTestOlderStore", Part.noFacts);
 
       expect(idOf(group)).toMatch(/^sheetTestOlderStore~\w{8}$/);
+      expect(Part.isOverride(Part.override(part, Look.make({ zIndex: 1 })))).toBe(true);
     } finally {
       if (held === undefined) delete realm[olderSlot];
       else realm[olderSlot] = held;

@@ -24,7 +24,7 @@ const thumbFacts = Part.facts({
   sometimes: ["height", "width", "visibility"],
 });
 
-const thumb = Recipe.make(Part.make(thumbFacts, {}), {
+const thumb = Recipe.make(Part.make("thumb", thumbFacts, {}), {
   base: Look.merge(Surface.decor({ fill: "#000011" }), Look.make({ flexShrink: 0 })),
 });
 
@@ -33,7 +33,9 @@ const trackFacts = Part.facts({
   sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
 });
 
-const track = Recipe.make(Part.make(trackFacts, {}), { base: Look.make({ display: "flex" }) });
+const track = Recipe.make(Part.make("track", trackFacts, {}), {
+  base: Look.make({ display: "flex" }),
+});
 
 const loose = untyped(Style.on);
 

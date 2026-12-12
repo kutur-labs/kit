@@ -108,7 +108,7 @@ describe("short names", () => {
           table({
             capitals: () => {
               const tone = Token.vars("prefixTone", { base: "#102030" });
-              const part = Part.make(Part.noFacts, { allow: ["display"] });
+              const part = Part.make("part", Part.noFacts, { allow: ["display"] });
 
               return {
                 own: Part.override(part, Look.make({ display: "grid" })),
@@ -161,11 +161,20 @@ const contracts = () => {
   const tone = Token.vars("shortTone", { base: "#102030" });
   const other = Token.vars("shortOther", { base: "#203040" });
   const facts = Part.facts({ states: { on: true }, writes: ["position"] });
-  const anything = Part.make(Part.noFacts, { tokens: [tone, other], pseudos: ["::before"] });
 
-  const deny = Part.make(facts, { deny: ["boxShadow", "display"], tokens: [tone] });
-  const allow = Part.make(Part.noFacts, { allow: ["color", "opacity"], pseudos: ["::before"] });
-  const none = Part.make(Part.noFacts, { allow: [] });
+  const anything = Part.make("anything", Part.noFacts, {
+    tokens: [tone, other],
+    pseudos: ["::before"],
+  });
+
+  const deny = Part.make("deny", facts, { deny: ["boxShadow", "display"], tokens: [tone] });
+
+  const allow = Part.make("allow", Part.noFacts, {
+    allow: ["color", "opacity"],
+    pseudos: ["::before"],
+  });
+
+  const none = Part.make("none", Part.noFacts, { allow: [] });
   const base = Look.make({ cursor: "grab" });
   const own = Part.override(deny, Look.make({ opacity: 0.5 }));
 
@@ -227,7 +236,7 @@ describe("a token under short names", () => {
             const gap = Token.vars("shortGap", { row: "4px" });
 
             return {
-              popup: Recipe.make(Part.make(facts, {}), {
+              popup: Recipe.make(Part.make("popup", facts, {}), {
                 base: Look.make({
                   insetBlockStart: facts.vars.a,
                   insetInlineStart: facts.vars.b,
@@ -294,13 +303,15 @@ describe("a contract under short names", () => {
 
   const wide = table({
     contracts: () => {
-      const any = Part.make(Part.noFacts, {});
+      const any = Part.make("any", Part.noFacts, {});
       const base = Look.make({ boxSizing: "border-box" });
 
       return {
-        few: Recipe.make(Part.make(Part.noFacts, { allow: ["color", "opacity"] }), { base }),
-        most: Recipe.make(Part.make(Part.noFacts, { deny: ["color", "opacity"] }), { base }),
-        none: Recipe.make(Part.make(Part.noFacts, { allow: [] }), { base }),
+        few: Recipe.make(Part.make("few", Part.noFacts, { allow: ["color", "opacity"] }), { base }),
+        most: Recipe.make(Part.make("most", Part.noFacts, { deny: ["color", "opacity"] }), {
+          base,
+        }),
+        none: Recipe.make(Part.make("none", Part.noFacts, { allow: [] }), { base }),
         overrides: Object.fromEntries(
           Object.entries(values).map(([name, value]) => [
             name,
@@ -383,7 +394,7 @@ describe("a contract under short names", () => {
       Effect.provide(
         table({
           rows: () => ({
-            chip: Recipe.make(Part.make(Part.noFacts, {}), {
+            chip: Recipe.make(Part.make("chip", Part.noFacts, {}), {
               base: Look.empty,
               variants: {
                 tone: { loud: Look.make({ opacity: 1 }), calm: Look.make({ opacity: 0.5 }) },

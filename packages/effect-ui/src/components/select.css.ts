@@ -13,13 +13,11 @@ import {
   disabled,
   field,
   focus,
-  free,
+  layered,
   list,
   listBox,
   motion,
   origin,
-  positioned,
-  ringed,
   sizes,
   surface,
   surfaces,
@@ -27,22 +25,44 @@ import {
 } from "../design/looks.css.ts";
 import { color, time } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make(Facts.select.popup, {
+  popup: Part.make("@kutur-kit/effect-ui/Select.popup", Facts.select.popup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
+  label: Part.make("@kutur-kit/effect-ui/Select.label", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/effect-ui/Select.trigger", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  value: Part.make("@kutur-kit/effect-ui/Select.value", Part.noFacts, { tokens: themes }),
+  icon: Part.make("@kutur-kit/effect-ui/Select.icon", Part.noFacts, { tokens: themes }),
+  positioner: Part.make("@kutur-kit/effect-ui/Select.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  item: Part.make("@kutur-kit/effect-ui/Select.item", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  itemText: Part.make("@kutur-kit/effect-ui/Select.itemText", Part.noFacts, { tokens: themes }),
+  itemIndicator: Part.make("@kutur-kit/effect-ui/Select.itemIndicator", Part.noFacts, {
+    tokens: themes,
+  }),
+  group: Part.make("@kutur-kit/effect-ui/Select.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/effect-ui/Select.groupLabel", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/effect-ui/Select.separator", Part.noFacts, { tokens: themes }),
 };
 
-export const label = Recipe.make(free, { base: field.label });
+export const label = Recipe.make(parts.label, { base: field.label });
 
 /**
  * A field that is pressed, not typed in: the value starts at its start cap and the chevron sits
  * in its end cap. It does not shrink under a press, as a button does.
  */
-export const trigger = Recipe.make(ringed, {
+export const trigger = Recipe.make(parts.trigger, {
   base: Look.merge(
     Look.replace(
       field.control,
@@ -69,19 +89,19 @@ export const trigger = Recipe.make(ringed, {
 
 // A long label ends in an ellipsis rather than pushing the chevron out. The placeholder's own
 // quieter color lies on the trigger's field fill, which it names.
-export const value = Recipe.make(free, {
+export const value = Recipe.make(parts.value, {
   base: Look.make({ flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" }),
   variants: {
     placeholder: Recipe.flag(Look.make({ on: [surfaces.field], color: color.fgMuted })),
   },
 });
 
-export const icon = Recipe.make(free, {
+export const icon = Recipe.make(parts.icon, {
   base: Look.merge(list.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
-export const positioner = Recipe.make(positioned, {
+export const positioner = Recipe.make(parts.positioner, {
   base: Look.merge(surface.topLayer, anchored),
 });
 
@@ -107,7 +127,7 @@ export const popup = Recipe.make(parts.popup, {
   },
 });
 
-export const item = Recipe.make(ringed, {
+export const item = Recipe.make(parts.item, {
   base: Look.merge(list.item, focus.inside),
   variants: {
     highlighted: Recipe.flag(list.highlightedFocused),
@@ -115,14 +135,14 @@ export const item = Recipe.make(ringed, {
   },
 });
 
-export const itemText = Recipe.make(free, { base: list.itemText });
+export const itemText = Recipe.make(parts.itemText, { base: list.itemText });
 
-export const itemIndicator = Recipe.make(free, {
+export const itemIndicator = Recipe.make(parts.itemIndicator, {
   base: list.mark,
 });
 
-export const group = Recipe.make(free, { base: list.group });
+export const group = Recipe.make(parts.group, { base: list.group });
 
-export const groupLabel = Recipe.make(free, { base: list.label });
+export const groupLabel = Recipe.make(parts.groupLabel, { base: list.label });
 
-export const separator = Recipe.make(free, { base: list.separator });
+export const separator = Recipe.make(parts.separator, { base: list.separator });

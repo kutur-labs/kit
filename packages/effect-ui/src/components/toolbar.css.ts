@@ -5,10 +5,17 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { free, rule, sizes } from "../design/looks.css.ts";
+import { rule, sizes, themes } from "../design/looks.css.ts";
 import { box, glyph, space } from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
 import { frame } from "./input.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/Toolbar.root", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/effect-ui/Toolbar.group", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/effect-ui/Toolbar.separator", Part.noFacts, { tokens: themes }),
+};
 
 const orientation = Recipe.literals(["horizontal", "vertical"]);
 
@@ -18,7 +25,7 @@ const column = Look.make({ flexDirection: "column", flexWrap: "nowrap", alignIte
  * A row of controls, 4px apart, that wraps rather than overflow a narrow page, or a column when
  * vertical. It holds their line, so a separator in it is as tall as their labels.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({
     display: "flex",
     flexWrap: "wrap",
@@ -35,7 +42,7 @@ export const root = Recipe.make(free, {
 });
 
 /** The items of one group, laid out as the toolbar's own. */
-export const group = Recipe.make(free, {
+export const group = Recipe.make(parts.group, {
   base: Look.make({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x1 }),
   variants: {
     orientation: Recipe.like(orientation, { horizontal: Look.empty, vertical: column }),
@@ -67,7 +74,7 @@ export const inputPart = Part.narrow(Recipe.part(frame), grow);
  * A hairline between two items. Between two controls of a row it is as tall as their labels, and
  * the gap off each; between two of a column it is as wide as the column.
  */
-export const separator = Recipe.make(free, {
+export const separator = Recipe.make(parts.separator, {
   base: rule.line,
   variants: {
     orientation: Recipe.like(orientation, {

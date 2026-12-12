@@ -1,6 +1,6 @@
 import { hover, reduced } from "@kutur-kit/effect-ui/conds";
 import * as Facts from "@kutur-kit/effect-ui/facts";
-import { corner, field, free, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
+import { corner, field, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
 import {
   box,
   color,
@@ -26,7 +26,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { roomy } from "../kit.css.ts";
 import { region } from "../theme.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
 import { backdrop, popup, viewport } from "@kutur-kit/effect-ui/dialog.css";
 import { root as fieldRoot } from "@kutur-kit/effect-ui/field.css";
 import { frame } from "@kutur-kit/effect-ui/input.css";
@@ -37,7 +37,7 @@ import { panel, root as tabsRoot } from "@kutur-kit/effect-ui/tabs.css";
 export const column = Look.make({ display: "grid", inlineSize: "100%", maxInlineSize: "22rem" });
 
 /** An element that sets the size of the controls it holds, or leaves it as it is around it. */
-export const sized = Recipe.make(free, {
+export const sized = Recipe.make(Part.make("gallery/sized", Part.noFacts, { tokens: themes }), {
   base: Look.empty,
   variants: { size: Recipe.optional(sizes) },
 });
@@ -65,17 +65,19 @@ export const buttons = {
   }),
   // A tone of the app's own: the two colors every variant draws with, hover included.
   violet: Part.override(
-    Recipe.part(button),
+    buttonParts.button,
     Token.theme(tone, {
       base: Css.lightDark("#7c3aed", "#a78bfa"),
       on: Css.lightDark("#ffffff", "#0a0a0a"),
     }),
   ),
-  // A variant of the app's own, over the ghost button: a link in the text's flow.
+  // A variant of the app's own, over the ghost button: a link in the text's flow. It draws the
+  // ghost button's text on no fill whatever the variant it is given with: a solid button's white
+  // text would lie on the page.
   link: Part.override(
-    Recipe.part(button),
+    buttonParts.button,
     Look.merge(
-      Surface.clear,
+      Surface.own({ label: "textLink", fill: "transparent", ink: color.toneInk }),
       Look.make({
         paddingInline: 0,
         textDecorationLine: { rest: "underline", [hover]: "none" },
@@ -135,7 +137,7 @@ export const inputs = {
 export const fields = {
   narrow: Part.override(Recipe.part(fieldRoot), narrow),
   form: Look.make({ display: "grid", gap: space.x5, inlineSize: "100%", maxInlineSize: "20rem" }),
-  end: Part.override(Recipe.part(button), Look.make({ justifySelf: "end" })),
+  end: Part.override(buttonParts.button, Look.make({ justifySelf: "end" })),
   pair: Look.make({
     display: "grid",
     gridTemplateColumns: { rest: one, [roomy]: Css.tracks([Css.minmax(0, "1fr")], 2) },
@@ -234,7 +236,7 @@ export const tabs = {
 // --- Menu --------------------------------------------------------------------------------------
 
 /** A file in a list, which a right click or a long press opens a menu on. */
-export const file = Recipe.make(Part.make(Facts.contextArea, { tokens: themes }), {
+export const file = Recipe.make(Part.make("file", Facts.contextArea, { tokens: themes }), {
   base: Look.merge(
     Look.replace(field.box, Look.make({ paddingBlock: space.x8, color: color.fgMuted })),
     Look.make({
@@ -274,7 +276,10 @@ export const selects = {
  * The package's own stack of a label, a control and a caption, as wide as the demo wants it,
  * at a size or at the one around it.
  */
-export const selectField = Recipe.make(free, {
-  base: Look.merge(field.root, Look.make({ inlineSize: "100%", maxInlineSize: "14rem" })),
-  variants: { size: Recipe.optional(sizes) },
-});
+export const selectField = Recipe.make(
+  Part.make("gallery/selectField", Part.noFacts, { tokens: themes }),
+  {
+    base: Look.merge(field.root, Look.make({ inlineSize: "100%", maxInlineSize: "14rem" })),
+    variants: { size: Recipe.optional(sizes) },
+  },
+);

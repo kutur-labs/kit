@@ -1,10 +1,21 @@
 // A style module: the elements of a Field, a recipe each.
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { field, free, sizes } from "../design/looks.css.ts";
+import { field, sizes, themes } from "../design/looks.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/Field.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/effect-ui/Field.label", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/effect-ui/Field.description", Part.noFacts, {
+    tokens: themes,
+  }),
+  error: Part.make("@kutur-kit/effect-ui/Field.error", Part.noFacts, { tokens: themes }),
+};
 
 /** A field's parts one under the other, a gap apart. */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: field.root,
   variants: {
     /**
@@ -16,8 +27,8 @@ export const root = Recipe.make(free, {
   },
 });
 
-export const label = Recipe.make(free, { base: field.label });
+export const label = Recipe.make(parts.label, { base: field.label });
 
-export const description = Recipe.make(free, { base: field.caption });
+export const description = Recipe.make(parts.description, { base: field.caption });
 
-export const error = Recipe.make(free, { base: field.error });
+export const error = Recipe.make(parts.error, { base: field.error });

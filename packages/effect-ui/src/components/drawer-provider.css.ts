@@ -13,9 +13,9 @@ import * as Facts from "../design/facts.css.ts";
 import { themes } from "../design/looks.css.ts";
 import { color, ground, radius, time } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // The step back is the recipe's.
-  indent: Part.make(Facts.drawerIndent, {
+  indent: Part.make("@kutur-kit/effect-ui/DrawerProvider.indent", Facts.drawerIndent, {
     deny: [
       "scale",
       "borderStartStartRadius",
@@ -26,7 +26,10 @@ const parts = {
     tokens: themes,
   }),
   // The dim covers the page: nothing of it is a caller's.
-  background: Part.make(Part.noFacts, { allow: [], tokens: themes }),
+  background: Part.make("@kutur-kit/effect-ui/DrawerProvider.background", Part.noFacts, {
+    allow: [],
+    tokens: themes,
+  }),
 };
 
 // A drawer's time in, which the page keeps as it steps back.

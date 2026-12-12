@@ -7,5 +7,8 @@ import { button } from "../src/components/button.css.ts";
 
 export const wide = Part.override(Recipe.part(button), Look.make({ inlineSize: "100%" }));
 
-/** Replaces a property the look sets. */
-export const flush = Part.override(Recipe.part(button), Look.make({ paddingInline: 0 }));
+/** Replaces a property the look sets: an override of a wrapper's caller, which `wide` narrowed. */
+export const flush = Part.override(
+  Part.narrow(Recipe.part(button), wide),
+  Look.make({ paddingInline: 0 }),
+);

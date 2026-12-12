@@ -20,7 +20,7 @@ const grid = Look.make({ display: "grid" });
 
 const facts = Part.facts({ states: { open: true } });
 
-const ringed = Part.make(facts, { deny: ["boxShadow"] });
+const ringed = Part.make("ringed", facts, { deny: ["boxShadow"] });
 
 // --- Look.replace -----------------------------------------------------------------------------
 
@@ -63,7 +63,7 @@ export const cornerPiped = pipe(grid, Part.override(ringed));
 
 holds<Equal<typeof corner, typeof cornerPiped>>();
 
-holds<Equal<typeof cornerPiped, Part.Override<"display", never>>>();
+holds<Equal<typeof cornerPiped, Part.Override<"ringed", "display", never>>>();
 
 // A fact of the part, read by the look, is in the override's type in both forms.
 const shown = Look.make({ opacity: { rest: 0, [facts.states.open]: 1 } });
@@ -72,9 +72,9 @@ export const shownDirect = Part.override(ringed, shown);
 
 export const shownPiped = pipe(shown, Part.override(ringed));
 
-holds<Equal<typeof shownDirect, Part.Override<"opacity", "open">>>();
+holds<Equal<typeof shownDirect, Part.Override<"ringed", "opacity", "open">>>();
 
-holds<Equal<typeof shownPiped, Part.Override<"opacity", "open">>>();
+holds<Equal<typeof shownPiped, Part.Override<"ringed", "opacity", "open">>>();
 
 // --- Under `flow`: the function is made before its look is known --------------------------------
 
@@ -92,7 +92,7 @@ const inked = (looks: ReadonlyArray<typeof ink>) => looks[0] ?? ink;
 
 export const afterKnown = flow(inked, Look.replace(paper), Part.override(ringed));
 
-holds<Equal<ReturnType<typeof afterKnown>, Part.Override<"color", never>>>();
+holds<Equal<ReturnType<typeof afterKnown>, Part.Override<"ringed", "color", never>>>();
 
 // Two piped combinators in one `flow` are not composed: the second is held to the look the
 // first gives, which is not known before the function is called, and a check has no answer for

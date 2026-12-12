@@ -23,7 +23,6 @@ import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
-import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -64,35 +63,11 @@ const placed = Facts.popup.vars;
  */
 export const themes = [palette, corners, scale, type, tone, box, ground] as const;
 
-/** An element nothing writes on: a caller may set every property. */
-export const free = Part.make(Part.noFacts, { tokens: themes });
-
 /**
- * An element whose `boxShadow` holds its edge and its focus ring. A caller sets the two layers
- * with a theme of `layers`, and not the shadow.
+ * The token groups of an element whose `boxShadow` holds its edge and its focus ring: a contract
+ * of one denies a caller `boxShadow` and lists `layers`, which sets the two layers in its place.
  */
-export const ringed = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: [...themes, layers] });
-
-/** An element effect/ui/kit places, and hides with a rule any `display` would beat. */
-export const positioned = Part.make(Facts.positioner, { deny: ["display"], tokens: themes });
-
-/** A popup in a positioner: it reads what the positioner writes, and a caller may set every property. */
-export const floating = Part.make(Facts.popup, { tokens: themes });
-
-/**
- * An arrow: one element, two sets of facts. Each contract denies the insets the other's facts
- * write, so the two allow a caller the same keys and one `style` option serves both.
- */
-export const arrowed = {
-  block: Part.make(Facts.arrow.block, {
-    deny: ["display", "insetBlockStart", "insetBlockEnd"],
-    tokens: themes,
-  }),
-  inline: Part.make(Facts.arrow.inline, {
-    deny: ["display", "insetInlineStart", "insetInlineEnd"],
-    tokens: themes,
-  }),
-};
+export const layered = [...themes, layers] as const;
 
 // --- Cases shared by more than one recipe ------------------------------------------------------
 
@@ -927,11 +902,16 @@ export const modal = {
   clear: Look.make({
     paddingInlineEnd: Css.plus(Css.times(Css.plus(size.height, font.lineXl), 0.5), space.x1),
   }),
-  /** A caller's override for a ringed control: the popup's corner. */
-  corner: Part.override(
-    ringed,
-    Look.make({ position: "absolute", insetBlockStart: cornerInset, insetInlineEnd: cornerInset }),
-  ),
+  /**
+   * Where a button stands in the popup's corner: a dialog's and a drawer's close button. A box
+   * taken out of the flow names what it lies on: the popup's raised surface.
+   */
+  corner: Look.make({
+    on: [surfaces.raised],
+    position: "absolute",
+    insetBlockStart: cornerInset,
+    insetInlineEnd: cornerInset,
+  }),
   footer: Look.make({
     display: "flex",
     flexWrap: "wrap-reverse",

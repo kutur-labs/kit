@@ -17,14 +17,12 @@ import {
   field,
   focus,
   frame,
-  free,
+  layered,
   list,
   listBox,
   listText,
   motion,
   origin,
-  positioned,
-  ringed,
   segments,
   sizes,
   surface,
@@ -33,19 +31,56 @@ import {
 } from "../design/looks.css.ts";
 import { focusColor, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // The frame's shadow holds its edge and its ring, and its inline padding is the caps'.
-  inputGroup: Part.make(Part.noFacts, {
+  inputGroup: Part.make("@kutur-kit/effect-ui/Combobox.inputGroup", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
-  clear: Part.make(Facts.clear, { deny: ["boxShadow"], tokens: [...themes, layers] }),
+  clear: Part.make("@kutur-kit/effect-ui/Combobox.clear", Facts.clear, {
+    deny: ["boxShadow"],
+    tokens: [...themes, layers],
+  }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make(Facts.popup, {
+  popup: Part.make("@kutur-kit/effect-ui/Combobox.popup", Facts.popup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
+  label: Part.make("@kutur-kit/effect-ui/Combobox.label", Part.noFacts, { tokens: themes }),
+  input: Part.make("@kutur-kit/effect-ui/Combobox.input", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/effect-ui/Combobox.trigger", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  icon: Part.make("@kutur-kit/effect-ui/Combobox.icon", Part.noFacts, { tokens: themes }),
+  chips: Part.make("@kutur-kit/effect-ui/Combobox.chips", Part.noFacts, { tokens: themes }),
+  chip: Part.make("@kutur-kit/effect-ui/Combobox.chip", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  chipRemove: Part.make("@kutur-kit/effect-ui/Combobox.chipRemove", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  positioner: Part.make("@kutur-kit/effect-ui/Combobox.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  listGroup: Part.make("@kutur-kit/effect-ui/Combobox.listGroup", Part.noFacts, { tokens: themes }),
+  empty: Part.make("@kutur-kit/effect-ui/Combobox.empty", Part.noFacts, { tokens: themes }),
+  status: Part.make("@kutur-kit/effect-ui/Combobox.status", Part.noFacts, { tokens: themes }),
+  item: Part.make("@kutur-kit/effect-ui/Combobox.item", Part.noFacts, { tokens: themes }),
+  itemText: Part.make("@kutur-kit/effect-ui/Combobox.itemText", Part.noFacts, { tokens: themes }),
+  itemIndicator: Part.make("@kutur-kit/effect-ui/Combobox.itemIndicator", Part.noFacts, {
+    tokens: themes,
+  }),
+  group: Part.make("@kutur-kit/effect-ui/Combobox.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/effect-ui/Combobox.groupLabel", Part.noFacts, {
+    tokens: themes,
+  }),
+  separator: Part.make("@kutur-kit/effect-ui/Combobox.separator", Part.noFacts, { tokens: themes }),
+  row: Part.make("@kutur-kit/effect-ui/Combobox.row", Part.noFacts, { tokens: themes }),
 };
 
 // A chip's height: the field's, less the frame's 4px padding around a line of chips.
@@ -59,7 +94,7 @@ const insetCorner = Look.make({
 });
 
 /** What names the input, the list and the popup, indented to where text starts. */
-export const label = Recipe.make(free, { base: field.label });
+export const label = Recipe.make(parts.label, { base: field.label });
 
 /**
  * The field: a frame around the input and its buttons, which the popup is placed against. It
@@ -85,7 +120,7 @@ export const inputGroup = Recipe.make(parts.inputGroup, {
 });
 
 /** The `<input>`, which draws nothing of its own: the group is the field. */
-export const input = Recipe.make(free, {
+export const input = Recipe.make(parts.input, {
   base: frame.input,
   variants: {
     /**
@@ -102,10 +137,10 @@ export const input = Recipe.make(free, {
 export const clear = Recipe.make(parts.clear, { base: Look.merge(frame.button, cleared) });
 
 /** The button in the end cap that shows or hides the whole list. */
-export const trigger = Recipe.make(ringed, { base: frame.button });
+export const trigger = Recipe.make(parts.trigger, { base: frame.button });
 
 /** The box of the trigger's chevron, which turns over while the popup shows. */
-export const icon = Recipe.make(free, {
+export const icon = Recipe.make(parts.icon, {
   base: Look.merge(frame.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
@@ -114,7 +149,7 @@ export const icon = Recipe.make(free, {
  * The chips and the input after them, on as many lines as they need, 4px apart, and 8px under
  * a finger, where a cross's 44px target would reach into the line above.
  */
-export const chips = Recipe.make(free, {
+export const chips = Recipe.make(parts.chips, {
   base: Look.make({
     display: "flex",
     flexGrow: 1,
@@ -134,7 +169,7 @@ export const chips = Recipe.make(free, {
 // A chip's own fill: its remove button lies on it.
 const chipFill = segments.raised;
 
-export const chip = Recipe.make(ringed, {
+export const chip = Recipe.make(parts.chip, {
   base: Look.merge(
     Look.replace(
       focus.inside,
@@ -172,7 +207,7 @@ export const chip = Recipe.make(ringed, {
  * A square as tall as the chip at its end, with a cross. It is out of the tab order: Backspace
  * on the chip removes it from the keyboard.
  */
-export const chipRemove = Recipe.make(ringed, {
+export const chipRemove = Recipe.make(parts.chipRemove, {
   base: Look.replace(
     frame.quiet,
     Look.merge(
@@ -188,7 +223,7 @@ export const chipRemove = Recipe.make(ringed, {
 });
 
 /** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
-export const positioner = Recipe.make(positioned, { base: surface.topLayer });
+export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer });
 
 /**
  * The raised panel, a popup's padding wider than the field on both sides, so an item's text
@@ -204,16 +239,16 @@ export const popup = Recipe.make(parts.popup, {
   },
 });
 
-export const listGroup = Recipe.make(free, { base: list.group });
+export const listGroup = Recipe.make(parts.listGroup, { base: list.group });
 
 /** What the popup says while no item matches. */
-export const empty = Recipe.make(free, { base: listText.empty });
+export const empty = Recipe.make(parts.empty, { base: listText.empty });
 
 /** A message under the items, such as a count. */
-export const status = Recipe.make(free, { base: listText.status });
+export const status = Recipe.make(parts.status, { base: listText.status });
 
 /** One option. Focus stays in the input, so the highlighted item shows its fill alone. */
-export const item = Recipe.make(free, {
+export const item = Recipe.make(parts.item, {
   base: list.item,
   variants: {
     highlighted: Recipe.flag(list.highlighted),
@@ -221,17 +256,17 @@ export const item = Recipe.make(free, {
   },
 });
 
-export const itemText = Recipe.make(free, { base: list.itemText });
+export const itemText = Recipe.make(parts.itemText, { base: list.itemText });
 
-export const itemIndicator = Recipe.make(free, {
+export const itemIndicator = Recipe.make(parts.itemIndicator, {
   base: list.mark,
 });
 
-export const group = Recipe.make(free, { base: list.group });
+export const group = Recipe.make(parts.group, { base: list.group });
 
-export const groupLabel = Recipe.make(free, { base: list.label });
+export const groupLabel = Recipe.make(parts.groupLabel, { base: list.label });
 
-export const separator = Recipe.make(free, { base: list.separator });
+export const separator = Recipe.make(parts.separator, { base: list.separator });
 
 /** The items of one row of a grid, side by side. */
-export const row = Recipe.make(free, { base: list.row });
+export const row = Recipe.make(parts.row, { base: list.row });

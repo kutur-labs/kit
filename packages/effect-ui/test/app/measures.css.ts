@@ -8,7 +8,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { root as fieldRoot } from "../../src/components/field.css.ts";
 import { frame } from "../../src/components/input.css.ts";
 import { root as sliderRoot } from "../../src/components/slider.css.ts";
-import { free, sizes } from "../../src/design/looks.css.ts";
+import { sizes, themes } from "../../src/design/looks.css.ts";
 import { scale, space } from "../../src/design/tokens.css.ts";
 
 export const page = Look.make({
@@ -29,7 +29,7 @@ const densities = {
 };
 
 /** A row of cases at one density, and at one size where the controls take the row's. */
-export const row = Recipe.make(free, {
+export const row = Recipe.make(Part.make("test-app/row", Part.noFacts, { tokens: themes }), {
   base: Look.make({ display: "flex", flexWrap: "wrap", alignItems: "start", gap: space.x4 }),
   variants: { density: densities, size: Recipe.optional(sizes) },
 });
@@ -37,7 +37,10 @@ export const row = Recipe.make(free, {
 const fieldWidth = Look.make({ inlineSize: "14rem" });
 
 /** A box as wide as a field, which sets the size of what it holds. */
-export const sized = Recipe.make(free, { base: fieldWidth, variants: { size: sizes } });
+export const sized = Recipe.make(Part.make("test-app/sized", Part.noFacts, { tokens: themes }), {
+  base: fieldWidth,
+  variants: { size: sizes },
+});
 
 /** The width, as an override of each drawn element that takes it. */
 export const width = {

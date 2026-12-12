@@ -108,7 +108,7 @@ export const mark = Look.merge(
   before,
 );
 
-const plain = Part.make(Part.noFacts, { deny: ["boxShadow"] });
+const plain = Part.make("plain", Part.noFacts, { deny: ["boxShadow"] });
 
 export const corner = Part.override(plain, Look.replace(wide, Look.make({ position: "absolute" })));
 

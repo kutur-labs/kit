@@ -236,7 +236,7 @@ describe("a condition", () => {
 
 // A state needs a part: the branch is drawn through an override of a contract with the state.
 const ruleOfOn = (cond: string): string => {
-  const part = Part.make(Part.facts({ states: { open: true, side: ["top"] } }), {});
+  const part = Part.make("part", Part.facts({ states: { open: true, side: ["top"] } }), {});
 
   const override = String(
     untyped(Part.override)(

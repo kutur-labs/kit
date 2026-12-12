@@ -128,7 +128,7 @@ describe("the manifest of a build's statements", () => {
   });
 
   const track = Surface.decor({ fill: "#d4d4d4" });
-  const part = Part.make(Part.noFacts, { allow: [] });
+  const part = Part.make("part", Part.noFacts, { allow: [] });
 
   const chip = Recipe.make(part, {
     base: Look.make({ color: "#171717" }),

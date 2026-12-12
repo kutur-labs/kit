@@ -175,9 +175,9 @@ export type One<R> =
           : [R] extends [Look.Bounded<string, `~dynamic:${string}`>]
             ? Wrong<"this look reads a dynamic property: a recipe that lists it under `dynamic` draws it, and its view gives the number">
             : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
-        : [R] extends [Part.Part<infer _S, infer _W, infer _G>]
+        : [R] extends [Part.Part<infer _K, infer _S, infer _W, infer _G>]
           ? Wrong<"a contract is not drawn: draw the recipe made with it">
-          : [R] extends [Part.Override<string, string>]
+          : [R] extends [Part.Override<string, string, string>]
             ? Wrong<"an override is drawn over a recipe: it is the override option, beside the recipe's props">
             : Wrong<"what is drawn is a recipe or a look made in a style module">;
 
@@ -698,7 +698,7 @@ export type Static<R> =
  * @category models
  */
 export type States<R> =
-  R extends Recipe.Recipe<Part.Part<infer S, infer _W, infer _G>, infer _D>
+  R extends Recipe.Recipe<Part.Part<infer _K, infer S, infer _W, infer _G>, infer _D>
     ? S extends `--${string}` | `~${string}`
       ? never
       : Lowercase<S extends `${infer N}=${string}` ? N : S>
@@ -723,7 +723,7 @@ export type States<R> =
  * @category models
  */
 export type Writes<R> =
-  R extends Recipe.Recipe<Part.Part<infer S, infer W, infer _G>, infer _D>
+  R extends Recipe.Recipe<Part.Part<infer _K, infer S, infer W, infer _G>, infer _D>
     ? W | (S extends `--${infer Name}` ? `--${Kebab<Name>}` : never)
     : never;
 

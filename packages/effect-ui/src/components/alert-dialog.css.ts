@@ -2,14 +2,25 @@
 // are a Dialog's, so it is drawn with the Dialog's looks and contracts: the two read as one
 // family.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { free, modal, modalWidths, motion, surface, text } from "../design/looks.css.ts";
+import { modal, modalWidths, motion, surface, text, themes } from "../design/looks.css.ts";
 import {
   backdrop as dialogBackdrop,
   popup as dialogPopup,
   viewport as dialogViewport,
 } from "./dialog.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  header: Part.make("@kutur-kit/effect-ui/AlertDialog.header", Part.noFacts, { tokens: themes }),
+  title: Part.make("@kutur-kit/effect-ui/AlertDialog.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/effect-ui/AlertDialog.description", Part.noFacts, {
+    tokens: themes,
+  }),
+  footer: Part.make("@kutur-kit/effect-ui/AlertDialog.footer", Part.noFacts, { tokens: themes }),
+};
 
 /** The dimmed layer behind the popup. A scrim fades and does not shrink. */
 export const backdrop = Recipe.make(Recipe.part(dialogBackdrop), {
@@ -35,11 +46,11 @@ export const popup = Recipe.make(Recipe.part(dialogPopup), {
 });
 
 /** The title over the description. No corner button stands beside them. */
-export const header = Recipe.make(free, { base: modal.header });
+export const header = Recipe.make(parts.header, { base: modal.header });
 
-export const title = Recipe.make(free, { base: text.title });
+export const title = Recipe.make(parts.title, { base: text.title });
 
-export const description = Recipe.make(free, { base: text.muted });
+export const description = Recipe.make(parts.description, { base: text.muted });
 
 /** The answers, the main one last; they wrap under each other where they do not fit. */
-export const footer = Recipe.make(free, { base: modal.footer });
+export const footer = Recipe.make(parts.footer, { base: modal.footer });

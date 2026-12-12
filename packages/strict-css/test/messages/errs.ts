@@ -86,11 +86,13 @@ const others = {
 };
 
 const stated = Recipe.make(
-  Part.make(Part.facts({ states: { selected: true, side: ["top", "bottom"] } }), {}),
+  Part.make("part", Part.facts({ states: { selected: true, side: ["top", "bottom"] } }), {}),
   { base: Look.empty },
 );
 
-const painted = Recipe.make(Part.make(Part.noFacts, { allow: ["color"] }), { base: Look.empty });
+const painted = Recipe.make(Part.make("painted", Part.noFacts, { allow: ["color"] }), {
+  base: Look.empty,
+});
 
 declare const pattern: `a${string}`;
 
@@ -296,15 +298,25 @@ Part.override(ringed, Look.make({ opacity: { rest: 1, "[data-open]": 0 } }));
 
 // expect: this group was widened to Token.Group.Any
 // SAFETY: as above, of a group.
-Part.make(Part.noFacts, { tokens: [palette as Token.Group.Any] });
+Part.make("part", Part.noFacts, { tokens: [palette as Token.Group.Any] });
+
+// A contract of the key of `ringed` that allows every key: an override made for it is one of
+// the same component, which `ringed` takes where its grant allows as much.
+const roomy = Part.make("ringed", Part.noFacts);
 
 // expect: this override was not made for this contract: it sets these keys", "boxShadow"
-Part.narrow(ringed, Part.override(free, Look.make({ boxShadow: shadow.ring })));
+Part.narrow(ringed, Part.override(roomy, Look.make({ boxShadow: "none" })));
 
-// expect: 'Fitting<Grant<"animationName" | "boxShadow",
-Button(h, { style: Part.override(free, Look.make({ boxShadow: shadow.ring })) });
+// expect: Type '"free"' is not assignable to type '"ringed"'
+Part.narrow(ringed, Part.override(free, Look.make({ zIndex: 1 })));
 
-// expect: both overrides set these keys: narrow the contract with Part.narrow", "zIndex"
+// expect: 'Fitting<"ringed", Grant<"animationName" | "boxShadow",
+Button(h, { style: Part.override(roomy, Look.make({ boxShadow: "none" })) });
+
+// expect: Type '"free"' is not assignable to type '"ringed"'
+Button(h, { style: Part.override(free, Look.make({ zIndex: 1 })) });
+
+// expect: the caller's override was not made for a contract Part.narrow made of an override of these keys
 Override.compose(
   Part.override(ringed, Look.make({ zIndex: 1 })),
   Part.override(ringed, Look.make({ zIndex: 2 })),
@@ -340,7 +352,7 @@ Recipe.make(ringed, {
 });
 
 // expect: the part writes these inline
-Recipe.make(Part.make(Facts.arrow.block, {}), { base: Look.make({ insetInlineStart: 0 }) });
+Recipe.make(Part.make("part", Facts.arrow.block, {}), { base: Look.make({ insetInlineStart: 0 }) });
 
 // expect: the cases of a variant are literals
 // SAFETY: as above, of a variant's cases.
@@ -363,8 +375,13 @@ Style.on(h, "div", root);
 // expect: Property 'props' is missing in type '{ override: undefined; }' but required
 Style.on(h, "div", root, { override: undefined });
 
-// expect: is not assignable to type 'Fitting<Only<"color", never>, never>'
+// expect: Type '"free"' is not assignable to type '"painted"'
 Style.on(h, "div", painted, { override: Part.override(free, Look.make({ opacity: 1 })) });
+
+// expect: is not assignable to type 'Fitting<"painted", Only<"color", never>, never>'
+Style.on(h, "div", painted, {
+  override: Part.override(Part.make("painted", Part.noFacts), Look.make({ opacity: 1 })),
+});
 
 // expect: Style.on takes the view's h and a tag, and makes the element itself
 Style.on(drawn, "div", card);
@@ -441,19 +458,19 @@ Recipe.make(free, { base: Look.empty, variants: { size: { sm: { paddingBlock: "1
 Token.theme(tone, flag ? { base: "#000" } : { on: "#111" });
 
 // expect: allow is a list written in place, or one declared "as const": this one is an array
-Part.make(Part.noFacts, { allow: widened });
+Part.make("part", Part.noFacts, { allow: widened });
 
 // expect: deny is a list written in place, or one declared "as const": this one is an array
-Part.make(Part.noFacts, { deny: emptied });
+Part.make("part", Part.noFacts, { deny: emptied });
 
 // expect: "colr" is no longhand: a contract denies longhands
-Part.make(Part.noFacts, { deny: ["boxShadow", "colr"] });
+Part.make("part", Part.noFacts, { deny: ["boxShadow", "colr"] });
 
 // expect: "padding" is no key a caller of this part may set
-Part.make(Part.noFacts, { allow: ["color", "padding"] });
+Part.make("part", Part.noFacts, { allow: ["color", "padding"] });
 
 // expect: a contract has deny or allow, not both
-Part.make(Part.noFacts, { allow: ["color"], deny: ["opacity"] });
+Part.make("part", Part.noFacts, { allow: ["color"], deny: ["opacity"] });
 
 // expect: the state "open" is optional: a part has a state or does not
 Part.facts({ states: someStates });
@@ -735,7 +752,7 @@ Token.theme(twinOne, { mixed: twinTwo.mixed });
 
 // A contract that lists `tone`, and a theme or a read of another group of that label (round
 // tokens2: the types passed both by the label).
-const listsTone = Part.make(Part.noFacts, { deny: ["color"], tokens: [tone] });
+const listsTone = Part.make("listsTone", Part.noFacts, { deny: ["color"], tokens: [tone] });
 
 // expect: this contract lists a token group of the label these keys theme, and the look themes another group of that label: theme the group the contract lists, or give the other one another label
 Part.override(listsTone, Token.theme(otherTone, { base: "#222222" }));
@@ -894,7 +911,7 @@ Token.theme(tone, {});
 Token.theme(fixedSpace, { sm: "2px" });
 
 // expect: a group made by Token.consts takes no theme, so no contract lists it
-Part.make(Part.noFacts, { tokens: [fixedSpace] });
+Part.make("part", Part.noFacts, { tokens: [fixedSpace] });
 
 // expect: "::before" has no field: give it one, or leave it out
 Look.make({ "::before": {} });
@@ -982,7 +999,7 @@ Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color:
 Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
 
 // expect: the part writes these inline
-Recipe.make(Part.make(Part.facts({ writes: ["display"] }), {}), {
+Recipe.make(Part.make("part", Part.facts({ writes: ["display"] }), {}), {
   base: Look.replace(card, Look.make({ display: "flex" })),
 });
 
@@ -1099,17 +1116,20 @@ const pageGroup = Token.consts("errsPage", { ink: openGroup.ink });
 
 const ownGroup = Token.local("errsOwn", { ink: "#000002" });
 
-const shut = Part.make(Part.noFacts, { deny: ["boxShadow", "color"] });
+const shut = Part.make("shut", Part.noFacts, { deny: ["boxShadow", "color"] });
 
-const shutFollows = Part.make(Part.noFacts, { deny: ["color"], tokens: [followsGroup] });
+const shutFollows = Part.make("shutFollows", Part.noFacts, {
+  deny: ["color"],
+  tokens: [followsGroup],
+});
 
-const allowsOpacity = Part.make(Part.noFacts, { allow: ["opacity"] });
+const allowsOpacity = Part.make("allowsOpacity", Part.noFacts, { allow: ["opacity"] });
 
 const listedGroup = Token.vars("errsListed", { ink: "#000006" });
 
 const alsoListedGroup = Token.vars("errsAlsoListed", { ink: "#000007" });
 
-const shutListed = Part.make(Part.noFacts, {
+const shutListed = Part.make("shutListed", Part.noFacts, {
   deny: ["color"],
   tokens: [listedGroup, alsoListedGroup],
 });
@@ -1539,7 +1559,7 @@ Token.theme(reviewTone, {
 // expect: @starting-style has no negation: it is the value a transition starts from
 Cond.not(Cond.starting);
 
-const reviewColored = Part.make(Part.noFacts, { allow: ["color"] });
+const reviewColored = Part.make("reviewColored", Part.noFacts, { allow: ["color"] });
 
 // expect: this override sets no key, so it narrows nothing: the wrapped part is the contract
 Part.narrow(reviewColored, Part.override(reviewColored, Look.empty));
@@ -1548,7 +1568,7 @@ const reviewSpun = Part.facts({ vars: { angle: "angle" } });
 
 // expect: this part does not have these facts
 Part.override(
-  Part.make(Part.noFacts, {}),
+  Part.make("part", Part.noFacts, {}),
   Look.make({ backgroundImage: Css.linearGradient(reviewSpun.vars.angle, "#ff0000", "#0000ff") }),
 );
 
@@ -2279,7 +2299,7 @@ Style.on(h, "button", Surface.clear);
 Style.on(
   h,
   "button",
-  Recipe.make(Part.make(Part.noFacts), {
+  Recipe.make(Part.make("part", Part.noFacts), {
     base: Surface.own({ label: "errsWhite", fill: "#ffffff", ink: "#171717" }),
     variants: {
       look: {
@@ -2309,7 +2329,7 @@ const accessAnswering = Token.vars("errsAccessAnswering", {
 // expect: "accent" answers forced colors in its default, and this theme gives it "#ff00aa" with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Write Forced.as(value, name), as its default is
 Token.theme(accessAnswering, { accent: "#ff00aa" });
 
-const propless = Recipe.make(Part.make(Part.noFacts), {
+const propless = Recipe.make(Part.make("propless", Part.noFacts), {
   base: Look.make({ display: "grid" }),
 });
 
@@ -2352,7 +2372,7 @@ ViewTransition.make("errsScrolledPart", {
 ViewTransition.make("errsEarlyPart", { group: { animationDuration: "1s", animationDelay: "-1s" } });
 
 // expect: in a case of "tone" over the base, ::after colors or draws text, and Surface.decor states that its element holds no text
-Recipe.make(Part.make(Part.noFacts), {
+Recipe.make(Part.make("part", Part.noFacts), {
   base: Surface.decor({ fill: "#eeeeee" }),
   variants: {
     tone: {
@@ -2463,17 +2483,17 @@ Look.make({
 });
 
 // expect: this part marks "disabled" itself, which a condition of Cond of the same name does not read: give the part's facts to Cond.mark
-Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { disabled: true } })), {
   base: Look.make({ mark: Cond.mark("errsPlainRow") }),
 });
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that
-Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { disabled: true } })), {
   base: Look.make({ cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } }),
 });
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
-Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { disabled: true } })), {
   base: Look.empty,
   variants: {
     tone: { plain: Look.make({ cursor: { rest: "default", [Cond.enabled]: "pointer" } }) },
@@ -2481,7 +2501,7 @@ Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
 });
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
-Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { disabled: true } })), {
   base: Look.empty,
   variants: {
     held: Recipe.flag(
@@ -2492,27 +2512,27 @@ Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
 Part.override(
-  Part.make(Part.facts({ states: { disabled: true } })),
+  Part.make("part", Part.facts({ states: { disabled: true } })),
   Look.make({ cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } }),
 );
 
 // expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
-Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { disabled: true } })), {
   base: Look.make({ "::before": { cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } } }),
 });
 
 // expect: this part marks "read-only" itself as facts.states["read-only"] (data-read-only), which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them: read that
-Recipe.make(Part.make(Part.facts({ states: { "read-only": true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { "read-only": true } })), {
   base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
 });
 
 // expect: this part marks "open" itself as facts.states.open (data-open), which also holds of a disclosure the part opens, where :open holds of details, dialog and select only: read that
-Recipe.make(Part.make(Part.facts({ states: { open: ["true", "false"] } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { open: ["true", "false"] } })), {
   base: Look.make({ rotate: { rest: "0deg", [Cond.open]: "90deg" } }),
 });
 
 // expect: this part marks "checked" itself as facts.states.checked (data-checked), which also holds of an element that is no input (aria-checked), where :checked never does: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes
-Recipe.make(Part.make(Part.facts({ states: { checked: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { checked: true } })), {
   base: Look.make({ cursor: { rest: "pointer", [Cond.and(Cond.hover, Cond.checked)]: "default" } }),
 });
 
@@ -2557,12 +2577,12 @@ Css.lch(50, 30, "1.0deg");
 Css.hwb("01deg", 10, 10);
 
 // expect: this part marks "readonly" itself as facts.states.readonly (data-readonly), which holds where the part makes the value read only (aria-readonly)
-Recipe.make(Part.make(Part.facts({ states: { readonly: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { readonly: true } })), {
   base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
 });
 
 // expect: this part marks "open" itself as facts.states.open (data-open)
-Recipe.make(Part.make(Part.facts({ states: { open: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { open: true } })), {
   base: Motion.animations({
     rest: [],
     [Cond.open]: [Motion.animate(errsRun, { duration: "200ms" })],
@@ -2570,14 +2590,14 @@ Recipe.make(Part.make(Part.facts({ states: { open: true } })), {
 });
 
 // expect: this part marks "open" itself as facts.states.open (data-open)
-Recipe.make(Part.make(Part.facts({ states: { open: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { open: true } })), {
   base: Motion.animations(
     Motion.animate(errsRun, { duration: { rest: "200ms", [Cond.open]: "100ms" } }),
   ),
 });
 
 // expect: this part marks "closed" itself as facts.states.closed (data-closed)
-Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { closed: true } })), {
   base: Motion.transitions({
     rest: [Motion.fade("opacity", "200ms")],
     [Cond.open]: [Motion.fade("opacity", "100ms")],
@@ -2585,7 +2605,7 @@ Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
 });
 
 // expect: the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts
-Recipe.make(Part.make(Part.facts({ states: { selected: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { selected: true } })), {
   base: Look.make({
     mark: Cond.mark("errsOption", Part.facts({ states: { selected: true, highlighted: true } })),
   }),

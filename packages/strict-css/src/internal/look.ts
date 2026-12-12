@@ -87,6 +87,13 @@ export const placed = (slots: Iterable<Slot>, at: Error): void => {
   }
 };
 
+/** Holds a field made of others as written where `from` was: an override laid over a row. */
+export const placedAs = (field: Field, from: Field): void => {
+  const at = places.get(from);
+
+  if (at !== undefined && !places.has(field)) places.set(field, at);
+};
+
 /** The stack of the call that wrote a field, where one is held. */
 export const stackOf = (field: Field): string | undefined => places.get(field)?.stack;
 
@@ -187,7 +194,11 @@ const overrideSlots = shared("override-slots/1", () => new Map<string, ReadonlyA
  * An override of some slots: its classes in the layer of overrides, one a longhand, so a
  * contract reads each.
  */
-export const overrideOf = (slots: ReadonlyArray<Slot>): string => {
+export const overrideOf = (
+  slots: ReadonlyArray<Slot>,
+  key: string,
+  narrowed: ReadonlyArray<string> = [],
+): string => {
   const text = slots
     .flatMap((slot) =>
       slot.statement === undefined ? [atomOf(slot, slot.key, slot.property, "so")] : [],
@@ -197,6 +208,14 @@ export const overrideOf = (slots: ReadonlyArray<Slot>): string => {
 
   overrides.add(text);
   overrideSlots.set(text, slots);
+  // The build's: a text made for one key in another build is not this one's.
+  const { overrideKeys, overrideNarrowed } = store();
+
+  overrideKeys.set(text, new Set([...(overrideKeys.get(text) ?? []), key]));
+
+  if (narrowed.length > 0) {
+    overrideNarrowed.set(text, new Set([...(overrideNarrowed.get(text) ?? []), ...narrowed]));
+  }
 
   return text;
 };

@@ -50,7 +50,7 @@ export const listLook = Look.make({
 const variant = Recipe.withDefault(Recipe.literals(["line", "pill"]), "line");
 
 /** A caller may set anything on a tab but its color, which says which one is selected. */
-export const tabPart = Part.make(tabFacts, { deny: ["color"], tokens: [palette] });
+export const tabPart = Part.make("app/Tabs.tab", tabFacts, { deny: ["color"], tokens: [palette] });
 
 export const tab = Recipe.make(tabPart, {
   base: Look.merge(
@@ -102,7 +102,7 @@ export const tab = Recipe.make(tabPart, {
   },
 });
 
-export const indicator = Recipe.make(Part.make(indicatorFacts), {
+export const indicator = Recipe.make(Part.make("app/Tabs.indicator", indicatorFacts), {
   base: Look.merge(
     Surface.decor({ fill: palette.accent }),
     Look.make({

@@ -92,7 +92,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     // Two variants, the compound that names both, and the caller's override over the base.
     expect(own("large", "padding-inline-start")).toBe("16px");
     expect(own("large", "opacity")).toBe("0.75");
-    expect(own("large", "color")).toBe("rgb(124, 58, 237)");
+    expect(own("large", "color")).toBe("rgb(91, 33, 182)");
     expect(own("large", "background-color")).not.toBe(own("switcher", "background-color"));
     expect(own("dimmed", "opacity")).toBe("0.5");
     expect(valueOf(plain.get("quoted")?.before, "content")).toBe('"a }" / ""');

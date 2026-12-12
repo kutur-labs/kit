@@ -2,20 +2,32 @@
 // or a column of links, the one to the page being shown filled.
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { control, focus, free, ringed, segments, sizes, tones } from "../design/looks.css.ts";
+import { control, focus, layered, segments, sizes, themes, tones } from "../design/looks.css.ts";
 import { color, space } from "../design/tokens.css.ts";
 
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/NavigationMenu.root", Part.noFacts, { tokens: themes }),
+  list: Part.make("@kutur-kit/effect-ui/NavigationMenu.list", Part.noFacts, { tokens: themes }),
+  item: Part.make("@kutur-kit/effect-ui/NavigationMenu.item", Part.noFacts, { tokens: themes }),
+  link: Part.make("@kutur-kit/effect-ui/NavigationMenu.link", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+};
+
 /** The `<nav>` landmark. */
-export const root = Recipe.make(free, { base: Look.make({ minInlineSize: 0 }) });
+export const root = Recipe.make(parts.root, { base: Look.make({ minInlineSize: 0 }) });
 
 /**
  * The links side by side, on as many lines as they need. A `<ul>`, whose marks, margin and
  * padding the browser sets.
  */
-export const list = Recipe.make(free, {
+export const list = Recipe.make(parts.list, {
   base: Look.make({
     display: "flex",
     flexWrap: "wrap",
@@ -41,14 +53,14 @@ export const list = Recipe.make(free, {
 });
 
 /** The `<li>` around one link. */
-export const item = Recipe.make(free, { base: Look.make({ display: "flex" }) });
+export const item = Recipe.make(parts.item, { base: Look.make({ display: "flex" }) });
 
 /**
  * A ghost button whose label is quiet until the pointer or the page names it. It fills its
  * item, so a column's links are as wide as each other, and starts its label where a button
  * does. Its shadow holds its focus ring.
  */
-export const link = Recipe.make(ringed, {
+export const link = Recipe.make(parts.link, {
   base: Look.merge(
     Look.replace(
       Look.merge(focus.ring, control.base, tones.neutral, segments.off),

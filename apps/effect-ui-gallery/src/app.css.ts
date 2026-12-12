@@ -1,5 +1,5 @@
 import { coarse, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
-import { corner, focus, free, list, segments, sizes } from "@kutur-kit/effect-ui/looks";
+import { corner, focus, list, segments, sizes, themes } from "@kutur-kit/effect-ui/looks";
 import {
   color,
   font,
@@ -25,7 +25,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import { roomy, wide } from "./kit.css.ts";
 import { swatches } from "./theme.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
 import { popup, viewport } from "@kutur-kit/effect-ui/dialog.css";
 
 // Where the sticky header ends, which the theme panel's offset counts on.
@@ -226,7 +226,7 @@ export const looks = {
 };
 
 /** An accent's own color, which forced colors would replace with the page's. */
-export const dot = Recipe.make(free, {
+export const dot = Recipe.make(Part.make("gallery/dot", Part.noFacts, { tokens: themes }), {
   base: Look.merge(
     Forced.keep({ because: "a swatch shows the theme's own accent" }),
     Look.make({ inlineSize: "0.875rem", blockSize: "0.875rem", borderRadius: pill }),
@@ -234,7 +234,7 @@ export const dot = Recipe.make(free, {
   variants: { accent: swatches },
 });
 
-const pressable = Recipe.part(button);
+const pressable = buttonParts.button;
 
 const segment = Look.make({ minInlineSize: 0, paddingInline: space.x1 });
 
@@ -252,11 +252,17 @@ const chosen = Surface.own({
 // The page shown: the package's highlighted item, drawn as a list's.
 const current = list.highlighted;
 
-// Not chosen: muted and light, so the chosen one reads as the place.
-const resting = Look.make({
-  color: { rest: color.fgMuted, [hover]: color.fg },
-  fontWeight: type.text,
-});
+// Not chosen: muted and light, so the chosen one reads as the place. A ghost button's fill with
+// its own text: an override is read over every row of the Button's recipe, and the muted text
+// on a solid button's fill is 3.07:1.
+const resting = Look.merge(
+  Surface.own({
+    label: "resting",
+    fill: { rest: "transparent", [hover]: color.toneSoft },
+    ink: { rest: color.fgMuted, [hover]: color.fg },
+  }),
+  Look.make({ fontWeight: type.text }),
+);
 
 /** The overrides of the shell's buttons, each made for the Button's contract. */
 export const overrides = {

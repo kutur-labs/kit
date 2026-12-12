@@ -95,7 +95,7 @@ holds<
 Look.omit(base, ["opacity"]);
 
 // A part that writes a key inline takes the look less that key, and refuses the look whole.
-const stepper = Part.make(Part.facts({ writes: ["userSelect"] }), {});
+const stepper = Part.make("stepper", Part.facts({ writes: ["userSelect"] }), {});
 
 export const step = Recipe.make(stepper, { base: unselectable });
 
@@ -119,7 +119,9 @@ Css.radialGradient(["center", "50%"], "#000", "#fff");
 
 const thumbFacts = Part.facts({ states: { scrolling: true }, sometimes: ["height", "width"] });
 
-const thumb = Recipe.make(Part.make(thumbFacts, {}), { base: Look.make({ flexShrink: 0 }) });
+const thumb = Recipe.make(Part.make("thumb", thumbFacts, {}), {
+  base: Look.make({ flexShrink: 0 }),
+});
 
 const track = Look.make({ display: "flex" });
 

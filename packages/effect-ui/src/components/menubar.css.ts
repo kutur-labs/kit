@@ -2,12 +2,21 @@
 // edge of a field, that holds menus whose triggers are small quiet buttons: the bar's padding is
 // what a control leaves around a small one, so each trigger is concentric with the bar.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { squircle } from "../design/conds.css.ts";
-import { edge, focus, ringed, sizes, surfaces } from "../design/looks.css.ts";
+import { edge, focus, layered, sizes, surfaces } from "../design/looks.css.ts";
 import { layers, radius, shadow, space } from "../design/tokens.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/Menubar.root", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+};
 
 /**
  * The bar: a medium control's box around small ones, 4px around each trigger and a corner the
@@ -19,7 +28,7 @@ import { layers, radius, shadow, space } from "../design/tokens.css.ts";
  * leave behind them, so a ring outside would take that fill and not the page's as its gap.
  * Forced colors paint that fill Canvas, as the page, so there its outline is outside it.
  */
-export const root = Recipe.make(ringed, {
+export const root = Recipe.make(parts.root, {
   base: Look.merge(
     Look.replace(
       focus.inside,

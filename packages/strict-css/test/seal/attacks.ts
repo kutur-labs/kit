@@ -502,8 +502,9 @@ export const attacks = {
   // read back as an override of another key, and the two are refused where they are drawn.
   "an override that sets one key twice, one read back through an array of a wider type": {
     draw: (h) => {
-      const others: Array<Part.Override<"display", never>> = [];
-      const wider: Array<Part.Override<"display", never> | typeof ink> = others;
+      // Overrides made for a contract narrowed by an override of `zIndex`, as `blue` is one.
+      const others: Array<Part.Override<"root", "display", never, "zIndex">> = [];
+      const wider: Array<Part.Override<"root", "display", never, "zIndex"> | typeof ink> = others;
 
       wider.push(ink);
 

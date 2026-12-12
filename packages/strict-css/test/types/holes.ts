@@ -56,13 +56,13 @@ holds<
 >();
 
 // @ts-expect-error -- the longhand kept is held to the contract
-Part.override(Part.make(Part.noFacts, { deny: ["insetBlockEnd"] }), stealth);
+Part.override(Part.make("part", Part.noFacts, { deny: ["insetBlockEnd"] }), stealth);
 
 // @ts-expect-error -- and to Look.merge
 Look.merge(stealth, Look.make({ insetBlockEnd: "2rem" }));
 
 // 2. A pseudo-element's animation and the mark are keys a contract holds.
-const before = Part.make(Part.noFacts, { deny: ["boxShadow"], pseudos: ["::before"] });
+const before = Part.make("before", Part.noFacts, { deny: ["boxShadow"], pseudos: ["::before"] });
 
 export const drawn = Part.override(before, Look.make({ "::before": { display: "none" } }));
 
@@ -83,7 +83,7 @@ const hidden = wide(Look.make({ insetInlineStart: "1rem" }));
 // @ts-expect-error -- in Look.merge
 Look.merge(hidden, Look.empty);
 
-const arrow = Part.make(Facts.arrow.block, {});
+const arrow = Part.make("arrow", Facts.arrow.block, {});
 
 // @ts-expect-error -- as a case
 Recipe.make(arrow, { base: Look.empty, variants: { v: { a: hidden } } });
@@ -199,7 +199,7 @@ Part.facts({ states: { [s]: true } });
 const anyGroup: Token.Group.Any = palette;
 
 // @ts-expect-error -- a group widened to Token.Group.Any would allow every group
-Part.make(Part.noFacts, { allow: ["color"], tokens: [anyGroup] });
+Part.make("part", Part.noFacts, { allow: ["color"], tokens: [anyGroup] });
 
 Recipe.make(free, {
   base: Look.empty,

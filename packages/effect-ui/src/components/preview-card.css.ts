@@ -3,31 +3,52 @@
 // the package.
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { hover } from "../design/conds.css.ts";
+import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
-  arrowed,
   arrows,
   corner,
-  floating,
   focus,
+  layered,
   motion,
   origin,
   popup,
-  positioned,
-  ringed,
   surface,
+  themes,
 } from "../design/looks.css.ts";
 import { color, time } from "../design/tokens.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  link: Part.make("@kutur-kit/effect-ui/PreviewCard.link", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  positioner: Part.make("@kutur-kit/effect-ui/PreviewCard.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  card: Part.make("@kutur-kit/effect-ui/PreviewCard.card", Facts.popup, { tokens: themes }),
+  arrowBlock: Part.make("@kutur-kit/effect-ui/PreviewCard.arrow", Facts.arrow.block, {
+    deny: ["display", "insetBlockStart", "insetBlockEnd"],
+    tokens: themes,
+  }),
+  arrowInline: Part.make("@kutur-kit/effect-ui/PreviewCard.arrow", Facts.arrow.inline, {
+    deny: ["display", "insetInlineStart", "insetInlineEnd"],
+    tokens: themes,
+  }),
+};
 
 /**
  * A link in running text: the text's color and font, underlined. The corner rounds its ring.
  * It stays on one line: the card is placed against the link's box, which a link broken over two
  * lines would cover half of.
  */
-export const link = Recipe.make(ringed, {
+export const link = Recipe.make(parts.link, {
   base: Look.merge(
     focus.ring,
     corner.item,
@@ -48,13 +69,13 @@ export const link = Recipe.make(ringed, {
 });
 
 /** The layer effect/ui/kit places beside the link. Its place is not an override's to set. */
-export const positioner = Recipe.make(positioned, { base: anchored });
+export const positioner = Recipe.make(parts.positioner, { base: anchored });
 
 /**
  * The raised card: as wide as its content, 20rem at most. It fades and grows from the link and
  * leaves faster.
  */
-export const card = Recipe.make(floating, {
+export const card = Recipe.make(parts.card, {
   base: Look.merge(surface.raised, popup.panel, origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
@@ -72,12 +93,12 @@ export const card = Recipe.make(floating, {
  * A diamond on the card's edge that points at the link. effect/ui/kit writes its `left` while
  * the card is above or below the link, and its `top` while it is beside it: a recipe a contract.
  */
-export const arrowBlock = Recipe.make(arrowed.block, {
+export const arrowBlock = Recipe.make(parts.arrowBlock, {
   base: popup.arrow,
   variants: { side: arrows.block },
 });
 
-export const arrowInline = Recipe.make(arrowed.inline, {
+export const arrowInline = Recipe.make(parts.arrowInline, {
   base: popup.arrow,
   variants: { side: arrows.inline },
 });

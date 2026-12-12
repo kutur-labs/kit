@@ -26,12 +26,17 @@ const other = Token.vars("partTestOther", { base: "#000" });
 
 const facts = Part.facts({ states: { open: true }, writes: ["translate"] });
 
-const ringed = Part.make(facts, { deny: ["boxShadow"], tokens: [tone], pseudos: ["::before"] });
+const ringed = Part.make("ringed", facts, {
+  deny: ["boxShadow"],
+  tokens: [tone],
+  pseudos: ["::before"],
+});
 
-const narrow = Part.make(facts, { allow: ["color", "paddingInline"] });
+const narrow = Part.make("narrow", facts, { allow: ["color", "paddingInline"] });
 
-const recipeOf = <R extends Part.Rule>(part: Part.Part<"open", "translate", R>) =>
-  Recipe.make(part, { base: Look.make({ color: "#000001", boxShadow: "none" }) });
+const recipeOf = <K extends string, R extends Part.Rule>(
+  part: Part.Part<K, "open", "translate", R>,
+) => Recipe.make(part, { base: Look.make({ color: "#000001", boxShadow: "none" }) });
 
 const override = (part: Part.Any, look: Look.Any): string =>
   String(untyped(Part.override)(part, look));
@@ -157,8 +162,8 @@ describe("Part.override", () => {
 describe("Part.make with no options", () => {
   // Neither `deny` nor `allow` is every key, and no group: the options object adds nothing.
   it("is the contract of an empty options object", () => {
-    const bare = Part.make(facts);
-    const empty = Part.make(facts, {});
+    const bare = Part.make("bare", facts);
+    const empty = Part.make("empty", facts, {});
     const ink = Look.make({ color: "#000004", boxShadow: "none" });
 
     expect(String(override(bare, ink))).toBe(String(override(empty, ink)));
@@ -168,7 +173,7 @@ describe("Part.make with no options", () => {
 describe("a contract at runtime", () => {
   // An override made for a looser contract, given to a stricter one: what a cast lets through
   // the types, and what a library compiled by another build could hold.
-  const loose = Part.make(facts, {});
+  const loose = Part.make("loose", facts, {});
   const shadow = override(loose, Look.make({ boxShadow: "none" }));
   const ink = override(loose, Look.make({ color: "#000003" }));
 
@@ -233,7 +238,8 @@ describe("Part.narrow and Override.compose", () => {
   // The types of `Override.compose` refuse two overrides that set one key. Where they were
   // widened, `Drawing.make` refuses the joined override where it is drawn.
   it("refuses, where it is drawn, an override that sets one key twice", () => {
-    const faint = Part.override(ringed, Look.make({ opacity: 0.5 }));
+    // Made for the narrowed contract, as a caller's override `Override.compose` takes is.
+    const faint = Part.override(narrowed, Look.make({ opacity: 0.5 }));
     const fainter = Part.override(ringed, Look.make({ opacity: 0.25 }));
     const before = Part.override(ringed, Look.make({ "::before": { opacity: 0.25 } }));
     const compose = untyped(Override.compose);
@@ -274,33 +280,50 @@ describe("Part.make and Part.facts refuse", () => {
   it.each([
     [
       "both deny and allow",
-      () => make(facts, { deny: ["color"], allow: ["color"] }),
+      () => make("k", facts, { deny: ["color"], allow: ["color"] }),
       "InvalidValue Part.make: deny and allow is not taken. A contract is made with one of the two.",
     ],
     [
       "a group in deny",
-      () => make(facts, { deny: ["paddingInline"] }),
+      () => make("k", facts, { deny: ["paddingInline"] }),
       'InvalidValue Part.make: "paddingInline" is not taken. It takes longhands: the keys a look sets, groups left out.',
     ],
     [
       "a key the part writes, in allow",
-      () => make(facts, { allow: ["translate"] }),
+      () => make("k", facts, { allow: ["translate"] }),
       'InvalidValue Part.make: "translate" is not taken. The part writes translate inline, so no class can set it.',
     ],
     [
       "animationName in allow",
-      () => make(facts, { allow: ["animationName"] }),
+      () => make("k", facts, { allow: ["animationName"] }),
       'InvalidValue Part.make: "animationName" is not taken. A contract allows no animationName: an animation beats every declaration.',
     ],
     [
       "a token group given by name",
-      () => make(facts, { tokens: ["partTestTone"] }),
+      () => make("k", facts, { tokens: ["partTestTone"] }),
       'InvalidValue Part.make: "partTestTone" is not taken. tokens takes the groups themselves, as Token.vars made them.',
     ],
     [
       "what is no facts",
-      () => make({}, {}),
+      () => make("k", {}, {}),
       "InvalidValue Part.make: an object of no key is not taken. It takes the facts of a part: Part.facts({...}) or Part.noFacts.",
+    ],
+    // The key holds an override to its component: one left out, empty or past 256 characters is
+    // what a cast gives where the types ask for a literal.
+    [
+      "a contract with no key",
+      () => make(facts, {}),
+      `InvalidValue Part.make: an object with the keys ~strict-css/Part/Facts, vars, states is not taken. Its first argument is the contract's key, a string of 1 to 256 characters that names the component's element: Part.make("app/Button", facts, options).`,
+    ],
+    [
+      "an empty key",
+      () => make("", facts, {}),
+      `InvalidValue Part.make: "" is not taken. Its first argument is the contract's key, a string of 1 to 256 characters that names the component's element: Part.make("app/Button", facts, options).`,
+    ],
+    [
+      "a key of 257 characters",
+      () => make("k".repeat(257), facts, {}),
+      `InvalidValue Part.make: "${"k".repeat(257)}" is not taken. Its first argument is the contract's key, a string of 1 to 256 characters that names the component's element: Part.make("app/Button", facts, options).`,
     ],
   ])("%s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);
@@ -322,7 +345,7 @@ describe("Part.make and Part.facts refuse", () => {
 // types): what a look behind a cast meets when the style module runs.
 describe("a part's state that shadows a condition", () => {
   const stepperFacts = Part.facts({ states: { disabled: true } });
-  const stepper = Part.make(stepperFacts);
+  const stepper = Part.make("stepper", stepperFacts);
   const make = untyped(Recipe.make);
 
   // A browser draws only a color on a visited link, so a look reads :visited by its color.
@@ -376,7 +399,7 @@ describe("a part's state that shadows a condition", () => {
     ).toBe("nothing");
     expect(
       thrown(() =>
-        make(Part.make(Part.facts({ states: { selected: true } })), {
+        make(Part.make("part", Part.facts({ states: { selected: true } })), {
           base: reading(Cond.disabled),
         }),
       ),
@@ -385,7 +408,7 @@ describe("a part's state that shadows a condition", () => {
   });
 
   it("spells a state in kebab case as a key in brackets", () => {
-    const field = Part.make(Part.facts({ states: { "read-only": true } }));
+    const field = Part.make("field", Part.facts({ states: { "read-only": true } }));
 
     expect(thrown(() => make(field, { base: reading(Cond.readOnly) }))).toBe(
       'InvalidValue Recipe.make: base: a look that reads :read-only is not taken. This part marks "read-only" itself as facts.states["read-only"] (data-read-only), which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.',
@@ -394,8 +417,8 @@ describe("a part's state that shadows a condition", () => {
 
   // effect/ui/kit writes data-readonly (NumberField, Select) and data-closed beside data-open.
   it("refuses a condition by the spelling a headless kit writes: readonly, closed", () => {
-    const readonly = Part.make(Part.facts({ states: { readonly: true } }));
-    const closed = Part.make(Part.facts({ states: { closed: true } }));
+    const readonly = Part.make("readonly", Part.facts({ states: { readonly: true } }));
+    const closed = Part.make("closed", Part.facts({ states: { closed: true } }));
 
     expect(said(() => make(readonly, { base: reading(Cond.readOnly) }))).toContain(
       'This part marks "readonly" itself as facts.states.readonly (data-readonly), which holds where the part makes the value read only',
@@ -411,7 +434,7 @@ describe("a part's state that shadows a condition", () => {
     const rowFacts = Part.facts({ states: { disabled: true, selected: true } });
     const row = Cond.mark("shadowRunRow", rowFacts);
     const plainRow = Cond.mark("shadowRunPlainRow");
-    const disabledRow = Part.make(rowFacts);
+    const disabledRow = Part.make("disabledRow", rowFacts);
     // A condition is text: the types hold its arguments, and the run holds the text again.
     const within = untyped(Cond.within);
     const has = untyped(Cond.has);
@@ -454,7 +477,7 @@ describe("a part's state that shadows a condition", () => {
       expect(thrown(() => make(disabledRow, { base: Look.make({ mark: row }) }))).toBe("nothing");
       expect(
         thrown(() =>
-          make(Part.make(Part.facts({ states: { selected: true, active: true } })), {
+          make(Part.make("part", Part.facts({ states: { selected: true, active: true } })), {
             base: Look.make({ mark: plainRow }),
           }),
         ),
@@ -465,8 +488,8 @@ describe("a part's state that shadows a condition", () => {
     // drew one mark, which had to promise each part's shadowing states exactly. It promises the
     // states of both, and its readers are refused each condition they shadow.
     it("takes one mark of the states of two parts on each, and holds its readers to all", () => {
-      const field = Part.make(Part.facts({ states: { disabled: true, readonly: true } }));
-      const select = Part.make(Part.facts({ states: { disabled: true, open: true } }));
+      const field = Part.make("field", Part.facts({ states: { disabled: true, readonly: true } }));
+      const select = Part.make("select", Part.facts({ states: { disabled: true, open: true } }));
 
       const control = Cond.mark(
         "shadowRunControl",
@@ -503,7 +526,7 @@ describe("a part's state that shadows a condition", () => {
     it("refuses a mark that promises a fact the part does not write, by the mark", () => {
       expect(
         thrown(() =>
-          make(Part.make(Part.facts({ states: { selected: true } })), {
+          make(Part.make("part", Part.facts({ states: { selected: true } })), {
             base: untyped(Look.make)({
               mark: Cond.mark(
                 "shadowRunOption",
@@ -520,7 +543,7 @@ describe("a part's state that shadows a condition", () => {
 
   // Round clash1: the conditions an author gives Motion are read as a look's own branches.
   it("refuses animations and transitions by a condition the part's state shadows", () => {
-    const panel = Part.make(Part.facts({ states: { open: true } }));
+    const panel = Part.make("panel", Part.facts({ states: { open: true } }));
     const fade = Motion.keyframes({ from: { opacity: 0 } });
 
     for (const look of [
@@ -546,19 +569,22 @@ describe("a part's state that shadows a condition", () => {
   // where :active is the pointer held down; its `focus-visible` and `hover` follow the keyboard
   // and the pointer as the pseudo-classes do, so the constructors that draw by them are taken.
   it("takes a state of interaction beside the pseudo-class of its name", () => {
-    const tab = Part.make(Part.facts({ states: { active: true }, focusable: true }));
+    const tab = Part.make("tab", Part.facts({ states: { active: true }, focusable: true }));
 
     expect(thrown(() => make(tab, { base: reading(Cond.active) }))).toBe("nothing");
     expect(
       thrown(() =>
-        make(Part.make(Part.facts({ states: { "focus-visible": true }, focusable: true })), {
-          base: Focus.ring({ color: "#0058c4", width: "2px", gap: "2px" }),
-        }),
+        make(
+          Part.make("part", Part.facts({ states: { "focus-visible": true }, focusable: true })),
+          {
+            base: Focus.ring({ color: "#0058c4", width: "2px", gap: "2px" }),
+          },
+        ),
       ),
     ).toBe("nothing");
     expect(
       thrown(() =>
-        make(Part.make(Part.facts({ states: { hover: true } })), {
+        make(Part.make("part", Part.facts({ states: { hover: true } })), {
           base: Reveal.onHover(Look.make({ opacity: 0 }), {
             focus: Cond.focusWithin,
             touch: "shown",
@@ -612,7 +638,7 @@ describe("a part's state that shadows a condition", () => {
     cond === "[hidden]" ? "hidden" : (/^:([a-z-]+)/.exec(cond)?.[1] ?? "");
 
   it.each([...meant])("a state named like %s shadows it", (cond) => {
-    const part = Part.make(untyped(Part.facts)({ states: { [named(cond)]: true } }));
+    const part = Part.make("part", untyped(Part.facts)({ states: { [named(cond)]: true } }));
 
     expect(said(() => make(part, { base: reading(cond) }))).toContain(
       `This part marks "${named(cond)}" itself as`,
@@ -622,7 +648,7 @@ describe("a part's state that shadows a condition", () => {
   it.each(pseudoClasses.filter((cond) => !meant.has(cond) && !owned.has(cond)))(
     "a state named like %s leaves it to the element",
     (cond) => {
-      const part = Part.make(untyped(Part.facts)({ states: { [named(cond)]: true } }));
+      const part = Part.make("part", untyped(Part.facts)({ states: { [named(cond)]: true } }));
 
       expect(thrown(() => make(part, { base: reading(cond) }))).toBe("nothing");
     },

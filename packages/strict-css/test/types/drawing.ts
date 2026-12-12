@@ -21,13 +21,13 @@ const facts = Part.facts({
   vars: { thumbLength: "length" },
 });
 
-const thumb = Recipe.make(Part.make(facts, {}), {
+const thumb = Recipe.make(Part.make("thumb", facts, {}), {
   base: Look.make({ color: "#000022" }),
   variants: { large: Recipe.flag(Look.make({ gap: "3px" })) },
   dynamic: { share },
 });
 
-const plain = Recipe.make(Part.make(Part.noFacts, {}), {
+const plain = Recipe.make(Part.make("plain", Part.noFacts, {}), {
   base: Look.empty,
   variants: {
     tone: Recipe.withDefault({ quiet: Look.empty, loud: Look.make({ gap: "1px" }) }, "quiet"),

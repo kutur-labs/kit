@@ -1,9 +1,10 @@
-import { free, page } from "@kutur-kit/effect-ui/looks";
+import { page, themes } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's theme, as one recipe for `<html>`. Each variant sets one group
 // of @kutur-kit/effect-ui's knobs, so the four choices combine.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -34,7 +35,7 @@ const roomy = Token.theme(scale, { density: 1.125 });
  * picked themes. The server renders it, so the first paint has it, and the top layer inherits
  * it. The package's defaults need no theme.
  */
-export const html = Recipe.make(free, {
+export const html = Recipe.make(Part.make("gallery/html", Part.noFacts, { tokens: themes }), {
   base: Look.merge(
     page.root,
     // The gallery's own typefaces, which src/styles.css loads.

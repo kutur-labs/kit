@@ -1,4 +1,4 @@
-import { corner, free, surface } from "@kutur-kit/effect-ui/looks";
+import { corner, surface, themes } from "@kutur-kit/effect-ui/looks";
 import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Accordion, Avatar, Collapsible, Meter, Progress, ScrollArea,
 // Separator, Slider, Toggle, ToggleGroup, Toolbar and VirtualList lay their demos out with, and the
@@ -180,7 +180,7 @@ export const separators = {
 // --- Toggle ------------------------------------------------------------------------------------
 
 /** A sentence the toggles of the page set in bold and in italic. */
-export const sample = Recipe.make(free, {
+export const sample = Recipe.make(Part.make("gallery/sample", Part.noFacts, { tokens: themes }), {
   base: Look.make({
     marginBlock: 0,
     marginInline: 0,
@@ -210,7 +210,7 @@ export const toggleGroups = { column: centred, sample: note, rows: centred };
 // --- Toolbar -----------------------------------------------------------------------------------
 
 /** A line of the editor, in the weight and the alignment its toolbar sets. */
-export const line = Recipe.make(free, {
+export const line = Recipe.make(Part.make("gallery/line", Part.noFacts, { tokens: themes }), {
   base: Look.make({
     marginBlock: 0,
     marginInline: 0,

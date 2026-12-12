@@ -155,7 +155,10 @@ Token.theme(ground, { fill: "#000000" });
 // A surface is a look: it merges, and Look.omit takes its statement out for an override.
 const surfaced = Look.merge(raised, Look.make({ paddingInline: "1rem" }));
 
-Part.override(Part.make(Part.noFacts, { tokens: [ground] }), Look.omit(surfaced, ["surface"]));
+Part.override(
+  Part.make("part", Part.noFacts, { tokens: [ground] }),
+  Look.omit(surfaced, ["surface"]),
+);
 
 // --- A placeholder ---------------------------------------------------------------------------------
 
@@ -179,7 +182,7 @@ Style.on(h, "input", bare);
 // @ts-expect-error -- a textarea whose placeholder is the engine's grey
 Style.on(h, "textarea", bare);
 
-const part = Part.make(Part.noFacts);
+const part = Part.make("part", Part.noFacts);
 
 Style.on(h, "input", Recipe.make(part, { base: field }));
 

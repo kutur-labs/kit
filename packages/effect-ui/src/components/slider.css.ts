@@ -10,7 +10,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 
 import { rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { disabled, field, free, sizes, themes, tones } from "../design/looks.css.ts";
+import { disabled, field, sizes, themes, tones } from "../design/looks.css.ts";
 import {
   box,
   color,
@@ -53,8 +53,8 @@ const counted = [
   "translate",
 ] as const;
 
-const parts = {
-  control: Part.make(Part.noFacts, {
+export const parts = {
+  control: Part.make("@kutur-kit/effect-ui/Slider.control", Part.noFacts, {
     deny: [
       "marginBlockStart",
       "marginBlockEnd",
@@ -64,7 +64,7 @@ const parts = {
     ],
     tokens: themes,
   }),
-  track: Part.make(Part.noFacts, {
+  track: Part.make("@kutur-kit/effect-ui/Slider.track", Part.noFacts, {
     deny: [
       "marginBlockStart",
       "marginBlockEnd",
@@ -77,15 +77,18 @@ const parts = {
     ],
     tokens: themes,
   }),
-  indicator: Part.make(Facts.slider.indicator, {
+  indicator: Part.make("@kutur-kit/effect-ui/Slider.indicator", Facts.slider.indicator, {
     deny: [...counted, "inlineSize", "blockSize"],
     tokens: themes,
   }),
   // Its shadow holds its edge and its focus ring.
-  thumb: Part.make(Facts.slider.thumb, {
+  thumb: Part.make("@kutur-kit/effect-ui/Slider.thumb", Facts.slider.thumb, {
     deny: [...counted, "boxShadow", "position"],
     tokens: [...themes, layers],
   }),
+  root: Part.make("@kutur-kit/effect-ui/Slider.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/effect-ui/Slider.label", Part.noFacts, { tokens: themes }),
+  value: Part.make("@kutur-kit/effect-ui/Slider.value", Part.noFacts, { tokens: themes }),
 };
 
 const orientation = Recipe.literals(["horizontal", "vertical"]);
@@ -93,7 +96,7 @@ const orientation = Recipe.literals(["horizontal", "vertical"]);
 // --- Root, label and value ---------------------------------------------------------------------
 
 /** The label at the start and the value at the end, over the control. */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({
     display: "grid",
     gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr"), "auto"]),
@@ -126,13 +129,13 @@ export const root = Recipe.make(free, {
 });
 
 /** What names the slider, over the control at its start: where the thumb lies at the least value. */
-export const label = Recipe.make(free, { base: field.label });
+export const label = Recipe.make(parts.label, { base: field.label });
 
 /**
  * The value's text, at the end of the label's line: quiet by its weight and its color, and its
  * end where the track's is. Its digits keep one width, so it does not shake as the value moves.
  */
-export const value = Recipe.make(free, {
+export const value = Recipe.make(parts.value, {
   base: Look.make({
     gridColumnStart: 2,
     paddingInline: size.cap,

@@ -150,9 +150,9 @@ const faint = Look.make({ color: "#eeeeee", contrast: Contrast.inactive });
 Style.on(h, "div", faint);
 
 // @ts-expect-error -- a recipe's base is drawn at rest
-Recipe.make(Part.make(Part.noFacts), { base: faint });
+Recipe.make(Part.make("part", Part.noFacts), { base: faint });
 
-Recipe.make(Part.make(Part.noFacts), {
+Recipe.make(Part.make("part", Part.noFacts), {
   base: Look.make({ color: "#171717" }),
   variants: { off: Recipe.flag(faint) },
 });
@@ -263,7 +263,7 @@ Look.merge(
 // The types read the base under each case, and two variants' cases together, as Look.merge reads
 // two looks: the build alone refused these before.
 
-const decorPart = Part.make(Part.noFacts);
+const decorPart = Part.make("decorPart", Part.noFacts);
 
 const sale = Css.content([Css.str("Sale")], { alt: "Sale" });
 

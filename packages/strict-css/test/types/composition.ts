@@ -133,7 +133,7 @@ Style.on(h, "div", filled, { props: { percent: 40 } });
 // The head takes a recipe the same way. `<html>`'s paints the app's ground and sets no size.
 const headGround = Surface.ground("compositionHead", { fill: "#ffffff", ink: "#171717" });
 
-const page = Recipe.make(Part.make(Part.noFacts), {
+const page = Recipe.make(Part.make("page", Part.noFacts), {
   base: Look.merge(Surface.page(headGround), Look.make({ scrollbarGutter: "stable" })),
   variants: {
     density: Recipe.withDefault(
@@ -318,7 +318,7 @@ Style.htmlClass(printed);
 // @ts-expect-error -- a root larger than the user's size changes what rem means too
 Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "112.5%" })));
 
-const sizedPage = Recipe.make(Part.make(Part.noFacts), {
+const sizedPage = Recipe.make(Part.make("sizedPage", Part.noFacts), {
   base: Surface.page(headGround),
   variants: { big: Recipe.flag(Look.make({ fontSize: size("18px") })) },
 });
@@ -335,7 +335,7 @@ Style.bodyClass(
 // @ts-expect-error -- no ground on <html>
 Style.htmlClass(Look.make({ scrollbarGutter: "stable" }));
 
-const groundedSometimes = Recipe.make(Part.make(Part.noFacts), {
+const groundedSometimes = Recipe.make(Part.make("groundedSometimes", Part.noFacts), {
   base: Look.make({ scrollbarGutter: "stable" }),
   variants: { framed: Recipe.flag(Surface.page(headGround)) },
 });
@@ -356,7 +356,7 @@ const htmlNight = Surface.make(htmlGround, {
   scheme: "dark",
 });
 
-const htmlRecipe = Recipe.make(Part.make(Part.noFacts), {
+const htmlRecipe = Recipe.make(Part.make("htmlRecipe", Part.noFacts), {
   base: Surface.page(htmlGround),
   variants: {
     scheme: Recipe.withDefault(
@@ -366,7 +366,7 @@ const htmlRecipe = Recipe.make(Part.make(Part.noFacts), {
   },
 });
 
-const htmlSurfaced = Recipe.make(Part.make(Part.noFacts), {
+const htmlSurfaced = Recipe.make(Part.make("htmlSurfaced", Part.noFacts), {
   base: Surface.page(htmlGround),
   variants: { scheme: Recipe.withDefault({ system: Look.empty, dark: htmlNight }, "system") },
 });

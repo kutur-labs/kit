@@ -11,7 +11,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 
 import { reduced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { edge, focus, popup, ringed, surface, themes } from "../design/looks.css.ts";
+import { edge, focus, popup, surface, themes } from "../design/looks.css.ts";
 import {
   color,
   font,
@@ -23,17 +23,21 @@ import {
   time,
   type,
 } from "../design/tokens.css.ts";
+import { parts as buttonParts } from "./button.css.ts";
 
-const parts = {
+export const parts = {
   // The region's shadow holds its focus ring.
-  viewport: Part.make(Facts.toast.viewport, { deny: ["boxShadow"], tokens: [...themes, layers] }),
+  viewport: Part.make("@kutur-kit/effect-ui/Toast.viewport", Facts.toast.viewport, {
+    deny: ["boxShadow"],
+    tokens: [...themes, layers],
+  }),
   // A toast lies where the stack puts it, and its shadow holds its focus ring.
-  root: Part.make(Facts.toast.root, {
+  root: Part.make("@kutur-kit/effect-ui/Toast.root", Facts.toast.root, {
     deny: ["boxShadow", "translate", "scale", "position"],
     tokens: [...themes, layers],
   }),
-  content: Part.make(Facts.toast.content, { tokens: themes }),
-  text: Part.make(Part.noFacts, { tokens: themes }),
+  content: Part.make("@kutur-kit/effect-ui/Toast.content", Facts.toast.content, { tokens: themes }),
+  text: Part.make("@kutur-kit/effect-ui/Toast.text", Part.noFacts, { tokens: themes }),
 };
 
 const stacked = Facts.toast.root.vars;
@@ -225,12 +229,12 @@ const third = Look.make({ gridColumnStart: 3, gridRowStart: 1 });
 
 /** The place of a toast's own action, an override of a `Button`: beside the text. */
 export const action = {
-  line: Part.override(ringed, second),
-  tall: Part.override(ringed, Look.merge(second, tall)),
+  line: Part.override(buttonParts.button, second),
+  tall: Part.override(buttonParts.button, Look.merge(second, tall)),
 };
 
 /** The place of a toast's close button, an override of a `Button`: at the toast's end. */
 export const close = {
-  line: Part.override(ringed, third),
-  tall: Part.override(ringed, Look.merge(third, tall)),
+  line: Part.override(buttonParts.button, third),
+  tall: Part.override(buttonParts.button, Look.merge(third, tall)),
 };

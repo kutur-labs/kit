@@ -1,6 +1,7 @@
 // A style module: everything a Toggle can be drawn with, as one recipe. A button that stays
 // pressed, with the variant, tone and size every pressable control takes.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import {
@@ -9,18 +10,26 @@ import {
   disabled,
   fills,
   focus,
-  ringed,
+  layered,
   sizes,
   toggled,
   tones,
 } from "../design/looks.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  toggle: Part.make("@kutur-kit/effect-ui/Toggle", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+};
 
 /**
  * A toggle: a `Button` of the same variant, tone and size, which keeps a deeper tint while
  * pressed. Its shadow holds its focus ring, so an override themes `layers` and sets no
  * `boxShadow`.
  */
-export const toggle = Recipe.make(ringed, {
+export const toggle = Recipe.make(parts.toggle, {
   base: Look.merge(focus.ring, control.base),
   variants: {
     /**

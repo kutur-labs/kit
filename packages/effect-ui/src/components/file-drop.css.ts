@@ -1,16 +1,22 @@
 // A style module: the zone of a FileDrop. A well with a dashed edge that centres what it holds.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { corner, free, surfaces, tones } from "../design/looks.css.ts";
+import { corner, surfaces, themes, tones } from "../design/looks.css.ts";
 import { color, device, font, space, textSize, type } from "../design/tokens.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/FileDrop.root", Part.noFacts, { tokens: themes }),
+};
 
 /**
  * A dashed edge says files may be dropped here, where a solid one, or a shadow, says a surface.
  * It is the one border of the package, so it is a real one, which forced colors keep. The zone
  * sets the type of what it holds: the size of a control's text, quiet by weight and color.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.merge(
     surfaces.subtle,
     corner.card,

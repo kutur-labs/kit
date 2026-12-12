@@ -14,7 +14,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { focused, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { control, corner, focus, free, themes, tones } from "../design/looks.css.ts";
+import { control, corner, focus, themes, tones } from "../design/looks.css.ts";
 import {
   box,
   color,
@@ -29,9 +29,17 @@ import {
 } from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
 
-const parts = {
+export const parts = {
   // A day's shadow holds its focus ring.
-  day: Part.make(Facts.day, { deny: ["boxShadow"], tokens: [...themes, layers] }),
+  day: Part.make("@kutur-kit/effect-ui/Calendar.day", Facts.day, {
+    deny: ["boxShadow"],
+    tokens: [...themes, layers],
+  }),
+  root: Part.make("@kutur-kit/effect-ui/Calendar.root", Part.noFacts, { tokens: themes }),
+  heading: Part.make("@kutur-kit/effect-ui/Calendar.heading", Part.noFacts, { tokens: themes }),
+  grid: Part.make("@kutur-kit/effect-ui/Calendar.grid", Part.noFacts, { tokens: themes }),
+  weekday: Part.make("@kutur-kit/effect-ui/Calendar.weekday", Part.noFacts, { tokens: themes }),
+  cell: Part.make("@kutur-kit/effect-ui/Calendar.cell", Part.noFacts, { tokens: themes }),
 };
 
 const is = Facts.day.states;
@@ -40,7 +48,7 @@ const is = Facts.day.states;
  * The months side by side and as wide as they are, under each other where the line has no room
  * for the next. The gap between two is wider than a day's, so each grid reads as its own month.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({
     display: "flex",
     flexWrap: "wrap",
@@ -79,7 +87,7 @@ export const month = Look.make({
  * Usually an `<h2>`, whose margin and size the browser sets. One line, so the arrows stay put as
  * the month's name changes length.
  */
-export const heading = Recipe.make(free, {
+export const heading = Recipe.make(parts.heading, {
   base: Look.make({
     gridColumnStart: 2,
     gridRowStart: 1,
@@ -125,7 +133,7 @@ export const arrow = Look.make({ display: "block", rotate: { [rtl]: "180deg" } }
  * Seven columns of one width, whatever the days hold. Weeks stand 2px apart, so the bands of a
  * range on two weeks read as two.
  */
-export const grid = Recipe.make(free, {
+export const grid = Recipe.make(parts.grid, {
   base: Look.make({
     gridColumnStart: 1,
     gridColumnEnd: -1,
@@ -139,7 +147,7 @@ export const grid = Recipe.make(free, {
 });
 
 /** A day's name, quiet by its weight and color at the size of the days. */
-export const weekday = Recipe.make(free, {
+export const weekday = Recipe.make(parts.weekday, {
   base: Look.make({
     paddingBlockStart: 0,
     paddingBlockEnd: space.x1,
@@ -152,7 +160,7 @@ export const weekday = Recipe.make(free, {
   }),
 });
 
-export const cell = Recipe.make(free, {
+export const cell = Recipe.make(parts.cell, {
   base: Look.make({ paddingBlock: 0, paddingInline: 0, textAlign: "center" }),
 });
 

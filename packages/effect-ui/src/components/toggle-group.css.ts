@@ -7,7 +7,7 @@ import {
   control,
   disabled,
   focus,
-  ringed,
+  layered,
   segmentCaps,
   segments,
   sizes,
@@ -15,9 +15,16 @@ import {
   tones,
 } from "../design/looks.css.ts";
 
-const parts = {
+export const parts = {
   // The well's shadow is its edge.
-  root: Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: themes }),
+  root: Part.make("@kutur-kit/effect-ui/ToggleGroup.root", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: themes,
+  }),
+  item: Part.make("@kutur-kit/effect-ui/ToggleGroup.item", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
 };
 
 /**
@@ -41,7 +48,7 @@ export const root = Recipe.make(parts.root, {
  * while it is, as an outlined control stands on the page. Its focus ring is drawn inside it,
  * where the next segment would cover one outside.
  */
-export const item = Recipe.make(ringed, {
+export const item = Recipe.make(parts.item, {
   base: Look.replace(Look.merge(focus.ring, control.base), Look.merge(segments.item, focus.inset)),
   variants: {
     /** `neutral` (default), or the tone a pressed item's label takes. */

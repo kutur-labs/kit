@@ -54,7 +54,7 @@ Style.on(h, "path", red).attr("href", "x");
 Style.on(Style.on(h, "svg", red), red, {});
 
 // A contract made with `allow` takes a group as its longhands, and a pseudo-element.
-const narrow = Part.make(Part.noFacts, {
+const narrow = Part.make("narrow", Part.noFacts, {
   allow: ["color", "paddingInline"],
   pseudos: ["::before"],
 });
@@ -119,7 +119,7 @@ export const counted = Css.steps(Css.number(share, { min: 1, whole: true }));
 // A list shared by several contracts is declared `as const`: its members are then what it holds.
 const sharedDeny = ["boxShadow", "display"] as const;
 
-const shared = Part.make(Part.noFacts, { deny: sharedDeny });
+const shared = Part.make("shared", Part.noFacts, { deny: sharedDeny });
 
 // @ts-expect-error -- a key of the shared list is denied
 Part.override(shared, Look.make({ display: "none" }));
@@ -134,7 +134,7 @@ const spun = Part.facts({ vars: { angle: "angle" } });
 // part's alone. The angle's reads were dropped, and the look was drawn by any part.
 const swept = Surface.decor({ image: Css.linearGradient(spun.vars.angle, "#ff0000", "#0000ff") });
 
-const bare = Part.make(Part.noFacts, {});
+const bare = Part.make("bare", Part.noFacts, {});
 
 // @ts-expect-error -- the look reads a fact the part does not have
 Part.override(bare, swept);
@@ -142,7 +142,7 @@ Part.override(bare, swept);
 // @ts-expect-error -- the same, as a recipe's base
 Recipe.make(bare, { base: swept });
 
-export const sweptByItsPart = Recipe.make(Part.make(spun, {}), { base: swept });
+export const sweptByItsPart = Recipe.make(Part.make("sweptByItsPart", spun, {}), { base: swept });
 
 // A side and a written angle read nothing; the gradient carries its colors (`Css.TintRead`).
 holds<Equal<typeof toRight, Css.Value<"image", Css.TintRead>>>();
@@ -156,7 +156,7 @@ Cond.not(Cond.starting);
 
 export const unhovered = Cond.not(Cond.hover);
 
-const colored = Part.make(Part.noFacts, { allow: ["color"] });
+const colored = Part.make("colored", Part.noFacts, { allow: ["color"] });
 
 // @ts-expect-error -- an override that sets no key narrows nothing
 Part.narrow(colored, Part.override(colored, Look.empty));

@@ -215,7 +215,9 @@ describe("a highlight", () => {
 
   it("is left to no caller by a contract", () => {
     expect(
-      said(() => untyped(Part.make)(Part.noFacts, { deny: [], pseudos: ["::highlight(hit)"] })),
+      said(() =>
+        untyped(Part.make)("k", Part.noFacts, { deny: [], pseudos: ["::highlight(hit)"] }),
+      ),
     ).toMatch(/^Part\.make: "::highlight\(hit\)" is not taken\. It takes one of ::before, /);
   });
 });
@@ -533,7 +535,10 @@ describe("two languages", () => {
 
 describe("a contract's pseudo-elements", () => {
   it("leaves a caller one written with letters of its own", () => {
-    const contract = Part.make(Part.noFacts, { allow: [], pseudos: ["::scrollbar-thumb"] });
+    const contract = Part.make("contract", Part.noFacts, {
+      allow: [],
+      pseudos: ["::scrollbar-thumb"],
+    });
 
     expect(
       said(() =>

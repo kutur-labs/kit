@@ -11,7 +11,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { calm } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { choice, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
+import { choice, field, layered, sizes, themes } from "../design/looks.css.ts";
 import { moves, pill, time } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
@@ -22,14 +22,21 @@ const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEven
 // A control that takes no input: WCAG 2.2 asks no ratio of it, and its opacity is read so.
 const inactive = Look.make({ contrast: Contrast.inactive });
 
-const parts = {
-  indicator: Part.make(Facts.radio.indicator, { tokens: themes }),
+export const parts = {
+  indicator: Part.make("@kutur-kit/effect-ui/RadioGroup.indicator", Facts.radio.indicator, {
+    tokens: themes,
+  }),
+  root: Part.make("@kutur-kit/effect-ui/RadioGroup.root", Part.noFacts, { tokens: themes }),
+  radio: Part.make("@kutur-kit/effect-ui/RadioGroup.radio", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
 };
 
 const { "starting-style": starting, "ending-style": ending } = Facts.radio.indicator.states;
 
 /** The radios, each in a `choice.row` with its label, one under the other. */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: choice.group,
   variants: {
     /** Left out, the size around the group, and `md` on a page. */
@@ -43,7 +50,7 @@ export const root = Recipe.make(free, {
  * A ring, the line square: a field's fill in a hairline at rest, the accent while picked. Its
  * shadow holds its focus ring, so an override sets no `boxShadow`.
  */
-export const radio = Recipe.make(ringed, {
+export const radio = Recipe.make(parts.radio, {
   base: choice.round,
   variants: {
     /** Picked. */

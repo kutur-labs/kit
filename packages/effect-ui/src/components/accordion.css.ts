@@ -8,30 +8,32 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import { disclosure, disclosurePanel, free, sizes, themes } from "../design/looks.css.ts";
+import { disclosure, disclosurePanel, sizes, themes } from "../design/looks.css.ts";
 import { color, space } from "../design/tokens.css.ts";
 
 export { icon, trigger } from "./collapsible.css.ts";
 
 const starting = Facts.accordionPanel.states["starting-style"];
 
-const parts = {
+export const parts = {
   // Its hairline says where an item ends: the widths that draw it are the recipe's.
-  item: Part.make(Part.noFacts, {
+  item: Part.make("@kutur-kit/effect-ui/Accordion.item", Part.noFacts, {
     deny: ["borderBlockStartWidth", "borderBlockEndWidth"],
     tokens: themes,
   }),
   // It clips and sizes itself while it moves.
-  panel: Part.make(Facts.accordionPanel, {
+  panel: Part.make("@kutur-kit/effect-ui/Accordion.panel", Facts.accordionPanel, {
     deny: ["overflowInline", "overflowBlock", "blockSize"],
     tokens: themes,
   }),
+  root: Part.make("@kutur-kit/effect-ui/Accordion.root", Part.noFacts, { tokens: themes }),
+  header: Part.make("@kutur-kit/effect-ui/Accordion.header", Part.noFacts, { tokens: themes }),
 };
 
 const orientation = Recipe.literals(["vertical", "horizontal"]);
 
 /** The items one under the other, or side by side, each as wide as its share. */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({ display: "grid", minInlineSize: 0 }),
   variants: {
     /** Every item's: the trigger's height and the panel's text. Left out, the size around it. */
@@ -71,7 +73,7 @@ export const item = Recipe.make(parts.item, {
  * The heading around the trigger. A heading's margins would part the items, and its own font
  * size would stand a line taller than the trigger in it.
  */
-export const header = Recipe.make(free, {
+export const header = Recipe.make(parts.header, {
   base: Look.make({
     display: "flex",
     marginBlock: 0,

@@ -8,15 +8,15 @@ import { arrows, free, motion, popup, positioned, surface, themes } from "../loo
 import { moves, time } from "../tokens.css.ts";
 
 const parts = {
-  backdrop: Part.make(Facts.backdrop, { tokens: themes }),
-  popup: Part.make(Facts.popup, { tokens: themes }),
+  backdrop: Part.make("backdrop", Facts.backdrop, { tokens: themes }),
+  popup: Part.make("popup", Facts.popup, { tokens: themes }),
   // One element, two sets of facts. Each contract denies the insets the other's facts write,
   // so the two allow a caller the same keys and one `style` option serves both.
-  arrowBlock: Part.make(Facts.arrow.block, {
+  arrowBlock: Part.make("Popover.arrow", Facts.arrow.block, {
     deny: ["display", "insetBlockStart", "insetBlockEnd"],
     tokens: themes,
   }),
-  arrowInline: Part.make(Facts.arrow.inline, {
+  arrowInline: Part.make("Popover.arrow", Facts.arrow.inline, {
     deny: ["display", "insetInlineStart", "insetInlineEnd"],
     tokens: themes,
   }),

@@ -30,7 +30,7 @@ import { adopt, compiledClasses, compiledSheets, store } from "./internal/regist
  * @since 0.1.0
  * @category models
  */
-export type Made = Look.Any | Recipe.Any | Part.Override<string, string>;
+export type Made = Look.Any | Recipe.Any | Part.Override<string, string, string>;
 
 // What a recipe holds besides its classes: its tables, their rows, and two expressions.
 type Held =

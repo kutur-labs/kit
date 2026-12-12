@@ -119,7 +119,7 @@ describe("Drawing.make", () => {
 
   const facts = Part.facts({ states: { selected: true }, writes: ["insetInlineStart"] });
 
-  const thumb = Recipe.make(Part.make(facts, {}), {
+  const thumb = Recipe.make(Part.make("thumb", facts, {}), {
     base: Look.make({ color: "#000021" }),
     variants: { large: Recipe.flag(Look.make({ gap: "3px" })) },
     dynamic: { share, turn },
@@ -242,7 +242,7 @@ describe("Drawing.make", () => {
 
 effectIt.effect("draws no class attribute for a recipe that draws nothing, in either binding", () =>
   Effect.gen(function* () {
-    const bare = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.empty });
+    const bare = Recipe.make(Part.make("bare", Part.noFacts, {}), { base: Look.empty });
     const page = yield* rendered((h) => Style.on(h, "div", bare));
 
     expect(Text.draw("div", bare, {})).toBe("<div></div>");

@@ -1,10 +1,11 @@
-import { field, free, sizes } from "@kutur-kit/effect-ui/looks";
+import { field, sizes, themes } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Calendar, RangeCalendar, DateField, TimeField and DatePicker
 // lay their demos out with.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 const narrow = Look.make({ inlineSize: "100%", maxInlineSize: "18rem" });
@@ -48,7 +49,10 @@ export const dates = {
  * The package's own stack of a label and a control around a date picker, at a size or at the one
  * around it.
  */
-export const pickerField = Recipe.make(free, {
-  base: field.root,
-  variants: { size: Recipe.optional(sizes) },
-});
+export const pickerField = Recipe.make(
+  Part.make("gallery/pickerField", Part.noFacts, { tokens: themes }),
+  {
+    base: field.root,
+    variants: { size: Recipe.optional(sizes) },
+  },
+);

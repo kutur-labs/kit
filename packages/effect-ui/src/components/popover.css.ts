@@ -5,24 +5,29 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import {
-  anchored,
-  arrowed,
-  arrows,
-  free,
-  motion,
-  origin,
-  popup,
-  positioned,
-  surface,
-  themes,
-} from "../design/looks.css.ts";
+import { anchored, arrows, motion, origin, popup, surface, themes } from "../design/looks.css.ts";
 import { ground } from "../design/tokens.css.ts";
 
-const parts = {
-  backdrop: Part.make(Facts.backdrop, { tokens: themes }),
+export const parts = {
+  backdrop: Part.make("@kutur-kit/effect-ui/Popover.backdrop", Facts.backdrop, { tokens: themes }),
   // It reads what its positioner writes, and a caller may set every property.
-  popup: Part.make(Facts.popoverPopup, { tokens: themes }),
+  popup: Part.make("@kutur-kit/effect-ui/Popover.popup", Facts.popoverPopup, { tokens: themes }),
+  positioner: Part.make("@kutur-kit/effect-ui/Popover.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  arrowBlock: Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.block, {
+    deny: ["display", "insetBlockStart", "insetBlockEnd"],
+    tokens: themes,
+  }),
+  arrowInline: Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.inline, {
+    deny: ["display", "insetInlineStart", "insetInlineEnd"],
+    tokens: themes,
+  }),
+  title: Part.make("@kutur-kit/effect-ui/Popover.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/effect-ui/Popover.description", Part.noFacts, {
+    tokens: themes,
+  }),
 };
 
 /**
@@ -35,7 +40,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
 });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
-export const positioner = Recipe.make(positioned, { base: anchored });
+export const positioner = Recipe.make(parts.positioner, { base: anchored });
 
 /**
  * The raised panel: as wide as its content, 20rem at most. It fades and grows from the trigger
@@ -60,18 +65,18 @@ export const panel = Recipe.make(parts.popup, {
  * effect/ui/kit writes the arrow's `left` while the popup is above or below its trigger, and
  * its `top` while it is beside it: a recipe a contract, each with the sides it is drawn on.
  */
-export const arrowBlock = Recipe.make(arrowed.block, {
+export const arrowBlock = Recipe.make(parts.arrowBlock, {
   base: popup.arrow,
   variants: { side: arrows.block },
 });
 
-export const arrowInline = Recipe.make(arrowed.inline, {
+export const arrowInline = Recipe.make(parts.arrowInline, {
   base: popup.arrow,
   variants: { side: arrows.inline },
 });
 
 /** The heading that names the popover: the size of its text, set off by weight. */
-export const title = Recipe.make(free, { base: popup.title });
+export const title = Recipe.make(parts.title, { base: popup.title });
 
 /** What describes the popover, quiet by weight and color. */
-export const description = Recipe.make(free, { base: popup.description });
+export const description = Recipe.make(parts.description, { base: popup.description });

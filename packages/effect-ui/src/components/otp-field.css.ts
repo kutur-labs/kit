@@ -6,16 +6,17 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { coarse } from "../design/conds.css.ts";
-import { disabled, field, free, sizes, themes } from "../design/looks.css.ts";
+import { disabled, field, sizes, themes } from "../design/looks.css.ts";
 import { box, layers, size, space } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // A slot's shadow holds its focus ring, and it has no inline padding: its character is in its
   // middle.
-  input: Part.make(Part.noFacts, {
+  input: Part.make("@kutur-kit/effect-ui/OtpField.input", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
+  root: Part.make("@kutur-kit/effect-ui/OtpField.root", Part.noFacts, { tokens: themes }),
 };
 
 // A slot's side: a control's height, and a finger's target with room for the corners under one.
@@ -26,7 +27,7 @@ const side = Css.max(size.height, Css.plus(size.target, space.x2));
  * where each keeps a whole target, they wrap. What effect/ui/kit adds after the slots takes no
  * room.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: Look.make({
     display: "flex",
     flexWrap: "wrap",

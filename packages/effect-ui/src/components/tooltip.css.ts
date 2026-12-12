@@ -12,7 +12,6 @@ import { squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
-  arrowed,
   arrows,
   edge,
   motion,
@@ -23,10 +22,10 @@ import {
 } from "../design/looks.css.ts";
 import { box, font, palette, radius, shadow, size, type } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // effect/ui/kit places the layer, and writes the `sideOffset` as its padding on the side that
   // faces the trigger. It stays shown for the label's exit, so its transition is its own too.
-  positioner: Part.make(Facts.positioner, {
+  positioner: Part.make("@kutur-kit/effect-ui/Tooltip.positioner", Facts.positioner, {
     deny: [
       "display",
       "paddingBlockStart",
@@ -39,7 +38,18 @@ const parts = {
     tokens: themes,
   }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat.
-  popup: Part.make(Part.noFacts, { deny: ["display"], tokens: themes }),
+  popup: Part.make("@kutur-kit/effect-ui/Tooltip.popup", Part.noFacts, {
+    deny: ["display"],
+    tokens: themes,
+  }),
+  arrowBlock: Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.block, {
+    deny: ["display", "insetBlockStart", "insetBlockEnd"],
+    tokens: themes,
+  }),
+  arrowInline: Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.inline, {
+    deny: ["display", "insetInlineStart", "insetInlineEnd"],
+    tokens: themes,
+  }),
 };
 
 /**
@@ -98,12 +108,12 @@ export const label = Recipe.make(parts.popup, {
 });
 
 /** A diamond on the label's edge that points at the trigger, in the label's fill. */
-export const arrowBlock = Recipe.make(arrowed.block, {
+export const arrowBlock = Recipe.make(parts.arrowBlock, {
   base: popups.arrow,
   variants: { side: arrows.block },
 });
 
-export const arrowInline = Recipe.make(arrowed.inline, {
+export const arrowInline = Recipe.make(parts.arrowInline, {
   base: popups.arrow,
   variants: { side: arrows.inline },
 });

@@ -5,7 +5,7 @@ import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 
-const part = Part.make(Part.noFacts, {});
+const part = Part.make("part", Part.noFacts, {});
 
 export const big = Recipe.make(part, {
   base: Look.make({ display: "flex", position: "relative" }),

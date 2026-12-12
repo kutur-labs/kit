@@ -26,7 +26,7 @@ import { hue } from "./tokens.css.js";
 
 const facts = Part.facts({ states: { on: true } });
 
-export const part = Part.make(facts, { deny: ["display"] });
+export const part = Part.make("part", facts, { deny: ["display"] });
 
 export const badge = Recipe.make(part, {
   base: Look.make({
@@ -113,5 +113,5 @@ export const tinted = Look.merge(
 export const moved = Part.override(part, Look.make({ opacity: 1 }));
 
 /** Made for a contract that allows display, which the library's refuses. */
-export const hidden = Part.override(Part.make(Part.noFacts, {}), Look.make({ display: "none" }));
+export const hidden = Part.override(Part.make("hidden", Part.noFacts, {}), Look.make({ display: "none" }));
 `;

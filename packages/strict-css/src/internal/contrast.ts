@@ -44,7 +44,8 @@ import {
 } from "./errors.ts";
 import { authorFrame } from "./frames.ts";
 import { shownToken } from "./group-id.ts";
-import { lookIn, overrideIn, stackOf } from "./look.ts";
+import { lookIn, overrideIn, placedAs, stackOf } from "./look.ts";
+import { keyOfPart } from "./part.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
 import { both, type Scheme, type Schemes } from "./schemes.ts";
@@ -75,6 +76,8 @@ export interface Drawable {
   readonly value?: object | undefined;
   /** A caller's override: its classes, which the audit's manifest names. */
   readonly override?: string | undefined;
+  /** For overrides joined to a recipe's rows: the recipe, which a sentence names after them. */
+  readonly over?: Drawable | undefined;
 }
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
@@ -301,30 +304,170 @@ const asOverride = (row: Row): Row => {
   return row;
 };
 
+// A caller's override read as an element of its own, over what an element lies on by default,
+// as its own fields draw it: a color, an opacity, a fill, a ring (round c1 C4: a color an
+// override set on a white surface was taken and drawn at 1.16:1). What the build reads of an
+// override of a key no recipe of the app has: it does not know where the override is drawn.
+const alone = (drawable: Drawable): Drawable => ({
+  ...drawable,
+  rows: (drawable.themes ?? []).map((row) => asOverride({ ...row })),
+  rowsOf: (keep: (id: string) => boolean) =>
+    (drawable.themes ?? []).map((row) =>
+      asOverride({
+        chosen: {},
+        slots: new Map([...row.slots].filter(([id]) => keep(id))),
+      }),
+    ),
+});
+
+// A field of an override laid over a row's: its branches after the row's, so that of the
+// branches that hold in a cell the override's is the last, which `pick` takes, as the override's
+// layer wins over the recipe's in the stylesheet wherever one of its rules applies.
+const laid = (under: Slot | undefined, over: Slot): Slot => {
+  if (under === undefined) return over;
+
+  const field: Field = {
+    branches: [...under.field.branches, ...over.field.branches],
+    reads: [...new Set([...under.field.reads, ...over.field.reads])],
+  };
+
+  placedAs(field, over.field);
+
+  return { ...over, field };
+};
+
+// A row with the slots of some overrides laid over its own.
+const rowUnder = (row: Row, overs: ReadonlyArray<ReadonlyMap<string, Slot>>): Row => {
+  const slots = new Map(row.slots);
+
+  for (const over of overs) {
+    for (const [id, slot] of over) slots.set(id, laid(slots.get(id), slot));
+  }
+
+  return { chosen: row.chosen, slots };
+};
+
+// The class keys an override sets: of each class, the letters before its id.
+const classKeys = (text: string): ReadonlyArray<string> =>
+  text.split(" ").flatMap((name) => /^O([A-Za-z]+)\d/.exec(name)?.[1] ?? []);
+
+// The sets of overrides a view can draw on one element of a key: each alone, and each made for a
+// contract `Part.narrow` made with every set of others of the key that set only keys the contract
+// narrowed and none in common, as `Override.compose(own, given)` joins a wrapper's own with a
+// caller's made for that contract (its types refuse any other `given`).
+const composable = (
+  store: Store,
+  overrides: ReadonlyArray<Drawable>,
+): ReadonlyArray<ReadonlyArray<Drawable>> =>
+  overrides.flatMap((given) => {
+    const narrowed = store.overrideNarrowed.get(given.override ?? "");
+
+    if (narrowed === undefined) return [[given]];
+
+    const owns = overrides.filter((other) => {
+      const keys = classKeys(other.override ?? "");
+
+      return other !== given && keys.length > 0 && keys.every((key) => narrowed.has(key));
+    });
+
+    const out: Array<ReadonlyArray<Drawable>> = [[given]];
+
+    const walk = (from: number, chosen: ReadonlyArray<Drawable>, taken: ReadonlySet<string>) => {
+      for (let index = from; index < owns.length; index++) {
+        const own = owns[index];
+
+        if (own === undefined) continue;
+
+        const keys = classKeys(own.override ?? "");
+
+        if (keys.some((key) => taken.has(key))) continue;
+
+        const grown = [...chosen, own];
+
+        out.push([...grown, given]);
+        walk(index + 1, grown, new Set([...taken, ...keys]));
+      }
+    };
+
+    walk(0, [], new Set());
+
+    return out;
+  });
+
 /**
- * S12, in part: a caller's override is read as an element of its own, over what an element
- * lies on by default, as its own fields draw it: a color, an opacity, a fill, a ring. A color an
- * override sets on a white surface was taken and drawn at 1.16:1 (round c1 C4). It is not joined
- * to the rows of the recipes of its contract: effect-ui's `free` contract is shared by 98
- * recipes, and the join refused combinations no app draws. Where it lies over a recipe's own
- * fill is a stated limit.
+ * S12: each exported override is read over every row of every recipe of the key of the
+ * contract it was made for, alone and with each other override of the key it can be composed
+ * with, as the element it is drawn on draws it: its fill under the recipe's text color, its color
+ * on the recipe's fill. The types pass an override only to a recipe of its key (`Part.Key`), so
+ * these are the elements an app can draw with it. An override of a key no recipe of the app has
+ * is read as an element of its own (`alone`).
  */
-export const withOverrides = (drawables: ReadonlyArray<Drawable>): ReadonlyArray<Drawable> =>
-  drawables.map((drawable) =>
-    drawable.themes === undefined || drawable.rows.length > 0
-      ? drawable
-      : {
-          ...drawable,
-          rows: drawable.themes.map((row) => asOverride({ ...row })),
-          rowsOf: (keep: (id: string) => boolean) =>
-            (drawable.themes ?? []).map((row) =>
-              asOverride({
-                chosen: {},
-                slots: new Map([...row.slots].filter(([id]) => keep(id))),
-              }),
-            ),
-        },
+export const withOverrides = (
+  store: Store,
+  drawables: ReadonlyArray<Drawable>,
+): ReadonlyArray<Drawable> => {
+  const recipesBy = new Map<string, Array<Drawable>>();
+
+  for (const drawable of drawables) {
+    const part = drawable.value === undefined ? undefined : recipeIn(drawable.value)?.part;
+    const key = part === undefined ? undefined : keyOfPart(part);
+
+    if (key !== undefined) recipesBy.set(key, [...(recipesBy.get(key) ?? []), drawable]);
+  }
+
+  const keysOf = (drawable: Drawable): ReadonlyArray<string> =>
+    drawable.override === undefined
+      ? []
+      : [...(store.overrideKeys.get(drawable.override) ?? [])].filter((key) => recipesBy.has(key));
+
+  const overridesBy = new Map<string, Array<Drawable>>();
+
+  for (const drawable of drawables) {
+    for (const key of keysOf(drawable)) {
+      overridesBy.set(key, [...(overridesBy.get(key) ?? []), drawable]);
+    }
+  }
+
+  const laidOver = [...overridesBy].flatMap(([key, overrides]) =>
+    composable(store, overrides).flatMap((set) =>
+      (recipesBy.get(key) ?? []).map((recipe): Drawable => {
+        const [first] = set;
+        const overs = set.map((each) => each.themes?.[0]?.slots ?? new Map<string, Slot>());
+
+        // A set read for some keys alone: one of its overrides that sets none of them changes
+        // no row the set's others do not, and is read without it.
+        const rowsFor = (rows: ReadonlyArray<Row>, keep: (id: string) => boolean) =>
+          overs.every((over) => [...over.keys()].some(keep))
+            ? rows.map((row) =>
+                rowUnder(
+                  row,
+                  overs.map((over) => new Map([...over].filter(([id]) => keep(id)))),
+                ),
+              )
+            : [];
+
+        return {
+          module: first?.module ?? recipe.module,
+          path: set.map((each) => each.path).join(" with "),
+          rows: rowsFor(recipe.rows, wanted),
+          rowsOf: (keep) => rowsFor(recipe.rowsOf(keep), keep),
+          over: recipe,
+        };
+      }),
+    ),
   );
+
+  return [
+    ...drawables.flatMap((drawable) =>
+      drawable.themes === undefined || drawable.rows.length > 0
+        ? [drawable]
+        : keysOf(drawable).length > 0
+          ? []
+          : [alone(drawable)],
+    ),
+    ...laidOver,
+  ];
+};
 
 // --- Cells -------------------------------------------------------------------------------------
 
@@ -4983,7 +5126,9 @@ const regionFaded = <A>(
 const opacityFramed: ReadonlyMap<string, string> = new Map([["opacity", "opacity"]]);
 
 export const nameOf = (element: Drawable, root: string): string =>
-  `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}`;
+  `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}${
+    element.over === undefined ? "" : ` over ${nameOf(element.over, root)}`
+  }`;
 
 const repainted = (app: App, element: Drawable, root: string): Draft | undefined => {
   const { surfaces } = app;

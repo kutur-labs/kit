@@ -24,22 +24,25 @@ const base = Look.merge(
   }),
 );
 
-const root = Part.make(facts, { deny: ["boxShadow"] });
+const root = Part.make("root", facts, { deny: ["boxShadow"] });
 
 /** A part's element: a look that reads the part's state. */
 export const card = Recipe.make(root, { base });
 
-/** The page's ground: the build reads an override's own colors over it (S12). */
+/** The page's ground, which the card lies on. */
 export const ground = Surface.ground("sealGround", { fill: "#ffffff", ink: "#171717" });
 
-/** An override the card's contract takes. */
-export const blue = Part.override(root, Look.make({ color: "#0000ff" }));
+/**
+ * An override the card's contract takes. It sets no color: the build reads it over the card's
+ * rows, and the card is a decor, which holds no text.
+ */
+export const blue = Part.override(root, Look.make({ zIndex: 1 }));
 
-/** Another of the same key. */
-export const ink = Part.override(root, Look.make({ color: "#800080" }));
+/** Another that sets the same key. */
+export const ink = Part.override(root, Look.make({ zIndex: 2 }));
 
 /** The same with a dynamic property, which is written to the inline style. */
-export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
+export const sized = Recipe.make(Part.make("sized", facts, { deny: ["boxShadow"] }), {
   base: Look.merge(base, Look.make({ inlineSize: percent })),
   dynamic: { percent },
 });
@@ -57,7 +60,7 @@ const thumbFacts = Part.facts({
 });
 
 /** A scrollbar's thumb: effect/ui/kit writes its length, and hides it until it is measured. */
-export const thumb = Recipe.make(Part.make(thumbFacts, {}), { base });
+export const thumb = Recipe.make(Part.make("thumb", thumbFacts, {}), { base });
 
 const trackFacts = Part.facts({
   writes: ["position", "touchAction", "userSelect"],
@@ -65,7 +68,7 @@ const trackFacts = Part.facts({
 });
 
 /** The scrollbar: effect/ui/kit places it along an edge of the root. */
-export const track = Recipe.make(Part.make(trackFacts, {}), {
+export const track = Recipe.make(Part.make("track", trackFacts, {}), {
   base: Look.make({ display: "flex" }),
 });
 
@@ -76,12 +79,12 @@ const scrollbarFacts = Part.facts({
 });
 
 /** A scrollbar whose look reads a state effect/ui/kit does not write. */
-export const selectable = Recipe.make(Part.make(scrollbarFacts, {}), { base });
+export const selectable = Recipe.make(Part.make("selectable", scrollbarFacts, {}), { base });
 
 const pressFacts = Part.facts({ states: { pressed: true } });
 
 /** A toggle's element: its look reads the state the toggle writes. */
-export const press = Recipe.make(Part.make(pressFacts, {}), {
+export const press = Recipe.make(Part.make("press", pressFacts, {}), {
   base: Look.merge(
     Surface.decor({ fill: "transparent" }),
     Look.make({

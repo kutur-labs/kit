@@ -18,9 +18,9 @@ const facts = Part.facts({
   states: { selected: true, side: ["top", "bottom"], "anchor-hidden": true },
 });
 
-const stated = Recipe.make(Part.make(facts, {}), { base: Look.empty });
+const stated = Recipe.make(Part.make("stated", facts, {}), { base: Look.empty });
 
-const free = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.empty });
+const free = Recipe.make(Part.make("free", Part.noFacts, {}), { base: Look.empty });
 
 const tab = Style.on(h, "div", stated);
 

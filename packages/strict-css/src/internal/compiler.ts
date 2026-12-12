@@ -482,7 +482,7 @@ export const appRefused = (
 ): Effect.Effect<ReadonlyArray<Contrasted | Owed>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-    const drawables = withOverrides(drawablesIn(compiled.modules));
+    const drawables = withOverrides(compiled.store, drawablesIn(compiled.modules));
     const root = rootOf(compiled);
     const definitions = [...compiled.store.definitions.values()].flat();
     const shown = yield* surfacesShown(definitions, root);

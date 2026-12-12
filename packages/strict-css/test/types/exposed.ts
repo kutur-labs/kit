@@ -97,13 +97,16 @@ export const free: Look.Free = inked;
 
 // --- What a recipe takes -------------------------------------------------------------------------
 
-const shut = Part.make(Part.noFacts, { deny: ["boxShadow"] });
+const shut = Part.make("shut", Part.noFacts, { deny: ["boxShadow"] });
 
-const granted = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: [open] });
+const granted = Part.make("granted", Part.noFacts, { deny: ["boxShadow"], tokens: [open] });
 
-const grantedBoth = Part.make(Part.noFacts, { deny: ["boxShadow"], tokens: [open, follows] });
+const grantedBoth = Part.make("grantedBoth", Part.noFacts, {
+  deny: ["boxShadow"],
+  tokens: [open, follows],
+});
 
-const strict = Part.make(Part.noFacts, { allow: [] });
+const strict = Part.make("strict", Part.noFacts, { allow: [] });
 
 export const taken = [
   // A refused key that reads a token of a group the contract lists.
@@ -226,7 +229,7 @@ export const padFromPage = Token.theme(padOwn, { x: padPage.x });
 // A contract that lists the library's palette, and the app's palette of the label: a read of the
 // app's in a refused key and a theme of it in an override are refused, as the build refuses them
 // (SC007 and Part.override, test/recipe.test.ts). A read of the library's is taken.
-const listsLib = Part.make(Part.noFacts, { deny: ["color"], tokens: [libPalette] });
+const listsLib = Part.make("listsLib", Part.noFacts, { deny: ["color"], tokens: [libPalette] });
 
 export const readsLib = Recipe.make(listsLib, { base: Look.make({ color: libPalette.fg }) });
 

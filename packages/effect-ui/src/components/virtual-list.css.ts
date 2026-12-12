@@ -8,23 +8,23 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import * as Facts from "../design/facts.css.ts";
-import { corner, edge, focus, free, surfaces, themes } from "../design/looks.css.ts";
+import { corner, edge, focus, surfaces, themes } from "../design/looks.css.ts";
 import { box, color, layers, shadow, size, type } from "../design/tokens.css.ts";
 
 // effect/ui/kit writes these inline in some layouts only, so they are refused to a caller and
 // not listed as facts: the list's padding stands in for the rows it does not render, and a row
 // is placed and, with `measure: false`, sized.
-const parts = {
+export const parts = {
   // Its shadow holds its focus ring.
-  viewport: Part.make(Facts.virtualList.viewport, {
+  viewport: Part.make("@kutur-kit/effect-ui/VirtualList.viewport", Facts.virtualList.viewport, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  list: Part.make(Facts.virtualList.list, {
+  list: Part.make("@kutur-kit/effect-ui/VirtualList.list", Facts.virtualList.list, {
     deny: ["paddingBlockStart", "paddingBlockEnd"],
     tokens: themes,
   }),
-  item: Part.make(Facts.virtualList.item, {
+  item: Part.make("@kutur-kit/effect-ui/VirtualList.item", Facts.virtualList.item, {
     deny: [
       "boxSizing",
       "blockSize",
@@ -40,6 +40,7 @@ const parts = {
     ],
     tokens: themes,
   }),
+  table: Part.make("@kutur-kit/effect-ui/VirtualList.table", Part.noFacts, { tokens: themes }),
 };
 
 /**
@@ -69,7 +70,7 @@ export const viewport = Recipe.make(parts.viewport, {
 });
 
 /** The `<table>` of a list drawn as a table's body. */
-export const table = Recipe.make(free, {
+export const table = Recipe.make(parts.table, {
   base: Look.make({ inlineSize: "100%", borderCollapse: "collapse" }),
 });
 

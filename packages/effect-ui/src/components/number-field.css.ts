@@ -9,27 +9,35 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import { disabled, field, frame, free, sizes, surface, themes } from "../design/looks.css.ts";
+import { disabled, field, frame, sizes, surface, themes } from "../design/looks.css.ts";
 import { box, color, layers } from "../design/tokens.css.ts";
 import { input } from "./input.css.ts";
 
-const parts = {
-  stepper: Part.make(Facts.numberField.stepper, {
+export const parts = {
+  stepper: Part.make("@kutur-kit/effect-ui/NumberField.stepper", Facts.numberField.stepper, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  scrubArea: Part.make(Facts.numberField.scrubArea, { tokens: themes }),
-  scrubAreaCursor: Part.make(Facts.numberField.scrubAreaCursor, {
-    deny: ["display", "translate", "scale", "rotate"],
+  scrubArea: Part.make("@kutur-kit/effect-ui/NumberField.scrubArea", Facts.numberField.scrubArea, {
     tokens: themes,
   }),
+  scrubAreaCursor: Part.make(
+    "@kutur-kit/effect-ui/NumberField.scrubAreaCursor",
+    Facts.numberField.scrubAreaCursor,
+    {
+      deny: ["display", "translate", "scale", "rotate"],
+      tokens: themes,
+    },
+  ),
+  root: Part.make("@kutur-kit/effect-ui/NumberField.root", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/effect-ui/NumberField.group", Part.noFacts, { tokens: themes }),
 };
 
 /**
  * The field's parts one under the other, a gap apart, as a `FieldRoot`'s are: the scrub area or
  * label, the group and what goes under it.
  */
-export const root = Recipe.make(free, {
+export const root = Recipe.make(parts.root, {
   base: field.root,
   variants: {
     /** The size of every part. Left out, the size around the field, and `md` on a page. */
@@ -41,7 +49,7 @@ export const root = Recipe.make(free, {
  * The box the page lays out, as an Input's: the input lies over all of it and the buttons over
  * its caps, so neither changes its size and a press between them reaches the input.
  */
-export const group = Recipe.make(free, {
+export const group = Recipe.make(parts.group, {
   base: Look.make({
     display: "grid",
     gridTemplateColumns: Css.tracks(["auto", Css.minmax(0, "1fr"), "auto"]),

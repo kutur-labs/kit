@@ -23,7 +23,10 @@ const hover = Cond.and(Cond.hover, Cond.hoverable);
  */
 const facts = Part.facts({ states: { disabled: true } });
 
-export const root = Part.make(facts, { deny: ["boxShadow"], tokens: [tone, palette] });
+export const root = Part.make("app/Button", facts, {
+  deny: ["boxShadow"],
+  tokens: [tone, palette],
+});
 
 const control = Look.merge(
   // The ring outside the box under the keyboard's focus, held to 3:1 on every surface, and an

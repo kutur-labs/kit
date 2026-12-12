@@ -70,6 +70,8 @@ export const factsIn = (where: string, facts: Stated): PartFacts => {
 
 /** A contract. */
 export interface Contract {
+  /** The element of a component it is made for: an override of this key joins its recipes. */
+  readonly key: string;
   readonly facts: PartFacts;
   /** With `deny`, every longhand but `keys` is the caller's; with `allow`, `keys` alone. */
   readonly mode: "deny" | "allow";
@@ -97,6 +99,9 @@ export const partOf = <P>(contract: Contract): P => {
   // SAFETY: a contract is opaque. While styles are built it is the value that holds its lists.
   return made as P;
 };
+
+/** The key of a contract made here, or `undefined` for what is none. */
+export const keyOfPart = (part: WeakKey): string | undefined => contracts.get(part)?.key;
 
 /** What a contract holds, or `InvalidValue` for what is none of this build. */
 export const contractOf = (where: string, part: Part.Any): Contract => {
@@ -128,6 +133,7 @@ const animation = longhands.animationName.key;
 
 /** Makes a contract from the lists `Part.make` is given. */
 export const contractFrom = (
+  key: string,
   facts: PartFacts,
   options: {
     readonly deny?: ReadonlyArray<string> | undefined;
@@ -171,7 +177,7 @@ export const contractFrom = (
       animation,
     ];
 
-    return { facts, mode: "deny", keys: [...new Set(denied)], pseudos, groups, narrowed: [] };
+    return { key, facts, mode: "deny", keys: [...new Set(denied)], pseudos, groups, narrowed: [] };
   }
 
   const allowed = options.allow.flatMap((name) =>
@@ -193,7 +199,7 @@ export const contractFrom = (
     }),
   );
 
-  return { facts, mode: "allow", keys: [...new Set(allowed)], pseudos, groups, narrowed: [] };
+  return { key, facts, mode: "allow", keys: [...new Set(allowed)], pseudos, groups, narrowed: [] };
 };
 
 const oneOf = (keys: ReadonlyArray<string>): string => `(?:${[...keys].sort().join("|")})`;

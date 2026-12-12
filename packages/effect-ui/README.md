@@ -240,7 +240,7 @@ A mark a component draws after its caller's children comes with the element: a C
 | `/virtual-list`    | `VirtualListViewport`, `VirtualListTable`, `VirtualListList`, `VirtualListTableBody`, `VirtualListItem`, …        |
 | `/icons`           | `Icon` and the glyphs                                                                                             |
 | `/tokens`          | the token groups and the formulas over them                                                                       |
-| `/looks`           | the shared looks, cases and contracts                                                                             |
+| `/looks`           | the shared looks and cases, and the token groups a contract lists (`themes`, `layered`)                           |
 | `/conds`           | the conditions the looks are keyed with                                                                           |
 | `/facts`           | what effect/ui/kit writes on each part                                                                            |
 | `/vite`            | `effectUi`                                                                                                        |
@@ -575,7 +575,7 @@ export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: bool
 
 ### A caller's override
 
-Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes: `Recipe.part(recipe)` is the contract. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
+Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes and `parts`: one contract for each element, named as its recipe (`parts.button` of `/button.css`, `parts.trigger` of `/select.css`), as `Recipe.part(recipe)` gives it too. Each contract has a key that names the element, `@kutur-kit/effect-ui/Select.trigger`, and an override made for it is that element's alone: one made for a `Button` given to a `SwitchRoot` is a type error, and the build reads each exported override over every row of its element's recipe, whatever variant the view gives. An override that sets a text color draws its fill with it (`Surface.own`), as it is read over a solid fill too. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
@@ -588,14 +588,16 @@ import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
-import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { parts } from "@kutur-kit/effect-ui/button.css";
 
-/** What a caller of `Button` may set: its recipe's contract. */
-const contract = Recipe.part(button);
+/**
+ * What a caller of `Button` may set: the button's contract. An override made for it is a
+ * `Button`'s alone: another component's `style` refuses it.
+ */
+const contract = parts.button;
 
 /** A one-off: it replaces a key of the element it is given to, in every state. */
 export const wide = Part.override(contract, Look.make({ inlineSize: "100%" }));
@@ -693,13 +695,20 @@ An element of the app's own is drawn as the package draws its own: a recipe in a
 // A style module of the app: an element of its own, drawn as the library draws its own. One
 // recipe an element, made of a shared look, with a contract for a caller's override.
 
-import { free, surface } from "@kutur-kit/effect-ui/looks";
+import { surface, themes } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-/** A card on the page. `free` is the contract of an element no part owns: a caller sets any key. */
-export const card = Recipe.make(free, {
+/**
+ * The card's contract, named by its key: an element no part owns, where a caller sets any key and
+ * themes the package's groups. An override made for it is the card's alone.
+ */
+export const cardPart = Part.make("app/Card", Part.noFacts, { tokens: themes });
+
+/** A card on the page. */
+export const card = Recipe.make(cardPart, {
   base: Look.merge(
     surface.card,
     Look.make({ display: "grid", gap: space.x2, paddingBlock: space.x5, paddingInline: space.x5 }),
@@ -779,12 +788,13 @@ A theme is a look that sets tokens of a group, for the element it is drawn on an
 <!-- demo: packages/effect-ui/test/app/theme.css.ts -->
 
 ```ts
-import { free, page } from "@kutur-kit/effect-ui/looks";
+import { page, themes } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -811,7 +821,7 @@ export const roomy = Token.theme(scale, { density: 1.125 });
  * chose is a case of `Surface.page(ground, { scheme })`, which sets `colorScheme` over it. The server renders its class, so the first paint has it, and
  * the top layer inherits it.
  */
-export const html = Recipe.make(free, {
+export const html = Recipe.make(Part.make("test-app/html", Part.noFacts, { tokens: themes }), {
   base: Look.merge(page.root, brand),
   variants: {
     scheme: Recipe.withDefault(

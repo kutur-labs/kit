@@ -4,10 +4,20 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { choice, field, free, ringed } from "../design/looks.css.ts";
+import { choice, field, layered, themes } from "../design/looks.css.ts";
 import { moves, time } from "../design/tokens.css.ts";
+
+/** Each element's contract: an override made for one passes to that element alone. */
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/Checkbox.root", Part.noFacts, {
+    deny: ["boxShadow"],
+    tokens: layered,
+  }),
+  indicator: Part.make("@kutur-kit/effect-ui/Checkbox.indicator", Part.noFacts, { tokens: themes }),
+};
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
 // compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
@@ -21,7 +31,7 @@ const inactive = Look.make({ contrast: Contrast.inactive });
  * The box, the line square: a field's fill in a hairline at rest, the accent once ticked or
  * indeterminate. Its shadow holds its focus ring, so an override sets no `boxShadow`.
  */
-export const root = Recipe.make(ringed, {
+export const root = Recipe.make(parts.root, {
   base: choice.mark,
   variants: {
     /** Checked or indeterminate. */
@@ -45,7 +55,7 @@ export const root = Recipe.make(ringed, {
  * The mark fills the box, and is wiped in from its start once the box is ticked. Only the shown
  * look eases, so a tick that is taken back leaves at once, and under reduced motion it snaps.
  */
-export const indicator = Recipe.make(free, {
+export const indicator = Recipe.make(parts.indicator, {
   base: Look.merge(
     Motion.transitions.none,
     Look.make({

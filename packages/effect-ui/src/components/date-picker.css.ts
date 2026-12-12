@@ -7,19 +7,26 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { coarse } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { popup as popups, positioned, surface, themes } from "../design/looks.css.ts";
+import { popup as popups, surface, themes } from "../design/looks.css.ts";
 import { space } from "../design/tokens.css.ts";
 
-const parts = {
+export const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // grows from the point its positioner names.
-  popup: Part.make(Facts.datePopup, { deny: ["display", "transformOrigin"], tokens: themes }),
+  popup: Part.make("@kutur-kit/effect-ui/DatePicker.popup", Facts.datePopup, {
+    deny: ["display", "transformOrigin"],
+    tokens: themes,
+  }),
+  positioner: Part.make("@kutur-kit/effect-ui/DatePicker.positioner", Facts.positioner, {
+    deny: ["display"],
+    tokens: themes,
+  }),
 };
 
 /**
  * The popover effect/ui/kit places under the input. Its place is not an override's to set.
  */
-export const positioner = Recipe.make(positioned, {
+export const positioner = Recipe.make(parts.positioner, {
   base: Look.merge(surface.topLayer, popups.kept),
 });
 

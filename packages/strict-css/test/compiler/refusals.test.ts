@@ -275,7 +275,7 @@ describe("a cascade the types refuse, written past them", () => {
 
   it("is refused where two variants of a recipe set one key", async () => {
     const { root, message, file, line } = await built("tie-rule", [
-      "const part = Part.make(Part.noFacts, {});",
+      "const part = Part.make('part', Part.noFacts, {});",
       "",
       "export const chip = Recipe.make(part, {",
       "  base: Look.empty,",
@@ -296,7 +296,7 @@ describe("a cascade the types refuse, written past them", () => {
     const flags = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
 
     const { root, message, file, line } = await built("rows", [
-      "export const chip = Recipe.make(Part.make(Part.noFacts, {}), {",
+      "export const chip = Recipe.make(Part.make('chip', Part.noFacts, {}), {",
       "  base: Look.empty,",
       `  variants: { ${flags.map((flag) => `${flag}: Recipe.flag()`).join(", ")} },`,
       `  compound: { all: { when: { ${flags.map((flag) => `${flag}: true`).join(", ")} }, look: Look.make({ opacity: 0.5 }) } },`,

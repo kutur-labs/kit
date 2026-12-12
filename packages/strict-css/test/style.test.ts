@@ -26,7 +26,7 @@ import { classOf, untyped } from "./untyped.ts";
 
 const facts = Part.facts({ states: { selected: true, side: ["top", "bottom"] } });
 
-const part = Part.make(facts, { deny: ["boxShadow"] });
+const part = Part.make("part", facts, { deny: ["boxShadow"] });
 
 const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 
@@ -211,6 +211,7 @@ describe("Style.on", () => {
 
     const moved = Recipe.make(
       Part.make(
+        "part",
         Part.facts({
           states: { selected: true, side: ["top", "bottom"] },
           sometimes: ["translate"],
@@ -770,6 +771,7 @@ describe("what a Resealed says", () => {
 describe("the inline style of a part's element", () => {
   const placed = Recipe.make(
     Part.make(
+      "part",
       Part.facts({
         writes: ["position", "insetInlineStart", "insetBlockStart", "inlineSize", "userSelect"],
         sometimes: ["transform", "pointer-events"],
@@ -843,14 +845,18 @@ describe("an element lent to a part", () => {
     sometimes: ["height", "width", "visibility"],
   });
 
-  const thumb = Recipe.make(Part.make(thumbFacts, {}), { base: Look.make({ flexShrink: 0 }) });
+  const thumb = Recipe.make(Part.make("thumb", thumbFacts, {}), {
+    base: Look.make({ flexShrink: 0 }),
+  });
 
   const trackFacts = Part.facts({
     writes: ["position", "touchAction", "userSelect"],
     sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
   });
 
-  const track = Recipe.make(Part.make(trackFacts, {}), { base: Look.make({ display: "flex" }) });
+  const track = Recipe.make(Part.make("track", trackFacts, {}), {
+    base: Look.make({ display: "flex" }),
+  });
 
   type Thumb = (h: Html.H<never>, lend: Style.Lending) => Bare;
 
@@ -939,9 +945,12 @@ describe("an element lent to a part", () => {
   // A component of the kit that is no part sets a hook and applies no layer: the seal holds
   // the lent element whole, as it holds any other.
   it("is sealed whole under a kit component that is no part", () => {
-    const button = Recipe.make(Part.make(Part.facts({ states: { disabled: true } }), {}), {
-      base: Look.make({ color: "#000005" }),
-    });
+    const button = Recipe.make(
+      Part.make("button", Part.facts({ states: { disabled: true } }), {}),
+      {
+        base: Look.make({ color: "#000005" }),
+      },
+    );
 
     const pressed = () =>
       Style.on(h, "div", track, {
@@ -1054,7 +1063,7 @@ describe("an element lent to a part", () => {
 
 describe("Style.htmlClass and Style.bodyClass", () => {
   // A recipe for no part: `<body>` has no state a part writes.
-  const page = Recipe.make(Part.make(Part.noFacts, {}), {
+  const page = Recipe.make(Part.make("page", Part.noFacts, {}), {
     base: Look.make({ color: "#000004" }),
     variants: { wide: Recipe.flag(Look.make({ gap: "2px" })) },
   });

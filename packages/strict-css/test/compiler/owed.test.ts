@@ -547,7 +547,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
         const facts = Part.facts({ vars: { speed: "time" } });
 
         const refused = yield* app(() => ({
-          driven: Recipe.make(Part.make(facts), {
+          driven: Recipe.make(Part.make("driven", facts), {
             base: animated({
               animationName: Motion.keyframes(bump(), { reduced: "none" }),
               animationDuration: facts.vars.speed,

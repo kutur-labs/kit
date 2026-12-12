@@ -17,7 +17,7 @@ export const gallery = Look.make({
   gap: "1rem",
 });
 
-export const tilePart = Part.make(Part.noFacts, { deny: ["filter"] });
+export const tilePart = Part.make("app/Gallery.tile", Part.noFacts, { deny: ["filter"] });
 
 export const tile = Recipe.make(tilePart, {
   base: Look.merge(

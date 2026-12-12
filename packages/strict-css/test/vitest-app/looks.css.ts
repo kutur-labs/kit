@@ -12,7 +12,7 @@ export const card = Look.make({ color: ink.fg, display: "block" });
 
 export const half = Look.make({ opacity: 0.5 });
 
-export const fill = Part.make(Part.noFacts, { allow: ["opacity"] });
+export const fill = Part.make("fill", Part.noFacts, { allow: ["opacity"] });
 
 export const chip = Recipe.make(fill, { base: card, variants: { quiet: Recipe.flag(half) } });
 

@@ -6,17 +6,19 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { disabled, field, focus, free, sizes, themes } from "../design/looks.css.ts";
+import { disabled, field, focus, sizes, themes } from "../design/looks.css.ts";
 import { box, color, glyph, layers, size } from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
 
-const parts = {
+export const parts = {
   // The input's shadow holds its focus ring, and its inline padding is the room its adornments
   // leave the text.
-  input: Part.make(Part.noFacts, {
+  input: Part.make("@kutur-kit/effect-ui/Input", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
+  frame: Part.make("@kutur-kit/effect-ui/Input.frame", Part.noFacts, { tokens: themes }),
+  adornment: Part.make("@kutur-kit/effect-ui/Input.adornment", Part.noFacts, { tokens: themes }),
 };
 
 /**
@@ -25,7 +27,7 @@ const parts = {
  * the field, and no adornment changes the box's size. It holds the field's line, which is an
  * adornment's box.
  */
-export const frame = Recipe.make(free, {
+export const frame = Recipe.make(parts.frame, {
   base: Look.make({
     display: "grid",
     gridTemplateColumns: Css.tracks(["auto", Css.minmax(0, "1fr"), "auto"]),
@@ -78,7 +80,7 @@ export const input = Recipe.make(parts.input, {
  * An adornment's box: the line, in the cap, over the input. It takes no pointer, so a press on
  * an icon reaches the input; a button in it takes the pointer back.
  */
-export const adornment = Recipe.make(free, {
+export const adornment = Recipe.make(parts.adornment, {
   base: Look.make({
     zIndex: 1,
     display: "inline-flex",

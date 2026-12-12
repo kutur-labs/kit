@@ -192,7 +192,7 @@ const waived = Look.merge(
   Focus.waived({ because: "the popup holds focus until its first control" }),
 );
 
-const frame = Recipe.make(Part.make(Part.noFacts), { base: within });
+const frame = Recipe.make(Part.make("frame", Part.noFacts), { base: within });
 
 // @ts-expect-error -- a1 P25: an input that removes its ring for its container's, named by none
 Style.on(h, "input", removed);
@@ -478,9 +478,9 @@ Style.on(
 );
 
 // A part whose element is no control and takes focus says so in its facts.
-const panel = Part.make(Part.facts({ focusable: true }));
+const panel = Part.make("panel", Part.facts({ focusable: true }));
 
-const plain = Part.make(Part.facts({}));
+const plain = Part.make("plain", Part.facts({}));
 
 // @ts-expect-error -- a focusable part's element whose look delegates the ring to no one
 Style.on(h, "div", Recipe.make(panel, { base: removed }));

@@ -16,7 +16,7 @@ export const s = {
     paddingInline: space.x6,
   }),
   // The area a context menu opens on: a file in a list, which the keyboard reaches.
-  file: Recipe.make(Part.make(Facts.contextArea, { tokens: themes }), {
+  file: Recipe.make(Part.make("file", Facts.contextArea, { tokens: themes }), {
     base: Look.replace(field.box, Look.make({ paddingBlock: space.x6, paddingInline: space.x8 })),
   }),
 };

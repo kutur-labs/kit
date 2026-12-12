@@ -92,7 +92,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
   it.effect("names the recipe's row and the branch under the pointer", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts);
+      const part = Part.make("part", Part.noFacts);
 
       const refused = yield* said({
         "/app/page.css.ts": page,
@@ -526,7 +526,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
 
 describe("a value the build cannot know (SC114 Unresolved)", () => {
   const swatch = Part.facts({ vars: { color: "color" } });
-  const part = Part.make(swatch);
+  const part = Part.make("part", swatch);
 
   it.effect("is refused where a part writes the color when the page runs", () =>
     Effect.gen(function* () {
@@ -645,7 +645,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
 
   it.effect("is refused where an element that is the surface paints another fill", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts);
+      const part = Part.make("part", Part.noFacts);
 
       const refused = yield* said({
         "/app/s.css.ts": () => {
@@ -1389,7 +1389,7 @@ describe("what a style module refuses of a statement when it runs", () => {
     [
       "two variants that state contrast for one row, and no compound",
       () =>
-        untyped(Recipe.make)(Part.make(Part.noFacts), {
+        untyped(Recipe.make)(Part.make("part", Part.noFacts), {
           base: Look.make({ color: "#171717" }),
           variants: {
             on: Recipe.flag(Look.make({ contrast: Contrast.mark })),
@@ -1412,7 +1412,7 @@ describe("what a style module refuses of a statement when it runs", () => {
 
   it("takes a surface's look as a look, and in an override, whose statements make no class", () => {
     const raised = Surface.make(ground(), { label: "kept", ...answered });
-    const part = Part.make(Part.noFacts, { tokens: [ground()] });
+    const part = Part.make("part", Part.noFacts, { tokens: [ground()] });
 
     expect(Look.isLook(raised)).toBe(true);
     expect(Surface.isSurface(raised)).toBe(true);
@@ -2308,7 +2308,7 @@ describe("a placeholder, forced colors and a caller's override", () => {
     Effect.gen(function* () {
       const themed = (base: string) => () => {
         const tone = Token.vars("overrideTone", { base: "#0068d6", on: "#ffffff" });
-        const root = Part.make(Part.noFacts, { tokens: [tone] });
+        const root = Part.make("root", Part.noFacts, { tokens: [tone] });
 
         return {
           tone,
@@ -2373,7 +2373,7 @@ describe("large text", () => {
   // Round c2: the build's weight of 700 for bold large text was taken out with no test failing.
   it.effect("refuses bold large text whose weight another look draws at 400", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts);
+      const part = Part.make("part", Part.noFacts);
 
       const found = yield* said({
         "/app/page.css.ts": page,
@@ -2441,7 +2441,7 @@ describe("large text", () => {
 
   it.effect("refuses the statement where another look draws the text smaller", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts);
+      const part = Part.make("part", Part.noFacts);
 
       const found = yield* said({
         "/app/page.css.ts": page,
@@ -2969,7 +2969,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
 
   it.effect("reads Focus.shown in each row of a recipe, a case that disables it among them", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts, {});
+      const part = Part.make("part", Part.noFacts, {});
 
       const button = (faded: 0 | 1) => () => ({
         ...pages(),
@@ -3731,7 +3731,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         return {
           ...made,
           label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
-          html: Recipe.make(Part.make(Part.noFacts, {}), {
+          html: Recipe.make(Part.make("html", Part.noFacts, {}), {
             base: Surface.page(made.ground),
             variants: {
               scheme: Recipe.withDefault(
@@ -3785,7 +3785,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
           ...made,
           label: Look.make({ color: Css.lightDark("#171717", "#333333"), on: [made.ground] }),
           night,
-          html: untyped(Recipe.make)(Part.make(Part.noFacts, {}), {
+          html: untyped(Recipe.make)(Part.make("part", Part.noFacts, {}), {
             base: Surface.page(made.ground),
             variants: {
               scheme: untyped(Recipe.withDefault)({ system: Look.empty, dark: night }, "system"),
@@ -4099,21 +4099,16 @@ describe("surfaces made by construction", () => {
     }),
   );
 
-  // S12 in part, round c1 C4: a caller's override of a color was not read. It is read as an
-  // element of its own, over what an element lies on by default.
-  it.effect("reads an exported override's own colors as an element's", () =>
+  // S12, round c1 C4: a caller's override of a color was not read. An override of a key no
+  // recipe of the app has is read as an element of its own, over what an element lies on by
+  // default.
+  it.effect("reads an override of a key no recipe has as an element of its own", () =>
     Effect.gen(function* () {
       const app = (color: string) => () => {
         const { ground } = page();
-        const part = Part.make(Part.noFacts, { allow: ["color"] });
+        const part = Part.make("app/Chip", Part.noFacts, { allow: ["color"] });
 
-        return {
-          ground,
-          chip: Recipe.make(part, {
-            base: Surface.own({ label: "overChip", fill: "#ffffff", ink: "#171717" }),
-          }),
-          pale: Part.override(part, untyped(Look.make)({ color })),
-        };
+        return { ground, pale: Part.override(part, untyped(Look.make)({ color })) };
       };
 
       expect((yield* said({ "/app/page.css.ts": app("#eeeeee") }))[0]).toMatch(
@@ -4123,10 +4118,91 @@ describe("surfaces made by construction", () => {
     }),
   );
 
+  // S12: an exported override is read over every row of every recipe of its contract's key, as
+  // the element it is passed to draws it. Read alone, the fill an override draws holds its own
+  // ink and passes; over the recipe's row it lies under the recipe's placeholder too.
+  it.effect("reads an exported override over every row of its key's recipes", () =>
+    Effect.gen(function* () {
+      const app = (key: string, fill: string) => () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts);
+        const other = untyped(Part.make)(key, Part.noFacts);
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+            variants: {
+              hint: Recipe.withDefault(
+                {
+                  plain: Look.make({ "::placeholder": { color: "#767676" } }),
+                  strong: Look.make({ "::placeholder": { color: "#595959" } }),
+                },
+                "plain",
+              ),
+            },
+          }),
+          pale: Part.override(
+            other,
+            untyped(Surface.own)({ label: "overPale", fill, ink: "#000000" }),
+          ),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app("app/Field", "#eeeeee") })).toEqual([
+        'SC112 LowContrast: page.css.ts pale over page.css.ts field { hint: "plain" }, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element\'s backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: { hint: "plain" }, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.',
+      ]);
+
+      // Made for a contract of another key, the override is never drawn on the field, and read
+      // alone its fill holds its own ink. Over a fill the placeholder reads, it is taken.
+      expect(yield* said({ "/app/page.css.ts": app("app/Badge", "#eeeeee") })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app("app/Field", "#ffffff") })).toEqual([]);
+    }),
+  );
+
+  // `Override.compose(own, given)` joins a wrapper's own override with a caller's made for the
+  // contract `Part.narrow` made of it: each passes over the recipe's row, and the two together draw
+  // the placeholder on the pale fill. A caller's override made for the wrapped contract is a type
+  // error there, and is read alone.
+  it.effect("reads an override made for a narrowed contract with the wrapper's own", () =>
+    Effect.gen(function* () {
+      const app = (fill: string, narrowed: boolean) => () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+        const pale = Part.override(
+          field,
+          untyped(Surface.own)({ label: "overPale", fill, ink: "#000000" }),
+        );
+
+        const hinted = Look.make({ "::placeholder": { color: "#767676" } });
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale,
+          hinted: narrowed
+            ? // SAFETY: `pale` sets the fill and the ink, which the types lose of a fill given as a
+              // string; `Part.narrow` reads its classes again.
+              untyped(Part.override)(untyped(Part.narrow)(field, pale), hinted)
+            : Part.override(field, hinted),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app("#eeeeee", true) })).toEqual([
+        "SC112 LowContrast: page.css.ts pale with hinted over page.css.ts field, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element's backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+      ]);
+      expect(yield* said({ "/app/page.css.ts": app("#eeeeee", false) })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app("#ffffff", true) })).toEqual([]);
+    }),
+  );
+
   // S15: Contrast.inactive at rest exempts an element that is never disabled.
   it.effect("refuses Contrast.inactive at rest, and takes it under a condition or a case", () =>
     Effect.gen(function* () {
-      const part = Part.make(Part.noFacts);
+      const part = Part.make("part", Part.noFacts);
 
       expect(
         yield* said({
@@ -4185,7 +4261,7 @@ describe("what a statement says, held where the row says otherwise", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/d.css.ts": () => ({
-            cased: untyped(Recipe.make)(Part.make(Part.noFacts), {
+            cased: untyped(Recipe.make)(Part.make("part", Part.noFacts), {
               base: Surface.decor({ fill: "#eeeeee" }),
               variants: { tone: { plain: Look.empty, pale: Look.make({ color: "#dddddd" }) } },
             }),
@@ -4607,14 +4683,14 @@ describe("what a statement says, held where the row says otherwise", () => {
         );
 
       const hidden = () => ({
-        list: Recipe.make(Part.make(Part.noFacts), {
+        list: Recipe.make(Part.make("list", Part.noFacts), {
           base: base(),
           variants: { fit: { wrap: Look.make({ overflowInline: "hidden" }), scroll: Look.empty } },
         }),
       });
 
       const scrolled = () => ({
-        list: Recipe.make(Part.make(Part.noFacts), {
+        list: Recipe.make(Part.make("list", Part.noFacts), {
           base: base(),
           variants: { fit: { wrap: Look.make({ overflowInline: "scroll" }), scroll: Look.empty } },
         }),

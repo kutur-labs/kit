@@ -5,19 +5,19 @@ description: The style option and its contract, a tone or a variant of your own,
 
 ## The `style` option
 
-Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/effect-ui/<name>.css`, and `Recipe.part(recipe)` is the contract of the element a recipe draws. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
+Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/effect-ui/<name>.css`, and its `parts` are the contracts of its elements, one each, named as their recipes: `parts.button` of `/button.css`, `parts.trigger` of `/select.css`. Each contract has a key, `@kutur-kit/effect-ui/Select.trigger`, and an override made for it is that element's alone: another element's `style` refuses it, and the build reads it over every row of that element's recipe. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
 <!-- demo: packages/effect-ui/test/guide/restyle.ts -->
 
-| Need                        | Write                                                                   |
-| --------------------------- | ----------------------------------------------------------------------- |
-| A one-off                   | `style: wide` on the function that draws the element                    |
-| A theme for one element     | `Part.override(contract, Token.theme(group, values))`                   |
-| A variant of your own       | A function that calls the library's with `Override.compose(own, style)` |
-| The look on another element | `Style.on(h, "a", button, { props })`, with every prop of the recipe    |
-| A number the page computes  | A recipe of your own that lists it under `dynamic`, and gives it a prop |
+| Need                        | Write                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| A one-off                   | `style: wide` on the function that draws the element                                                                       |
+| A theme for one element     | `Part.override(contract, Token.theme(group, values))`                                                                      |
+| A variant of your own       | A function that calls the library's with `Override.compose(own, style)`, its `style` made for `Part.narrow(contract, own)` |
+| The look on another element | `Style.on(h, "a", button, { props })`, with every prop of the recipe                                                       |
+| A number the page computes  | A recipe of your own that lists it under `dynamic`, and gives it a prop                                                    |
 
 The types refuse what would not apply, where the override is written:
 
@@ -35,7 +35,7 @@ A tone is two tokens. Every variant draws with them, hover included: `violet` in
 
 ## An element of your own
 
-Draw your own elements as the package draws its own: one recipe an element, made of the shared looks, with a contract that says what a caller may set. A state is a variant of the recipe, and the view gives it as a prop.
+Draw your own elements as the package draws its own: one recipe an element, made of the shared looks, with a contract of its own key that says what a caller may set. A state is a variant of the recipe, and the view gives it as a prop.
 
 <!-- demo: packages/effect-ui/test/guide/card.css.ts -->
 

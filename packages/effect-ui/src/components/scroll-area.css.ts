@@ -24,18 +24,31 @@ const thickness = Css.plus(thumbSize, Css.times(room, 2));
 
 const insets = ["insetBlockStart", "insetBlockEnd", "insetInlineStart", "insetInlineEnd"] as const;
 
-const parts = {
-  root: Part.make(Facts.scrollArea.root, { tokens: themes }),
+export const parts = {
+  root: Part.make("@kutur-kit/effect-ui/ScrollArea.root", Facts.scrollArea.root, {
+    tokens: themes,
+  }),
   // Its shadow holds its focus ring.
-  viewport: Part.make(Facts.scrollArea.viewport, {
+  viewport: Part.make("@kutur-kit/effect-ui/ScrollArea.viewport", Facts.scrollArea.viewport, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  content: Part.make(Facts.scrollArea.content, { tokens: themes }),
-  scrollbar: Part.make(Facts.scrollArea.scrollbar, { deny: insets, tokens: themes }),
+  content: Part.make("@kutur-kit/effect-ui/ScrollArea.content", Facts.scrollArea.content, {
+    tokens: themes,
+  }),
+  scrollbar: Part.make("@kutur-kit/effect-ui/ScrollArea.scrollbar", Facts.scrollArea.scrollbar, {
+    deny: insets,
+    tokens: themes,
+  }),
   // effect/ui/kit writes the thumb's length along the scrollbar, and moves it.
-  thumb: Part.make(Facts.scrollArea.thumb, { deny: ["inlineSize", "blockSize"], tokens: themes }),
-  corner: Part.make(Facts.scrollArea.corner, { deny: insets, tokens: themes }),
+  thumb: Part.make("@kutur-kit/effect-ui/ScrollArea.thumb", Facts.scrollArea.thumb, {
+    deny: ["inlineSize", "blockSize"],
+    tokens: themes,
+  }),
+  corner: Part.make("@kutur-kit/effect-ui/ScrollArea.corner", Facts.scrollArea.corner, {
+    deny: insets,
+    tokens: themes,
+  }),
 };
 
 const orientation = Recipe.withDefault(Recipe.literals(["vertical", "horizontal"]), "vertical");

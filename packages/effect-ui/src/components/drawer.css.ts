@@ -11,30 +11,45 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { reduced, rtl, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { free, modal, motion, surface, text, themes } from "../design/looks.css.ts";
+import { modal, motion, surface, text, themes } from "../design/looks.css.ts";
 import { color, ground, moves, pill, radius, size, space, time } from "../design/tokens.css.ts";
+import { parts as buttonParts } from "./button.css.ts";
 
-const parts = {
+export const parts = {
   // The backdrop covers the page and fades with the swipe: a caller sets what it paints.
-  backdrop: Part.make(Facts.drawer.backdrop, {
+  backdrop: Part.make("@kutur-kit/effect-ui/Drawer.backdrop", Facts.drawer.backdrop, {
     allow: ["backgroundColor", "backdropFilter"],
     tokens: themes,
   }),
   // The sheet scrolls and moves by itself.
-  popup: Part.make(Facts.drawer.popup, {
+  popup: Part.make("@kutur-kit/effect-ui/Drawer.popup", Facts.drawer.popup, {
     deny: ["overflowInline", "overflowBlock", "translate", "transitionDuration"],
     tokens: themes,
   }),
   // Beside a drawer at the left or the right, its end is kept clear of the corner button.
-  header: Part.make(Part.noFacts, {
+  header: Part.make("@kutur-kit/effect-ui/Drawer.header", Part.noFacts, {
     deny: ["paddingInlineStart", "paddingInlineEnd"],
     tokens: themes,
   }),
   // Drawn, not styled: the grip, and the strip a swipe starts in.
-  handle: Part.make(Part.noFacts, { allow: [], tokens: themes }),
-  area: Part.make(Facts.drawer.area, { allow: [], tokens: themes }),
+  handle: Part.make("@kutur-kit/effect-ui/Drawer.handle", Part.noFacts, {
+    allow: [],
+    tokens: themes,
+  }),
+  area: Part.make("@kutur-kit/effect-ui/Drawer.area", Facts.drawer.area, {
+    allow: [],
+    tokens: themes,
+  }),
   // A Dialog's: closed, it takes no press.
-  viewport: Part.make(Facts.dialog.viewport, { tokens: themes }),
+  viewport: Part.make("@kutur-kit/effect-ui/Drawer.viewport", Facts.dialog.viewport, {
+    tokens: themes,
+  }),
+  content: Part.make("@kutur-kit/effect-ui/Drawer.content", Part.noFacts, { tokens: themes }),
+  title: Part.make("@kutur-kit/effect-ui/Drawer.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/effect-ui/Drawer.description", Part.noFacts, {
+    tokens: themes,
+  }),
+  footer: Part.make("@kutur-kit/effect-ui/Drawer.footer", Part.noFacts, { tokens: themes }),
 };
 
 const moved = Facts.drawer.popup.vars;
@@ -260,7 +275,7 @@ export const handle = Recipe.make(parts.handle, {
 });
 
 /** The part where a mouse drag selects text and starts no swipe: the sheet's content. */
-export const content = Recipe.make(free, {
+export const content = Recipe.make(parts.content, {
   base: Look.make({ display: "grid", gap: space.x4, minInlineSize: 0 }),
 });
 
@@ -273,15 +288,15 @@ export const header = Recipe.make(parts.header, {
   },
 });
 
-export const title = Recipe.make(free, { base: text.title });
+export const title = Recipe.make(parts.title, { base: text.title });
 
-export const description = Recipe.make(free, { base: text.muted });
+export const description = Recipe.make(parts.description, { base: text.muted });
 
 /** The actions, the main one last. */
-export const footer = Recipe.make(free, { base: modal.footer });
+export const footer = Recipe.make(parts.footer, { base: modal.footer });
 
 /** The close button's place: the sheet's top corner at its end. An override of a `Button`. */
-export const corner = modal.corner;
+export const corner = Part.override(buttonParts.button, modal.corner);
 
 /**
  * A strip along the edge the drawer comes from, as thick as a target, at the edge its swipe

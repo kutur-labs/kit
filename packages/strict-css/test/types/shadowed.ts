@@ -16,7 +16,7 @@ const holds = <T extends true>(): T | undefined => undefined;
 
 const stepperFacts = Part.facts({ states: { disabled: true } });
 
-const stepper = Part.make(stepperFacts);
+const stepper = Part.make("stepper", stepperFacts);
 
 // A recipe's base, a case, a flag and an override each meet it.
 
@@ -90,39 +90,39 @@ Recipe.make(stepper, {
   base: Look.make({ cursor: { rest: "pointer", [Cond.hover]: "not-allowed" } }),
 });
 
-Recipe.make(Part.make(Part.facts({ states: { selected: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { selected: true } })), {
   base: Look.make({ cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } }),
 });
 
-Recipe.make(Part.make(Part.noFacts), {
+Recipe.make(Part.make("part", Part.noFacts), {
   base: Look.make({ cursor: { rest: "pointer", [Cond.checked]: "not-allowed" } }),
 });
 
 // A state with values shadows too: the part says whether the element is open.
 const disclosure = Part.facts({ states: { open: ["true", "false"] } });
 
-Recipe.make(Part.make(disclosure), {
+Recipe.make(Part.make("part", disclosure), {
   // @ts-expect-error -- :open holds of details, dialog and select, and the part opens a disclosure
   base: Look.make({ rotate: { rest: "0deg", [Cond.open]: "90deg" } }),
 });
 
-Recipe.make(Part.make(disclosure), {
+Recipe.make(Part.make("part", disclosure), {
   base: Look.make({ rotate: { rest: "0deg", [disclosure.states.open.true]: "90deg" } }),
 });
 
 // A state spelt in kebab case shadows the pseudo-class of that name.
-Recipe.make(Part.make(Part.facts({ states: { "read-only": true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { "read-only": true } })), {
   // @ts-expect-error -- :read-only holds of every element that cannot be edited
   base: Look.make({ cursor: { rest: "pointer", [Cond.readOnly]: "not-allowed" } }),
 });
 
 // effect/ui/kit spells it `readonly` (data-readonly), and writes `closed` where `open` does not hold.
-Recipe.make(Part.make(Part.facts({ states: { readonly: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { readonly: true } })), {
   // @ts-expect-error -- the kit's spelling of the state means :read-only as well
   base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
 });
 
-Recipe.make(Part.make(Part.facts({ states: { closed: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { closed: true } })), {
   // @ts-expect-error -- a part that marks closed says whether :open would hold
   base: Look.make({ rotate: { rest: "0deg", [Cond.not(Cond.open)]: "90deg" } }),
 });
@@ -133,7 +133,7 @@ const fade = Motion.keyframes({ from: { opacity: 0 } });
 
 const panelFacts = Part.facts({ states: { open: true } });
 
-const panel = Part.make(panelFacts);
+const panel = Part.make("panel", panelFacts);
 
 Recipe.make(panel, {
   // @ts-expect-error -- lists of animations by condition read :open
@@ -170,7 +170,7 @@ Recipe.make(panel, {
 });
 
 // What the conditions carry is read for the facts of a part too: a state the part lacks.
-Recipe.make(Part.make(Part.noFacts), {
+Recipe.make(Part.make("part", Part.noFacts), {
   // @ts-expect-error -- the part has no state open
   base: Motion.transitions({
     rest: [Motion.fade("opacity", "200ms")],
@@ -183,22 +183,22 @@ Recipe.make(Part.make(Part.noFacts), {
 // writes focus-visible or hover takes the constructors that draw by them.
 const tabFacts = Part.facts({ states: { active: true }, focusable: true });
 
-Recipe.make(Part.make(tabFacts), {
+Recipe.make(Part.make("part", tabFacts), {
   base: Look.make({
     fontWeight: { rest: 400, [tabFacts.states.active]: 600 },
     cursor: { rest: "pointer", [Cond.and(Cond.active, Cond.hover)]: "grabbing" },
   }),
 });
 
-Recipe.make(Part.make(Part.facts({ states: { "focus-visible": true }, focusable: true })), {
+Recipe.make(Part.make("part", Part.facts({ states: { "focus-visible": true }, focusable: true })), {
   base: Focus.ring({ color: "#0058c4", width: "2px", gap: "2px" }),
 });
 
-Recipe.make(Part.make(Part.facts({ states: { "focus-within": true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { "focus-within": true } })), {
   base: Focus.within({ color: "#0058c4", width: "2px", gap: "2px", when: "focus-within" }),
 });
 
-Recipe.make(Part.make(Part.facts({ states: { hover: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { hover: true } })), {
   base: Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.focusWithin, touch: "shown" }),
 });
 
@@ -259,7 +259,10 @@ Look.make({ cursor: { rest: "pointer", [Cond.within(plainRow, Cond.disabled)]: "
 
 // A mark drawn on a part that marks such a state promises it, so its readers meet the state.
 
-const disabledRow = Part.make(Part.facts({ states: { disabled: true, selected: true } }));
+const disabledRow = Part.make(
+  "disabledRow",
+  Part.facts({ states: { disabled: true, selected: true } }),
+);
 
 Recipe.make(disabledRow, {
   // @ts-expect-error -- the part marks disabled, and a mark of no facts would let a reader read
@@ -278,7 +281,7 @@ Recipe.make(disabledRow, {
 });
 
 // A part whose states shadow nothing takes a mark of no facts.
-Recipe.make(Part.make(Part.facts({ states: { selected: true, active: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { selected: true, active: true } })), {
   base: Look.make({ mark: plainRow }),
 });
 
@@ -295,9 +298,9 @@ const control = Cond.mark(
   Part.facts({ states: { disabled: true, readonly: true, open: true } }),
 );
 
-Recipe.make(Part.make(fieldFacts), { base: Look.make({ mark: control }) });
+Recipe.make(Part.make("part", fieldFacts), { base: Look.make({ mark: control }) });
 
-Recipe.make(Part.make(selectFacts), { base: Look.make({ mark: control }) });
+Recipe.make(Part.make("part", selectFacts), { base: Look.make({ mark: control }) });
 
 Look.make({
   borderInlineStartColor: { rest: "#767676", [Cond.has(control, Cond.hover)]: "#0058c4" },
@@ -314,13 +317,13 @@ Look.make({
 // @ts-expect-error -- the field marks readonly
 Look.make({ cursor: { rest: "text", [Cond.within(control, Cond.readOnly)]: "default" } });
 
-Recipe.make(Part.make(selectFacts), {
+Recipe.make(Part.make("part", selectFacts), {
   // @ts-expect-error -- a mark of the field's facts does not promise the select's open
   base: Look.make({ mark: Cond.mark("shadowedFieldControl", fieldFacts) }),
 });
 
 // Of a state that shadows no condition, a mark promises what each part it is drawn on writes.
-Recipe.make(Part.make(Part.facts({ states: { selected: true } })), {
+Recipe.make(Part.make("part", Part.facts({ states: { selected: true } })), {
   // @ts-expect-error -- the part writes no highlighted
   base: Look.make({
     mark: Cond.mark(
