@@ -197,7 +197,10 @@ describe("what the types cost to check", () => {
     // Round clash1: 102,754 measured, as the conditions Motion's fields carry are read there too.
     // Not-done round: 103,896 measured, as the variants are asked whether a decor meets text in a
     // combination (`DecorAcross`) and a mark on a part whether it promises the part's states.
-    { name: "recipe", budget: 104_000 },
+    // Round tokens2: 108,523 measured, as a refused key's tokens are asked whether they are of
+    // the group the contract lists (`Strangers`) and followed leaf by leaf to the look's themes
+    // (size is no constraint now).
+    { name: "recipe", budget: 109_000 },
     // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
     // takes focus asks each look of its drawing whether a key that hides or moves it is
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
@@ -357,7 +360,7 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,300,000 instantiations",
+    "of the package's sources and tests is within 5,420,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -371,8 +374,11 @@ describe("what the types cost to check", () => {
       // tests (size is no constraint now). Token ids: 5,266,683 measured, with the tests of
       // groups of one label and of copied groups (size is no constraint now). Round tokens1:
       // 5,290,438 measured, with `Token.Identity` on every token and theme, which tells two groups
-      // of one label apart, and its tests (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_300_000);
+      // of one label apart, and its tests (size is no constraint now). Round tokens2: 5,411,539
+      // measured, with identities that hold what made a group and the identity of a token a
+      // default reads, `Css.LightDark`, a contract's groups and their tests (size is no
+      // constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_420_000);
     },
   );
 });
@@ -534,7 +540,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,095,000 bytes of declarations", () => {
+  it("is within 1,100,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -568,8 +574,10 @@ describe("what the package declares", () => {
       // 1,084,699 bytes measured, with `DuplicateGroup` and a refusal's message read for group ids
       // (size is no constraint now). Round tokens1: 1,088,654 bytes measured, with
       // `Token.Identity`, the merge's sentence of two groups of one label and the places of two
-      // groups in a sentence (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_095_000);
+      // groups in a sentence (size is no constraint now). Round tokens2: 1,097,471 bytes
+      // measured, with internal/identity.ts, `Css.LightDark` and a grant's groups (size is no
+      // constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_100_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

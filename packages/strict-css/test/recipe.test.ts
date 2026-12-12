@@ -602,8 +602,67 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     ).toMatch(
       /^Recipe\.make: base: boxShadow reads recipeTestAlike\.ink, and its contract refuses the key to a caller and does not list its group: the contract lists the recipeTestAlike made in recipe\.test\.ts:(\d+), and the key reads the recipeTestAlike made in recipe\.test\.ts:(?!\1)\d+, another group of that label\. Read a token of the group the contract lists, or list this one\. A theme of a group made by Token\.vars/,
     );
-    expect(said(() => Part.override(lists, Token.theme(ownTone, { ink: "#000009" })))).toMatch(
+    // The types refuse the override too (test/types/exposed.ts): here the run says it.
+    expect(
+      said(() => untyped(Part.override)(lists, Token.theme(ownTone, { ink: "#000009" }))),
+    ).toMatch(
       /^Part\.override: a look that sets --recipeTestAlike\.ink is not taken\. This contract refuses these keys\. It lists the recipeTestAlike made in recipe\.test\.ts:(\d+), and the look themes the recipeTestAlike made in recipe\.test\.ts:(?!\1)\d+, another group of that label: theme the one the contract lists\.$/,
+    );
+  });
+
+  // The types follow a read to a theme of the look only where the look themes the token's own
+  // group (test/types/exposed.ts, round tokens2): the build does the same.
+  it("follows a read to the recipe's theme of the token's own group, not of another of its label", () => {
+    const listed = Token.vars("recipeTestFollowed", { ink: "#000021" });
+    const other = Token.vars("recipeTestFollowed", { ink: "#000022" });
+    const fixed = Token.consts("recipeTestFollowedPage", { ink: "#000023" });
+    const lists = Part.make(facts, { deny: ["color"], tokens: [listed] });
+
+    expect(
+      said(() =>
+        Recipe.make(lists, {
+          base: Look.merge(
+            Token.theme(other, { ink: fixed.ink }),
+            Look.make({ color: listed.ink }),
+          ),
+        }),
+      ),
+    ).toBe("nothing");
+    expect(
+      said(() =>
+        make(lists, {
+          base: Look.merge(
+            Token.theme(listed, { ink: other.ink }),
+            Look.make({ color: listed.ink }),
+          ),
+        }),
+      ),
+    ).toMatch(
+      /^Recipe\.make: base: color reads recipeTestFollowed\.ink, which reads recipeTestFollowed\.ink, and its contract refuses the key to a caller and does not list its group: the contract lists the recipeTestFollowed made in recipe\.test\.ts:(\d+), and the key reads the recipeTestFollowed made in recipe\.test\.ts:(?!\1)\d+, another group of that label\./,
+    );
+  });
+
+  // Round tokens2 read this program (T3 of round tokens1) as one the build takes and the types
+  // refuse. The build refuses it too: the theme of the other group is a key the contract refuses
+  // a caller, and it reads a group the contract does not list. The types refuse it with the
+  // group's name (test/types/exposed.ts holds the taken form, whose theme reads Token.consts).
+  it("refuses a theme of another group of a listed label to a group the contract does not list", () => {
+    const listed = Token.vars("recipeTestSecret", { ink: "#000024" });
+    const other = Token.vars("recipeTestSecret", { ink: "#000025" });
+    const secret = Token.vars("recipeTestSecretOther", { ink: "#000026" });
+    const lists = Part.make(facts, { deny: ["color"], tokens: [listed] });
+
+    expect(
+      said(() =>
+        make(lists, {
+          base: Look.merge(
+            Token.theme(other, { ink: secret.ink }),
+            Look.make({ color: listed.ink }),
+          ),
+        }),
+      ),
+    ).toMatch(
+      /^Recipe\.make: base: --recipeTestSecret\.ink reads recipeTestSecretOther\.ink, and its contract refuses the key to a caller and does not list the group "recipeTestSecretOther"\./,
     );
   });
 

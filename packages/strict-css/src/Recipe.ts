@@ -28,6 +28,7 @@
  */
 
 import type { Frames, List, ReadsOf } from "./Css.ts";
+import type { Alike, Strangers, ThemedUnlisted } from "./internal/identity.ts";
 import type { Key, PropName, Sets } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -210,11 +211,21 @@ type Unlisted<Fact> = Fact extends `~dynamic:${infer N}` ? N : never;
 //
 // The build holds the same (`SC007 Exposed`), and also follows a token to what another look of
 // the recipe sets it to: a theme in the base and a refused key of a case are two looks here.
-type Shut<F, G extends Grant> = [Exposed<F, Refused<G>, G["allow"]>] extends [never]
-  ? unknown
+//
+// A group is listed by its label in the keys and reads (`--palette`, `~token:palette`), and by
+// the group itself in the grant's `groups`: a theme or a token of another group of a listed label
+// is told by its identity (round tokens2), where the look holds the theme or the token itself. A
+// value Css made reads a token by its label alone.
+type Shut<F, G extends Grant> = [Exposed<F, Refused<G>, G["allow"], G["groups"]>] extends [never]
+  ? [Estranged<F, Refused<G>, G["allow"], G["groups"]>] extends [never]
+    ? unknown
+    : WrongKeys<
+        "a key this contract refuses a caller reads a token of another group of a label the contract lists, which an element around can set: read the group the contract lists, or give the other group another label and list it",
+        Estranged<F, Refused<G>, G["allow"], G["groups"]>
+      >
   : WrongKeys<
       "a key this contract refuses a caller reads these token groups, which an element around can set: list each in the contract's tokens, or make it with Token.local or Token.consts",
-      Exposed<F, Refused<G>, G["allow"]>
+      Exposed<F, Refused<G>, G["allow"], G["groups"]>
     >;
 
 // The longhands a grant refuses a caller.
@@ -223,16 +234,16 @@ type Refused<G extends Grant> = Exclude<G["deny"], G["allow"]>;
 // The groups the refused keys of a look read that the contract does not list. `D` is the keys
 // refused and `L` the keys allowed besides: a listed group is `--group` there, and a listed
 // pseudo-element its name.
-type Exposed<F, D, L> =
+type Exposed<F, D, L, Gs> =
   // A token the recipe itself sets is a key too, and a caller's where the contract lists its
   // group.
   | {
       readonly [K in keyof F & `--${string}`]: K extends `${infer Group extends string}.${string}`
         ? Group extends L
-          ? never
-          : F[K] extends Assigned<string, infer V>
-            ? Reaches<Reads<F, V>, L>
+          ? K extends ThemedUnlisted<F, Gs>
+            ? ThemeReaches<F, K, L>
             : never
+          : ThemeReaches<F, K, L>
         : never;
     }[keyof F & `--${string}`]
   | {
@@ -246,8 +257,83 @@ type Exposed<F, D, L> =
         : { readonly [K in keyof F[E]]: Reaches<Reads<F, F[E][K]>, L> }[keyof F[E]];
     }[keyof F & Pseudo];
 
-// What a field of the look `F` reads, as above.
-type Reads<F, V> = Read<Look.Leaves<V>> extends infer R ? R | Rethemed<F, R> : never;
+type ThemeReaches<F, K extends keyof F, L> =
+  F[K] extends Assigned<string, infer V> ? Reaches<Reads<F, V>, L> : never;
+
+// The labels of the tokens of another group of a label the contract lists that the refused keys
+// of a look read, as `Exposed` reads them: in the field, and through what the look sets a token
+// of the field to.
+type Estranged<F, D, L, Gs> =
+  | {
+      readonly [K in keyof F & `--${string}`]: K extends `${infer Group extends string}.${string}`
+        ? Group extends L
+          ? K extends ThemedUnlisted<F, Gs>
+            ? ThemeStrangers<F, K, Gs>
+            : never
+          : ThemeStrangers<F, K, Gs>
+        : never;
+    }[keyof F & `--${string}`]
+  | {
+      readonly [K in Extract<keyof F, Key>]: [Extract<Sets<K>, D>] extends [never]
+        ? never
+        : StrangersOf<F, Look.Leaves<F[K]>, Gs>;
+    }[Extract<keyof F, Key>]
+  | {
+      readonly [E in keyof F & Pseudo]: E extends L
+        ? never
+        : { readonly [K in keyof F[E]]: StrangersOf<F, Look.Leaves<F[E][K]>, Gs> }[keyof F[E]];
+    }[keyof F & Pseudo];
+
+type ThemeStrangers<F, K extends keyof F, Gs> =
+  F[K] extends Assigned<string, infer V> ? StrangersOf<F, Look.Leaves<V>, Gs> : never;
+
+// `Strangers` of the leaves `L`, and of what the look sets a token among them to, where the look
+// themes the token's own group. `Seen` stops a circle, which `Token.theme` and the build refuse.
+type StrangersOf<F, L, Gs, Seen extends string = never> =
+  | Strangers<L, Gs>
+  | (L extends {
+      readonly "~token": `--${infer T extends `${string}.${string}`}`;
+      readonly "~group": infer J;
+    }
+      ? T extends Seen
+        ? never
+        : `--${T}` extends keyof F
+          ? F[`--${T}` & keyof F] extends Assigned<string, infer V, infer I>
+            ? Alike<I, J> extends true
+              ? StrangersOf<F, Look.Leaves<V>, Gs, Seen | T>
+              : never
+            : never
+          : never
+      : never);
+
+// What a field of the look `F` reads, as above: each leaf by itself, so a token is followed to
+// what the look sets it to only where the look themes the token's own group (round tokens2: a
+// theme of another group of its label was followed).
+type Reads<F, V> =
+  Look.Leaves<V> extends infer L
+    ? L extends unknown
+      ? Read<L> | RethemedLeaf<F, L>
+      : never
+    : never;
+
+// A token: what the look sets the token itself to, where its group is the one themed, and what
+// the tokens its default reads are set to, by name. A value Css made reads tokens by name alone.
+type RethemedLeaf<F, L> = L extends {
+  readonly "~token": `--${infer T extends `${string}.${string}`}`;
+  readonly "~group": infer J;
+}
+  ? Rethemed<F, Exclude<Read<L>, `~token:${T}`>, T> | Retoken<F, T, J>
+  : Rethemed<F, Read<L>>;
+
+type Retoken<F, T extends string, J> = `--${T}` extends keyof F
+  ? F[`--${T}` & keyof F] extends Assigned<string, infer V, infer I>
+    ? Alike<I, J> extends true
+      ? Read<Look.Leaves<V>> extends infer Inner
+        ? Inner | Rethemed<F, Inner, T>
+        : never
+      : never
+    : never
+  : never;
 
 type Read<V> = ReadsOf<V> | FrameReadsOf<V>;
 

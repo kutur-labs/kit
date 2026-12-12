@@ -57,6 +57,7 @@ import type {
   Sum,
 } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
+import type { Alike, Untold } from "./internal/identity.ts";
 import type { Example, Hex, Uncanonical } from "./internal/printed.ts";
 import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
@@ -2214,22 +2215,40 @@ type Disjoint<A, B> = [Each<A, B>] extends [never]
   ? [Extract<Slots<A>, Slots<B>>] extends [never]
     ? unknown
     : [Exclude<Extract<Slots<A>, Slots<B>>, ThemedApart<A, B>>] extends [never]
-      ? WrongKeys<
-          "both looks theme these keys, each of another token group of one label: the types know a theme's key by its group's label and the build by the group, so give one of the two groups another label",
-          Extract<Slots<A>, Slots<B>>
-        >
-      : WrongKeys<
-          "both looks set these keys: Look.replace says which one is drawn",
-          Extract<Slots<A>, Slots<B>>
-        >
+      ? WrongKeys<Relabel, Extract<Slots<A>, Slots<B>>>
+      : [Exclude<Extract<Slots<A>, Slots<B>>, ThemedUntold<A, B>>] extends [never]
+        ? WrongKeys<
+            "both looks theme these keys: of one token group, Look.replace says which theme is drawn; of two groups of one label whose defaults the types cannot tell apart (a value Css made, as Css.mix, holds no arguments in its type), give one of the two another label",
+            Extract<Slots<A>, Slots<B>>
+          >
+        : WrongKeys<
+            "both looks set these keys: Look.replace says which one is drawn",
+            Extract<Slots<A>, Slots<B>>
+          >
   : Wrong<Each<A, B>>;
 
-// The keys two looks theme of two groups of one label, which `Identity` tells apart (round
+type Relabel =
+  "these keys theme two token groups that share a label: the types key a theme by its group's label and the build by the group, so give one of the two groups another label";
+
+// The keys two looks theme of two groups of one label, which their identities tell apart (round
 // tokens1: such a merge was sent to Look.replace, which the build refuses).
 type ThemedApart<A, B> = {
   readonly [K in keyof A & keyof B & `--${string}`]: A[K] extends Assigned<string, unknown, infer I>
     ? B[K] extends Assigned<string, unknown, infer J>
-      ? [I, J] extends [J, I]
+      ? Alike<I, J> extends true
+        ? never
+        : K
+      : never
+    : never;
+}[keyof A & keyof B & `--${string}`];
+
+// The keys two looks theme of groups whose identities agree and hold a default the types know no
+// value of: one group, or two of one label (round tokens2: such a merge was sent to Look.replace
+// alone).
+type ThemedUntold<A, B> = {
+  readonly [K in keyof A & keyof B & `--${string}`]: A[K] extends Assigned<string, unknown, infer I>
+    ? B[K] extends Assigned<string, unknown, unknown>
+      ? [Untold<I>] extends [never]
         ? never
         : K
       : never
@@ -2590,9 +2609,13 @@ type Overridden<A, B> = Simplify<
     }
 >;
 
+// A key both looks theme of two groups of one label is two keys to the build, which the look
+// replaced does not set (round tokens2: the types took such a replacement).
 type Replaces<A, B> = [Each<A, B>] extends [never]
   ? [Exclude<Slots<B>, Slots<A>>] extends [never]
-    ? unknown
+    ? [ThemedApart<A, B>] extends [never]
+      ? unknown
+      : WrongKeys<Relabel, ThemedApart<A, B>>
     : WrongKeys<
         "the look replaced does not set these keys: add them with Look.merge",
         Exclude<Slots<B>, Slots<A>>

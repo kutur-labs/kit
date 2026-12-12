@@ -28,6 +28,7 @@ import type {
   TokenRead,
   Value,
 } from "./Css.ts";
+import type { Alike, Untold } from "./internal/identity.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type {
   Branches,
@@ -105,13 +106,16 @@ export interface Var<
   out G extends string,
   out N extends string,
   // What reading the token reads, as a value's `R` says it: the token's group where an element
-  // around can set it, which is a group made by `Token.vars`, and what its default reads.
-  out R extends string = `~token:${G}`,
+  // around can set it, which is a group made by `Token.vars`, the token by its name, and what its
+  // default reads. The default is what a token of `Token.vars` reads when its default reads none.
+  out R extends string = `~token:${G}` | ThemeRead<`${G}.${N}`>,
   // What the token's default answers for the user: `"forced"` where its value under forced
   // colors is the user's own (`Answers`). `string` is a token whose default is not known here.
   out A extends string = string,
-  // The group's defaults as `Identity` holds them: what tells two groups of one label apart in
-  // the types where a token meets another (a theme that reads a token of another group).
+  // The group's `Group.Identity`: what tells two groups of one label apart in the types where a
+  // token meets another (a theme that reads a token of another group, a contract that lists a
+  // group of its label). `unknown` is a token of some group of the label: a theme of the group
+  // reads it as one that may be its own.
   out I = unknown,
 > extends Value<K, R> {
   readonly "~token": `--${G}.${N}`;
@@ -119,18 +123,22 @@ export interface Var<
   readonly "~group": I;
 }
 
-/**
- * What tells a token group from another of its label in the types: its tokens and the types of
- * their defaults, a token a default reads by its key. The build's id holds the defaults as
- * written, so two groups whose defaults are of one type and differ in value (two calls of
- * `Css.lightDark`) are one group here and two in the build.
- *
- * @since 0.1.0
- * @category models
- */
-export type Identity<D> = {
-  readonly [N in keyof D]: D[N] extends { readonly "~token": infer T } ? T : D[N];
+// What tells a token group from another of its label in the types (`Group.Identity`): what made
+// it, its tokens and the types of their defaults, a token a default reads by its key and its own
+// group's identity. The build's id holds the defaults as written, so two groups whose defaults
+// are of one type and differ in value where the type holds no value (two calls of `Css.mix` of
+// other shares) are one group here and two in the build: `Untold` names them.
+type IdentityOf<D, M extends Made> = {
+  readonly [N in keyof D | "~made"]: N extends keyof D ? Spelling<D[N]> : M;
 };
+
+// A default as `IdentityOf` holds it: a token it reads by its key and its group's identity.
+type Spelling<V> = V extends { readonly "~token": infer T; readonly "~group": infer J }
+  ? readonly [T, J]
+  : V;
+
+// What made a group, as the build's id holds it.
+type Made = "Token.vars" | "Token.local" | "Token.consts" | "Token.registered" | "Surface.ground";
 
 /**
  * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
@@ -190,7 +198,7 @@ export type Forced<V> = V extends
  * @since 0.1.0
  * @category models
  */
-export type Group<G extends string, D> = {
+export type Group<G extends string, D, M extends Made = "Token.vars"> = {
   readonly [N in keyof D & string]: Var<
     KindOf<Leaves<D[N]>>,
     G,
@@ -201,7 +209,7 @@ export type Group<G extends string, D> = {
     | PercentOf<Leaves<D[N]>>
     | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>,
-    Identity<D>
+    IdentityOf<D, M>
   >;
 } & { readonly [TypeId]: G };
 
@@ -227,7 +235,13 @@ export declare namespace Group {
   export type Any = { readonly [TypeId]: string };
   /** The name of a group. Distributive: a union of groups is the union of their names. */
   export type Name<V> = V extends { readonly [TypeId]: infer G extends string } ? G : never;
-  /** What tells a group from another of its name in the types: `Identity` of its defaults. */
+  /**
+   * What tells a group from another of its label in the types: what made it, its tokens and the
+   * types of their defaults, a token a default reads by its key and its own group's identity. A
+   * token carries it (`Var`'s last parameter), and so does a theme's value (`Assigned`). Two
+   * groups whose defaults differ only where their types hold no value (two calls of `Css.mix` of
+   * other shares) have one identity, and are two groups to the build.
+   */
   export type Identity<V> = GroupIdentity<V>;
 }
 
@@ -245,7 +259,7 @@ export type Constants<G extends string, D> = {
     N,
     ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>> | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>,
-    Identity<D>
+    IdentityOf<D, "Token.consts">
   >;
 } & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
 
@@ -267,7 +281,7 @@ export type Local<G extends string, D> = {
     | PercentOf<Leaves<D[N]>>
     | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>,
-    Identity<D>
+    IdentityOf<D, "Token.local">
   > &
     LocalDefault<D[N]>;
 } & { readonly [TypeId]: G };
@@ -539,6 +553,10 @@ const groupOf = (
   // every fact of the token a theme or a key reads from it (round tokens1: a step of a type scale
   // and the same length written as a literal were one id, so a theme of the literal's group set
   // the step's). A token a default reads is its id, which holds its own group's definition.
+  // `percent`, `zooms` and `tinted` are read off the default's text and the tokens it reads, so
+  // they follow from `kind` and `steps` where every constructor writes what it read (no pair
+  // that differs in them alone was found, round tokens2); they are held as `sized` is, so a
+  // constructor that does not cannot join two groups a theme tells apart.
   const id = groupId(
     label,
     JSON.stringify([
@@ -677,7 +695,7 @@ export const registered = <const G extends string, const D extends Defaults>(
       D,
       { readonly [N in keyof D]: Token_<N & string, CheckedRegistered<N & string, D[N]>> }
     >,
-): Group<G, D> =>
+): Group<G, D, "Token.registered"> =>
   // SAFETY: as `vars`.
   groupOf("Token.registered", group, defaults as never) as never;
 
@@ -846,7 +864,7 @@ type CheckedTheme<V, T> =
                       : PointerThemed<V[N], T[N]> extends true
                         ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
                         : Themed<N & string, V[N], T[N]>
-                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, GroupIdentity<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, GroupIdentity<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
+                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, GroupIdentity<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, GroupIdentity<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token${[Untold<GroupIdentity<V>>] extends [never] ? "" : ". The types read a token of another group of this label as this group's where the defaults differ only in a value Css made (Css.mix holds no arguments in its type): if the token read is another group's, give that group another label"}`>
                 : Wrong<`"${N & string}" is not a token of this group`>;
           };
 
@@ -884,17 +902,36 @@ type GroupIdentity<V> = V[Exclude<keyof V, typeof TypeId | typeof FixedTypeId>] 
   ? I
   : never;
 
-// The tokens of the group `G` a themed value is, by name: of the group itself, as `Identity`
+// The tokens of the group `G` a themed value is, by name: of the group itself, as its identity
 // tells it from another group of its label (round tokens1: a theme of an app's palette that read
-// effect-ui's palette was said to read itself).
+// effect-ui's palette was said to read itself). A token typed with no identity may be the
+// group's (round tokens2: a token through a helper typed `Token.Var` of five parameters escaped
+// the check).
+// A token of another group whose default reads one of the group, as its identity spells it, reads
+// that token where it is read (round tokens2: a theme of a library's `palette.fg` to an app's
+// token whose default is `palette.fg` was refused at build alone).
 type Read<G extends string, I, V> =
   Leaves<V> extends infer L
-    ? L extends { readonly "~token": `--${G}.${infer M}`; readonly "~group": infer J }
-      ? [I, J] extends [J, I]
-        ? M
-        : never
+    ? L extends { readonly "~token": infer T; readonly "~group": infer J }
+      ? Followed<G, I, T, J>
       : never
     : never;
+
+// The token of the group `G` the token `T` of the group of identity `J` is, or reads by its
+// default, by name.
+type Followed<G extends string, I, T, J> = T extends `--${G}.${infer M}`
+  ? Alike<I, J> extends true
+    ? M | FollowedDefault<G, I, M, J>
+    : FollowedDefault<G, I, M, J>
+  : T extends `--${string}.${infer M}`
+    ? FollowedDefault<G, I, M, J>
+    : never;
+
+type FollowedDefault<G extends string, I, M, J> = M extends keyof J
+  ? J[M] extends readonly [infer T, infer K]
+    ? Followed<G, I, T, K>
+    : never
+  : never;
 
 // The tokens of this theme that read `N` and that `N` reads: itself, or one other. A longer
 // cycle, and one through a composed value, is refused when the style module runs.

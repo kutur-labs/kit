@@ -168,3 +168,106 @@ holds<
 
 // @ts-expect-error -- a token whose theme reads itself is still refused
 Token.theme(sameLabel, { ink: sameLabel.ink });
+
+// --- Two groups of one label, round tokens2 -------------------------------------------------------
+
+// A token typed with no identity (`Token.Var` of five parameters, through a helper) may be the
+// group's own: a theme of the group refuses it where it reads itself (it escaped the check).
+const pickedPalette = Token.vars("exposedPicked", { fg: "#000010", bg: "#ffffff" });
+
+const picked = (
+  back: boolean,
+): Token.Var<"color", "exposedPicked", "fg" | "bg", Css.TokenRead<"exposedPicked">, never> =>
+  back ? pickedPalette.bg : pickedPalette.fg;
+
+// @ts-expect-error -- "fg" reads itself, through a helper that drops the identity
+Token.theme(pickedPalette, { fg: picked(false) });
+
+// `Token.Var` of three parameters takes a token of the group and name, of any group of the label.
+const edged = (token: Token.Var<"color", "exposedPicked", "fg">) =>
+  Look.make({ borderColor: token });
+
+export const edgedOwn = edged(pickedPalette.fg);
+
+// A library's tone that reads its palette, and an app's of the same shape that reads the app's
+// palette: two groups, as each identity holds the identity of the palette it reads.
+const libPalette = Token.vars("exposedShape", { fg: "#000011", bg: "#ffffff" });
+
+const libTone = Token.vars("exposedShapeTone", { base: libPalette.fg, on: libPalette.bg });
+
+const appPalette = Token.vars("exposedShape", { fg: "#000012", bg: "#ffffff" });
+
+const appTone = Token.vars("exposedShapeTone", { base: appPalette.fg, on: appPalette.bg });
+
+export const toneFromApp = Token.theme(libTone, { base: appTone.base, on: appTone.on });
+
+// A token of another group whose default reads the token themed reads it where it is read: the
+// build writes `var(--app, var(--lib))` for it.
+const derived = Token.vars("exposedShape", { fg: libPalette.fg, bg: "#fafafa" });
+
+// @ts-expect-error -- "fg" reads itself, through the default of the token it is set to
+Token.theme(libPalette, { fg: derived.fg });
+
+// Two palettes of `Css.lightDark` pairs under one label: the pairs are in the types.
+const uiInk = Token.vars("exposedInk", { fg: Css.lightDark("#171717", "#ededed") });
+
+const brandInk = Token.vars("exposedInk", { fg: Css.lightDark("#3b0764", "#e9d5ff") });
+
+export const inkFromBrand = Token.theme(uiInk, { fg: brandInk.fg });
+
+// What made a group is part of its identity: an element's own padding set from a page-wide one
+// of the label and default.
+const padPage = Token.vars("exposedPad", { x: "4px" });
+
+const padOwn = Token.local("exposedPad", { x: "4px" });
+
+export const padFromPage = Token.theme(padOwn, { x: padPage.x });
+
+// A contract that lists the library's palette, and the app's palette of the label: a read of the
+// app's in a refused key and a theme of it in an override are refused, as the build refuses them
+// (SC007 and Part.override, test/recipe.test.ts). A read of the library's is taken.
+const listsLib = Part.make(Part.noFacts, { deny: ["color"], tokens: [libPalette] });
+
+export const readsLib = Recipe.make(listsLib, { base: Look.make({ color: libPalette.fg }) });
+
+export const themesLib = Part.override(listsLib, Token.theme(libPalette, { fg: "#000013" }));
+
+// @ts-expect-error -- a refused key reads another group of the label the contract lists
+Recipe.make(listsLib, { base: Look.make({ color: appPalette.fg }) });
+
+// @ts-expect-error -- an override themes another group of the label the contract lists
+Part.override(listsLib, Token.theme(appPalette, { fg: "#000014" }));
+
+// A recipe whose look themes the app's palette and reads the library's: the read is not followed
+// to the app's theme. The theme is a key the contract refuses a caller, which reads `exposedPage`
+// (made by Token.consts), so it is taken; the build takes it too (test/recipe.test.ts).
+export const themesOtherReadsLib = Recipe.make(listsLib, {
+  base: Look.merge(Token.theme(appPalette, { fg: page.ink }), Look.make({ color: libPalette.fg })),
+});
+
+// Its theme set to a group the contract does not list reads that group in a refused key, as the
+// build says (test/recipe.test.ts "refuses a theme of another group of a listed label ...").
+const secret = Token.vars("exposedSecret", { x: "#000017" });
+
+Recipe.make(listsLib, {
+  // @ts-expect-error -- the theme of the app's palette is a refused key that reads exposedSecret
+  base: Look.merge(Token.theme(appPalette, { fg: secret.x }), Look.make({ color: libPalette.fg })),
+});
+
+// The same with a theme of the library's palette: the read follows it to `appPalette`, which the
+// contract does not list.
+Recipe.make(listsLib, {
+  // @ts-expect-error -- the color reads appPalette.fg through the recipe's own theme of the palette
+  base: Look.merge(
+    Token.theme(libPalette, { fg: appPalette.fg }),
+    Look.make({ color: libPalette.fg }),
+  ),
+});
+
+// A replacement of a theme of one group by a theme of another of its label: the build reads two
+// keys, and the look replaced sets neither.
+Look.replace(
+  Token.theme(libPalette, { fg: "#000015" }),
+  // @ts-expect-error -- these keys theme two token groups that share a label
+  Token.theme(appPalette, { fg: "#000016" }),
+);

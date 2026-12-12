@@ -511,6 +511,23 @@ describe("Token.theme", () => {
     // One token read by another is no cycle.
     expect(thrown(() => theme(tone, { base: tone.on }))).toBe("nothing");
   });
+
+  // A token whose default reads a token is read with that default as its fallback: a theme of
+  // the token read to it reads itself where no element sets the other (round tokens2: refused as
+  // SC114 past 32 steps by a build that drew text with it, and not at all by one that did not).
+  it("refuses a theme that reads itself through another token's default", () => {
+    const derived = Token.vars("lookTestDerived", { fg: tone.base });
+    const twice = Token.vars("lookTestTwice", { fg: derived.fg });
+
+    expect(thrown(() => untyped(Token.theme)(tone, { base: derived.fg }))).toBe(
+      "SelfReference A theme sets lookTestTone.base to a value that reads lookTestDerived.fg, which reads lookTestTone.base. A custom property that reads itself has no value.",
+    );
+    expect(thrown(() => untyped(Token.theme)(tone, { base: twice.fg }))).toBe(
+      "SelfReference A theme sets lookTestTone.base to a value that reads lookTestTwice.fg, which reads lookTestDerived.fg, which reads lookTestTone.base. A custom property that reads itself has no value.",
+    );
+    // A token the theme reads whose default reads no token of the group is no cycle.
+    expect(thrown(() => untyped(Token.theme)(derived, { fg: tone.base }))).toBe("nothing");
+  });
 });
 
 describe("Look.keyframes", () => {

@@ -18,6 +18,7 @@
  */
 
 import type { In, Kind, Value } from "./Css.ts";
+import type { ThemedUnlisted } from "./internal/identity.ts";
 import type { FixedPseudo, GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -88,12 +89,17 @@ export type Owned<P> = P extends Part<infer S, infer W, infer _R> ? S | W : neve
  * with `allow` denies every property. The names are worked out where an override is checked, so
  * an error and a declaration file hold the short list.
  *
+ * `L` is the token groups the contract lists, as a union of the groups: a theme key and a token
+ * are known by their label (`--palette`), and a group's identity (`Token.Group.Identity`) tells
+ * the group listed from another of its label.
+ *
  * @since 0.1.0
  * @category models
  */
-export interface Grant<out D extends PropName, out A extends string> {
+export interface Grant<out D extends PropName, out A extends string, out L = unknown> {
   readonly deny: D;
   readonly allow: A;
+  readonly groups: L;
 }
 
 /**
@@ -103,7 +109,7 @@ export interface Grant<out D extends PropName, out A extends string> {
  * @since 0.1.0
  * @category models
  */
-export interface Only<out A extends string> extends Grant<PropName, A> {}
+export interface Only<out A extends string, out L = unknown> extends Grant<PropName, A, L> {}
 
 /** Any grant. */
 export type Rule = Grant<PropName, string>;
@@ -522,8 +528,12 @@ export const make: <
   S,
   W,
   [A] extends [never]
-    ? Grant<W | Extract<D[number], PropName> | Never, Themes<G[number]> | (E[number] & PseudoName)>
-    : Only<Longhands<A[number]> | Themes<G[number]> | (E[number] & PseudoName)>
+    ? Grant<
+        W | Extract<D[number], PropName> | Never,
+        Themes<G[number]> | (E[number] & PseudoName),
+        G[number]
+      >
+    : Only<Longhands<A[number]> | Themes<G[number]> | (E[number] & PseudoName), G[number]>
 > =
   // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
   // member again when the style module runs.
@@ -588,25 +598,35 @@ export interface Override<out A extends string, out S extends string> {
   readonly [OverrideTypeId]: { readonly keys: A; readonly facts: S };
 }
 
-type Held<F, S extends string, A extends string> =
+type Held<F, S extends string, A extends string, L> =
   Look.Sole<F> extends Wrong<infer Said>
     ? Wrong<Said>
     : [Exclude<Look.Keys<F>, A>] extends [never]
-      ? [Extract<Look.Facts<F>, `~dynamic:${string}`>] extends [never]
-        ? [Exclude<Look.Facts<F>, S>] extends [never]
-          ? Look.Unshadowed<F, S>
-          : [Exclude<Look.MarkFacts<F>, S>] extends [never]
-            ? WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
-            : WrongKeys<
-                "the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts. Of the states that shadow a condition it may promise more, for another part it is drawn on",
-                Exclude<Look.MarkFacts<F>, S>
-              >
-        : Wrong<"an override reads no dynamic property: its number is the recipe's to give">
+      ? [ThemedUnlisted<F, L>] extends [never]
+        ? HeldFacts<F, S>
+        : WrongKeys<
+            "this contract lists a token group of the label these keys theme, and the look themes another group of that label: theme the group the contract lists, or give the other one another label",
+            ThemedUnlisted<F, L>
+          >
       : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
+
+// The facts an override reads, held to the part's.
+type HeldFacts<F, S extends string> = [Extract<Look.Facts<F>, `~dynamic:${string}`>] extends [never]
+  ? [Exclude<Look.Facts<F>, S>] extends [never]
+    ? Look.Unshadowed<F, S>
+    : [Exclude<Look.MarkFacts<F>, S>] extends [never]
+      ? WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+      : WrongKeys<
+          "the mark this look draws promises these facts, which this part does not write: make the mark with this part's facts. Of the states that shadow a condition it may promise more, for another part it is drawn on",
+          Exclude<Look.MarkFacts<F>, S>
+        >
+  : Wrong<"an override reads no dynamic property: its number is the recipe's to give">;
 
 type FactsOf<P> = P extends Part<infer S, infer _W, infer _R> ? S : string;
 
 type AllowedOf<P> = P extends Part<infer _S, infer _W, infer R> ? Allowed<R> : never;
+
+type GroupsOf<P> = P extends Part<infer _S, infer _W, infer R> ? R["groups"] : never;
 
 /**
  * What `Part.override(part)` gives: a function of the look the contract holds.
@@ -621,7 +641,7 @@ export interface OverrideFor<P> {
       NoInfer<
         Look.Alone<L> extends Wrong<infer Said>
           ? Wrong<Said>
-          : Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>>
+          : Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>, GroupsOf<P>>
       >,
   ): Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>;
 }
@@ -646,7 +666,7 @@ export const override: <
 >(
   part: P & Known<FactsOf<P>>,
   ...look: Ls & {
-    readonly [I in keyof Ls]: Held<Look.FieldsOf<Ls[I]>, FactsOf<P>, AllowedOf<P>>;
+    readonly [I in keyof Ls]: Held<Look.FieldsOf<Ls[I]>, FactsOf<P>, AllowedOf<P>, GroupsOf<P>>;
   }
 ) => Ls extends readonly [infer L]
   ? // `NoInfer`: where a call stands in a place that says what it takes (`style:` of a
@@ -779,7 +799,7 @@ export const narrow = <
 >(
   part: Part<S, W, R> & Known<S>,
   own: Override<K, T> & Made<K, Allowed<R>>,
-): Part<S, W, Grant<R["deny"] | Extract<K, PropName>, Exclude<R["allow"], K>>> => {
+): Part<S, W, Grant<R["deny"] | Extract<K, PropName>, Exclude<R["allow"], K>, R["groups"]>> => {
   const contract = contractOf("Part.narrow", part);
   // A compiled override is its classes, and a class is `O`, its key's letters and an id that
   // starts with a digit.

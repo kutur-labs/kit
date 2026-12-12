@@ -663,9 +663,16 @@ export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
       return `The token groups ${this.first} and ${this.group} are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.`;
     }
 
+    // A ground is themed by the surfaces made of it (`Surface.make`), so its reason is its own
+    // (round tokens2): two grounds of one fill and ink are one surface, as SC123 holds surfaces.
+    const why =
+      this.unthemable === "Surface.ground"
+        ? "two grounds of one fill and ink draw one page, as two surfaces written alike are one surface"
+        : `a group made by ${this.unthemable} takes no theme that could part them`;
+
     return this.at === undefined
-      ? `The token groups ${this.first} and ${this.group} are written alike: the same constructor, tokens and defaults, and a group made by ${this.unthemable} takes no theme that could part them. Keep one, and import it where the other is read.`
-      : `${this.first} and ${this.group} are one token group, made at ${this.at} under two labels, and a group made by ${this.unthemable} takes no theme that could part them. Make it once, under one label, and import it where the other is read.`;
+      ? `The token groups ${this.first} and ${this.group} are written alike: the same constructor, tokens and defaults, and ${why}. Keep one, and import it where the other is read.`
+      : `${this.first} and ${this.group} are one token group, made at ${this.at} under two labels, and ${why}. Make it once, under one label, and import it where the other is read.`;
   }
 }
 

@@ -307,7 +307,7 @@ holds<
     Part.Part<
       never,
       never,
-      Part.Only<"color" | "paddingInlineStart" | "paddingInlineEnd" | "--tone">
+      Part.Only<"color" | "paddingInlineStart" | "paddingInlineEnd" | "--tone", typeof tone>
     >
   >
 >();

@@ -1000,7 +1000,30 @@ describe("a surface's id, from its definition", () => {
       });
 
       expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
-        "SC124 DuplicateGroup: The token groups idSharedGround in a.css.ts and idSharedGround in b.css.ts are written alike: the same constructor, tokens and defaults, and a group made by Surface.ground takes no theme that could part them. Keep one, and import it where the other is read.",
+        "SC124 DuplicateGroup: The token groups idSharedGround in a.css.ts and idSharedGround in b.css.ts are written alike: the same constructor, tokens and defaults, and two grounds of one fill and ink draw one page, as two surfaces written alike are one surface. Keep one, and import it where the other is read.",
+      );
+    }),
+  );
+
+  // Under two labels, each with a region made of it: `Surface.make` themes each ground, so the
+  // sentence's reason is not that a ground takes no theme (round tokens2).
+  it.effect("refuses two grounds of one fill and ink under two labels, with regions of each", () =>
+    Effect.gen(function* () {
+      const found = yield* failed({
+        "/app/a.css.ts": () => {
+          const shop = Surface.ground("idShopGround", { fill: "#ffffff", ink: "#171717" });
+
+          return { shop, card: Surface.make(shop, { fill: "#fafafa", ink: "#171717" }) };
+        },
+        "/app/b.css.ts": () => {
+          const docs = Surface.ground("idDocsGround", { fill: "#ffffff", ink: "#171717" });
+
+          return { docs, card: Surface.make(docs, { fill: "#f5f5f5", ink: "#171717" }) };
+        },
+      });
+
+      expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
+        "SC124 DuplicateGroup: The token groups idShopGround in a.css.ts and idDocsGround in b.css.ts are written alike: the same constructor, tokens and defaults, and two grounds of one fill and ink draw one page, as two surfaces written alike are one surface. Keep one, and import it where the other is read.",
       );
     }),
   );

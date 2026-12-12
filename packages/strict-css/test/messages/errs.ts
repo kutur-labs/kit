@@ -363,7 +363,7 @@ Style.on(h, "div", root);
 // expect: Property 'props' is missing in type '{ override: undefined; }' but required
 Style.on(h, "div", root, { override: undefined });
 
-// expect: is not assignable to type 'Fitting<Only<"color">, never>'
+// expect: is not assignable to type 'Fitting<Only<"color", never>, never>'
 Style.on(h, "div", painted, { override: Part.override(free, Look.make({ opacity: 1 })) });
 
 // expect: Style.on takes the view's h and a tag, and makes the element itself
@@ -713,8 +713,35 @@ Token.theme(tone, { base: tone.on, on: tone.base });
 // theme of each is refused, and not sent to Look.replace, which the build refuses (round tokens1).
 const otherTone = Token.vars("tone", { base: "#4c1d95", on: "#ffffff" });
 
-// expect: both looks theme these keys, each of another token group of one label: the types know a theme's key by its group's label and the build by the group, so give one of the two groups another label
+// expect: these keys theme two token groups that share a label: the types key a theme by its group's label and the build by the group, so give one of the two groups another label
 Look.merge(Token.theme(tone, { base: "#111111" }), Token.theme(otherTone, { base: "#222222" }));
+
+// The build reads the two keys as two, which the look replaced does not set (round tokens2: the
+// types took the replacement, and the build refused it).
+// expect: these keys theme two token groups that share a label: the types key a theme by its group's label and the build by the group, so give one of the two groups another label
+Look.replace(Token.theme(tone, { base: "#111111" }), Token.theme(otherTone, { base: "#222222" }));
+
+// Two groups of one label whose defaults differ only in a value Css made: one identity to the
+// types, which cannot say whether a merge of a theme of each is of one group or of two.
+const twinOne = Token.vars("errsTwin", { mixed: Css.mix("#000000", 40, "#ffffff") });
+
+const twinTwo = Token.vars("errsTwin", { mixed: Css.mix("#000000", 60, "#ffffff") });
+
+// expect: both looks theme these keys: of one token group, Look.replace says which theme is drawn; of two groups of one label whose defaults the types cannot tell apart (a value Css made, as Css.mix, holds no arguments in its type), give one of the two another label
+Look.merge(Token.theme(twinOne, { mixed: "#111111" }), Token.theme(twinTwo, { mixed: "#222222" }));
+
+// expect: "mixed" reads itself: a token's value in a subtree does not read the token. The types read a token of another group of this label as this group's where the defaults differ only in a value Css made (Css.mix holds no arguments in its type): if the token read is another group's, give that group another label
+Token.theme(twinOne, { mixed: twinTwo.mixed });
+
+// A contract that lists `tone`, and a theme or a read of another group of that label (round
+// tokens2: the types passed both by the label).
+const listsTone = Part.make(Part.noFacts, { deny: ["color"], tokens: [tone] });
+
+// expect: this contract lists a token group of the label these keys theme, and the look themes another group of that label: theme the group the contract lists, or give the other one another label
+Part.override(listsTone, Token.theme(otherTone, { base: "#222222" }));
+
+// expect: a key this contract refuses a caller reads a token of another group of a label the contract lists, which an element around can set: read the group the contract lists, or give the other group another label and list it
+Recipe.make(listsTone, { base: Look.make({ color: otherTone.base }) });
 
 // --- Recipes, widened and dynamic ---------------------------------------------------------------
 

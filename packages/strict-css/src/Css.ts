@@ -790,6 +790,18 @@ const taking = (where: string, kinds: ReadonlyArray<Kind>, input: Written, range
   read(where, range === undefined ? { kinds, words: [] } : { kinds, words: [], range }, input);
 
 /**
+ * What `Css.lightDark` makes: a color whose type holds the two colors it was given, so two token
+ * groups whose defaults are two pairs of one type are two groups to the types too
+ * (`Token.Group.Identity`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface LightDark<out A, out B, out R extends string> extends Value<"color", R> {
+  readonly "~written": readonly [A, B];
+}
+
+/**
  * A color for a light scheme and one for a dark scheme: `light-dark(a, b)`. It follows
  * `color-scheme`, so a region with `colorScheme: "dark"` draws the second.
  *
@@ -799,11 +811,13 @@ const taking = (where: string, kinds: ReadonlyArray<Kind>, input: Written, range
 export const lightDark = <A extends In["color"], B extends In["color"]>(
   light: A & Printed<"Css.lightDark", A> & Unforced<A>,
   dark: B & Printed<"Css.lightDark", B> & Unforced<B>,
-): Value<"color", ReadsOf<A | B>> => {
+): LightDark<A, B, ReadsOf<A | B>> => {
   const a = taking("Css.lightDark", ["color"], light);
   const b = taking("Css.lightDark", ["color"], dark);
 
-  return value("color", ["light-dark(", ...a.tree, ",", ...b.tree, ")"], [a, b]);
+  // SAFETY: Value is opaque; `~written` is a member of the type alone, as `~Reads` is, and no
+  // code reads it.
+  return value("color", ["light-dark(", ...a.tree, ",", ...b.tree, ")"], [a, b]) as never;
 };
 
 const rectangular = [

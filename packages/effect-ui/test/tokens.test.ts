@@ -6,11 +6,14 @@ import path from "node:path";
 
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { expect, it } from "vitest";
 
+import { button } from "../src/components/button.css.ts";
 import "../src/components/range-calendar.css.ts";
 import { ground, palette, tone } from "../src/design/tokens.css.ts";
 
@@ -57,6 +60,67 @@ it("themes the library's palette from an app's palette of the label", () => {
   expect(Sheet.css(themed)).toContain(
     `${customOf(Look.make({ color: palette.accent }))}:var(${customOf(Look.make({ color: brand.accent }))})`,
   );
+});
+
+// An app's tone of the library's shape, read from the app's own palette: two groups to the types,
+// as a token's identity holds the identity of the palette its default reads (round tokens2: both
+// tones were `{ base: "--palette.fg"; on: "--palette.bg" }`, and the theme "base reads itself").
+it("themes the library's tone from an app's tone that reads the app's palette", () => {
+  const brandPalette = Token.vars("palette", { fg: "#3b0764", bg: "#faf5ff" });
+  const brandTone = Token.vars("tone", { base: brandPalette.fg, on: brandPalette.bg });
+
+  const themed = Token.theme(tone, { base: brandTone.base, on: brandTone.on });
+
+  // The library's tone.base is the app's tone.base, whose fallback is the app's palette.fg.
+  expect(Sheet.css(themed)).toContain(`,var(${customOf(Look.make({ color: brandPalette.fg }))}))`);
+});
+
+// An app's palette of the library's seven names, each a `Css.lightDark` pair: the pairs are in the
+// types (`Css.LightDark`), so the two palettes are two groups there too (round tokens2: seven
+// "reads itself").
+it("themes the library's palette from an app's palette of its names", () => {
+  const brand = Token.vars("palette", {
+    bg: Css.lightDark("#fbfaf7", "#0b0b0c"),
+    fg: Css.lightDark("#1b1b1b", "#eeeeee"),
+    accent: Css.lightDark("#0b6b3a", "#3ddc84"),
+    onAccent: Css.lightDark("#ffffff", "#04210f"),
+    danger: Css.lightDark("#b3261e", "#ff6b6b"),
+    onDanger: Css.lightDark("#ffffff", "#2a0000"),
+    shadow: Css.lightDark(Css.rgb(0, 0, 0, 0.12), Css.rgb(0, 0, 0, 0.6)),
+  });
+
+  const themed = Token.theme(palette, {
+    bg: brand.bg,
+    fg: brand.fg,
+    accent: brand.accent,
+    onAccent: brand.onAccent,
+    danger: brand.danger,
+    onDanger: brand.onDanger,
+    shadow: brand.shadow,
+  });
+
+  expect(Sheet.css(themed)).toContain(
+    `${customOf(Look.make({ color: palette.bg }))}:var(${customOf(Look.make({ color: brand.bg }))})`,
+  );
+});
+
+// The button's contract lists the library's tone: an override that themes an app's own tone is
+// refused by the types and when the module runs, with a sentence that names both (round tokens2:
+// the types passed it by the label).
+it("refuses an override of the button that themes an app's own tone", () => {
+  const ownTone = Token.vars("tone", { base: "#5b21b6", on: "#ffffff" });
+
+  expect(
+    said(() =>
+      // @ts-expect-error -- the contract lists the library's tone, and this themes another group
+      Part.override(Recipe.part(button), Token.theme(ownTone, { base: "#4c1d95" })),
+    ),
+  ).toMatch(
+    /^Part\.override: a look that sets --tone\.base is not taken\. This contract refuses these keys\. It lists the tone made in src\/design\/tokens\.css\.ts, and the look themes the tone made in test\/tokens\.test\.ts, another group of that label: theme the one the contract lists\.$/,
+  );
+  expect(
+    said(() => Part.override(Recipe.part(button), Token.theme(tone, { base: "#4c1d95" }))),
+  ).toBe("nothing");
 });
 
 const sources = readdirSync(path.join(import.meta.dirname, "../src"), {

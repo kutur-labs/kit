@@ -880,27 +880,82 @@ export const uncircular = (slots: Iterable<Slot>): void => {
     [...slots].flatMap((slot) => (slot.id.startsWith("--") ? [[slot.id.slice(2), slot]] : [])),
   );
 
-  if (themes.size < 2 && ![...themes].some(([id, slot]) => reads(slot, id))) return;
-
-  const readBy = (id: string): ReadonlyArray<string> => {
+  // Each token the themes set, and the tokens each reads on its way to another.
+  const readBy = (
+    id: string,
+  ): ReadonlyArray<readonly [next: string, way: ReadonlyArray<string>]> => {
     const slot = themes.get(id);
 
-    return slot === undefined ? [] : [...themes.keys()].filter((other) => reads(slot, other));
+    return slot === undefined
+      ? []
+      : [...themes.keys()].flatMap((other) => {
+          const way = wayIn(slot, other, themes);
+
+          return way === undefined ? [] : [[other, way] as const];
+        });
   };
 
-  const back = (from: string, at: string, way: ReadonlyArray<string>): void => {
-    for (const next of readBy(at)) {
-      if (next === from) throw new SelfReference({ token: from, through: way });
+  if (themes.size < 2 && ![...themes.keys()].some((id) => readBy(id).length > 0)) return;
 
-      if (!way.includes(next)) back(from, next, [...way, next]);
+  const back = (from: string, at: string, way: ReadonlyArray<string>): void => {
+    for (const [next, between] of readBy(at)) {
+      if (next === from) throw new SelfReference({ token: from, through: [...way, ...between] });
+
+      if (!way.includes(next)) back(from, next, [...way, ...between, next]);
     }
   };
 
   for (const id of themes.keys()) back(id, id, []);
 };
 
-const reads = (slot: Slot, id: string): boolean =>
-  slot.field.branches.some((branch) => readsVariable(branch.value, id));
+// The tokens a theme's value reads on its way to the token `id` under some condition: none where
+// it reads `id`, and those whose defaults read it, where a default is a fallback at the place the
+// token is read and no theme here sets the token (round tokens2: a theme of `palette.fg` to a
+// token whose default is `palette.fg` was refused as SC114, past 32 steps, or not at all).
+const wayIn = (
+  slot: Slot,
+  id: string,
+  themes: ReadonlyMap<string, Slot>,
+): ReadonlyArray<string> | undefined => {
+  for (const branch of slot.field.branches) {
+    const way = wayTo(branch.value, id, themes, []);
+
+    if (way !== undefined) return way;
+  }
+
+  return undefined;
+};
+
+const wayTo = (
+  tree: Tree,
+  id: string,
+  themes: ReadonlyMap<string, Slot>,
+  seen: ReadonlyArray<string>,
+): ReadonlyArray<string> | undefined => {
+  if (readsVariable(tree, id)) return [];
+
+  for (const piece of tree) {
+    // A token a theme here sets is read by its theme, which `uncircular` follows.
+    if (
+      Predicate.isString(piece) ||
+      !Ref.$is("Var")(piece) ||
+      themes.has(piece.id) ||
+      seen.includes(piece.id)
+    ) {
+      continue;
+    }
+
+    const variable = store().variables.get(piece.id);
+
+    if (variable === undefined || variable.rooted) continue;
+
+    const way = wayTo(variable.steps[0]?.value ?? [], id, themes, [...seen, piece.id]);
+
+    if (way !== undefined) return [piece.id, ...way];
+  }
+
+  return undefined;
+};
 
 /** Looks as one, where no two set one slot. */
 export const merged = (where: string, all: ReadonlyArray<Held>): Held => {

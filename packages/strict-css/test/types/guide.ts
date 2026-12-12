@@ -2,6 +2,7 @@
 import type * as Recipe from "../../src/Recipe.ts";
 import type * as Token from "../../src/Token.ts";
 import type { button } from "../guide/button.css.ts";
+import type { tone } from "../guide/tokens.css.ts";
 
 type Same<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -26,7 +27,7 @@ same<
     "base",
     "~token:tone" | "~token:tone.base" | "~token:palette" | "~token:palette.text",
     never,
-    Token.Identity<{ readonly base: "--palette.text"; readonly on: "--palette.surface" }>
+    Token.Group.Identity<typeof tone>
   >
 >(true);
 

@@ -251,7 +251,11 @@ describe("the packed package, installed outside the workspace", () => {
     const views = await readFile(path.join(app, "types/declared/declared.d.ts"), "utf8");
 
     expect(styles).toContain(
-      'export declare const allowTwo: Part.Part<never, never, Part.Only<"alignItems" | "justifyContent">>;',
+      'export declare const allowTwo: Part.Part<never, never, Part.Only<"alignItems" | "justifyContent", never>>;',
+    );
+    // A contract's grant holds the groups it lists, by the public name of a group's type.
+    expect(styles).toContain(
+      'Part.Only<"--declaredTone" | "::before" | "color" | "paddingInlineEnd" | "paddingInlineStart", Token.Group<"declaredTone", {',
     );
     expect(views).toContain("Style.SealedElement<Msg, Style.Drawn, Html.Events, HTMLDivElement,");
     expect(views).toContain("export declare const drawn: Drawing.Drawing;");
