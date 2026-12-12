@@ -1,17 +1,16 @@
 // The CheckboxGroup page: checkboxes that share one value, with a parent that ticks them all, a
 // row of them and a disabled group.
 
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui-stylex/checkbox";
-import { CheckboxGroup, CheckboxGroupRoot } from "@kutur-kit/effect-ui-stylex/checkbox-group";
-import { choice } from "@kutur-kit/effect-ui-stylex/looks";
-import { box, size, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
+import { CheckboxGroup, CheckboxGroupRoot } from "@kutur-kit/effect-ui/checkbox-group";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow, groupHeading } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { choices } from "./forms.css.ts";
 
 const Group = Schema.Literals(["topics", "days", "locked"]);
 
@@ -30,17 +29,6 @@ const days: ReadonlyArray<Option> = [
   { value: "wed", label: "Wednesday" },
   { value: "fri", label: "Friday" },
 ];
-
-const s = stylex.create({
-  column: {
-    display: "grid",
-    gap: space.gap,
-    inlineSize: "100%",
-    maxInlineSize: "22rem",
-  },
-  // The topics under the box that ticks them all: their boxes under its label.
-  nested: { paddingInlineStart: `calc(${size.icon} + ${space.gap})`, lineHeight: box.line },
-});
 
 const CheckboxGroupPageMessage = UiSchema.TaggedEnum({
   Updated: { group: Group, value: Schema.Array(Schema.String) },
@@ -106,11 +94,9 @@ export const CheckboxGroupPage = Html.component({
           Updated: ({ value }): Message => CheckboxGroupPageMessage.Updated({ group: name, value }),
         },
         view: (checkboxGroup) =>
-          h.div.attrs(stylex.attrs(s.column)).children(
+          Style.on(h, "div", choices.column).children(
             groupHeading(h, `${name}-heading`, heading),
-            CheckboxGroupRoot(h, checkboxGroup, {
-              style: look.inline === true && choice.inline,
-            })
+            CheckboxGroupRoot(h, checkboxGroup, { inline: look.inline === true })
               .attr("aria-labelledby", `${name}-heading`)
               .children(
                 look.parent === undefined
@@ -126,9 +112,9 @@ export const CheckboxGroupPage = Html.component({
                             label: look.parent ?? "",
                           }),
                       }),
-                      h.div
-                        .attrs(stylex.attrs(choice.group, s.nested))
-                        .children(options.map((option) => member(name, option))),
+                      Style.on(h, "div", choices.nested).children(
+                        options.map((option) => member(name, option)),
+                      ),
                     ],
               ),
           ),
@@ -136,7 +122,7 @@ export const CheckboxGroupPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/checkbox-group",
+        eyebrow: "@kutur-kit/effect-ui/checkbox-group",
         title: "CheckboxGroup",
         lead: "effect/ui/kit's CheckboxGroup, drawn: checkboxes that share one list of values, one under the other at the pitch of a list's items, under a heading that starts where their boxes do.",
       }),
@@ -159,8 +145,8 @@ export const CheckboxGroupPage = Html.component({
           id: "inline",
           heading: "In a row",
           caption:
-            "choice.inline lays the rows side by side. Each keeps its caps, so the labels stand a cap and a cap apart.",
-          code: "CheckboxGroupRoot(h, group, { style: choice.inline })",
+            "`inline` lays the rows side by side. Each keeps its caps, so the labels stand a cap and a cap apart.",
+          code: "CheckboxGroupRoot(h, group, { inline: true })",
         },
         group("days", "Backups run on", days, { inline: true }),
       ),

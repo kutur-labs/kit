@@ -1,6 +1,7 @@
 import type { Assets } from "virtual:server-rendering/assets";
 
 import { HtmlServer } from "effect/ui/html";
+import { href } from "virtual:strict-css";
 
 /** The id of the element the app renders into, which the client entry hydrates. */
 export const rootId = "root";
@@ -22,7 +23,9 @@ export const documentOf = <Model>(rendered: HtmlServer.Rendered<Model>, assets: 
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="color-scheme" content="light dark">',
     rendered.head,
-    ...assets.stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`),
+    ...assets.stylesheets.map((address) => `<link rel="stylesheet" href="${address}">`),
+    // The looks' stylesheet, from the same build as every class in the HTML.
+    `<link rel="stylesheet" href="${href}">`,
     ...assets.preloads.map((href) => `<link rel="modulepreload" href="${href}">`),
     "</head>",
     `<body ${rendered.bodyAttributes}>`,

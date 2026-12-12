@@ -1,0 +1,765 @@
+import type { Options } from "./internal/audit/options.ts";
+import type { Capture } from "./internal/audit/page/pixels.ts";
+import type { Registry } from "./internal/audit/protocol.ts";
+
+/**
+ * The accessibility audit of a page in a browser: what needs layout, focus and animations, which
+ * the build does not read yet and axe-core leaves out. Control edges, keyboard focus, pointer
+ * targets, reflow, clipped text, movement under reduced motion, state under forced colors, and
+ * class declarations a style attribute shadows.
+ *
+ * A test provides a host, `Audit.layerVitest(page)` in Vitest browser mode or
+ * `Audit.layerPlaywright(page)` from Node, each with the options every run starts from, and runs
+ * `Audit.run` for the findings as data or `Audit.check` to fail with them. The checks are an
+ * Effect program that runs in the page and answers in JSON, which the host decodes into the
+ * finding classes below. Where computed styles give no color, over an image, a gradient or a
+ * translucent layer, and to see what focus changes, the program reads the page's pixels through
+ * the host's screenshots.
+ *
+ * Test code only: no view imports this module, and nothing of it reaches an app's bundle.
+ *
+ * @since 0.1.0
+ */
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+
+import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
+import { Finding, RuleName } from "./internal/audit/finding.ts";
+import { ManifestJson } from "./internal/audit/manifest.ts";
+import { merge, OptionsSchema } from "./internal/audit/options.ts";
+import {
+  AuditedPage,
+  keyPrefix,
+  RequestJson,
+  Response,
+  ResponseJson,
+  StatementsRead,
+} from "./internal/audit/protocol.ts";
+
+/**
+ * The finding classes, one per rule, and their union `Finding`: a tagged union of Schema, so
+ * `Finding.guards.Target` refines to one tag, `Finding.isAnyOf(["Edge", "Unmeasured"])` to
+ * several, and `Finding.match` takes one case a tag.
+ *
+ * @since 0.1.0
+ * @category findings
+ */
+export {
+  Clipped,
+  ClippedReason,
+  Edge,
+  EdgeReason,
+  Field,
+  Finding,
+  Flashes,
+  FlashesReason,
+  Focus,
+  FocusReason,
+  Hex,
+  Inline,
+  InlineReason,
+  Motion,
+  MotionReason,
+  Nesting,
+  NestingReason,
+  Reflow,
+  ReflowReason,
+  RuleName,
+  State,
+  StateReason,
+  Statement,
+  StatementKind,
+  StatementReason,
+  Target,
+  TargetReason,
+  Unmeasured,
+  UnmeasuredReason,
+} from "./internal/audit/finding.ts";
+
+/**
+ * The build's statements as the audit reads them: what each look and recipe states, by the
+ * classes an element drawn with it holds. The plugin writes it as
+ * `.vite/strict-css-statements.json` of the client's output, and serves it in dev.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export { Manifest } from "./internal/audit/manifest.ts";
+
+/**
+ * The statements a run has: read, or left unread for a reason.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export { StatementsRead } from "./internal/audit/protocol.ts";
+
+/**
+ * The page a run measured: its URL, and the scheme, motion, forced colors, pointer and width
+ * the browser emulated. `AuditFailed` carries it.
+ *
+ * @since 0.1.0
+ * @category findings
+ */
+export { AuditedPage } from "./internal/audit/protocol.ts";
+
+/**
+ * What kept the audit from measuring the page, and the schema of its reasons.
+ *
+ * @since 0.1.0
+ * @category errors
+ */
+export { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
+
+/**
+ * What a run checks, and how two options merge.
+ *
+ * @since 0.1.0
+ * @category options
+ */
+export { merge, OptionsSchema } from "./internal/audit/options.ts";
+
+export type { Options } from "./internal/audit/options.ts";
+
+/**
+ * The browser contexts to run the audit in, as data.
+ *
+ * @since 0.1.0
+ * @category variations
+ */
+export { variation, variations } from "./internal/audit/variation.ts";
+
+export type {
+  Context as VariationContext,
+  Name as VariationName,
+  Variation,
+} from "./internal/audit/variation.ts";
+
+/**
+ * The findings of a run that found any. Findings are no failure of the audit, so this is an
+ * error of its own beside `AuditError`.
+ *
+ * @since 0.1.0
+ * @category errors
+ */
+export class AuditFailed extends Schema.TaggedError<
+  AuditFailed,
+  { readonly brand: unique symbol }
+>()("AuditFailed", {
+  findings: Schema.Array(Finding),
+  /** Why the build's statements were not checked, where they were not. */
+  unchecked: Schema.NullOr(Schema.String),
+  /**
+   * Where the page was and what the browser emulated, to reproduce the run: under Vitest, the
+   * test file and the instance; under Playwright, the page's URL.
+   */
+  page: AuditedPage,
+}) {
+  /**
+   * The page and what was emulated; one line a finding, its message; and why the statements
+   * were not checked.
+   */
+  override get message(): string {
+    const { where, scheme, reducedMotion, forcedColors, pointer, width } = this.page;
+
+    const emulated = [
+      scheme,
+      ...(reducedMotion ? ["reduced motion"] : []),
+      ...(forcedColors ? ["forced colors"] : []),
+      `${pointer} pointer`,
+      `${width}px wide`,
+    ].join(", ");
+
+    return [
+      `${where} (${emulated}):`,
+      ...this.findings.map((finding) => finding.message),
+      ...(this.unchecked === null
+        ? []
+        : [`The build's statements were not checked: ${this.unchecked}`]),
+    ].join("\n");
+  }
+}
+
+/**
+ * Where a run reads the build's statements, on each run, so a style module compiled after the
+ * layer was built is in them. Its constructors are `layerStatementsServer`,
+ * `layerStatementsFile` and `layerStatementsNone`.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export class Statements extends Context.Service<
+  Statements,
+  { readonly read: Effect.Effect<StatementsRead, AuditError> }
+>()("@kutur-kit/strict-css/Audit/Statements") {}
+
+const unreadable = (from: string) => (cause: unknown) =>
+  new AuditError({
+    reason: AuditErrorReason.cases.StatementsUnreadable.make({
+      from,
+      issue:
+        cause instanceof Schema.SchemaError
+          ? `it is no manifest of this version of @kutur-kit/strict-css: ${cause.message}`
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
+    }),
+  });
+
+const decodeManifest = Schema.decodeUnknownEffect(ManifestJson);
+
+const read = (from: string, text: Effect.Effect<string, AuditError>) =>
+  Effect.flatMap(text, (json) =>
+    decodeManifest(json).pipe(
+      Effect.mapError(unreadable(from)),
+      Effect.map((manifest) => StatementsRead.cases.Read.make({ manifest })),
+    ),
+  );
+
+/**
+ * The statements the plugin of `@kutur-kit/strict-css/vite` serves in dev: of every style module
+ * the dev server compiled, with the names dev draws. In Vitest browser mode the page's own
+ * origin serves them, so `origin` is left out; from Node, it is the dev server's address.
+ * Fails each run with `StatementsUnreadable` where nothing serves them.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export const layerStatementsServer = (origin?: string): Layer.Layer<Statements> =>
+  Layer.succeed(Statements)({
+    read: Effect.suspend(() => {
+      const url = `${origin ?? globalThis.location.origin}/@strict-css/statements.json`;
+
+      return read(
+        url,
+        Effect.tryPromise({
+          try: async (signal) => {
+            // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- one request from the test's own page, to its own origin: an HTTP client would be one more layer every test provides for it
+            const response = await fetch(url, { signal, cache: "no-store" });
+
+            if (!response.ok) {
+              throw new Error(`the server answered ${response.status}: no plugin serves them`);
+            }
+
+            return response.text();
+          },
+          catch: unreadable(url),
+        }),
+      );
+    }),
+  });
+
+/**
+ * The statements of a build, from its `.vite/strict-css-statements.json`, read on each run.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export const layerStatementsFile = (
+  path: string,
+): Layer.Layer<Statements, never, FileSystem.FileSystem> =>
+  Layer.effect(
+    Statements,
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      return Statements.of({
+        read: read(path, Effect.mapError(fileSystem.readFileString(path), unreadable(path))),
+      });
+    }),
+  );
+
+/**
+ * No statements, and why: for a page no style module of the build draws. The reason is in the
+ * message of every `AuditFailed`, so a reader sees what was not checked.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export const layerStatementsNone = (options: {
+  readonly because: string;
+}): Layer.Layer<Statements> =>
+  Layer.succeed(Statements)({
+    read: Effect.succeed(StatementsRead.cases.Unread.make({ because: options.because })),
+  });
+
+/**
+ * The options every run starts from, which a host layer provides from its `defaults`. Default:
+ * none. `Effect.provideService(Audit.Defaults, options)` replaces them whole for one effect, a
+ * preset among them; to add options to one run, pass them to the run, which merges them over.
+ *
+ * @since 0.1.0
+ * @category options
+ */
+export const Defaults = Context.Reference<Options>("@kutur-kit/strict-css/Audit/Defaults", {
+  defaultValue: () => ({}),
+});
+
+/**
+ * What a host layer takes beside its page. `defaults` are the options every run in its scope
+ * starts from, merged in order, such as a library's preset and then an app's own:
+ * `{ defaults: [EffectUiAudit.preset, { exclude: "#payment-frame" }] }`. One host serves a page,
+ * so its defaults are given in one place: a second host layer built while one serves the page
+ * fails with `SecondHost`.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export interface HostOptions {
+  readonly defaults?: ReadonlyArray<Options>;
+}
+
+const withDefaults = (
+  host: Layer.Layer<Host, AuditError>,
+  options: HostOptions | undefined,
+): Layer.Layer<Host, AuditError> =>
+  Layer.merge(host, Layer.succeed(Defaults)((options?.defaults ?? []).reduce<Options>(merge, {})));
+
+/**
+ * The page as a test sees it. Public so a program's requirements can be named; its only
+ * constructors are `layerVitest` and `layerPlaywright`.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export class Host extends Context.Service<
+  Host,
+  {
+    readonly name: string;
+    /** One run in the page: a JSON request in, a JSON response out. */
+    readonly run: (request: string) => Effect.Effect<string, AuditError>;
+  }
+>()("@kutur-kit/strict-css/Audit/Host") {}
+
+const hostFailed = (host: string) => (cause: unknown) =>
+  new AuditError({ reason: AuditErrorReason.cases.HostFailed.make({ host, cause }) });
+
+// One host serves a page: a second would replace the first's defaults where both are merged.
+const second = (host: string) =>
+  new AuditError({ reason: AuditErrorReason.cases.SecondHost.make({ host }) });
+
+const unsupported = (found: string) =>
+  new AuditError({ reason: AuditErrorReason.cases.UnsupportedHost.make({ found }) });
+
+// A browser that lays out boxes: a DOM without layout, such as happy-dom (test/audit-happy-dom.test.ts), has a document whose boxes measure 0×0.
+const probe = Effect.suspend(() => {
+  if (!("document" in globalThis) || !("CSS" in globalThis)) {
+    return Effect.fail(unsupported("no document"));
+  }
+
+  const box = document.createElement("div");
+  box.style.cssText = "position: absolute; width: 10px; height: 10px";
+  document.body.append(box);
+  const { width } = box.getBoundingClientRect();
+  box.remove();
+
+  return width === 10
+    ? Effect.void
+    : Effect.fail(unsupported(`a document that lays a 10px box out ${width}px wide`));
+});
+
+/** A rectangle of the viewport in CSS px, which a host's screenshot covers. */
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * What `layerVitest` calls on Vitest's `page`, from `vitest/browser`, with the Playwright
+ * provider: a screenshot of an element, at CSS scale, not saved.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export interface VitestPage {
+  readonly screenshot: (options: {
+    readonly element: Element;
+    readonly save: false;
+    readonly scale: "css";
+    readonly animations: "disabled";
+  }) => Promise<string>;
+}
+
+// Vitest screenshots an element of the test's page: a box laid over the rectangle, transparent
+// and out of the flow, so the image is what the page shows there.
+const vitestCapture =
+  (page: VitestPage) =>
+  async (rect: Rect): Promise<string> => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = `all: initial; position: fixed; left: ${rect.x}px; top: ${rect.y}px; width: ${rect.width}px; height: ${rect.height}px; pointer-events: none; z-index: 2147483647`;
+    document.documentElement.append(overlay);
+
+    try {
+      return await page.screenshot({
+        element: overlay,
+        save: false,
+        scale: "css",
+        animations: "disabled",
+      });
+    } finally {
+      overlay.remove();
+    }
+  };
+
+// What Vitest's runner in the test's page knows of the run: the project's root and the
+// instance's name. The page's URL is the runner's, which names the test file by its whole path
+// and a session that ends with the run.
+const decodeRunner = Schema.decodeUnknownOption(
+  Schema.Struct({
+    __vitest_browser_runner__: Schema.Struct({
+      config: Schema.Struct({ root: Schema.String, name: Schema.optional(Schema.String) }),
+    }),
+  }),
+);
+
+// The test file, relative to the project's root, and the instance: what reruns the test. The
+// runner and the URL's `iframeId` are Vitest's own, read where they are, and the page's URL is
+// given where they are not.
+const vitestPlace = (): string | undefined => {
+  const file = new URLSearchParams(location.search).get("iframeId");
+
+  return Option.match(decodeRunner(globalThis), {
+    onNone: () => undefined,
+    onSome: ({ __vitest_browser_runner__: { config } }) => {
+      if (file === null) return undefined;
+
+      const relative = file.startsWith(`${config.root}/`)
+        ? file.slice(config.root.length + 1)
+        : file;
+
+      return config.name === undefined || config.name === ""
+        ? relative
+        : `${relative}, Vitest instance ${config.name}`;
+    },
+  });
+};
+
+const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
+  Layer.effect(
+    Host,
+    Effect.gen(function* () {
+      yield* probe;
+      const { registry } = yield* Effect.promise(() => import("./internal/audit/page/entry.ts"));
+      const installed = registry();
+
+      const holders = yield* Effect.acquireRelease(Effect.sync(installed.acquire), () =>
+        Effect.sync(installed.release),
+      );
+
+      yield* holders > 1 ? Effect.fail(second("vitest")) : Effect.void;
+
+      const pixels = { host: "vitest", capture: vitestCapture(page) };
+
+      return Host.of({
+        name: "vitest",
+        run: (request) =>
+          Effect.tryPromise({
+            try: (signal) => installed.run(request, { ...pixels, where: vitestPlace() }, signal),
+            catch: hostFailed("vitest"),
+          }),
+      });
+    }),
+  );
+
+/**
+ * Vitest browser mode: the program runs in the test's own page, imported through Vite as any
+ * module, and shares the test's copy of effect. `page` is Vitest's, from `vitest/browser`,
+ * whose screenshots give the program the page's pixels. The motion recorder starts when the
+ * layer is built and stops when its scope closes, so build it before the test renders: with
+ * `layer(Audit.layerVitest(page), { buildPerTest: true })` each test has a recorder of its own.
+ * Fails with `UnsupportedHost` outside a browser.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export const layerVitest = (
+  page: VitestPage,
+  options?: HostOptions,
+): Layer.Layer<Host, AuditError> => withDefaults(vitestHost(page), options);
+
+/**
+ * What `layerPlaywright` calls on a page: a page of `playwright` or `playwright-core` 1.65 or
+ * later, or the one an effect-playwright `Page` holds.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export interface PlaywrightPage {
+  readonly addInitScript: (script: { readonly content: string }) => Promise<Disposable>;
+  readonly evaluate: {
+    <R>(expression: string): Promise<R>;
+    <R, Arg>(
+      pageFunction: (arg: Arg) => R | Promise<R>,
+      arg: Arg,
+      options: { readonly exposeFunctions: true },
+    ): Promise<R>;
+  };
+  readonly screenshot: (options: {
+    readonly clip: Rect;
+    readonly scale: "css";
+    readonly animations: "disabled";
+  }) => Promise<Uint8Array>;
+}
+
+/**
+ * What `addInitScript` returns from Playwright 1.65 on.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export interface Disposable {
+  readonly dispose: () => Promise<void>;
+}
+
+const PageScript = Schema.Struct({ source: Schema.String, version: Schema.String });
+
+const PageAnswer = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
+
+const undecoded = (error: Schema.SchemaError) =>
+  new AuditError({ reason: AuditErrorReason.cases.ResultUndecoded.make({ issue: error.message }) });
+
+// Bytes as base64, in Node as in a browser.
+const base64 = (bytes: Uint8Array): string => {
+  let binary = "";
+
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+
+  return btoa(binary);
+};
+
+// One run in the page: the registry's answer, or, where the document holds no program of this
+// build, the versions of those it holds. Playwright sends the function as text, so it uses
+// nothing from around it; `capture` calls back to Node for a screenshot. The registry is under a
+// symbol of the build's version, which `bundle.ts` defines as a property of the window.
+const runInPage = ({
+  key,
+  prefix,
+  request,
+  capture,
+}: {
+  readonly key: string;
+  readonly prefix: string;
+  readonly request: string;
+  readonly capture: Capture;
+}): Promise<string | ReadonlyArray<string>> => {
+  // SAFETY: bundle.ts defines the registry of this build under its symbol, and nothing else does.
+  const registry = Object.getOwnPropertyDescriptor(globalThis, Symbol.for(key))?.value as
+    | Registry
+    | undefined;
+
+  return registry === undefined
+    ? Promise.resolve(
+        Object.getOwnPropertySymbols(globalThis).flatMap((symbol) =>
+          symbol.description?.startsWith(prefix) === true
+            ? [symbol.description.slice(prefix.length)]
+            : [],
+        ),
+      )
+    : registry.run(request, { host: "playwright", capture });
+};
+
+// A specifier made at run time, so Vite, which transforms this module for Vitest's page too,
+// neither resolves nor bundles the script there. Node resolves it from this package.
+const pageScript = "#audit-page";
+
+const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
+  Layer.effect(
+    Host,
+    Effect.gen(function* () {
+      const failed = hostFailed("playwright");
+
+      const { source, version } = yield* Effect.tryPromise({
+        try: () => import(/* @vite-ignore */ pageScript),
+        catch: failed,
+      }).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(PageScript)),
+        Effect.mapError((error) => (error instanceof AuditError ? error : failed(error))),
+      );
+
+      const key = JSON.stringify(`${keyPrefix}${version}`);
+      const registry = `globalThis[Symbol.for(${key})]`;
+      const acquire = `${source}\n;${registry}?.acquire();`;
+
+      yield* Effect.acquireRelease(
+        Effect.tryPromise({ try: () => page.addInitScript({ content: acquire }), catch: failed }),
+        (disposable) => Effect.promise(() => disposable.dispose()).pipe(Effect.ignore),
+      );
+
+      // The script first, then the holder, whose count is the expression's value.
+      yield* Effect.tryPromise({
+        try: () => page.evaluate<undefined>(`${source}\n;undefined;`),
+        catch: failed,
+      });
+
+      const holders = yield* Effect.acquireRelease(
+        Effect.tryPromise({
+          try: () => page.evaluate<number | undefined>(`${registry}?.acquire()`),
+          catch: failed,
+        }),
+        () =>
+          Effect.tryPromise(() => page.evaluate<undefined>(`${registry}?.release()`)).pipe(
+            Effect.ignore,
+          ),
+      );
+
+      yield* holders !== undefined && holders > 1 ? Effect.fail(second("playwright")) : Effect.void;
+
+      const capture = async (rect: Rect) =>
+        base64(await page.screenshot({ clip: rect, scale: "css", animations: "disabled" }));
+
+      return Host.of({
+        name: "playwright",
+        run: (request) =>
+          Effect.tryPromise({
+            try: () =>
+              page.evaluate(
+                runInPage,
+                { key: `${keyPrefix}${version}`, prefix: keyPrefix, request, capture },
+                { exposeFunctions: true },
+              ),
+            catch: failed,
+          }).pipe(
+            Effect.flatMap((answer) =>
+              Schema.decodeEffect(PageAnswer)(answer).pipe(Effect.mapError(undecoded)),
+            ),
+            Effect.filterOrFail(
+              Predicate.isString,
+              (answer) =>
+                new AuditError({
+                  reason:
+                    Predicate.isString(answer) || answer.length === 0
+                      ? AuditErrorReason.cases.NotInstalled.make({ host: "playwright" })
+                      : AuditErrorReason.cases.ScriptMismatch.make({ host: version, page: answer }),
+                }),
+            ),
+          ),
+      });
+    }),
+  );
+
+/**
+ * Playwright, driven from Node: the program is the package's bundled script, injected into
+ * every document of the page by an init script and into the open one at once. Build the layer
+ * before the first navigation, so the recorder runs before the app renders. Expressions go into
+ * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
+ * The program reads the page's pixels through `page.screenshot`, called back from the page for
+ * the run.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export const layerPlaywright = (
+  page: PlaywrightPage,
+  options?: HostOptions,
+): Layer.Layer<Host, AuditError> => withDefaults(playwrightHost(page), options);
+
+const encodeRequest = Schema.encodeSync(RequestJson);
+
+// What each option takes, for `InvalidOption`.
+const expected = {
+  root: "a selector",
+  exclude: "a selector",
+  level: '"strict" or "AA"',
+  rules: `one or more rule names: ${RuleName.literals.join(", ")}. Unmeasured findings come of Edge, Focus, Nesting and Flashes`,
+  hairline: "a selector",
+  settling: "a list of attribute names, such as data-entering, with no brackets",
+  states: "a list of attribute names, such as data-active, with no brackets",
+  disabled: "a selector",
+  inline: "{ sometimes: { [selector]: one or more property names } }",
+  checkedByEye: '{ [selector]: one or more of "edge", "mark", "focus", "text" and "flashes" }',
+} satisfies Record<keyof typeof OptionsSchema.fields, string>;
+
+const isOption = (key: string): key is keyof typeof expected => Object.hasOwn(expected, key);
+
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
+
+// The options against their schema, so a value the types let through, by a cast or from data,
+// fails the run with the option's name rather than as a defect.
+const validated = (options: Options): Effect.Effect<Options, AuditError> =>
+  Schema.decodeEffect(OptionsSchema)(options).pipe(
+    Effect.mapError((error) => {
+      const [segment] = issuesOf(error.issue).issues[0]?.path ?? [];
+      const key = String(Predicate.isObject(segment) ? segment.key : segment);
+      const option = isOption(key) ? key : undefined;
+
+      return new AuditError({
+        reason: AuditErrorReason.cases.InvalidOption.make({
+          option: option ?? key,
+          value:
+            (option === undefined ? undefined : JSON.stringify(options[option])) ?? "undefined",
+          expected: option === undefined ? error.message : expected[option],
+        }),
+      });
+    }),
+  );
+
+const decodeResponse = Schema.decodeUnknownEffect(ResponseJson);
+
+// One run: the findings, the page, and why the statements were not checked, where they were not.
+const measured = Effect.fn("Audit.measured")(function* (options: Options) {
+  const host = yield* Host;
+  const merged = yield* validated(merge(yield* Defaults, options));
+  const statements = yield* (yield* Statements).read;
+
+  const answer = yield* host.run(
+    encodeRequest({
+      options: merged,
+      statements,
+      own: {
+        exclude: options.exclude ?? null,
+        checkedByEye: Object.keys(options.checkedByEye ?? {}),
+      },
+    }),
+  );
+
+  const response = yield* decodeResponse(answer).pipe(Effect.mapError(undecoded));
+
+  const { findings, page } = yield* Response.match(response, {
+    Measured: (measuredPage) => Effect.succeed(measuredPage),
+    Refused: ({ reason }) => Effect.fail(new AuditError({ reason })),
+  });
+
+  const unchecked = StatementsRead.match(statements, {
+    Read: () => null,
+    Unread: ({ because }) => because,
+  });
+
+  return { findings, page, unchecked };
+});
+
+/**
+ * The findings of one run of the page as it is now, `[]` where there are none. The options
+ * merge over `Defaults`. Fails with `AuditError` where the page cannot be measured, and where a
+ * selector of the call's own `exclude` or `checkedByEye` matches nothing (`MatchesNothing`):
+ * those of `Defaults` serve every page and may match nothing.
+ *
+ * @since 0.1.0
+ * @category running
+ */
+export const run = Effect.fn("Audit.run")(function* (options: Options = {}) {
+  return (yield* measured(options)).findings;
+});
+
+/**
+ * One run, which fails with `AuditFailed` carrying the findings where there are any.
+ *
+ * @since 0.1.0
+ * @category running
+ */
+export const check = Effect.fn("Audit.check")(function* (options: Options = {}) {
+  const { findings, page, unchecked } = yield* measured(options);
+
+  return yield* findings.length === 0
+    ? Effect.void
+    : Effect.fail(new AuditFailed({ findings, unchecked, page }));
+});

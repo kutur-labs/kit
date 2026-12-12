@@ -1,9 +1,7 @@
 // The Field page: a label, a control, a description and an error as one stack, its sizes and
 // its states.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Field,
   FieldDescription,
@@ -11,38 +9,21 @@ import {
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { InputClear } from "@kutur-kit/effect-ui-stylex/input";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { InputClear } from "@kutur-kit/effect-ui/input";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { At, Globe, Lock, User, pageHeader, section, stack } from "../kit.ts";
+import { fields } from "./pages.css.ts";
 
 const sizes = [
   { size: "sm", label: "Small" },
   { size: "md", label: "Medium" },
   { size: "lg", label: "Large" },
-] as const satisfies ReadonlyArray<Readonly<{ size: Size; label: string }>>;
-
-const s = stylex.create({
-  narrow: { inlineSize: "100%", maxInlineSize: "20rem" },
-  form: { display: "grid", gap: space.x5, inlineSize: "100%", maxInlineSize: "20rem" },
-  end: { justifySelf: "end" },
-  pair: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(2, minmax(0, 1fr))",
-      "@media (max-width: 40rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x5,
-    alignItems: "start",
-    inlineSize: "100%",
-    maxInlineSize: "36rem",
-  },
-});
+] as const;
 
 const FieldPageMessage = UiSchema.TaggedEnum({
   TypedName: { value: Schema.String },
@@ -72,7 +53,7 @@ export const FieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/field",
+        eyebrow: "@kutur-kit/effect-ui/field",
         title: "Field",
         lead: "The elements of effect/ui/kit's Field, drawn: a label and a caption that start where the icon in the control's cap does, a gap from it, and are quiet by their weight and color, not their size.",
       }),
@@ -90,7 +71,7 @@ export const FieldPage = Html.component({
           key: "name",
           props: { described: true, filled: model.name !== "" },
           view: (field) =>
-            FieldRoot(h, field, { style: s.narrow }).children(
+            FieldRoot(h, field, { style: fields.narrow }).children(
               FieldLabel(h, field).children("Name"),
               FieldInput(h, field, {
                 props: { value: model.name },
@@ -111,7 +92,7 @@ export const FieldPage = Html.component({
             "While the field is invalid its edge and its focus ring take the danger color, and the error is announced under it. Press Continue with no address to see it.",
           code: "FieldError(h, field)?.children(message)",
         },
-        h.div.attrs(stylex.attrs(s.form)).children(
+        Style.on(h, "div", fields.form).children(
           Field(h, {
             key: "email",
             props: {
@@ -143,7 +124,7 @@ export const FieldPage = Html.component({
           }),
           Button(h, {
             variant: "solid",
-            style: s.end,
+            style: fields.end,
             onPress: FieldPageMessage.PressedContinue(),
           }).children("Continue"),
         ),
@@ -160,7 +141,7 @@ export const FieldPage = Html.component({
         },
         // One under the other: a field's three lines differ with its size, so no row of them
         // has one line every part stands on.
-        h.div.attrs(stylex.attrs(s.form)).children(
+        Style.on(h, "div", fields.form).children(
           sizes.map(({ size, label }) =>
             Field(h, {
               key: size,
@@ -188,7 +169,7 @@ export const FieldPage = Html.component({
             "An invalid field's edge and focus ring take the danger color, and its error says why. A disabled field dims its control and hides its error. Its label and description still read.",
           code: "Field(h, { props: { invalid, disabled, described: true }, view })",
         },
-        h.div.attrs(stylex.attrs(s.pair)).children(
+        Style.on(h, "div", fields.pair).children(
           Field(h, {
             key: "invalid",
             props: { invalid: true, filled: true },

@@ -2,39 +2,27 @@
 // file, the audit with axe-core beside it and reads of computed styles. A component's own checks
 // go in test/browser/<page>.test.ts.
 import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
-import {
-  audit,
-  recordMotion,
-  variations,
-  type AuditOptions,
-  hairline,
-  type Finding,
-  type Variation,
-} from "@kutur-kit/effect-ui-stylex/testing";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect, Layer } from "effect";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, inject, onTestFinished } from "vitest";
 
-/** One of the audit's variations, by name. */
-export const variationNamed = (name: (typeof variations)[number]["name"]): Variation => {
-  const found = variations.find((candidate) => candidate.name === name);
-
-  if (found === undefined) throw new Error(`The audit has no variation named ${name}.`);
-
-  return found;
-};
-
 /** The light and dark variations, in which each component's own checks run. */
-export const schemes = [variationNamed("light"), variationNamed("dark")];
+export const schemes = [Audit.variation("light"), Audit.variation("dark")];
 
 /**
  * The path of every page: `/` for src/pages/overview.ts and `/<name>` for each other file there.
- * test/browser/pages.test.ts holds them to the header's links: this process cannot import the
- * routes, since nothing here compiles StyleX.
+ * test/browser/pages.test.ts holds them to the header's links: this process imports no module
+ * of src/ that draws, since nothing here compiles a style module.
  */
 export const paths = readdirSync(new URL("../../src/pages/", import.meta.url))
-  .filter((file) => file.endsWith(".ts"))
+  // A style module beside the pages is no page.
+  .filter((file) => file.endsWith(".ts") && !file.endsWith(".css.ts"))
   .map((file) => file.slice(0, -".ts".length))
   .sort()
   .map((name) => (name === "overview" ? "/" : `/${name}`));
@@ -59,6 +47,68 @@ export type GalleryPage = Readonly<{
   errors: ReadonlyArray<string>;
 }>;
 
+/** What axe-core found, with its rule id after `axe:`. */
+export type AxeFinding = Readonly<{ rule: `axe:${string}`; at: string; message: string }>;
+
+/** What a run of the checks takes: the part of the page they cover, and what they leave out. */
+export type Checked = Readonly<{ root: string; exclude?: string }>;
+
+/** A page of the gallery with the audit's host in it, and the checks to run on it. */
+export type AuditedPage = GalleryPage &
+  Readonly<{
+    /**
+     * What the audit of @kutur-kit/strict-css, from the package's preset, and then axe-core find
+     * under `root`, once animations settle: control edges, keyboard focus, targets, reflow,
+     * clipped text, motion, forced-color states, class declarations an inline style shadows,
+     * what the build's statements say of each element, what lies on what and flashes, then text
+     * contrast, names, roles and ARIA.
+     */
+    findings: (
+      checked: Checked,
+    ) => Effect.Effect<ReadonlyArray<Audit.Finding | AxeFinding>, Audit.AuditError>;
+  }>;
+
+// What the build's style modules state, which the audit holds each page to.
+const statements = fileURLToPath(
+  new URL("../../dist/client/.vite/strict-css-statements.json", import.meta.url),
+);
+
+// The audit's host for a page, from the package's preset, with the build's statements.
+const auditing = (page: Page) =>
+  Layer.mergeAll(
+    Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset] }),
+    Audit.layerStatementsFile(statements),
+  ).pipe(Layer.provide(NodeServices.layer));
+
+// What axe-core finds under `root`, as findings beside the audit's.
+const axeFindings = async (page: Page, { root, exclude }: Checked) => {
+  const axe = new AxeBuilder({ page }).include(root);
+
+  if (exclude !== undefined) axe.exclude(exclude);
+
+  const { violations } = await axe.analyze();
+
+  return violations.flatMap(({ id, help, nodes }) =>
+    nodes.map(({ target, failureSummary }): AxeFinding => ({
+      rule: `axe:${id}`,
+      at: target.flat().join(" "),
+      message: failureSummary ?? help,
+    })),
+  );
+};
+
+// What a page logs as a problem, from now on.
+const problemsOf = (page: Page) => {
+  const errors: Array<string> = [];
+
+  page.on("console", (message) => {
+    if (isProblem(message)) errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  return errors;
+};
+
 /** What `open` may change about how a page loads. */
 export type OpenOptions = Readonly<{
   /** The status the server must answer with. 200 unless given. */
@@ -67,11 +117,34 @@ export type OpenOptions = Readonly<{
   rewrite?: (html: string) => string;
 }>;
 
+// Loads a path, and resolves once the app has hydrated.
+const load = async (page: Page, path: string, { status = 200, rewrite }: OpenOptions) => {
+  const url = new URL(path, inject("galleryUrl")).href;
+
+  if (rewrite !== undefined) {
+    await page.route(url, async (route) => {
+      const response = await route.fetch();
+
+      await route.fulfill({ response, body: rewrite(await response.text()) });
+    });
+  }
+
+  const response = await page.goto(url);
+
+  if (response?.status() !== status) {
+    throw new Error(`${path} answered ${response?.status()}, not ${status}.`);
+  }
+
+  await page.waitForFunction(isHydrated);
+};
+
 /**
  * Connects this test file to the browser that global-setup.ts starts. `open` loads a path in a
- * fresh context built from a variation, with no state shared with another test, records motion
- * from the start for `findings`, and resolves once the app has hydrated. The context closes when
- * the test that opened it finishes, passed or failed.
+ * fresh context built from a variation, with no state shared with another test, and resolves
+ * once the app has hydrated; the context closes when the test that opened it finishes, passed or
+ * failed. `audited` does the same in a scope, and builds the audit's host before the first
+ * navigation, so it records motion from the start; the host and the context close with the
+ * scope.
  */
 export const useGallery = () => {
   let browser: Browser | undefined;
@@ -84,78 +157,64 @@ export const useGallery = () => {
     await browser?.close();
   });
 
+  const connected = () => {
+    if (browser === undefined) throw new Error("Open a page inside a test, after beforeAll ran.");
+
+    return browser;
+  };
+
   const open = async (
     path: string,
-    { name: _name, ...contextOptions }: Variation,
-    { status = 200, rewrite }: OpenOptions = {},
+    { context: contextOptions }: Audit.Variation,
+    options: OpenOptions = {},
   ): Promise<GalleryPage> => {
-    if (browser === undefined) throw new Error("Call open inside a test, after beforeAll ran.");
-
-    const context = await browser.newContext(contextOptions);
+    const context = await connected().newContext(contextOptions);
     // A context left open keeps its renderer process until the connection closes after the file:
     // pages.test.ts opens hundreds, more than a CI runner's memory holds.
     onTestFinished(() => context.close());
     const page = await context.newPage();
-    const errors: Array<string> = [];
-    page.on("console", (message) => {
-      if (isProblem(message)) errors.push(message.text());
-    });
-    page.on("pageerror", (error) => errors.push(error.message));
+    const errors = problemsOf(page);
+
     await page.addInitScript(recordHydration);
-    await page.addInitScript(recordMotion);
-
-    const url = new URL(path, inject("galleryUrl")).href;
-
-    if (rewrite !== undefined) {
-      await page.route(url, async (route) => {
-        const response = await route.fetch();
-
-        await route.fulfill({ response, body: rewrite(await response.text()) });
-      });
-    }
-
-    const response = await page.goto(url);
-
-    if (response?.status() !== status) {
-      throw new Error(`${path} answered ${response?.status()}, not ${status}.`);
-    }
-
-    await page.waitForFunction(isHydrated);
+    await load(page, path, options);
 
     return { page, errors };
   };
 
-  return { open };
-};
+  const audited = (
+    path: string,
+    { context: contextOptions }: Audit.Variation,
+    options: OpenOptions = {},
+  ) =>
+    Effect.gen(function* () {
+      const context = yield* Effect.acquireRelease(
+        Effect.promise(() => connected().newContext(contextOptions)),
+        (opened) => Effect.promise(() => opened.close()),
+      );
 
-/**
- * What `audit` and then axe-core find under `root`, once animations settle: control edges,
- * keyboard focus, targets, reflow, clipped text, motion and forced-color states, then text
- * contrast, names, roles and ARIA. axe's findings carry its rule id after `axe:`.
- */
-export const findings = async (
-  page: Page,
-  options: Required<Pick<AuditOptions, "root">> & Pick<AuditOptions, "exclude">,
-): Promise<ReadonlyArray<Finding<string>>> => {
-  // The library's fields rest at a hairline of shadow on a fill, which `hairline` tells the
-  // edge rule.
-  const audited = await page.evaluate(audit, { ...options, hairline });
-  const axe = new AxeBuilder({ page }).include(options.root);
+      const page = yield* Effect.promise(() => context.newPage());
+      const errors = problemsOf(page);
 
-  if (options.exclude !== undefined) axe.exclude(options.exclude);
+      yield* Effect.promise(() => page.addInitScript(recordHydration));
 
-  const { violations } = await axe.analyze();
+      // Built before the first navigation: the motion recorder is an init script, which runs in
+      // every document the page opens.
+      const host = yield* Layer.build(auditing(page));
 
-  return [
-    ...audited,
-    ...violations.flatMap(({ id, help, nodes }) =>
-      nodes.map(({ target, failureSummary }) => ({
-        rule: `axe:${id}`,
-        at: target.flat().join(" "),
-        message: failureSummary ?? help,
-      })),
-    ),
-  ];
+      yield* Effect.promise(() => load(page, path, options));
+
+      const findings = (checked: Checked) =>
+        Effect.gen(function* () {
+          const found = yield* Audit.run(checked).pipe(Effect.provide(host));
+          const axe = yield* Effect.promise(() => axeFindings(page, checked));
+
+          return [...found, ...axe];
+        });
+
+      return { page, errors, findings } satisfies AuditedPage;
+    });
+
+  return { open, audited };
 };
 
 /** How hydration treated the server's HTML, recorded as the app marked itself hydrated. */

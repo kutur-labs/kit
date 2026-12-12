@@ -7,27 +7,15 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui-stylex/fieldset";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { At, Globe, User, pageHeader, section, stack } from "../kit.ts";
-
-const s = stylex.create({
-  narrow: { inlineSize: "100%", maxInlineSize: "22rem" },
-  pair: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(2, minmax(0, 1fr))",
-      "@media (max-width: 40rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-  },
-});
+import { fieldsets } from "./forms.css.ts";
 
 const Name = Schema.Literals(["name", "email", "city", "postcode"]);
 
@@ -63,7 +51,7 @@ export const FieldsetPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/fieldset",
+        eyebrow: "@kutur-kit/effect-ui/fieldset",
         title: "Fieldset",
         lead: "The elements of effect/ui/kit's Fieldset, drawn: fields grouped under a legend, with no frame. The legend stands on the labels' edge, at their size, set off by its weight, and the fields stand further apart than a field's own parts.",
       }),
@@ -77,7 +65,7 @@ export const FieldsetPage = Html.component({
             "The legend names the group for a screen reader, and heads it for the eye. Each field keeps its own label and description.",
           code: 'FieldsetRoot(h, fieldset).children(FieldsetLegend(h, fieldset).children("Contact"), …fields)',
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", fieldsets.narrow).children(
           Fieldset(h, {
             key: "contact",
             view: (fieldset) =>
@@ -116,14 +104,14 @@ export const FieldsetPage = Html.component({
             "A disabled fieldset disables every control inside it, and each field dims its own control. The legend, the labels and the descriptions still read.",
           code: "Fieldset(h, { props: { disabled: true }, view })",
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", fieldsets.narrow).children(
           Fieldset(h, {
             key: "delivery",
             props: { disabled: true },
             view: (fieldset) =>
               FieldsetRoot(h, fieldset).children(
                 FieldsetLegend(h, fieldset).children("Delivery, from the spring edition"),
-                h.div.attrs(stylex.attrs(s.pair)).children(
+                Style.on(h, "div", fieldsets.pair).children(
                   Field(h, {
                     key: "city",
                     view: (field) =>

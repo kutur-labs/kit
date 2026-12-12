@@ -9,7 +9,7 @@ const { open } = useGallery();
 
 const isShown = (page: Page, text: string) => page.getByText(text, { exact: true }).isVisible();
 
-describe.each(schemes)("Collapsible in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Collapsible in the $name scheme", (scheme) => {
   const answers = {
     deploy: "Most builds finish in under a minute, with tracking in the dashboard.",
     rollback: "Promote any earlier deployment to production, with no rebuild.",

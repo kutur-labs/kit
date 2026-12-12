@@ -75,22 +75,26 @@ jobs:
       - run: pnpm check
 
   browser:
-    # The gallery's browser tests drive its production build in Chromium; its
-    # packed tests install the packed @kutur-kit/effect-ui-stylex into an app
-    # outside the workspace. `pnpm release` runs both before it publishes. The
-    # package's own suite runs in Chromium once per variation, seven times.
-    # The gallery's suites run on a runner of their own, beside the
-    # package's, so neither waits for the other.
+    # The browser and packed suites, which `pnpm release` runs before it publishes.
+    # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
+    # tarball into an app outside the workspace. @kutur-kit/effect-ui runs its components'
+    # suite in Chromium once per variation, seven times, and a part of it in Firefox and
+    # WebKit, and installs its tarball with strict-css's the same way. The gallery's tests
+    # drive its production build in Chromium. Each suite runs on a runner of its own, so
+    # none waits for another.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: package
-            filter: --filter=@kutur-kit/effect-ui-stylex
+          - suite: strict-css
+            filter: --filter=@kutur-kit/strict-css
+            minutes: 20
+          - suite: effect-ui
+            filter: --filter=@kutur-kit/effect-ui
             minutes: 20
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
-            minutes: 20
+            minutes: 25
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
@@ -99,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/chromium
+      - uses: ./.github/actions/browsers
       - run: pnpm exec turbo run test:browser test:packed ${{ matrix.filter }}
 
   r2:

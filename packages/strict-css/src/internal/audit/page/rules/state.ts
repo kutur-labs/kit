@@ -1,0 +1,92 @@
+// WCAG 1.4.1 and 1.4.11 under forced colors: the system replaces every color, so a state drawn in
+// a color of the page's own disappears. Each element in a state is held to a look its peers in
+// another state do not share.
+import * as Effect from "effect/Effect";
+
+import { State, StateReason } from "../../finding.ts";
+import { describe, Dom } from "../dom.ts";
+import { paintOf } from "../paint.ts";
+
+const aria = ["aria-checked", "aria-selected", "aria-pressed", "aria-current"];
+
+const peersOf = (element: Element) => {
+  const role = element.getAttribute("role");
+
+  return role === null ? `${element.tagName.toLowerCase()}:not([role])` : `[role="${role}"]`;
+};
+
+// The nearest container that holds another element of the same role.
+const containerOf = (element: Element, peers: string): Element | null => {
+  const parent = element.parentElement;
+
+  return parent === null || parent.querySelectorAll(peers).length > 1
+    ? parent
+    : containerOf(parent, peers);
+};
+
+// What a shape draws besides its paint: its box and its length, which tell a dash from a tick
+// that is painted like it.
+const outlineOf = (element: Element) => {
+  if (!(element instanceof SVGGeometryElement)) return "";
+  const { x, y, width, height } = element.getBBox();
+
+  return [x, y, width, height, element.getTotalLength()].map((value) => value.toFixed(2)).join(",");
+};
+
+export const state = Effect.fn("Audit.rule.State")(function* () {
+  const page = yield* Dom;
+
+  if (!matchMedia("(forced-colors: active)").matches) return [];
+  const attributes = [...new Set([...aria, ...(page.options.states ?? [])])];
+
+  const stateOf = (element: Element) =>
+    attributes
+      .flatMap((attribute) => {
+        const value = element.getAttribute(attribute);
+
+        return value === null || value === "false" ? [] : [`${attribute}="${value}"`];
+      })
+      .join(" ");
+
+  const lookOf = (element: Element) =>
+    [element, ...element.querySelectorAll("*")]
+      .map((part) => `${paintOf(page, part)}${outlineOf(part)}`)
+      .join("/");
+
+  const selector = attributes.map((attribute) => `[${attribute}]`).join(", ");
+
+  return page.elements
+    .filter((element) => element.matches(selector))
+    .flatMap((element) => {
+      const current = stateOf(element);
+      const peers = peersOf(element);
+      const container = containerOf(element, peers);
+
+      if (current === "" || container === null) return [];
+      const look = lookOf(element);
+
+      const twin = [...container.querySelectorAll(peers)].find(
+        (peer) =>
+          peer !== element &&
+          page.elements.includes(peer) &&
+          stateOf(peer) !== current &&
+          lookOf(peer) === look,
+      );
+
+      if (twin === undefined) return [];
+      const at = describe(element);
+      const other = describe(twin);
+
+      return [
+        new State({
+          at,
+          pseudo: null,
+          wcag: ["1.4.1", "1.4.11"],
+          state: current,
+          twin: other,
+          reason: StateReason.cases.PaintsAlike.make({}),
+          message: `${at} (${current}) paints the same as ${other} under forced colors, so its state disappears when the system replaces colors (WCAG 1.4.1, 1.4.11). Draw the state in a system color, such as Highlight, or with a border or mark.`,
+        }),
+      ];
+    });
+});

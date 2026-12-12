@@ -7,36 +7,15 @@ import {
   FieldError,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui-stylex/otp-field";
-import { color, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Redacted, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
-
-const s = stylex.create({
-  // Between the two groups of three: a short rule in the muted color, which reads as a dash.
-  dash: {
-    flexShrink: 0,
-    inlineSize: space.x2,
-    blockSize: 1,
-    backgroundColor: color.fgMuted,
-  },
-  group: { display: "flex", gap: space.gap },
-  states: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 56rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x6,
-    alignItems: "start",
-    inlineSize: "100%",
-  },
-});
+import { otps } from "./forms.css.ts";
 
 const Status = Schema.Literals(["entering", "complete", "rejected"]);
 
@@ -103,12 +82,9 @@ const code = <Msg>(h: Html.H<Msg>, options: Options<Msg>) =>
                 // Each group of slots on one line, so a narrow page wraps the code between them.
                 groupsOf(otpField.length, options.split).flatMap((indexes, group) => [
                   group > 0 &&
-                    h.span
-                      .key(`dash-${group}`)
-                      .attrs({ "aria-hidden": "true", ...stylex.attrs(s.dash) }),
-                  h.span
+                    Style.on(h, "span", otps.dash).key(`dash-${group}`).attr("aria-hidden", "true"),
+                  Style.on(h, "span", otps.group)
                     .key(`group-${group}`)
-                    .attrs(stylex.attrs(s.group))
                     .children(
                       indexes.map((index) =>
                         OTPFieldInput(h, otpField, index, {
@@ -172,7 +148,7 @@ export const OTPFieldPage = Html.component({
   view: (h) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/otp-field",
+        eyebrow: "@kutur-kit/effect-ui/otp-field",
         title: "OTPField",
         lead: "The elements of effect/ui/kit's OTPField, drawn: a one-time code, one character to a slot. Each slot is a field's box as wide as it is tall, with the field's edge and ring, and its digit in the middle.",
       }),
@@ -198,7 +174,7 @@ export const OTPFieldPage = Html.component({
             "An invalid code takes the danger edge on every slot. A read-only code keeps focus and the arrow keys; a disabled one dims and takes no focus.",
           code: "OTPField(h, { props: { value, length: 4, readOnly: true }, onEmit, view })",
         },
-        h.div.attrs(stylex.attrs(s.states)).children(
+        Style.on(h, "div", otps.states).children(
           code(h, {
             id: "expired",
             label: "Expired code",

@@ -1,0 +1,510 @@
+// Runs in Node: the Playwright host in Chromium, Firefox and WebKit. The package's bundled script
+// (dist/audit-page.js, which `test:browser` builds first) goes into each document the page opens:
+// by navigation, by `setContent`, under a Content-Security-Policy without 'unsafe-eval', and not
+// into a frame. The layer's scope takes it out again, and a page without it, or with another
+// build's, is refused by name. The program reads the page's pixels through a screenshot that
+// Node takes while the run waits on it in the page.
+
+import { createServer, type Server } from "node:http";
+
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { Effect, Exit, Layer, Predicate, Scope } from "effect";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+
+import * as Audit from "../../src/Audit.ts";
+import { keyPrefix } from "../../src/internal/audit/protocol.ts";
+import { ratio } from "../../src/internal/color.ts";
+
+// The pages here are drawn by hand, with no style module of a build: no statements to read.
+const hosted = (page: Audit.PlaywrightPage) =>
+  Layer.mergeAll(
+    Audit.layerPlaywright(page),
+    Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
+  );
+
+const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
+
+const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
+
+// A panel that scales into place once the page has drawn it.
+const moving = `<div id="panel" style="transition: scale 200ms; scale: 0.9">Panel</div><script>requestAnimationFrame(() => requestAnimationFrame(() => { document.querySelector("#panel").style.scale = "1"; document.body.dataset.moved = ""; }));</script>`;
+
+// Once the panel has moved and come to rest.
+const moved = `document.body.dataset.moved !== undefined && document.getAnimations().length === 0`;
+
+// Two tabs that differ by their fill alone, which forced colors replace.
+const tabs = `<div role="tablist"><button role="tab" id="overview" aria-selected="false" style="border: 0; background: #fff; color: #000">Overview</button><button role="tab" id="notes" aria-selected="true" style="border: 0; background: #000; color: #fff">Notes</button></div>`;
+
+// A field whose 4px #333333 border lies over a backdrop black on its left half and white on its
+// right, far down a page that scrolls: computed styles give no color behind it, so the run
+// scrolls it into view and reads the screenshot.
+const halves = `<div style="height: 1600px"></div><div id="backdrop" style="background: linear-gradient(to right, #000 50%, #fff 50%); padding: 20px; width: 400px; forced-color-adjust: none"><input id="name" aria-label="Name" style="box-sizing: border-box; width: 300px; height: 48px; border: 4px solid #333333; background: transparent; outline: none; border-radius: 0"></div><div style="height: 1600px"></div>`;
+
+// Focus rings read in pixels that pass: a field's white ring on black 2400px down a page that
+// goes on below it, a focusable region taller than the viewport, and an inset ring of an oval
+// button, each over a gradient. Centred for its screenshot, each ring shows whole, and the area
+// asked follows the part the viewport shows and each corner's two radii.
+const rings = `<style>:focus-visible { outline: 2px solid #000; outline-offset: 2px; } #far:focus-visible { outline-color: #fff; } #oval:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #000; }</style><div style="forced-color-adjust: none"><div style="padding: 20px; background: linear-gradient(#fff, #fff)"><pre id="code" tabindex="0" style="margin: 0; height: 1500px; background: #fff">code</pre><button id="oval" style="width: 200px; height: 44px; border: 0; border-radius: 50%; background: linear-gradient(#fff, #fff)">Go</button></div><div style="height: 2400px"></div><div style="padding: 20px; background: linear-gradient(#000, #000)"><input id="far" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #fff; border-radius: 0; background: #000"></div><div style="height: 2400px"></div></div>`;
+
+// A button of an author's fill and white text that keeps the engine's own focus ring, on a white
+// page: the ring WCAG exempts and the build takes.
+const own = `<button id="own" style="background: #1d4ed8; color: #ffffff; border: 0; padding: 12px 16px">First</button>`;
+
+const pages = new Map([
+  ["/own", { body: own, csp: undefined }],
+  ["/rings", { body: rings, csp: undefined }],
+  ["/halves", { body: halves, csp: undefined }],
+  ["/halves-strict", { body: halves, csp: "script-src 'self'" }],
+  ["/faint", { body: faint, csp: undefined }],
+  ["/tabs", { body: tabs, csp: undefined }],
+  ["/empty", { body: "", csp: undefined }],
+  ["/moving", { body: moving, csp: undefined }],
+  ["/strict", { body: faint, csp: "script-src 'self'" }],
+  ["/framed", { body: `${faint}<iframe src="/faint"></iframe>`, csp: undefined }],
+]);
+
+const html = (body: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Audit</title></head><body>${body}</body></html>`;
+
+let server: Server | undefined;
+
+let origin = "";
+
+beforeAll(async () => {
+  server = createServer((request, response) => {
+    const found = pages.get(request.url ?? "");
+
+    if (found === undefined) {
+      response.statusCode = 404;
+      response.end();
+
+      return;
+    }
+
+    response.setHeader("Content-Type", "text/html");
+
+    if (found.csp !== undefined) response.setHeader("Content-Security-Policy", found.csp);
+    response.end(html(found.body));
+  });
+
+  await new Promise<void>((done) => {
+    server?.listen(0, "127.0.0.1", done);
+  });
+
+  const address = server.address();
+
+  if (address === null || Predicate.isString(address)) throw new Error("The server has no port.");
+
+  origin = `http://127.0.0.1:${address.port}`;
+});
+
+afterAll(async () => {
+  await new Promise((done) => server?.close(done));
+});
+
+// The page's program as the host injected it: whether the document holds one, by version.
+const programs = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate<ReadonlyArray<string>>(
+      `Object.getOwnPropertySymbols(globalThis).flatMap((symbol) => symbol.description?.startsWith(${JSON.stringify(keyPrefix)}) ? [symbol.description] : [])`,
+    ),
+  );
+
+const tagsOf = (findings: ReadonlyArray<Audit.Finding>) =>
+  findings.map(({ _tag: rule, at }) => ({ rule, at }));
+
+describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await engines[engine].launch();
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  // A page of its own for each test, with the host layer built before its first document.
+  const opened = (variation: Audit.VariationName = "light") =>
+    Effect.acquireRelease(
+      Effect.promise(async () => {
+        const { context } = Audit.variation(variation);
+
+        if (browser === undefined) throw new Error("No browser.");
+
+        return browser.newPage({
+          ...context,
+          // Firefox emulates no touch screen.
+          hasTouch: engine === "firefox" ? false : context.hasTouch,
+        });
+      }),
+      (page) => Effect.promise(() => page.close()),
+    );
+
+  const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
+
+  it.effect("finds what the Vitest host finds, as the same typed findings", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(findings).toEqual([
+        new Audit.Edge({
+          at: 'button#terms "Terms"',
+          pseudo: null,
+          wcag: ["1.4.11"],
+          part: "control",
+          reason: Audit.EdgeReason.cases.LowContrast.make({
+            contrast: 1.6730922959950039,
+            required: 3,
+            edge: "#c8c8c8",
+            surface: "#ffffff",
+            by: "border",
+          }),
+          message:
+            'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+        }),
+      ]);
+    }),
+  );
+
+  // Round keys2: Firefox reported Focus/LowContrast and Thin, and WebKit LowContrast, of the
+  // engine's ring on such a button: both compute the ring's color as the text's, white on white.
+  it.effect("passes the engine's own ring on a button of an author's fill and text", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/own");
+
+        return yield* Audit.run({ level: "strict" });
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(tagsOf(findings).filter(({ rule }) => rule === "Focus")).toEqual([]);
+    }),
+  );
+
+  // WebKit matches (forced-colors: active) when it is emulated, and paints and computes the
+  // author's colors still: State would compare those, and find nothing.
+  it.effect.each(["forced-colors-light", "forced-colors-dark"] as const)(
+    "reads forced colors in %s, or refuses an engine that does not replace them",
+    (variation) =>
+      Effect.gen(function* () {
+        const page = yield* opened(variation);
+
+        const ran = yield* Effect.gen(function* () {
+          yield* goto(page, "/tabs");
+
+          return yield* Audit.run({ rules: ["State"] });
+        }).pipe(
+          Effect.provide(hosted(page)),
+          Effect.map((findings) => ({ findings })),
+          Effect.catchTag("AuditError", ({ reason }) => Effect.succeed({ reason })),
+        );
+
+        expect(ran).toEqual(
+          engine === "webkit"
+            ? {
+                reason: Audit.AuditErrorReason.cases.ForcedColorsUnemulated.make({
+                  engine: "WebKit",
+                }),
+              }
+            : {
+                findings: [
+                  new Audit.State({
+                    at: 'button#notes "Notes"',
+                    pseudo: null,
+                    wcag: ["1.4.1", "1.4.11"],
+                    state: 'aria-selected="true"',
+                    twin: 'button#overview "Overview"',
+                    reason: Audit.StateReason.cases.PaintsAlike.make({}),
+                    message:
+                      'button#notes "Notes" (aria-selected="true") paints the same as button#overview "Overview" under forced colors, so its state disappears when the system replaces colors (WCAG 1.4.1, 1.4.11). Draw the state in a system color, such as Highlight, or with a border or mark.',
+                  }),
+                ],
+              },
+        );
+      }),
+  );
+
+  it.effect("names the page and what was emulated in AuditFailed", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("narrow");
+
+      const failed = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+
+        return yield* Effect.flip(Audit.check());
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(failed).toBeInstanceOf(Audit.AuditFailed);
+
+      expect(failed instanceof Audit.AuditFailed ? failed.page : undefined).toEqual({
+        where: `${origin}/faint`,
+        scheme: "light",
+        reducedMotion: false,
+        forcedColors: false,
+        pointer: "fine",
+        width: 320,
+      });
+      expect(failed.message.split("\n")[0]).toBe(
+        `${origin}/faint (light, fine pointer, 320px wide):`,
+      );
+    }),
+  );
+
+  // about:blank is in quirks mode, where Chromium and WebKit stretch the empty body over the
+  // window: a box with an area, and still nothing rendered.
+  it.effect("refuses a page with nothing rendered, as a 404 answers, and about:blank", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const reasons = yield* Effect.gen(function* () {
+        yield* goto(page, "/empty");
+        const empty = yield* Effect.flip(Audit.run());
+        yield* goto(page, "/missing");
+        const missing = yield* Effect.flip(Audit.run());
+        yield* Effect.promise(() => page.goto("about:blank"));
+        const blank = yield* Effect.flip(Audit.run());
+
+        return [empty.reason, missing.reason, blank.reason];
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(reasons).toEqual([
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+      ]);
+    }),
+  );
+
+  it.effect("records motion in a document opened after the layer, and in one after that", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+
+      const found = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        const first = yield* Audit.run();
+        yield* goto(page, "/moving");
+        yield* Effect.promise(() => page.waitForFunction(moved));
+
+        return { first, second: yield* Audit.run() };
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect({ first: tagsOf(found.first), second: tagsOf(found.second) }).toEqual({
+        first: [{ rule: "Edge", at: 'button#terms "Terms"' }],
+        second: [{ rule: "Motion", at: 'div#panel "Panel"' }],
+      });
+    }),
+  );
+
+  it.effect("records motion in content setContent writes into the open document", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        yield* Effect.promise(() => page.setContent(html(moving)));
+        yield* Effect.promise(() => page.waitForFunction(moved));
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(tagsOf(findings)).toEqual([{ rule: "Motion", at: 'div#panel "Panel"' }]);
+    }),
+  );
+
+  it.effect("refuses a run whose document was drawn before the layer was built", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+      yield* goto(page, "/faint");
+
+      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(hosted(page))));
+
+      expect(error.reason).toEqual(
+        Audit.AuditErrorReason.cases.MotionUnrecorded.make({ by: "startedLate", at: "div" }),
+      );
+    }),
+  );
+
+  // The screenshot is taken through a callback of the run's evaluate, while the run waits for
+  // it in the page: in each engine it returns, and the crop is the viewport where the page was
+  // scrolled to.
+  it.effect.each(["/halves", "/halves-strict"])(
+    "reads the seeded colors in a screenshot taken during the run, at %s",
+    (path) =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const { findings, scrolled } = yield* Effect.gen(function* () {
+          yield* goto(page, path);
+          const read = yield* Audit.run({ rules: ["Edge"] });
+
+          return {
+            findings: read,
+            scrolled: yield* Effect.promise(() => page.evaluate<number>("scrollY")),
+          };
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(findings.map(({ reason }) => reason)).toEqual([
+          Audit.EdgeReason.cases.Sampled.make({
+            contrast: ratio([0x33 / 255, 0x33 / 255, 0x33 / 255, 1], [0, 0, 0, 1]),
+            required: 3,
+            edge: "#333333",
+            backdrop: "#000000",
+            over: "div#backdrop",
+          }),
+        ]);
+        expect(scrolled).toBe(0);
+      }),
+  );
+
+  it.effect.each(["light", "dark"] as const)(
+    "passes focus rings read whole in pixels, far down, taller than the viewport and oval, in %s",
+    (variation) =>
+      Effect.gen(function* () {
+        const page = yield* opened(variation);
+
+        const findings = yield* Effect.gen(function* () {
+          yield* goto(page, "/rings");
+
+          return yield* Audit.run({ rules: ["Focus"] });
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(tagsOf(findings)).toEqual([]);
+      }),
+  );
+
+  it.effect("refuses a second host for a page one serves, and serves it once that one closed", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(Audit.layerPlaywright(page), scope);
+      yield* goto(page, "/faint");
+
+      const second = yield* Effect.scoped(
+        Layer.build(Audit.layerPlaywright(page, { defaults: [{ level: "AA" }] })),
+      ).pipe(Effect.flip);
+
+      yield* Scope.close(scope, Exit.void);
+
+      const findings = yield* Audit.run().pipe(Effect.provide(hosted(page)));
+
+      expect(second.reason).toEqual(
+        Audit.AuditErrorReason.cases.SecondHost.make({ host: "playwright" }),
+      );
+      expect(tagsOf(findings)).toEqual([{ rule: "Edge", at: 'button#terms "Terms"' }]);
+    }),
+  );
+
+  it.effect("runs under a Content-Security-Policy without 'unsafe-eval'", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/strict");
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(tagsOf(findings)).toEqual([{ rule: "Edge", at: 'button#terms "Terms"' }]);
+    }),
+  );
+
+  it.effect("puts the program in the top document and not in a frame", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const found = yield* Effect.gen(function* () {
+        yield* goto(page, "/framed");
+        const frames = page.frames().filter((each) => each !== page.mainFrame());
+
+        return {
+          frames: frames.length,
+          top: yield* programs(page),
+          frame: yield* Effect.promise(async () =>
+            frames[0]?.evaluate<number>(
+              `Object.getOwnPropertySymbols(globalThis).filter((symbol) => symbol.description?.startsWith(${JSON.stringify(keyPrefix)})).length`,
+            ),
+          ),
+        };
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(found.frames).toBe(1);
+      expect(found.top).toHaveLength(1);
+      expect(found.frame).toBe(0);
+    }),
+  );
+
+  it.effect("takes the program out of later documents when its scope closes", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(Audit.layerPlaywright(page), scope);
+      yield* goto(page, "/faint");
+      const held = yield* programs(page);
+      yield* Scope.close(scope, Exit.void);
+      yield* goto(page, "/faint");
+
+      expect({ held, after: yield* programs(page) }).toEqual({
+        held: [expect.stringMatching(/^@kutur-kit\/strict-css\/audit@/)],
+        after: [],
+      });
+    }),
+  );
+
+  it.effect("refuses a document with no program, and one with another build's, by name", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const refused = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        const [key = ""] = yield* programs(page);
+        const remove = `delete globalThis[Symbol.for(${JSON.stringify(key)})]`;
+        yield* Effect.promise(() => page.evaluate(remove));
+        const missing = yield* Effect.flip(Audit.run());
+        yield* Effect.promise(() =>
+          page.evaluate(
+            `globalThis[Symbol.for(${JSON.stringify(`${keyPrefix}0.0.0+other`)})] = {}`,
+          ),
+        );
+        const other = yield* Effect.flip(Audit.run());
+
+        return { key, missing: missing.reason, other: other.reason };
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(refused).toEqual({
+        key: refused.key,
+        missing: Audit.AuditErrorReason.cases.NotInstalled.make({ host: "playwright" }),
+        other: Audit.AuditErrorReason.cases.ScriptMismatch.make({
+          host: refused.key.slice(keyPrefix.length),
+          page: ["0.0.0+other"],
+        }),
+      });
+      expect(refused.key).toMatch(/^@kutur-kit\/strict-css\/audit@\d+\.\d+\.\d+.*\+[0-9a-f]{16}$/);
+    }),
+  );
+
+  it.effect("fails with HostFailed when the page closes under a run", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const error = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        yield* Effect.promise(() => page.close());
+
+        return yield* Effect.flip(Audit.run());
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(Audit.AuditErrorReason.guards.HostFailed(error.reason)).toBe(true);
+      expect(Audit.AuditErrorReason.guards.HostFailed(error.reason) && error.reason.host).toBe(
+        "playwright",
+      );
+    }),
+  );
+});

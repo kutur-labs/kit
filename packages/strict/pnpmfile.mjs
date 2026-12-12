@@ -25,8 +25,9 @@ const exactVersion = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
 // also have capitals, such as `JSONStream`.
 const packageName = /^(?:@[a-z\d-][\w.-]*\/)?[a-z\d-][\w.-]*$/i;
 
-// Every command and alias that `pnpm --help` lists in pnpm 12, and `pm`, which
-// it leaves out: `pnpm pm <command>` runs a built-in over a same-named script.
+// Every command and alias that `pnpm --help` lists in pnpm 12, and `fund` and
+// `pm`, which it leaves out: `pnpm pm <command>` runs a built-in over a
+// same-named script, and `pnpm fund` is one.
 // The tests compare this list with the installed pnpm.
 /** @type {readonly string[]} */
 export const pnpmCommands = [

@@ -1,0 +1,236 @@
+{
+  "name": "@kutur-kit/strict-css",
+  "version": "0.0.0",
+  "description": "Typed, compile-first styles for effect/ui: looks whose type is their fields, recipes, values by condition written in the property, part contracts, a sealed class attribute, and a Vite plugin that compiles style modules to literals and writes the stylesheet.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/strict-css"
+  },
+  "bin": {
+    "strict-css": "./dist/bin.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "client.d.ts"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#audit-page": "./dist/audit-page.js"
+  },
+  "exports": {
+    "./Audit": "./src/Audit.ts",
+    "./Cond": "./src/Cond.ts",
+    "./Contrast": "./src/Contrast.ts",
+    "./CounterStyle": "./src/CounterStyle.ts",
+    "./Css": "./src/Css.ts",
+    "./CustomFunction": "./src/CustomFunction.ts",
+    "./Drawing": "./src/Drawing.ts",
+    "./Focus": "./src/Focus.ts",
+    "./FontFace": "./src/FontFace.ts",
+    "./FontFeatures": "./src/FontFeatures.ts",
+    "./FontPalette": "./src/FontPalette.ts",
+    "./Forced": "./src/Forced.ts",
+    "./Highlight": "./src/Highlight.ts",
+    "./Look": "./src/Look.ts",
+    "./Motion": "./src/Motion.ts",
+    "./Override": "./src/Override.ts",
+    "./Page": "./src/Page.ts",
+    "./Part": "./src/Part.ts",
+    "./PositionTry": "./src/PositionTry.ts",
+    "./Recipe": "./src/Recipe.ts",
+    "./Refusal": "./src/Refusal.ts",
+    "./Reveal": "./src/Reveal.ts",
+    "./ShadowPart": "./src/ShadowPart.ts",
+    "./Sheet": "./src/Sheet.ts",
+    "./StyleError": "./src/StyleError.ts",
+    "./Surface": "./src/Surface.ts",
+    "./Token": "./src/Token.ts",
+    "./TypeScale": "./src/TypeScale.ts",
+    "./ViewTransition": "./src/ViewTransition.ts",
+    "./client": "./client.d.ts",
+    "./effect-ui/Render": "./src/effect-ui/Render.ts",
+    "./effect-ui/Style": "./src/effect-ui/Style.ts",
+    "./vite": "./src/Vite.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./Audit": {
+        "types": "./dist/Audit.d.ts",
+        "default": "./dist/Audit.js"
+      },
+      "./Cond": {
+        "types": "./dist/Cond.d.ts",
+        "default": "./dist/Cond.js"
+      },
+      "./Contrast": {
+        "types": "./dist/Contrast.d.ts",
+        "default": "./dist/Contrast.js"
+      },
+      "./CounterStyle": {
+        "types": "./dist/CounterStyle.d.ts",
+        "default": "./dist/CounterStyle.js"
+      },
+      "./Css": {
+        "types": "./dist/Css.d.ts",
+        "default": "./dist/Css.js"
+      },
+      "./CustomFunction": {
+        "types": "./dist/CustomFunction.d.ts",
+        "default": "./dist/CustomFunction.js"
+      },
+      "./Drawing": {
+        "types": "./dist/Drawing.d.ts",
+        "default": "./dist/Drawing.js"
+      },
+      "./Focus": {
+        "types": "./dist/Focus.d.ts",
+        "default": "./dist/Focus.js"
+      },
+      "./FontFace": {
+        "types": "./dist/FontFace.d.ts",
+        "default": "./dist/FontFace.js"
+      },
+      "./FontFeatures": {
+        "types": "./dist/FontFeatures.d.ts",
+        "default": "./dist/FontFeatures.js"
+      },
+      "./FontPalette": {
+        "types": "./dist/FontPalette.d.ts",
+        "default": "./dist/FontPalette.js"
+      },
+      "./Forced": {
+        "types": "./dist/Forced.d.ts",
+        "default": "./dist/Forced.js"
+      },
+      "./Highlight": {
+        "types": "./dist/Highlight.d.ts",
+        "default": "./dist/Highlight.js"
+      },
+      "./Look": {
+        "types": "./dist/Look.d.ts",
+        "default": "./dist/Look.js"
+      },
+      "./Motion": {
+        "types": "./dist/Motion.d.ts",
+        "default": "./dist/Motion.js"
+      },
+      "./Override": {
+        "types": "./dist/Override.d.ts",
+        "default": "./dist/Override.js"
+      },
+      "./Page": {
+        "types": "./dist/Page.d.ts",
+        "default": "./dist/Page.js"
+      },
+      "./Part": {
+        "types": "./dist/Part.d.ts",
+        "default": "./dist/Part.js"
+      },
+      "./PositionTry": {
+        "types": "./dist/PositionTry.d.ts",
+        "default": "./dist/PositionTry.js"
+      },
+      "./Recipe": {
+        "types": "./dist/Recipe.d.ts",
+        "default": "./dist/Recipe.js"
+      },
+      "./Refusal": {
+        "types": "./dist/Refusal.d.ts",
+        "default": "./dist/Refusal.js"
+      },
+      "./Reveal": {
+        "types": "./dist/Reveal.d.ts",
+        "default": "./dist/Reveal.js"
+      },
+      "./ShadowPart": {
+        "types": "./dist/ShadowPart.d.ts",
+        "default": "./dist/ShadowPart.js"
+      },
+      "./Sheet": {
+        "types": "./dist/Sheet.d.ts",
+        "default": "./dist/Sheet.js"
+      },
+      "./StyleError": {
+        "types": "./dist/StyleError.d.ts",
+        "default": "./dist/StyleError.js"
+      },
+      "./Surface": {
+        "types": "./dist/Surface.d.ts",
+        "default": "./dist/Surface.js"
+      },
+      "./Token": {
+        "types": "./dist/Token.d.ts",
+        "default": "./dist/Token.js"
+      },
+      "./TypeScale": {
+        "types": "./dist/TypeScale.d.ts",
+        "default": "./dist/TypeScale.js"
+      },
+      "./ViewTransition": {
+        "types": "./dist/ViewTransition.d.ts",
+        "default": "./dist/ViewTransition.js"
+      },
+      "./client": {
+        "types": "./client.d.ts"
+      },
+      "./effect-ui/Render": {
+        "types": "./dist/effect-ui/Render.d.ts",
+        "default": "./dist/effect-ui/Render.js"
+      },
+      "./effect-ui/Style": {
+        "types": "./dist/effect-ui/Style.d.ts",
+        "default": "./dist/effect-ui/Style.js"
+      },
+      "./vite": {
+        "types": "./dist/Vite.d.ts",
+        "default": "./dist/Vite.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "bench": "node bench/draw.ts",
+    "build": "node ../../scripts/build-package.ts node scripts/audit-page.ts {out}",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "test:packed": "vitest run --config vitest.packed.config.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:runtime",
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
+    "@webref/css": "catalog:tooling",
+    "css-tree": "catalog:tooling",
+    "effect": "catalog:runtime",
+    "happy-dom": "catalog:testing",
+    "oxlint": "catalog:tooling",
+    "playwright": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@effect/platform-node": "catalog:peers",
+    "effect": "catalog:peers",
+    "vite": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@effect/platform-node": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

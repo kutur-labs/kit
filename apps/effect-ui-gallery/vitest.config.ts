@@ -1,10 +1,10 @@
-import { effectUiStylex } from "@kutur-kit/effect-ui-stylex/vite";
+import { effectUi } from "@kutur-kit/effect-ui/vite";
 import { defineConfig } from "vitest/config";
 
 // The checks `pnpm check` runs: the files directly in test/. They read views as data and need no
-// browser. test:browser and test:packed have their own configs.
+// browser.
 export default defineConfig({
-  plugins: [effectUiStylex()],
+  plugins: [effectUi()],
   test: {
     include: ["test/*.test.ts"],
   },

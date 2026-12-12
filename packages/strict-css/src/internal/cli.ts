@@ -1,0 +1,391 @@
+// The command line: the compiler with no bundler.
+//
+//   strict-css build dist            a library: compile dist/**/*.css.js in place, keep each as
+//                                    it was authored beside it (*.css.src.js), and write
+//                                    dist/strict.css and dist/strict-css.json
+//   strict-css extract src --out f   the stylesheet of some style modules, as a file
+//   strict-css check src             run style modules and report what a build would refuse
+
+import type { Store } from "./store.ts";
+
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+
+import { holdTo } from "./baseline.ts";
+import {
+  assemble,
+  compile,
+  appRefused,
+  appHeld,
+  diagnose,
+  isRefusal,
+  printed,
+  sharedTheme,
+  Evaluator,
+  type Compiled,
+} from "./compiler.ts";
+import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
+import { authorFrame } from "./frames.ts";
+import { decodeManifest, encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
+import { empty } from "./registry.ts";
+import { both, type Schemes } from "./schemes.ts";
+import { statementsOf } from "./statement.ts";
+
+/** A style module by its file name. */
+export const styleModule = /\.css\.[cm]?[jt]s$/;
+
+// "1 style module", "2 style modules".
+const modulesText = (count: number): string => `${count} style module${count === 1 ? "" : "s"}`;
+
+// Every style module under some files and directories, sorted, as absolute paths. A directory
+// named node_modules and a directory behind a link are not entered: a package's own modules are
+// what is asked for, and a link may lead back to where the walk began.
+const found = (
+  paths: ReadonlyArray<string>,
+  matching: RegExp,
+): Effect.Effect<ReadonlyArray<string>, PathRefused, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const out = new Set<string>();
+
+    const isLink = (file: string) => Effect.isSuccess(fs.readLink(file));
+
+    const entry = (directory: string, name: string): Effect.Effect<void> => {
+      const whole = path.join(directory, name);
+
+      return Effect.flatMap(Effect.orDie(fs.stat(whole)), (info) => {
+        if (info.type !== "Directory") {
+          return Effect.sync(() => {
+            if (matching.test(name)) out.add(whole);
+          });
+        }
+
+        return name === "node_modules"
+          ? Effect.void
+          : Effect.flatMap(isLink(whole), (linked) => (linked ? Effect.void : below(whole)));
+      });
+    };
+
+    const below = (directory: string): Effect.Effect<void> =>
+      Effect.flatMap(Effect.orDie(fs.readDirectory(directory)), (names) =>
+        Effect.forEach(names, (name) => entry(directory, name), { discard: true }),
+      );
+
+    yield* Effect.forEach(
+      paths,
+      (given) =>
+        // A path that is not there is the author's to read as a sentence, not as a stack.
+        Effect.mapError(
+          Effect.flatMap(fs.realPath(path.resolve(given)), (whole) =>
+            Effect.map(fs.stat(whole), (info) => [whole, info.type] as const),
+          ),
+          () => new PathRefused({ path: given, issue: "missing" }),
+        ).pipe(
+          // The real path, as the run reports a module by: `/tmp` on macOS is `/private/tmp`, and
+          // a module's place and its name in a sentence were one in each (round a11y examples).
+          Effect.flatMap(([whole, type]) =>
+            type === "Directory"
+              ? below(whole)
+              : Effect.sync(() => {
+                  out.add(whole);
+                }),
+          ),
+        ),
+      { discard: true },
+    );
+
+    // A directory with no style module is a path written wrong more often than an app with no
+    // style: "0 style modules, nothing refused" would pass a check that checked nothing.
+    return out.size === 0
+      ? yield* new PathRefused({ path: paths.join(" "), issue: "empty" })
+      : [...out].sort();
+  });
+
+// Every style module of the compiled library a module is of, as its manifest lists them, from
+// the first folder above the module that holds one; the module alone where none does, or where
+// the manifest is not one this package reads (a build refuses that with its sentence).
+const libraryModules = (
+  file: string,
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+
+    const listed = (directory: string): Effect.Effect<ReadonlyArray<string>> => {
+      const manifest = path.join(directory, manifestName);
+
+      const top =
+        path.dirname(directory) === directory || path.basename(directory) === "node_modules";
+
+      const read = fs.readFileString(manifest).pipe(
+        Effect.flatMap((text) => decodeManifest(manifest, text)),
+        Effect.map((decoded) => decoded.modules.map((module) => path.join(directory, module))),
+        Effect.orElseSucceed((): ReadonlyArray<string> => [file]),
+      );
+
+      return Effect.flatMap(
+        Effect.orElseSucceed(fs.exists(manifest), () => false),
+        (found) => (found ? read : top ? Effect.succeed([file]) : listed(path.dirname(directory))),
+      );
+    };
+
+    return yield* listed(path.dirname(file));
+  });
+
+// Compiles every style module of each compiled library the modules run so far imported, into
+// `store`, until no library module is left, with what each refused in `refused`.
+const librariesCompiled = (
+  store: Store,
+  done: Set<string>,
+  refused: Set<string>,
+  modules: Array<Compiled["modules"][number]>,
+): Effect.Effect<void, never, Evaluator | FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const evaluator = yield* Evaluator;
+    const listed = yield* Effect.forEach(evaluator.imported(), libraryModules);
+    const next = [...new Set(listed.flat())].filter((id) => !done.has(id));
+
+    for (const id of next) {
+      done.add(id);
+
+      const result = yield* Effect.result(compile([id], { store }));
+
+      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
+      else modules.push(...result.success.modules);
+    }
+
+    return next.length === 0 ? undefined : yield* librariesCompiled(store, done, refused, modules);
+  });
+
+/** Prints a refusal as one line and ends the process with 1. Any other failure is left as it is. */
+export const reported = <E, R>(
+  run: Effect.Effect<void, E | Refusal | PathRefused, R>,
+): Effect.Effect<void, Exclude<E, Refusal | PathRefused>, R> =>
+  Effect.catchIf(
+    run,
+    (error): error is Refusal | PathRefused => isRefusal(error) || error instanceof PathRefused,
+    (refused) =>
+      Effect.andThen(
+        Console.error(
+          refused instanceof PathRefused
+            ? `strict-css: ${refused.message}`
+            : line(diagnose(refused)),
+        ),
+        failed,
+      ),
+  );
+
+const failed = Effect.sync(() => {
+  process.exitCode = 1;
+});
+
+const compiledFrom = (
+  paths: ReadonlyArray<string>,
+  matching: RegExp,
+): Effect.Effect<Compiled, Refusal | PathRefused, Evaluator | FileSystem.FileSystem | Path.Path> =>
+  Effect.flatMap(found(paths, matching), (ids) => compile(ids));
+
+const paths = Argument.String("paths").pipe(
+  Argument.withDescription("Style modules, or directories that hold them"),
+  Argument.variadic({ min: 1 }),
+);
+
+// The baseline of the run: see the plugin's option of the same name.
+const engines = Flag.ChoiceWithValue("engines", [
+  ["1", 1],
+  ["2", 2],
+  ["3", 3],
+]).pipe(
+  Flag.withDescription(
+    "Refuse a key or a keyword fewer than this many of Chromium, Firefox and WebKit read",
+  ),
+  Flag.withDefault(0),
+);
+
+// The schemes the app draws: see the plugin's option of the same name.
+const schemes = Flag.ChoiceWithValue("schemes", [
+  ["light", ["light"]],
+  ["dark", ["dark"]],
+  ["light,dark", both],
+] as const satisfies ReadonlyArray<readonly [string, Schemes]>).pipe(
+  Flag.withDescription(
+    "The schemes the app draws: light, dark, or light,dark (the default). The stylesheet's root states them, and the checks read them alone",
+  ),
+  Flag.withDefault<Schemes>(both),
+);
+
+const build = Command.make(
+  "build",
+  {
+    directory: Argument.String("directory").pipe(
+      Argument.withDescription("A library's build output, such as dist"),
+    ),
+    engines,
+    schemes,
+  },
+  ({ directory, engines: least, schemes: drawn }) =>
+    Effect.gen(function* () {
+      holdTo(least);
+
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = path.resolve(directory);
+      const manifest = path.join(root, manifestName);
+
+      // A compiled module holds text alone: run again, its looks could not be told from data.
+      const compiledAlready = yield* Effect.orDie(fs.exists(manifest));
+
+      yield* compiledAlready
+        ? Effect.fail(
+            new ManifestInvalid({
+              file: manifest,
+              issue:
+                "the directory is compiled already, and a compiled module cannot be compiled again",
+            }),
+          )
+        : Effect.void;
+
+      const compiled = yield* compiledFrom([root], /\.css\.m?js$/);
+
+      yield* appHeld(compiled, drawn);
+
+      const assembled = yield* assemble(compiled, { names: "hash" }, drawn);
+
+      for (const module of compiled.modules) {
+        const { code } = yield* printed(module, assembled);
+
+        // The module as it was authored stays beside the compiled one: an app's plugin runs it.
+        yield* Effect.orDie(fs.copyFile(module.id, sourceOf(module.id)));
+        yield* Effect.orDie(fs.writeFileString(module.id, code));
+        // The map beside it described the module before it was compiled.
+        yield* Effect.orDie(fs.remove(`${module.id}.map`, { force: true }));
+      }
+
+      yield* Effect.orDie(fs.writeFileString(path.join(root, sheetName), assembled.css));
+
+      yield* Effect.orDie(
+        fs.writeFileString(
+          manifest,
+          encodeManifest(
+            compiled.modules.map((module) =>
+              path.relative(root, module.id).split(path.sep).join("/"),
+            ),
+          ),
+        ),
+      );
+
+      yield* Console.log(
+        `strict-css: compiled ${modulesText(compiled.modules.length)} in ${directory}; wrote ${sheetName} (${assembled.css.length} bytes) and ${manifestName}`,
+      );
+    }),
+).pipe(
+  Command.withDescription(
+    "Compile a library's style modules in place and write its stylesheet and manifest",
+  ),
+);
+
+const extract = Command.make(
+  "extract",
+  {
+    paths,
+    out: Flag.String("out").pipe(Flag.withDescription("The stylesheet's file")),
+    engines,
+    schemes,
+  },
+  (given) =>
+    Effect.gen(function* () {
+      holdTo(given.engines);
+
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const compiled = yield* compiledFrom(given.paths, styleModule);
+
+      yield* appHeld(compiled, given.schemes);
+
+      const { css } = yield* assemble(compiled, { names: "hash" }, given.schemes);
+
+      // The directory of the file is made where it is not there: `--out static/app.css` in a
+      // project with no `static` was a `PlatformError` and its stack.
+      yield* Effect.orDie(fs.makeDirectory(path.dirname(given.out), { recursive: true }));
+      yield* Effect.orDie(fs.writeFileString(given.out, css));
+      yield* Console.log(
+        `strict-css: wrote ${given.out} (${css.length} bytes) from ${modulesText(compiled.modules.length)}`,
+      );
+    }),
+).pipe(Command.withDescription("Write the stylesheet of some style modules, with hashed names"));
+
+const check = Command.make("check", { paths, engines, schemes }, (given) =>
+  Effect.gen(function* () {
+    holdTo(given.engines);
+
+    const ids = yield* found(given.paths, styleModule);
+    const refused = new Set<string>();
+    const store = empty();
+    const modules: Array<Compiled["modules"][number]> = [];
+
+    // A module at a time, so that each module's refusal is reported and not the first alone. A
+    // module that imports a refused one is refused with the same line, which is said once. One
+    // store for all of them: one name with two contents in two modules is refused in it.
+    for (const id of ids) {
+      const result = yield* Effect.result(compile([id], { store }));
+
+      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
+      else modules.push(...result.success.modules);
+    }
+
+    // Every style module of each compiled library the app's style modules imported, as a build
+    // compiles a library's with the app's: an app's override of a library's contract is read over
+    // the library's recipes (round contracts1: check read it alone, over the page, where the
+    // build joined it). A build reaches a library's modules through the views too, which check
+    // does not run, so it reads all of each library's (round contracts2: the recipe was in a
+    // module only the view imported, and check took an override the build refused). A module
+    // Node ran already is read by its exports, and nothing in it is made again.
+    yield* librariesCompiled(store, new Set(ids), refused, modules);
+
+    // Contrast is read of the whole app, once every module of it ran.
+    const unread = refused.size === 0 ? yield* appRefused({ store, modules }, given.schemes) : [];
+
+    for (const refusal of unread) refused.add(line(diagnose(refusal)));
+
+    // One color of a theme is refused at every element that reads it: a line first names it.
+    const shared = sharedTheme(unread);
+
+    return yield* refused.size > 0
+      ? Effect.andThen(
+          Effect.forEach(
+            [...(shared === undefined ? [] : [`strict-css: ${shared}`]), ...refused],
+            (each) => Console.error(each),
+            { discard: true },
+          ),
+          failed,
+        )
+      : Effect.andThen(
+          assemble({ store, modules }, { names: "hash" }, given.schemes),
+          Effect.andThen(
+            Console.log(`strict-css: ${modulesText(ids.length)}, nothing refused`),
+            // The statements an author made in place of a check: the report lists each.
+            Effect.forEach(
+              statementsOf(store),
+              (statement) =>
+                Console.log(
+                  `strict-css: ${statement.by} at ${authorFrame(statement.stack) ?? "an unknown place"}: ${statement.because}`,
+                ),
+              { discard: true },
+            ),
+          ),
+        );
+  }),
+).pipe(Command.withDescription("Run style modules and report what a build would refuse"));
+
+/** The `strict-css` command. */
+export const command = Command.make("strict-css").pipe(
+  Command.withDescription("Compile @kutur-kit/strict-css style modules with no bundler"),
+  Command.withSubcommands([build, extract, check]),
+);

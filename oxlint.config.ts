@@ -1,7 +1,8 @@
 import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
-import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
+import effectUi from "@kutur-kit/oxc/effect-ui";
+import strictCss from "@kutur-kit/oxc/strict-css";
 import { defineConfig } from "oxlint";
 
 const examples = {
@@ -33,14 +34,13 @@ const entries = [
   },
 ];
 
-// The mechanism of @kutur-kit/effect-ui-stylex is the Vite preset, the style types, the compile
-// guard and the audit. It draws nothing, so it loads without Effect UI's modules: the preset runs
-// in a Vite config, the audit in a page, and the guard in every app before it draws.
+// What draws nothing in @kutur-kit/effect-ui loads without Effect UI's modules: the Vite preset
+// runs in a Vite config and the audit's preset in a test.
 const effectUiTypesOnly = {
   regex: "^effect/ui(/|$)",
   allowTypeImports: true,
   message:
-    "Import effect/ui types only. The mechanism draws nothing, so the Vite preset, the style types and the audit load without Effect UI's modules.",
+    "Import effect/ui types only. This module draws nothing, so the Vite preset and the audit's preset load without Effect UI's modules.",
 };
 
 export default defineConfig({
@@ -48,10 +48,9 @@ export default defineConfig({
   options: { typeAware: true, maxWarnings: 0 },
   rules: {
     "no-restricted-imports": ["error", { patterns: [examples] }],
-    // Every file imports effect/ui and @kutur-kit/effect-ui-stylex as an app does: by the modules
-    // each exports. `/effect` registers the plugin.
+    // Every file imports effect/ui as an app does: by the modules it exports. `/effect`
+    // registers the plugin.
     "kit/effect-ui-internal-import": "error",
-    "kit/effect-ui-stylex-subpath": "error",
   },
   overrides: [
     {
@@ -83,7 +82,7 @@ export default defineConfig({
       // The components import effect/ui/kit's to draw them. effect is a peer, so they share the
       // app's copy. An override's options replace the root's, so this restates the examples
       // pattern.
-      files: ["packages/effect-ui-stylex/src/**"],
+      files: ["packages/effect-ui/src/**"],
       rules: {
         "no-restricted-imports": ["error", { patterns: [examples], paths: entries }],
       },
@@ -91,8 +90,9 @@ export default defineConfig({
     {
       // This override's options replace the one above, so it restates them.
       files: [
-        "packages/effect-ui-stylex/src/mechanism/**",
-        "packages/effect-ui-stylex/src/testing.ts",
+        "packages/effect-ui/src/vite.ts",
+        "packages/effect-ui/src/internal/**",
+        "packages/effect-ui/src/audit.ts",
       ],
       rules: {
         "no-restricted-imports": [
@@ -102,57 +102,37 @@ export default defineConfig({
       },
     },
     {
-      // The package is one, so its layers are held by lint: the mechanism knows no look, and a
-      // component reaches the design through looks, tokens and icons. The rule reads a file's
-      // place from its path under `src`, so it is on for `src` alone.
-      files: ["packages/effect-ui-stylex/src/**"],
-      rules: { "kit/effect-ui-stylex-layers": "error" },
-    },
-    {
-      // The app test:packed installs outside the workspace compiles under a plain app's tsconfig,
-      // with no Effect plugin in it to permit Effect UI's unstable API or @effect/vitest.
-      files: ["apps/effect-ui-gallery/consumer/**"],
-      rules: { "effecttsgo/unstable-api-usage": "off" },
-    },
-    {
-      // The package, the gallery and the README's examples draw with StyleX as an app does, so
-      // they follow the preset an app extends. An override cannot extend, so it takes the preset's
-      // plugins and rules.
+      // The style modules an app would write: the test app, the README's examples and the built
+      // fixtures follow the preset an app extends. The type tests, the unit tests and the guide's
+      // list of refused statements write what the rules report on purpose. An override cannot
+      // extend, so it takes the preset's plugins and rules.
       files: [
+        "packages/strict-css/test/{app,site,vitest-app}/**",
+        "packages/strict-css/test/guide/{button,gallery,page,tabs,tokens}*.ts",
+        // The package and the gallery draw with strict-css as an app does.
+        "packages/effect-ui/src/**",
+        "packages/effect-ui/test/{usage,app,guide}/*.ts",
+        "packages/effect-ui/test/**/*.css.ts",
         "apps/effect-ui-gallery/src/**",
-        "packages/effect-ui-stylex/src/**",
-        "packages/effect-ui-stylex/test/app/*.ts",
+        "apps/effect-ui-gallery/consumer/src/**",
       ],
-      jsPlugins: effectUiStylex.jsPlugins,
-      rules: effectUiStylex.rules,
+      jsPlugins: strictCss.jsPlugins,
+      rules: strictCss.rules,
     },
     {
-      // The rule for a library of drawn elements, which the preset leaves off: a look sets no
-      // property narrower than a `style` option can replace.
-      files: ["packages/effect-ui-stylex/src/**"],
-      jsPlugins: effectUiStylex.jsPlugins,
-      rules: { "kit/effect-ui-look-level": "error" },
-    },
-    {
-      // Playwright sends the exported functions of the audit module to a page as source, where
-      // neither its imports nor the module's other bindings exist.
-      files: ["packages/effect-ui-stylex/src/mechanism/audit.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                regex: ".*",
-                allowTypeImports: true,
-                message:
-                  "Import types only. Playwright sends this module's functions to the page as source, where no import resolves.",
-              },
-            ],
-          },
-        ],
-        "kit/self-contained-function": "error",
-      },
+      // The package, the gallery and the README's examples draw effect/ui/kit's components as an
+      // app does, so they follow the preset an app extends: no part on a bare element where a
+      // drawn function exists, and no hover that sticks after a tap. This override's rules join
+      // the one above, where a file is in both.
+      files: [
+        "packages/effect-ui/src/**",
+        "packages/effect-ui/test/{usage,app,guide}/*.ts",
+        "packages/effect-ui/test/**/*.css.ts",
+        "apps/effect-ui-gallery/src/**",
+        "apps/effect-ui-gallery/consumer/src/**",
+      ],
+      jsPlugins: effectUi.jsPlugins,
+      rules: effectUi.rules,
     },
   ],
   ignorePatterns: [

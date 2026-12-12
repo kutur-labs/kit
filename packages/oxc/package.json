@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/oxc",
   "version": "0.1.0-alpha.9",
-  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect and @kutur-kit/effect-ui-stylex rules and a prose check for Markdown.",
+  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and @kutur-kit/strict-css rules and a prose check for Markdown.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -22,7 +22,8 @@
     "./format": "./src/format.ts",
     "./anti-slop": "./src/anti-slop.ts",
     "./app": "./src/app.ts",
-    "./effect-ui-stylex": "./src/effect-ui-stylex.ts"
+    "./effect-ui": "./src/effect-ui.ts",
+    "./strict-css": "./src/strict-css.ts"
   },
   "publishConfig": {
     "bin": {
@@ -49,15 +50,19 @@
         "types": "./dist/app.d.ts",
         "default": "./dist/app.js"
       },
-      "./effect-ui-stylex": {
-        "types": "./dist/effect-ui-stylex.d.ts",
-        "default": "./dist/effect-ui-stylex.js"
+      "./effect-ui": {
+        "types": "./dist/effect-ui.d.ts",
+        "default": "./dist/effect-ui.js"
+      },
+      "./strict-css": {
+        "types": "./dist/strict-css.d.ts",
+        "default": "./dist/strict-css.js"
       }
     },
     "access": "public"
   },
   "scripts": {
-    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json && node scripts/write-json-preset.ts",
+    "build": "node ../../scripts/build-package.ts",
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "node --test test/*.test.ts",
@@ -70,9 +75,8 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
-    "@kutur-kit/effect-ui-stylex": "workspace:*",
+    "@kutur-kit/effect-ui": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
-    "@stylexjs/eslint-plugin": "catalog:tooling",
     "@types/node": "catalog:tooling",
     "oxfmt": "catalog:tooling",
     "oxlint": "catalog:tooling",
@@ -81,15 +85,11 @@
   },
   "peerDependencies": {
     "@effect/tsgo": "catalog:peers",
-    "@stylexjs/eslint-plugin": "catalog:peers",
     "oxfmt": "catalog:peers",
     "oxlint": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@effect/tsgo": {
-      "optional": true
-    },
-    "@stylexjs/eslint-plugin": {
       "optional": true
     },
     "oxfmt": {

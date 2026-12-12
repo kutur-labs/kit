@@ -6,13 +6,13 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/*/README.md",
         "$TURBO_ROOT$/packages/*/package.json",
-        "$TURBO_ROOT$/packages/effect-ui-stylex/src/components/*.ts",
-        "$TURBO_ROOT$/packages/effect-ui-stylex/test/app/theme.ts",
-        "$TURBO_ROOT$/packages/effect-ui-stylex/test/browser/welcome.test.ts",
-        "$TURBO_ROOT$/packages/effect-ui-stylex/test/guide/**",
-        "$TURBO_ROOT$/packages/effect-ui-stylex/test/usage/**",
-        "$TURBO_ROOT$/apps/effect-ui-gallery/src/catalog.ts",
-        "$TURBO_ROOT$/apps/effect-ui-gallery/src/routes.ts"
+        "$TURBO_ROOT$/packages/effect-ui/src/components/*.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/usage/*.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/guide/**",
+        "$TURBO_ROOT$/packages/effect-ui/test/app/theme.css.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/app/theme.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/browser/welcome.test.ts",
+        "$TURBO_ROOT$/apps/effect-ui-gallery/src/catalog.ts"
       ],
       "outputs": [
         "dist/**",

@@ -5,7 +5,7 @@ import { computed, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("Separator in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Separator in the $name scheme", (scheme) => {
   it("draws a hairline across its card, announced as a separator", async () => {
     const { page } = await open("/separator", scheme);
     const demo = page.locator("#demo");
