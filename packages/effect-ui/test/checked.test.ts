@@ -20,3 +20,17 @@ describe("the test app", () => {
     expect(run.status).toBe(0);
   });
 });
+
+describe("the components' style modules", () => {
+  // Round contracts2: an arrow made again with Part.make of its key, in place of Part.also,
+  // passed every test but the browser's (SC125 is the build's, and no unit test builds `src`).
+  it("are taken by every check of the build", { timeout: 60_000 }, () => {
+    const run = spawnSync("pnpm", ["exec", "strict-css", "check", "src"], {
+      cwd: path.join(import.meta.dirname, ".."),
+      encoding: "utf8",
+    });
+
+    expect(`${run.stdout}${run.stderr}`).toMatch(/^strict-css: \d+ style modules, nothing refused/);
+    expect(run.status).toBe(0);
+  });
+});

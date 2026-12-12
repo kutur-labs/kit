@@ -37,8 +37,31 @@ const surfaced = (label: string, fill: string) =>
 const grouped = (label: string, color: string) =>
   `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const text = Token.vars("${label}", { quiet: "${color}" });\n\nexport const note = Look.make({ borderColor: text.quiet });\n`;
 
+// A contract, its recipe and an override of it, which imports a surface for the override's `on`:
+// the import moves the lines of the code the server runs from the source's.
+const keyed = [
+  `import * as Look from "@kutur-kit/strict-css/Look";`,
+  `import * as Part from "@kutur-kit/strict-css/Part";`,
+  `import * as Recipe from "@kutur-kit/strict-css/Recipe";`,
+  ``,
+  `import { paper } from "./keyed-paper.css.ts";`,
+  ``,
+  `const label = Part.make("dev/Label", Part.noFacts);`,
+  ``,
+  `export const recipe = Recipe.make(label, { base: Look.make({ display: "inline-block" }) });`,
+  ``,
+  `export const dark = Part.override(label, Look.make({ color: "#171717" }));`,
+  ``,
+  `export const paperRef = paper;`,
+  ``,
+].join("\n");
+
 beforeAll(async () => {
   root = await copied("dev", {
+    // A contract and an override, moved and edited, and a second module of the contract's key.
+    "keyed.css.ts": keyed,
+    "keyed-paper.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const paper = Surface.own({ label: "devPaper", fill: "#fdfdfd", ink: "#171717" });\n`,
+    "keyed-copy.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Part from "@kutur-kit/strict-css/Part";\nimport * as Recipe from "@kutur-kit/strict-css/Recipe";\n\n// Given the key of keyed.css.ts by an edit.\n\n\nconst label = Part.make("dev/Copy", Part.noFacts);\n\nexport const copy = Recipe.make(label, { base: Look.make({ display: "block" }) });\n`,
     // Two surfaces of one label, and a copy of the first under another.
     "badge-a.css.ts": surfaced("badge", "#ffffff"),
     // Two token groups of one label, and a copy of the first under that label.
@@ -389,6 +412,47 @@ describe("a token group's id in dev", () => {
 
     expect(await sent("tone-copy.css.ts")).toMatch(/\{--x\w{6}:#c3c3c3\}/);
     expect(await sent("text-a.css.ts")).toMatch(/\{--x\w{6}:#a1a1a1\}/);
+  });
+});
+
+// Round contracts2: a module run again after an edit met its earlier self, where the store kept
+// the earlier module's keys and overrides: SC125 for a `Part.make` moved down a line, SC126 for an
+// override moved and then given an `on`. A dev server's places named lines of the running code.
+describe("a contract's key and its overrides in dev", () => {
+  it("takes a contract and an override an edit moved, then gave an on", async () => {
+    expect(await sent("keyed.css.ts")).toContain("export const dark");
+
+    await edited("keyed.css.ts", (text) =>
+      text
+        .replace("const label", "// Moved down a line.\nconst label")
+        .replace("export const dark", "// Moved down a line.\nexport const dark"),
+    );
+
+    expect(await sent("keyed.css.ts")).toContain("export const dark");
+
+    await edited("keyed.css.ts", (text) =>
+      text.replace('{ color: "#171717" }', '{ color: "#171717", on: [paper] }'),
+    );
+
+    expect(await sent("keyed.css.ts")).toContain("export const dark");
+  });
+
+  it("refuses one key at two places, each named at its line in the source", async () => {
+    await edited("keyed.css.ts", () => keyed);
+    expect(await sent("keyed.css.ts")).toContain("export const dark");
+    expect(await sent("keyed-copy.css.ts")).toContain("export const copy");
+
+    // An edit gives the second module the first's key: the first, which did not run again, is
+    // named at its line in the source, not in the code the server ran.
+    await edited("keyed-copy.css.ts", (text) => text.replace('"dev/Copy"', '"dev/Label"'));
+
+    await expect(sent("keyed-copy.css.ts")).rejects.toThrow(
+      /SC125 DuplicateKey: The contract key "dev\/Label" is given to Part\.make at keyed-copy\.css\.ts:8 and at keyed\.css\.ts:7: /,
+    );
+
+    // Back to one key, for the tests after.
+    await edited("keyed-copy.css.ts", (text) => text.replace('"dev/Label"', '"dev/Copy"'));
+    expect(await sent("keyed-copy.css.ts")).toContain("export const copy");
   });
 });
 

@@ -6,6 +6,8 @@
 //   strict-css extract src --out f   the stylesheet of some style modules, as a file
 //   strict-css check src             run style modules and report what a build would refuse
 
+import type { Store } from "./store.ts";
+
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -30,7 +32,7 @@ import {
 } from "./compiler.ts";
 import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
 import { authorFrame } from "./frames.ts";
-import { encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
+import { decodeManifest, encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
 import { empty } from "./registry.ts";
 import { both, type Schemes } from "./schemes.ts";
 import { statementsOf } from "./statement.ts";
@@ -104,6 +106,62 @@ const found = (
     return out.size === 0
       ? yield* new PathRefused({ path: paths.join(" "), issue: "empty" })
       : [...out].sort();
+  });
+
+// Every style module of the compiled library a module is of, as its manifest lists them, from
+// the first folder above the module that holds one; the module alone where none does, or where
+// the manifest is not one this package reads (a build refuses that with its sentence).
+const libraryModules = (
+  file: string,
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+
+    const listed = (directory: string): Effect.Effect<ReadonlyArray<string>> => {
+      const manifest = path.join(directory, manifestName);
+
+      const top =
+        path.dirname(directory) === directory || path.basename(directory) === "node_modules";
+
+      const read = fs.readFileString(manifest).pipe(
+        Effect.flatMap((text) => decodeManifest(manifest, text)),
+        Effect.map((decoded) => decoded.modules.map((module) => path.join(directory, module))),
+        Effect.orElseSucceed((): ReadonlyArray<string> => [file]),
+      );
+
+      return Effect.flatMap(
+        Effect.orElseSucceed(fs.exists(manifest), () => false),
+        (found) => (found ? read : top ? Effect.succeed([file]) : listed(path.dirname(directory))),
+      );
+    };
+
+    return yield* listed(path.dirname(file));
+  });
+
+// Compiles every style module of each compiled library the modules run so far imported, into
+// `store`, until no library module is left, with what each refused in `refused`.
+const librariesCompiled = (
+  store: Store,
+  done: Set<string>,
+  refused: Set<string>,
+  modules: Array<Compiled["modules"][number]>,
+): Effect.Effect<void, never, Evaluator | FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const evaluator = yield* Evaluator;
+    const listed = yield* Effect.forEach(evaluator.imported(), libraryModules);
+    const next = [...new Set(listed.flat())].filter((id) => !done.has(id));
+
+    for (const id of next) {
+      done.add(id);
+
+      const result = yield* Effect.result(compile([id], { store }));
+
+      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
+      else modules.push(...result.success.modules);
+    }
+
+    return next.length === 0 ? undefined : yield* librariesCompiled(store, done, refused, modules);
   });
 
 /** Prints a refusal as one line and ends the process with 1. Any other failure is left as it is. */
@@ -282,18 +340,14 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
       else modules.push(...result.success.modules);
     }
 
-    // The style modules of compiled libraries the app's imported, as a build compiles them with
-    // the app's: an app's override of a library's contract is read over the library's recipes
-    // here too (round contracts1: check read it alone, over the page, where the build joined it).
-    // Node ran each already, so its exports are read and nothing is made again.
-    const evaluator = yield* Evaluator;
-
-    for (const id of evaluator.imported()) {
-      const result = yield* Effect.result(compile([id], { store }));
-
-      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
-      else modules.push(...result.success.modules);
-    }
+    // Every style module of each compiled library the app's style modules imported, as a build
+    // compiles a library's with the app's: an app's override of a library's contract is read over
+    // the library's recipes (round contracts1: check read it alone, over the page, where the
+    // build joined it). A build reaches a library's modules through the views too, which check
+    // does not run, so it reads all of each library's (round contracts2: the recipe was in a
+    // module only the view imported, and check took an override the build refused). A module
+    // Node ran already is read by its exports, and nothing in it is made again.
+    yield* librariesCompiled(store, new Set(ids), refused, modules);
 
     // Contrast is read of the whole app, once every module of it ran.
     const unread = refused.size === 0 ? yield* appRefused({ store, modules }, given.schemes) : [];

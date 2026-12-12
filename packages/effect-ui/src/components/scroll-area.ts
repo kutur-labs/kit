@@ -1,7 +1,9 @@
+import type { parts } from "./scroll-area.css.ts";
 // ScrollArea: the elements of effect/ui/kit's ScrollArea, drawn. Each takes the view's `h` and
 // the parts `ScrollArea` hands its view, applies its own part and returns the element: a viewport
 // without the browser's scrollbars, and thin round thumbs along its end and bottom edges that show
 // under the pointer and while it scrolls.
+import type * as Part from "@kutur-kit/strict-css/Part";
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
@@ -62,7 +64,7 @@ export const ScrollAreaScrollbar = <Msg>(
   options: Recipe.Options<typeof scrollbar, "shown"> & {
     readonly keepMounted?: boolean | undefined;
     /** An override of the thumb. Its length along the scrollbar is effect/ui/kit's. */
-    readonly thumbStyle?: Recipe.Override<typeof thumb>;
+    readonly thumbStyle?: Part.OverrideOf<typeof parts.thumb>;
   } = {},
 ) => {
   const { orientation = "vertical" } = options;

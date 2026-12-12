@@ -428,6 +428,34 @@ Part.make(numberedKey, Part.noFacts);
 // @ts-expect-error -- 4.18 a union names several components
 Part.make(eitherKey, Part.noFacts);
 
+// A key typed `any`, as `JSON.parse` gives one, would take any component's override (round
+// contracts2). It is refused as `never`: `any` passes to a parameter of any other type.
+/* oxlint-disable typescript/no-unsafe-argument -- the key typed any is what this line refuses */
+// @ts-expect-error -- 4.20 a key typed any names no component
+Part.make(JSON.parse('"app/Parsed"'), Part.noFacts);
+/* oxlint-enable typescript/no-unsafe-argument */
+
+// A helper that makes a contract for its caller's key takes it as `Part.Keyed<K>`: the caller's
+// literal is asked where the caller writes it (round contracts2: a generic key was refused with
+// no sentence).
+const cardOf = <const K extends string>(key: Part.Keyed<K>) =>
+  Part.make(key, Part.noFacts, { allow: ["color"] });
+
+export const helperCard = cardOf("app/HelperCard");
+
+holds<Equal<Part.Key<typeof helperCard>, "app/HelperCard">>();
+
+// @ts-expect-error -- 4.21 the helper's caller gives a union
+cardOf(eitherKey);
+
+// @ts-expect-error -- 4.21 or a string
+cardOf(someKey);
+
+/* oxlint-disable typescript/no-unsafe-argument -- the key typed any is what this line refuses */
+// @ts-expect-error -- 4.21 or a key typed any
+cardOf(JSON.parse('"app/Parsed"'));
+/* oxlint-enable typescript/no-unsafe-argument */
+
 // A key built of literals is one literal.
 const area = "app";
 

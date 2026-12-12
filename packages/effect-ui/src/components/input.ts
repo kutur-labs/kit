@@ -1,5 +1,7 @@
 import type { Through } from "../internal/through.ts";
+import type { parts } from "./input.css.ts";
 // Input: effect/ui/kit's Input, drawn: a field's box, with an icon or a button in either cap.
+import type * as Part from "@kutur-kit/strict-css/Part";
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 import type * as View from "effect/ui/View";
@@ -22,7 +24,7 @@ export type InputLook<Msg, R = never> = Recipe.Options<typeof frame> &
      */
     readonly trailing?: View.Content<Msg, R> | undefined;
     /** An override of the `<input>` itself. `style` is for the box the page lays out around it. */
-    readonly inputStyle?: Recipe.Override<typeof input> | undefined;
+    readonly inputStyle?: Part.OverrideOf<typeof parts.input> | undefined;
     /** Another part the `<input>` goes through first, as a field's `control`. */
     readonly part?: Through<Msg, "input"> | undefined;
   };

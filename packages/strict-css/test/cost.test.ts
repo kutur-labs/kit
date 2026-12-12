@@ -381,8 +381,10 @@ describe("what the types cost to check", () => {
       // override's key and narrowed keys, `Override.compose` held to a narrowed contract and
       // their tests (size is no constraint now). Round contracts1: 5,503,287 measured, with
       // `Part.Keyed` asked of a union and a template's holes, `Part.also`, `Override.compose`'s
-      // narrowed keys and the tests of each (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_520_000);
+      // narrowed keys and the tests of each (size is no constraint now). Round contracts2:
+      // 5,535,555 measured, with `Part.Keyed` the key itself or a sentence, the check of `any`,
+      // a helper's key and their tests (size is no constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_550_000);
     },
   );
 });

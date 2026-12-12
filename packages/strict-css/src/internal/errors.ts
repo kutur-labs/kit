@@ -706,10 +706,21 @@ export class OverridesAlike extends Data.TaggedError("OverridesAlike")<
     readonly first: string;
     /** Where the second was made, as `file:line`: where the refusal is placed. */
     readonly copy: string;
+    /** The key both were made for. */
+    readonly key: string;
+    /** The statements they give apart, by name: `on`, `Contrast`. */
+    readonly apart: ReadonlyArray<string>;
   }
 > {
   override get message(): string {
-    return `The overrides made at ${this.first} and at ${this.copy} set the same classes and state apart (on, contrast): an element drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with. Make one override of the two, or state in both what one states.`;
+    const made =
+      this.first === this.copy
+        ? `Two overrides made at ${this.copy}`
+        : `The overrides made at ${this.first} and at ${this.copy}`;
+
+    const apart = this.apart.length === 0 ? "what they state" : this.apart.join(" and ");
+
+    return `${made} for ${this.key} set the same classes and give ${apart} apart: an element of ${this.key} drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with. Make them one override that states what holds wherever it is drawn (in on, every surface it lies on), or tell them apart by a value one of them sets.`;
   }
 }
 

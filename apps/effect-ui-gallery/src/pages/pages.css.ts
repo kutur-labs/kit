@@ -27,11 +27,11 @@ import { roomy } from "../kit.css.ts";
 import { region } from "../theme.css.ts";
 
 import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
-import { backdrop, popup, viewport } from "@kutur-kit/effect-ui/dialog.css";
-import { root as fieldRoot } from "@kutur-kit/effect-ui/field.css";
-import { frame } from "@kutur-kit/effect-ui/input.css";
-import { popup as selectPopup, trigger } from "@kutur-kit/effect-ui/select.css";
-import { panel, root as tabsRoot } from "@kutur-kit/effect-ui/tabs.css";
+import { parts as dialogParts } from "@kutur-kit/effect-ui/dialog.css";
+import { parts as fieldParts } from "@kutur-kit/effect-ui/field.css";
+import { parts as inputParts } from "@kutur-kit/effect-ui/input.css";
+import { parts as selectParts } from "@kutur-kit/effect-ui/select.css";
+import { parts as tabsParts } from "@kutur-kit/effect-ui/tabs.css";
 
 /** A column of rows, as wide as a short form. */
 export const column = Look.make({ display: "grid", inlineSize: "100%", maxInlineSize: "22rem" });
@@ -110,7 +110,7 @@ const narrow = Look.make({ inlineSize: "100%", maxInlineSize: "20rem" });
 const one = Css.tracks([Css.minmax(0, "1fr")]);
 
 export const inputs = {
-  narrow: Part.override(Recipe.part(frame), narrow),
+  narrow: Part.override(inputParts.frame, narrow),
   column: Look.make({ display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "20rem" }),
   columns: Look.make({
     display: "grid",
@@ -135,7 +135,7 @@ export const inputs = {
 };
 
 export const fields = {
-  narrow: Part.override(Recipe.part(fieldRoot), narrow),
+  narrow: Part.override(fieldParts.root, narrow),
   form: Look.make({ display: "grid", gap: space.x5, inlineSize: "100%", maxInlineSize: "20rem" }),
   end: Part.override(buttonParts.button, Look.make({ justifySelf: "end" })),
   pair: Look.make({
@@ -181,18 +181,18 @@ export const dialogs = {
   }),
   // Another anatomy: a panel that rises from the screen's end edge over a blurred page.
   blur: Part.override(
-    Recipe.part(backdrop),
+    dialogParts.backdrop,
     Look.make({ backdropFilter: Css.filter({ blur: "6px" }) }),
   ),
   bottom: Part.override(
-    Recipe.part(viewport),
+    dialogParts.viewport,
     Look.make({ alignItems: "end", justifyItems: "center", paddingBlock: 0, paddingInline: 0 }),
   ),
-  sheet: Part.override(Recipe.part(popup), sheet),
+  sheet: Part.override(dialogParts.popup, sheet),
   // Its own first frame and exit, over the package's. Under reduced motion it fades in place,
   // as the dialog does.
   sheetAway: Part.override(
-    Recipe.part(popup),
+    dialogParts.popup,
     Look.merge(
       sheet,
       Look.make({
@@ -207,12 +207,9 @@ export const dialogs = {
 // --- Tabs --------------------------------------------------------------------------------------
 
 export const tabs = {
-  root: Part.override(
-    Recipe.part(tabsRoot),
-    Look.make({ inlineSize: "100%", maxInlineSize: "30rem" }),
-  ),
+  root: Part.override(tabsParts.root, Look.make({ inlineSize: "100%", maxInlineSize: "30rem" })),
   // A panel's focus ring follows the card it holds.
-  card: Part.override(Recipe.part(panel), corner.card),
+  card: Part.override(tabsParts.panel, corner.card),
   panel: Look.merge(
     surface.card,
     Look.make({
@@ -264,10 +261,10 @@ export const selects = {
   fields: fieldsRow,
   // Three themes on one element: everything inside follows.
   themed: Look.merge(region, fieldsRow),
-  wide: Part.override(Recipe.part(trigger), Look.make({ inlineSize: "100%" })),
+  wide: Part.override(selectParts.trigger, Look.make({ inlineSize: "100%" })),
   // A list no taller than 18rem, or than the room effect/ui/kit measures.
   tall: Part.override(
-    Recipe.part(selectPopup),
+    selectParts.popup,
     Look.make({ maxBlockSize: Css.min("18rem", Facts.popup.vars.availableHeight) }),
   ),
 };

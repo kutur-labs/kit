@@ -9,13 +9,13 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { root as accordionRoot } from "@kutur-kit/effect-ui/accordion.css";
+import { parts as accordionParts } from "@kutur-kit/effect-ui/accordion.css";
 import { panelPart } from "@kutur-kit/effect-ui/collapsible.css";
-import { content, root as scrollRoot } from "@kutur-kit/effect-ui/scroll-area.css";
-import { root as sliderRoot } from "@kutur-kit/effect-ui/slider.css";
-import { toggle } from "@kutur-kit/effect-ui/toggle.css";
-import { inputPart, root as toolbarRoot } from "@kutur-kit/effect-ui/toolbar.css";
-import { viewport } from "@kutur-kit/effect-ui/virtual-list.css";
+import { parts as scrollParts } from "@kutur-kit/effect-ui/scroll-area.css";
+import { parts as sliderParts } from "@kutur-kit/effect-ui/slider.css";
+import { parts as toggleParts } from "@kutur-kit/effect-ui/toggle.css";
+import { inputPart, parts as toolbarParts } from "@kutur-kit/effect-ui/toolbar.css";
+import { parts as virtualParts } from "@kutur-kit/effect-ui/virtual-list.css";
 
 // A paragraph of a panel: its margins are the panel's.
 const text = Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty" });
@@ -43,7 +43,7 @@ const centred = Look.make({ display: "grid", justifyItems: "center", gap: space.
 
 export const accordions = {
   root: Part.override(
-    Recipe.part(accordionRoot),
+    accordionParts.root,
     Look.make({ inlineSize: "100%", maxInlineSize: "30rem" }),
   ),
   text,
@@ -200,7 +200,7 @@ export const sample = Recipe.make(Part.make("gallery/sample", Part.noFacts, { to
 export const toggles = {
   column: centred,
   // A restyle of the app's own: round all the way.
-  pill: Part.override(Recipe.part(toggle), Look.make({ borderRadius: pill, cornerShape: "round" })),
+  pill: Part.override(toggleParts.toggle, Look.make({ borderRadius: pill, cornerShape: "round" })),
 };
 
 // --- ToggleGroup -------------------------------------------------------------------------------
@@ -235,7 +235,7 @@ export const toolbars = {
   editor: Look.make({ display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "40rem" }),
   // The toolbar floats on the page as a card does, its controls 4px inside it.
   bar: Part.override(
-    Recipe.part(toolbarRoot),
+    toolbarParts.root,
     Look.merge(surface.card, Look.make({ paddingBlock: space.x1, paddingInline: space.x1 })),
   ),
   note,
@@ -243,7 +243,7 @@ export const toolbars = {
   find: Part.override(inputPart, Look.make({ maxInlineSize: "12rem" })),
   // A toggle the toolbar disables dims as the toolbar's own buttons do.
   dimmed: Part.override(
-    Recipe.part(toggle),
+    toggleParts.toggle,
     Look.make({ opacity: 0.5, pointerEvents: "none", contrast: Contrast.inactive }),
   ),
 };
@@ -254,9 +254,9 @@ export const toolbars = {
 const panel = Look.make({ inlineSize: "100%", maxInlineSize: "24rem", blockSize: "14rem" });
 
 export const scrollAreas = {
-  panel: Part.override(Recipe.part(scrollRoot), Look.merge(surface.card, panel)),
+  panel: Part.override(scrollParts.root, Look.merge(surface.card, panel)),
   notes: Part.override(
-    Recipe.part(content),
+    scrollParts.content,
     Look.make({ display: "grid", gap: space.x3, paddingBlock: space.x4, paddingInline: space.x4 }),
   ),
   heading,
@@ -279,14 +279,11 @@ export const scrollAreas = {
     fontSize: textSize.xs,
     lineHeight: font.lineMd,
   }),
-  strip: Part.override(
-    Recipe.part(scrollRoot),
-    Look.make({ inlineSize: "100%", maxInlineSize: "24rem" }),
-  ),
+  strip: Part.override(scrollParts.root, Look.make({ inlineSize: "100%", maxInlineSize: "24rem" })),
   // The tags in one row, with room around them for their focus rings and under them for the
   // scrollbar, which the viewport would clip.
   tags: Part.override(
-    Recipe.part(content),
+    scrollParts.content,
     Look.make({
       display: "flex",
       gap: space.x2,
@@ -308,7 +305,7 @@ export const bars = {
 export const sliders = {
   column: Look.make({ display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "22rem" }),
   // A vertical slider is as tall as what holds it: here its own root.
-  tall: Part.override(Recipe.part(sliderRoot), Look.make({ blockSize: "12rem" })),
+  tall: Part.override(sliderParts.root, Look.make({ blockSize: "12rem" })),
 };
 
 // --- VirtualList -------------------------------------------------------------------------------
@@ -316,7 +313,7 @@ export const sliders = {
 export const virtualLists = {
   demo: Look.make({ display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "26rem" }),
   // The app's own height, over the card's 20rem.
-  viewport: Part.override(Recipe.part(viewport), Look.make({ blockSize: "15rem" })),
+  viewport: Part.override(virtualParts.viewport, Look.make({ blockSize: "15rem" })),
   detail: Look.make({
     marginInlineStart: space.x2,
     marginInlineEnd: 0,

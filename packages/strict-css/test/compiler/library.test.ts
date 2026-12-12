@@ -600,6 +600,94 @@ describe("the strict-css command, run by Node", () => {
     120_000,
   );
 
+  // Round contracts2: the library's contract and its recipe in two modules, the recipe imported
+  // by the view alone. check compiled only the library modules the style modules imported, read
+  // the app's override alone and took it, where the build joined it to the recipe and refused it.
+  // The app gives the library's key to a contract of its own too: two packages may share a key
+  // (SC125 is of one package, mutation D4).
+  it.effect(
+    "check reads a library's recipe that only a view imports, as a build does",
+    () =>
+      Effect.gen(function* () {
+        const parts = `import * as Part from "@kutur-kit/strict-css/Part";\n\nexport const part = Part.make("split-lib/Chip", Part.noFacts, { allow: ["color"] });\n`;
+
+        const chip = `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Part from "@kutur-kit/strict-css/Part";\nimport * as Recipe from "@kutur-kit/strict-css/Recipe";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport { part } from "./parts.css.js";\n\nexport const chip = Recipe.make(part, {\n  base: Surface.own({ label: "chip", fill: "#171717", ink: "#ffffff" }),\n});\n\nexport const bright = Part.override(part, Look.make({ color: "#fafafa" }));\n`;
+
+        const label = (look: string) =>
+          `import * as Contrast from "@kutur-kit/strict-css/Contrast";\nimport * as Look from "@kutur-kit/strict-css/Look";\nimport * as Part from "@kutur-kit/strict-css/Part";\nimport { part } from "split-lib/parts.css";\n\nexport const label = Part.override(part, Look.make(${look}));\n\n// The library's key, given in another package: one component in two packages is two.\nexport const own = Part.make("split-lib/Chip", Part.noFacts);\n`;
+
+        const read = (look: string) =>
+          Effect.gen(function* () {
+            const root = yield* Effect.promise(() =>
+              copied("cli-library-split", {
+                "node_modules/split-lib/package.json": JSON.stringify({
+                  name: "split-lib",
+                  version: "1.0.0",
+                  type: "module",
+                  exports: {
+                    "./parts.css": "./dist/parts.css.js",
+                    "./chip.css": "./dist/chip.css.js",
+                    "./package.json": "./package.json",
+                  },
+                }),
+                "node_modules/split-lib/dist/parts.css.js": parts,
+                "node_modules/split-lib/dist/chip.css.js": chip,
+                "label.css.ts": label(look),
+                "server.ts": `import { chip } from "split-lib/chip.css";\nimport { label } from "./label.css.ts";\nimport { card } from "./page.css.ts";\n\nexport { href } from "virtual:strict-css";\n\nexport const held = { chip, label, card };\n`,
+              }),
+            );
+
+            const built = yield* run(root, "build", "node_modules/split-lib/dist");
+            const checked = yield* run(root, "check", "label.css.ts", "page.css.ts");
+
+            const vite = yield* Effect.promise(() =>
+              refused(() => both(root, { libraries: ["split-lib"] })),
+            );
+
+            return { root, built: built.code, checked, vite };
+          });
+
+        // #fafafa on the chip's #171717 reads.
+        const light = yield* read(`{ color: "#fafafa" }`);
+
+        expect([light.built, light.checked, light.vite.message]).toEqual([
+          0,
+          { code: 0, printed: "strict-css: 2 style modules, nothing refused\n" },
+          "nothing was refused",
+        ]);
+
+        // #656565 on #171717 is 3.07:1: refused by both, in one sentence.
+        const dim = yield* read(`{ color: "#656565" }`);
+
+        const said =
+          /SC112 LowContrast: label\.css\.ts label over [^,]*chip\.css\.js chip, light scheme, at rest: text color #656565 \(#656565\) on backgroundColor #171717 \(#171717\)/;
+
+        expect(dim.checked.code).toBe(1);
+        expect(dim.checked.printed).toMatch(said);
+        expect(dim.vite.message).toMatch(said);
+
+        // The library's `bright` and the app's label: one look of one key, stated apart. Refused
+        // by both, at the app's override, which its author can change.
+        const alike = yield* read(
+          `{ color: "#fafafa", contrast: Contrast.nothing({ because: "a logo's own colors" }) }`,
+        );
+
+        const label6 = path.join(alike.root, "label.css.ts");
+
+        // One sentence, with one place for the library's: its compiled module, at the line of the
+        // module as authored.
+        expect(alike.checked.code).toBe(1);
+        expect(alike.checked.printed).toMatch(
+          new RegExp(`^${escaped(label6)}:6:\\d+ ${escaped(alike.vite.message)}\\n$`),
+        );
+        expect([alike.vite.file, alike.vite.line]).toEqual([label6, 6]);
+        expect(alike.vite.message).toBe(
+          "SC126 OverridesAlike: The overrides made at node_modules/split-lib/dist/chip.css.js:11 and at label.css.ts:6 for split-lib/Chip set the same classes and give Contrast apart: an element of split-lib/Chip drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with. Make them one override that states what holds wherever it is drawn (in on, every surface it lies on), or tell them apart by a value one of them sets.",
+        );
+      }),
+    120_000,
+  );
+
   it.effect("check reports the refusal of every module, and one a module imports once", () =>
     Effect.gen(function* () {
       const bad = (key: string) =>

@@ -3,6 +3,8 @@ import type { Loose } from "../../src/internal/value.ts";
 // The build's check of contrast (src/internal/contrast.ts), run on a table of style modules as
 // one app: each code it refuses with, for a program that fails a reader, beside the program that
 // answers it, which it takes.
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
@@ -4254,6 +4256,93 @@ describe("surfaces made by construction", () => {
     }),
   );
 
+  // Round contracts2 (mutation P2): a refusal at a recipe's field of a joined row is placed at the
+  // caller's override, at a slot of its classes: its statements (here `on`, written first) are
+  // made by the constructor that read them and name no line of the author's.
+  it.effect("places a joined refusal at the override's classes, not its statements", () =>
+    Effect.gen(function* () {
+      const found = yield* refusedOf({
+        "/app/page.css.ts": () => {
+          const { ground } = page();
+          const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+          return {
+            ground,
+            field: Recipe.make(field, {
+              base: Look.merge(
+                Surface.own({ label: "placedField", fill: "#ffffff", ink: "#171717" }),
+                Look.make({ "::placeholder": { color: "#767676" } }),
+              ),
+            }),
+            pale: Part.override(
+              field,
+              Look.merge(
+                Look.make({ on: [ground] }),
+                Surface.own({ label: "placedPale", fill: "#eeeeee", ink: "#000000" }),
+              ),
+            ),
+          };
+        },
+      });
+
+      const written = readFileSync(here, "utf8").split("\n");
+      const line = written.findIndex((each) => each.includes(`label: "placedPale"`)) + 1;
+
+      expect(found.map((each) => [each.code, each.file, each.line])).toEqual([
+        ["SC112", here, line],
+      ]);
+    }),
+  );
+
+  // Round contracts2 (mutation J3): one look made for two narrowed contracts, where a wrapper's
+  // own override sets only keys both narrowed, reaches one set by both narrowings: it is read,
+  // and refused, once.
+  it.effect("reads a set of overrides two narrowings reach once", () =>
+    Effect.gen(function* () {
+      const app = () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+        const pale = Part.override(
+          field,
+          Surface.own({ label: "oncePale", fill: "#eeeeee", ink: "#000000" }),
+        );
+
+        const wide = Part.override(
+          field,
+          Look.merge(
+            Surface.own({ label: "onceWide", fill: "#f5f5f5", ink: "#000000" }),
+            Look.make({ zIndex: 1 }),
+          ),
+        );
+
+        const hint = untyped(Look.make)({ "::placeholder": { color: "#767676" } });
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "onceField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale,
+          wide,
+          // SAFETY: the types lose the placeholder's color given as a string; `Part.narrow` reads
+          // the classes again.
+          hintedPale: untyped(Part.override)(untyped(Part.narrow)(field, pale), hint),
+          hintedWide: untyped(Part.override)(untyped(Part.narrow)(field, wide), hint),
+        };
+      };
+
+      const found = (yield* said({ "/app/page.css.ts": app })).map(
+        (each) => /^SC112 LowContrast: (.*?), light scheme/.exec(each)?.[1],
+      );
+
+      expect(found).toEqual([
+        "page.css.ts pale with hintedPale or hintedWide over page.css.ts field",
+        "page.css.ts wide with hintedPale or hintedWide over page.css.ts field",
+      ]);
+    }),
+  );
+
   // Round contracts1: an override of the key that sets a key the contract did not narrow, or a
   // key besides those it narrowed, is no wrapper's own, and is not read with the caller's.
   it.effect("reads a caller's override with the overrides of its narrowed keys alone", () =>
@@ -4408,12 +4497,17 @@ describe("surfaces made by construction", () => {
       };
 
       for (const reversed of [false, true]) {
-        for (const second of ["stated", "nothing"] as const) {
+        for (const [second, apart] of [
+          ["stated", "on"],
+          ["nothing", "Contrast"],
+        ] as const) {
           const found = yield* refusedWhole({ "/app/page.css.ts": app(second, reversed) });
 
           expect([`${found.code} ${found.tag}: ${found.message}`]).toEqual([
             expect.stringMatching(
-              /^SC126 OverridesAlike: The overrides made at contrast\.test\.ts:\d+ and at contrast\.test\.ts:\d+ set the same classes and state apart \(on, contrast\): an element drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with\. Make one override of the two, or state in both what one states\.$/,
+              new RegExp(
+                `^SC126 OverridesAlike: The overrides made at contrast\\.test\\.ts:\\d+ and at contrast\\.test\\.ts:\\d+ for app/Label set the same classes and give ${apart} apart: an element of app/Label drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with\\. Make them one override that states what holds wherever it is drawn \\(in on, every surface it lies on\\), or tell them apart by a value one of them sets\\.$`,
+              ),
             ),
           ]);
         }
@@ -4423,6 +4517,100 @@ describe("surfaces made by construction", () => {
       expect((yield* said({ "/app/page.css.ts": app("alike", false) }))[0]).toMatch(
         /^SC112 LowContrast: page\.css\.ts plain or stated over page\.css\.ts label, light scheme/,
       );
+    }),
+  );
+
+  // Round contracts2: a helper's two calls, and `map` of the curried `Part.override`, make two
+  // overrides at one place. The store kept the later alone, so `plain` was read with `stated`'s
+  // `on` and drawn #eeeeee on the white ground, 1.16:1.
+  it.effect("refuses two overrides made at one place that state apart (SC126)", () =>
+    Effect.gen(function* () {
+      const app = (made: "helper" | "map" | "alike") => () => {
+        const { ground } = page();
+        const band = Surface.make(ground, { label: "siteBand", fill: "#212121", ink: "#ffffff" });
+        const label = Part.make("app/Label", Part.noFacts);
+        const plainLook = Look.make({ color: "#eeeeee" });
+        const statedLook = Look.make({ on: [band], color: "#eeeeee" });
+        const over = (on: boolean) => Part.override(label, on ? statedLook : plainLook);
+
+        const pairs = {
+          helper: () => [over(false), over(true)],
+          map: () => [plainLook, statedLook].map(Part.override(label)),
+          alike: () => [over(true), over(true)],
+        };
+
+        const [plain, stated] = pairs[made]();
+
+        return {
+          ground,
+          band,
+          label: Recipe.make(label, { base: Look.make({ display: "inline-block" }) }),
+          plain,
+          stated,
+        };
+      };
+
+      for (const made of ["helper", "map"] as const) {
+        const found = yield* refusedWhole({ "/app/page.css.ts": app(made) });
+
+        expect([`${found.code} ${found.tag}: ${found.message}`]).toEqual([
+          expect.stringMatching(
+            /^SC126 OverridesAlike: Two overrides made at contrast\.test\.ts:\d+ for app\/Label set the same classes and give on apart: /,
+          ),
+        ]);
+      }
+
+      // The same override made twice at one place is one.
+      expect(yield* said({ "/app/page.css.ts": app("alike") })).toEqual([]);
+    }),
+  );
+
+  // Round contracts2: a banner drawn inside a band and a chip with a fill of its own, each
+  // restyled with one color: one look, made for two keys with two `on`. Each element of a key
+  // holds that key's recipe's classes too, so the build reads each over its own recipes with its
+  // own statements, and refused neither apart (SC126 refused the two together).
+  it.effect("reads one look made for two keys with each key's statements", () =>
+    Effect.gen(function* () {
+      const banner = (bannerOn: boolean) => () => {
+        const { ground } = page();
+        const band = Surface.make(ground, { label: "keysBand", fill: "#212121", ink: "#ffffff" });
+        const part = Part.make("app/Banner", Part.noFacts);
+
+        return {
+          ground,
+          band,
+          banner: Recipe.make(part, { base: Look.make({ display: "block" }) }),
+          bannerLight: Part.override(
+            part,
+            bannerOn
+              ? Look.make({ on: [band], color: "#eeeeee" })
+              : Look.make({ color: "#eeeeee" }),
+          ),
+        };
+      };
+
+      const chip = () => {
+        const part = Part.make("app/Chip", Part.noFacts);
+
+        return {
+          chip: Recipe.make(part, {
+            base: Surface.own({ label: "keysChip", fill: "#212121", ink: "#ffffff" }),
+          }),
+          chipLight: Part.override(part, Look.make({ color: "#eeeeee" })),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": banner(true), "/app/chip.css.ts": chip })).toEqual(
+        [],
+      );
+
+      // Without its `on` the banner's is read over the ground, and named alone: `chipLight` is an
+      // export of the same text another module made for the chip, which no banner is drawn with.
+      expect(yield* said({ "/app/page.css.ts": banner(false), "/app/chip.css.ts": chip })).toEqual([
+        expect.stringMatching(
+          /^SC112 LowContrast: page\.css\.ts bannerLight over page\.css\.ts banner, light scheme, at rest, on the surface checkGround in page\.css\.ts, #ffffff: text color #eee/,
+        ),
+      ]);
     }),
   );
 

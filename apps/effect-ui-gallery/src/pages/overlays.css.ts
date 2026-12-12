@@ -5,11 +5,10 @@ import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/t
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
-import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { mutedFill } from "../kit.css.ts";
 
-import { root as navigationRoot } from "@kutur-kit/effect-ui/navigation-menu.css";
+import { parts as navigationParts } from "@kutur-kit/effect-ui/navigation-menu.css";
 
 // A sheet across a wide screen keeps its content to a reading width, centred.
 const narrow = Look.make({ justifySelf: "center", inlineSize: "100%", maxInlineSize: "32rem" });
@@ -79,7 +78,7 @@ export const menubars = {
 
 export const navs = {
   // A column of links needs a width of its own.
-  sidebar: Part.override(Recipe.part(navigationRoot), Look.make({ inlineSize: "13rem" })),
+  sidebar: Part.override(navigationParts.root, Look.make({ inlineSize: "13rem" })),
   header: Look.merge(
     surface.card,
     Look.make({
@@ -101,6 +100,6 @@ export const navs = {
     fontWeight: font.semibold,
     lineHeight: font.lineMd,
   }),
-  grow: Part.override(Recipe.part(navigationRoot), Look.make({ flexGrow: 1 })),
+  grow: Part.override(navigationParts.root, Look.make({ flexGrow: 1 })),
   actions: Look.make({ display: "flex", gap: space.x2 }),
 };

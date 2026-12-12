@@ -12,7 +12,7 @@
 import type { Field } from "./branches.ts";
 import type { Slot } from "./look.ts";
 import type { Exported, Holder } from "./serialize.ts";
-import type { Keyframes, Store } from "./store.ts";
+import type { Keyframes, OverrideMade, Store } from "./store.ts";
 import type { Tree } from "./value.ts";
 
 import * as Data from "effect/Data";
@@ -49,7 +49,15 @@ import { keyOfPart } from "./part.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
 import { both, type Scheme, type Schemes } from "./schemes.ts";
-import { sameField, surfacesOf, unknownName, unnamed, type Made } from "./statement.ts";
+import {
+  bySite,
+  fileOf,
+  sameField,
+  surfacesOf,
+  unknownName,
+  unnamed,
+  type Made,
+} from "./statement.ts";
 import { Ref } from "./value.ts";
 
 /** A surface as the check reads it, with what a sentence names it by: its label and module. */
@@ -465,17 +473,13 @@ export const withOverrides = (
   }
 
   const keysOf = (drawable: Drawable): ReadonlyArray<string> =>
-    drawable.override === undefined
-      ? []
-      : [...(store.overrideKeys.get(drawable.override)?.keys() ?? [])].filter((key) =>
-          recipesBy.has(key),
-        );
+    drawable.override === undefined ? [] : madeKeys(store, drawable.override);
 
   const overridesBy = new Map<string, Array<Drawable>>();
 
   for (const drawable of drawables) {
-    for (const key of keysOf(drawable)) {
-      overridesBy.set(key, [...(overridesBy.get(key) ?? []), drawable]);
+    for (const key of keysOf(drawable).filter((each) => recipesBy.has(each))) {
+      overridesBy.set(key, [...(overridesBy.get(key) ?? []), forKey(store, drawable, key)]);
     }
   }
 
@@ -516,16 +520,75 @@ export const withOverrides = (
     ),
   );
 
+  // An override read alone for each key of it no recipe of the pass has, once per set of
+  // statements: where its other keys' recipes are joined, these are drawn somewhere else.
+  const lone = (drawable: Drawable): ReadonlyArray<Drawable> => {
+    const keys = keysOf(drawable);
+
+    if (keys.length === 0) return [alone(drawable)];
+
+    const seen = new Set<string>();
+
+    return keys
+      .filter((key) => !recipesBy.has(key))
+      .flatMap((key) => {
+        const statements = madeFor(store, drawable.override ?? "", key)?.statements ?? "";
+
+        if (seen.has(statements)) return [];
+
+        seen.add(statements);
+
+        return [alone(forKey(store, drawable, key))];
+      });
+  };
+
   return [
     ...drawables.flatMap((drawable) =>
-      drawable.themes === undefined || drawable.rows.length > 0
-        ? [drawable]
-        : keysOf(drawable).length > 0
-          ? []
-          : [alone(drawable)],
+      drawable.themes === undefined || drawable.rows.length > 0 ? [drawable] : lone(drawable),
     ),
     ...laidOver,
   ];
+};
+
+// The keys an override's text was made for in the pass, in the order first made. A dev server
+// withdraws a module's with the module, so a key an edited module no longer gives is gone.
+const madeKeys = (store: Store, text: string): ReadonlyArray<string> => [
+  ...new Set((store.overrideStatements.get(text) ?? []).map((made) => made.key)),
+];
+
+// The override of a text as made for one key, the first by place: two made for one key that
+// state apart are refused (`OverridesAlike`), so each is the key's.
+const madeFor = (store: Store, text: string, key: string): OverrideMade | undefined =>
+  (store.overrideStatements.get(text) ?? []).filter((made) => made.key === key).sort(bySite)[0];
+
+/**
+ * An exported override as the build reads it for one key: the slots it was made with for that
+ * key, whose statements may be another key's apart (round contracts2: a close button's corner and
+ * a badge's, of one look, lie on two surfaces), and of the exports of its text those of the
+ * modules that made it for the key (round contracts2: a refusal over a button named an export
+ * made for a chip). Where no module of the exports made it, each is named.
+ */
+const forKey = (store: Store, drawable: Drawable, key: string): Drawable => {
+  const text = drawable.override ?? "";
+  const made = madeFor(store, text, key);
+
+  if (made === undefined) return drawable;
+
+  const modules = new Set(
+    (store.overrideStatements.get(text) ?? []).flatMap((each) =>
+      each.key === key ? [each.module ?? fileOf(each)] : [],
+    ),
+  );
+
+  const exports = [{ ...drawable, aliases: undefined }, ...(drawable.aliases ?? [])];
+  const mine = exports.filter((each) => modules.has(each.module));
+  const [kept = drawable, ...aliases] = mine.length > 0 ? mine : exports;
+
+  return {
+    ...kept,
+    aliases: aliases.length > 0 ? aliases : undefined,
+    themes: [{ chosen: {}, slots: new Map(made.slots.map((slot) => [slot.id, slot] as const)) }],
+  };
 };
 
 // --- Cells -------------------------------------------------------------------------------------

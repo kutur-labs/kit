@@ -340,6 +340,15 @@ Part.make(keyWithHole, Part.noFacts);
 // expect: this one is a union, which names several components
 Part.make(keyOfTwo, Part.noFacts);
 
+// A helper that hands its caller's key on: the caller's key is asked with the same sentences.
+const contractOf = <const K extends string>(key: Part.Keyed<K>) => Part.make(key, Part.noFacts);
+
+// expect: this one is a union, which names several components
+contractOf(keyOfTwo);
+
+// expect: a contract's key is a string literal, written in place
+contractOf(keyOfString);
+
 // --- Recipes ------------------------------------------------------------------------------------
 
 // expect: "a" and "b" set one key and neither names more

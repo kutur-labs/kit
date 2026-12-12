@@ -2,6 +2,7 @@
 // stylesheet writer reads it without the store that writes stylesheets.
 
 import type { Kind } from "../Css.ts";
+import type { Slot } from "./look.ts";
 import type { Makers } from "./makers.ts";
 import type { Defined, GroupMade, Made } from "./statement.ts";
 import type { RuleKind, Tree } from "./value.ts";
@@ -168,19 +169,26 @@ export interface Store {
    */
   readonly overrideKeys: Map<string, ReadonlyMap<string, ReadonlySet<string>>>;
   /**
-   * The statements of each override (`on`, `Contrast.*`), by its text, each with where it was
-   * made: two of one text that state apart are refused (`OverridesAlike`), as an element drawn
-   * with either holds the same classes.
+   * Every override made, by its text: the key it was made for, where, and its slots with what it
+   * states beside its classes (`on`, `Contrast.*`). The build reads an override for each key by
+   * that key's: one text made for two components may state apart, as each is drawn over its own
+   * recipes. Two of one text and one key that state apart are refused (`OverridesAlike`): an
+   * element drawn with either holds the same classes. Two made at one place are two (a helper's
+   * two calls); a dev server withdraws a module's with the module before it runs again.
    */
   readonly overrideStatements: Map<string, ReadonlyArray<OverrideMade>>;
   /** Every place `Part.make` was given each key: one key at two places is `DuplicateKey`. */
   readonly keyDefinitions: Map<string, ReadonlyArray<Defined>>;
 }
 
-/** Where an override was made, and what it states beside its classes. */
+/** Where an override was made, for which key, and what it states beside its classes. */
 export interface OverrideMade extends Defined {
+  /** The key of the contract it was made for. */
+  readonly key: string;
   /** Its statements, as text: the same for two overrides that state the same. */
   readonly statements: string;
+  /** Its slots: its classes' and its statements', with the places a refusal is placed at. */
+  readonly slots: ReadonlyArray<Slot>;
 }
 
 /** A class of a stylesheet, and what it declares: what `Sheet.classes` lists. */

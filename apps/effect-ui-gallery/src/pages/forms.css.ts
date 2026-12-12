@@ -11,7 +11,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { roomy } from "../kit.css.ts";
 
-import { actions, root as formRoot } from "@kutur-kit/effect-ui/form.css";
+import { parts as formParts } from "@kutur-kit/effect-ui/form.css";
 
 const one = Css.tracks([Css.minmax(0, "1fr")]);
 
@@ -58,7 +58,7 @@ export const forms = {
   narrow: Look.make({ display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "22rem" }),
   // One line: the field takes the room the button leaves, and the button stands on its line.
   inline: Part.override(
-    Recipe.part(formRoot),
+    formParts.root,
     Look.make({
       gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr"), "auto"]),
       alignItems: "end",
@@ -68,7 +68,7 @@ export const forms = {
     }),
   ),
   // The actions at the form's end, the main one last.
-  end: Part.override(Recipe.part(actions), Look.make({ justifyContent: "flex-end" })),
+  end: Part.override(formParts.actions, Look.make({ justifyContent: "flex-end" })),
 };
 
 // --- FileDrop ----------------------------------------------------------------------------------

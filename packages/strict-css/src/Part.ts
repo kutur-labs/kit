@@ -88,23 +88,38 @@ export interface Part<
 export type Key<P> = P extends Part<infer K, infer _S, infer _W, infer _R> ? K : never;
 
 /**
- * `unknown` for a key written as one string literal, and a sentence for one widened to `string`,
- * a union, a template with a hole (`` `app/${string}` ``), or one left empty: the key is what
- * holds an override to its component, so it is known where it is written. An override is made for
- * its contract's key, and a key that named several components would take an override made for
- * any of them (round contracts1: `` `app/${string}` `` took one made for `"app/A"`).
+ * The key `Part.make` takes: the key itself where it is written as one string literal, and a
+ * sentence for one widened to `string`, a union, a template with a hole (`` `app/${string}` ``),
+ * or one left empty: the key is what holds an override to its component, so it is known where it
+ * is written. An override is made for its contract's key, and a key that named several components
+ * would take an override made for any of them (round contracts1: `` `app/${string}` `` took one
+ * made for `"app/A"`). A key typed `any` is refused too (as `never`: a value typed `any` passes to
+ * any sentence), as `JSON.parse` gives one (round contracts2).
+ *
+ * A helper that makes a contract for its caller's key takes the key as `Part.Keyed<K>` and hands
+ * it on: the caller's literal is asked where the caller writes it.
+ *
+ * ```ts
+ * const card = <const K extends string>(key: Part.Keyed<K>) =>
+ *   Part.make(key, Part.noFacts, { allow: ["color"] })
+ *
+ * export const cardPart = card("app/Card")
+ * ```
  *
  * @since 0.1.0
  * @category models
  */
-export type Keyed<K extends string> = string extends K
+export type Keyed<K extends string> = KeyedLiteral<K> &
+  (0 extends 1 & NoInfer<K> ? never : unknown);
+
+type KeyedLiteral<K extends string> = string extends K
   ? Wrong<"a contract's key is a string literal, written in place: it names the component's element, and an override made for it is held to it by the key">
   : [One<K>] extends [true]
     ? {} extends Record<K, 1>
       ? Wrong<"a contract's key is one string literal: this one has a hole of string or number, so it names many components, and an override made for any of them would pass to its recipes">
       : K extends ""
         ? Wrong<"a contract's key is not empty: it names the component's element, as \"app/Button\"">
-        : unknown
+        : K
     : Wrong<"a contract's key is one string literal: this one is a union, which names several components, and an override made for any of them would pass to its recipes">;
 
 // `true` for one member, `boolean` for a union: each member asked whether the whole is it.
@@ -574,7 +589,7 @@ export const make: <
   const G extends ReadonlyArray<Group.Any> = readonly [],
   const E extends ReadonlyArray<string> = readonly [],
 >(
-  key: K & Keyed<K>,
+  key: Keyed<K>,
   facts: Facts<S, W, unknown, unknown>,
   options?: Options<W, D, A, G, E>,
 ) => Contracted<K, S, W, D, A, G, E> =

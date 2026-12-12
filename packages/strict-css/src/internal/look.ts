@@ -219,15 +219,22 @@ export const overrideOf = (
   overrideKeys.set(text, byKey);
 
   const stack = new Error("at").stack;
-  const made = { id: text, label: undefined, stack, module: running() };
+  const site = siteOf(stack);
+  const module = running();
   const statements = statementsText(slots);
 
-  // Every place it was made: the same place run again is the one made again.
+  // Every override made, also two at one place (a helper's two calls, a `map` of looks): only
+  // the same one made again, as a module run twice in one pass makes it, is one (round
+  // contracts2: a helper's two overrides of one text that stated apart were read as the later).
   overrideStatements.set(text, [
     ...(overrideStatements.get(text) ?? []).filter(
-      (each) => each.site !== siteOf(stack) || each.module !== made.module,
+      (each) =>
+        each.site !== site ||
+        each.module !== module ||
+        each.key !== key ||
+        each.statements !== statements,
     ),
-    { ...made, site: siteOf(stack), statements },
+    { id: text, label: undefined, stack, module, site, key, statements, slots },
   ]);
 
   return text;

@@ -8,7 +8,7 @@
 // tie are made, or thrown, when the style module runs. The compiler places what was thrown in
 // its source, leaves out what no element is drawn with, and names the rest.
 
-import type { Listed, Store } from "./store.ts";
+import type { Listed, OverrideMade, Store } from "./store.ts";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -87,9 +87,9 @@ export class Evaluator extends Context.Service<
     readonly placed: (place: Place) => Effect.Effect<Place>;
     /**
      * The compiled style modules of libraries, run as authored, that the modules run so far
-     * imported and the host did not compile itself: `strict-css check` compiles them with the app's, so it
-     * joins an app's override to a library's recipe as a build does. A bundler's host compiles
-     * every style module it is asked for, and has none.
+     * imported and the host did not compile itself: `strict-css check` compiles every style module
+     * of their libraries with the app's, so it joins an app's override to a library's recipe as a
+     * build does. A bundler's host compiles every style module it is asked for, and has none.
      */
     readonly imported: () => ReadonlyArray<string>;
   }
@@ -320,6 +320,7 @@ export const compile = (
           Effect.map(evaluator.run(id), (exported) => ({ id, exported })),
         );
 
+        yield* placeSites(evaluator, store);
         yield* copied(evaluator, store, options.reach?.());
 
         return yield* Effect.forEach(ran, ({ id, exported }) =>
@@ -464,40 +465,119 @@ const copied = (
               )
             : alike !== undefined
               ? Effect.flatMap(sitesShown(evaluator, alike), (pair) =>
-                  Effect.fail(new OverridesAlike(pair)),
+                  Effect.fail(new OverridesAlike({ ...pair, key: alike.key, apart: alike.apart })),
                 )
               : Effect.void;
 
     return yield* refusal;
   });
 
-// Of each override's text, the first two places it was made at with statements apart, by where
-// the later was made: an element drawn with either holds the same classes.
-const statedApart = (
-  store: Store,
-  reaches: (made: Defined) => boolean,
-): ReadonlyArray<Copied<Defined>> =>
+// Of each override's text and key, the first two places it was made at with statements apart,
+// by where the later was made: an element of that key drawn with either holds the same classes.
+// Two keys are read apart, each over its own recipes (round contracts2: a close button's corner
+// and a badge's, of one look and two `on`, were refused, as were an app's override and one inside
+// a library it imports). Where one of the two is outside what the pass reaches (a library's), the
+// refusal is placed at the other, the one its author can change.
+const statedApart = (store: Store, reaches: (made: Defined) => boolean): ReadonlyArray<Alike> =>
   [...store.overrideStatements.values()]
-    .flatMap((made) => {
-      const sorted = [...made].sort(bySite);
+    .flatMap((made) =>
+      [...new Set(made.map((each) => each.key))].flatMap((key) => {
+        const sorted = made.filter((each) => each.key === key).sort(bySite);
 
-      return sorted.flatMap((copy, index) => {
-        const first = sorted
-          .slice(0, index)
-          .find((each) => each.statements !== copy.statements && (reaches(each) || reaches(copy)));
+        return sorted.flatMap((copy, index) => {
+          const first = sorted
+            .slice(0, index)
+            .find(
+              (each) => each.statements !== copy.statements && (reaches(each) || reaches(copy)),
+            );
 
-        return first === undefined ? [] : [{ first, copy, labels: false }];
-      });
-    })
+          if (first === undefined) return [];
+
+          const [one, two] = !isOwn(copy) && isOwn(first) ? [copy, first] : [first, copy];
+
+          return [{ first: one, copy: two, labels: false, key, apart: apartIn(one, two) }];
+        });
+      }),
+    )
     .sort((a, b) => bySite(a.copy, b.copy));
+
+// Whether an override was made in the app's own code, not in a dependency's.
+const isOwn = (made: Defined): boolean => !fileWritten(made).includes("/node_modules/");
+
+interface Alike extends Copied<Defined> {
+  readonly key: string;
+  /** The statements the two give apart, as a sentence names them. */
+  readonly apart: ReadonlyArray<string>;
+}
+
+// How a sentence names each statement an override can give.
+const statementNames: ReadonlyMap<string, string> = new Map([
+  ["on", "on"],
+  ["contrast", "Contrast"],
+  ["focus", "Focus"],
+  ["halo", "its halo"],
+  ["kept", "Forced.keep"],
+  ["surface", "the surface it paints"],
+]);
+
+// The statements two overrides give apart, by name, in the order of their ids.
+const apartIn = (a: OverrideMade, b: OverrideMade): ReadonlyArray<string> => {
+  const read = (made: OverrideMade): ReadonlyMap<string, string> =>
+    new Map(
+      made.slots.flatMap((slot) =>
+        slot.statement === undefined ? [] : [[slot.id, JSON.stringify(slot.field.branches)]],
+      ),
+    );
+
+  const [one, two] = [read(a), read(b)];
+
+  return [...new Set([...one.keys(), ...two.keys()])]
+    .filter((id) => one.get(id) !== two.get(id))
+    .sort()
+    .map((id) => statementNames.get(id) ?? id);
+};
+
+// Where a key or an override was made, in its source. A place in a dependency is mapped too, and
+// a compiled library's module is named by its compiled file at the line of the module as
+// authored, as the build maps it (round contracts2: check named `chip.css.src.js:11:28`, unmapped,
+// where the build named `chip.css.js:21:38`, its running code).
+const sitePlaced = (evaluator: Evaluator["Service"], made: Defined) => {
+  const found = /^((?:file:\/\/)?\/[^():]+):(\d+):(\d+)$/.exec(made.site ?? "");
+
+  if (found?.[1] === undefined) return Effect.undefined;
+
+  const place = { file: pathOf(found[1]), line: Number(found[2]), column: Number(found[3]) };
+
+  return Effect.map(evaluator.placed(place), (at): Place | undefined => ({
+    ...at,
+    file: at.file.replace(/\.css\.src\.(m?js)$/, ".css.$1"),
+  }));
+};
+
+// The places of keys and overrides, each read once the module that made it ran: a dev server
+// holds the code a module ran only until a file changes, and a place read later through the code
+// it then gives names another line (round contracts2: SC125 named a.css.ts:14 for line 8).
+const sitePlaces = new WeakMap<Defined, Place>();
+
+const placeSites = (evaluator: Evaluator["Service"], store: Store): Effect.Effect<void> =>
+  Effect.forEach(
+    [...store.keyDefinitions.values(), ...store.overrideStatements.values()]
+      .flat()
+      .filter((made) => !sitePlaces.has(made)),
+    (made) =>
+      Effect.map(sitePlaced(evaluator, made), (at) => {
+        if (at !== undefined) sitePlaces.set(made, at);
+      }),
+    { discard: true },
+  );
 
 // Two places of a pair as `file:line`, from the folder that holds both, and the later's place.
 const sitesShown = (evaluator: Evaluator["Service"], { first, copy }: Copied<Defined>) =>
   Effect.gen(function* () {
     const placed = (made: Defined) => {
-      const place = placeOf(`at\n    at ${made.site ?? ""}`);
+      const known = sitePlaces.get(made);
 
-      return place === undefined ? Effect.undefined : evaluator.placed(place);
+      return known === undefined ? sitePlaced(evaluator, made) : Effect.succeed(known);
     };
 
     const [one, two] = [yield* placed(first), yield* placed(copy)];

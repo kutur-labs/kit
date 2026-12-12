@@ -26,7 +26,7 @@ import { roomy, wide } from "./kit.css.ts";
 import { swatches } from "./theme.css.ts";
 
 import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
-import { popup, viewport } from "@kutur-kit/effect-ui/dialog.css";
+import { parts as dialogParts } from "@kutur-kit/effect-ui/dialog.css";
 
 // Where the sticky header ends, which the theme panel's offset counts on.
 const headerSize = "3.5rem";
@@ -294,13 +294,13 @@ const sheet = Look.merge(
 /** The overrides of the Theme dialog's elements. */
 export const themeDialog = {
   viewport: Part.override(
-    Recipe.part(viewport),
+    dialogParts.viewport,
     Look.make({ alignItems: "end", justifyItems: "center", paddingBlock: 0, paddingInline: 0 }),
   ),
-  sheet: Part.override(Recipe.part(popup), sheet),
+  sheet: Part.override(dialogParts.popup, sheet),
   // Its own first frame and exit: below the screen, and under reduced motion a fade in place.
   sheetAway: Part.override(
-    Recipe.part(popup),
+    dialogParts.popup,
     Look.merge(
       sheet,
       Look.make({

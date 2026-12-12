@@ -65,6 +65,12 @@ runningBy(() => bodies.getStore());
 
 // Runs each module as the runner does, and says which one is running to what it makes. A module
 // that began and did not end threw, or waits on one that did.
+// The code each module last ran as, with its map back to its source inline: a place a run made is
+// read through the code that made it. The server's transform of a file can be another code by the
+// time a refusal is placed (round contracts2: after an edit of another module, a place of a
+// module that did not run again was read three lines off, through its server's later code).
+const ranCode = new Map<string, string>();
+
 class Attributing extends ESModulesEvaluator {
   readonly unfinished = new Set<string>();
 
@@ -83,6 +89,7 @@ class Attributing extends ESModulesEvaluator {
     }
 
     ran(file);
+    ranCode.set(file, code);
 
     await bodies.run(file, async () => {
       this.unfinished.add(file);
@@ -275,20 +282,39 @@ const sourced = async (
   return running === undefined ? undefined : mapped(environment, running);
 };
 
+// The map of a module's code back to its source, read once a code: the build reads the place of
+// every key and override made, many in one module.
+const maps = new Map<string, { readonly code: string; readonly map: SourceMap | undefined }>();
+
+const mapOf = (file: string, code: string): SourceMap | undefined => {
+  const known = maps.get(file);
+
+  if (known?.code === code) return known.map;
+
+  const inline = /\/\/# sourceMappingURL=data:application\/json;base64,([\w+/=]+)\s*$/.exec(code);
+
+  const payload: unknown =
+    inline?.[1] === undefined
+      ? undefined
+      : JSON.parse(Buffer.from(inline[1], "base64").toString("utf8"));
+
+  const map = isPayload(payload) ? new SourceMap(payload) : undefined;
+
+  maps.set(file, { code, map });
+
+  return map;
+};
+
 // A place of the running code, in its source.
 const mapped = async (environment: RunnableDevEnvironment, running: Place): Promise<Place> => {
   try {
-    const fetched = await environment.fetchModule(running.file);
-    const code = "code" in fetched ? fetched.code : "";
-    const inline = /\/\/# sourceMappingURL=data:application\/json;base64,([\w+/=]+)\s*$/.exec(code);
+    const known = ranCode.get(running.file);
+    const fetched = known === undefined ? await environment.fetchModule(running.file) : undefined;
+    const code = known ?? (fetched !== undefined && "code" in fetched ? fetched.code : "");
+    const map = mapOf(running.file, code);
 
-    if (inline?.[1] === undefined) return running;
+    if (map === undefined) return running;
 
-    const payload: unknown = JSON.parse(Buffer.from(inline[1], "base64").toString("utf8"));
-
-    if (!isPayload(payload)) return running;
-
-    const map = new SourceMap(payload);
     const entry = map.findEntry(running.line - 1, running.column - 1);
 
     return "originalLine" in entry
