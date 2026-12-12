@@ -168,6 +168,22 @@ export {
    */
   DuplicateGroup,
   /**
+   * One contract key given to `Part.make` at two places of one package, which makes the two one
+   * component. Give each its own key, or make the second with `Part.also`.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  DuplicateKey,
+  /**
+   * Two overrides of the same classes that state apart (`on`, a `Contrast` statement), which an
+   * element drawn with either cannot tell apart.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  OverridesAlike,
+  /**
    * The code a diagnostic prints for each refusal, by tag.
    *
    * @since 0.1.0

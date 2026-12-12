@@ -9,7 +9,7 @@ import { space } from "../../src/design/tokens.css.ts";
 export const s = {
   // Room under the field for the list: effect/ui/kit keeps a popup off the viewport's edges.
   /** The page, at the size its controls take. */
-  page: Recipe.make(Part.make("test-app/page", Part.noFacts, { tokens: themes }), {
+  page: Recipe.make(Part.make("test-app/city.page", Part.noFacts, { tokens: themes }), {
     base: Look.make({
       display: "grid",
       gap: space.gap,

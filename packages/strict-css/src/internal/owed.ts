@@ -35,7 +35,7 @@ import {
   nameOf,
   numeric,
   openGroups,
-  placeOfField,
+  placeIn,
   resolved,
   rowText,
   shownOf,
@@ -1811,7 +1811,7 @@ const refused = (
 
   return [
     draft(
-      placeOfField(first.field),
+      placeIn(element, first.field),
       make({
         element: `${nameOf(element, root)}${rowText(first.row)}`,
         branch: first.said,

@@ -6,6 +6,7 @@ import * as Focus from "../../../src/Focus.ts";
 import * as Forced from "../../../src/Forced.ts";
 import * as Look from "../../../src/Look.ts";
 import * as Part from "../../../src/Part.ts";
+import * as Recipe from "../../../src/Recipe.ts";
 import * as Surface from "../../../src/Surface.ts";
 import * as Token from "../../../src/Token.ts";
 import * as TypeScale from "../../../src/TypeScale.ts";
@@ -44,6 +45,20 @@ export const night = Surface.own({ label: "auditNight", fill: palette.night, ink
 
 /** Text drawn on the night fill, which names it. */
 export const onNight = Look.make({ on: [night], color: palette.day });
+
+// A label a caller restyles, and a caller's override that sets the day's color and names the
+// night fill (round contracts1: the audit read the label by its recipe alone, which sets no color,
+// and checked no override's `on`).
+const labelPart = Part.make("audit/Label", Part.noFacts);
+
+/** A label of no color of its own. */
+export const label = Recipe.make(labelPart, { base: Look.make({ cursor: "copy" }) });
+
+/** The day's color on the label, which states it lies on the night fill. */
+export const labelOnNight = Part.override(
+  labelPart,
+  Look.make({ on: [night], color: palette.day }),
+);
 
 /** Text that sets its own color and names nothing: read over the ground and the well alone. */
 export const inked = Look.make({ color: palette.fg, cursor: "default" });

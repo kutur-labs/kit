@@ -40,4 +40,5 @@ export const table = (
       }),
     source: (id) => Effect.succeed(Object.hasOwn(sources, id) ? sources[id] : undefined),
     placed: Effect.succeed,
+    imported: () => [],
   });

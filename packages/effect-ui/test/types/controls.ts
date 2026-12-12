@@ -19,8 +19,11 @@ import { CalendarContent, type Calendar } from "../../src/components/calendar.ts
 import * as checkbox from "../../src/components/checkbox.css.ts";
 import * as datePicker from "../../src/components/date-picker.css.ts";
 import { DatePickerContent, type DatePicker } from "../../src/components/date-picker.ts";
+import * as inputLooks from "../../src/components/input.css.ts";
+import { Input } from "../../src/components/input.ts";
 import * as meterLooks from "../../src/components/meter.css.ts";
 import { MeterContent, type Meter } from "../../src/components/meter.ts";
+import * as popoverLooks from "../../src/components/popover.css.ts";
 import * as progress from "../../src/components/progress.css.ts";
 import { RadioGroupRadio } from "../../src/components/radio-group.ts";
 import * as rangeCalendar from "../../src/components/range-calendar.css.ts";
@@ -155,3 +158,27 @@ export const e17 = Toggle(h, { props: { pressed: false }, style: segment });
 export const ok3 = SwitchRoot(h, switchParts, {
   style: Part.override(switchLooks.parts.root, Look.make({ minInlineSize: 0 })),
 });
+
+// Round contracts1: `Input`'s `style` restyles the box it draws, whose key is the component's
+// name, and `inputStyle` the `<input>`, whose key is `Input.input`. An override made for the one
+// is the other's type error, whose first line names both keys.
+const mono = Part.override(inputLooks.parts.input, Look.make({ letterSpacing: "0.05em" }));
+
+const roomy = Part.override(inputLooks.parts.frame, Look.make({ inlineSize: "20rem" }));
+
+const typed = { props: { value: "" } };
+
+export const ok4 = Input(h, { ...typed, inputStyle: mono, style: roomy });
+
+// @ts-expect-error -- an override of the `<input>` is no override of the box
+export const e18 = Input(h, { ...typed, style: mono });
+
+// @ts-expect-error -- nor the other way round
+export const e19 = Input(h, { ...typed, inputStyle: roomy });
+
+// A popup's arrow on either side is one element of one key: an override made for the block side
+// is the inline side's, held to its grant.
+export const arrowed: Part.OverrideOf<typeof popoverLooks.parts.arrowInline> = Part.override(
+  popoverLooks.parts.arrowBlock,
+  Look.make({ zIndex: 1 }),
+);

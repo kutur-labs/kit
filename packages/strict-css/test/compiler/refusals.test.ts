@@ -54,6 +54,24 @@ describe("a style module", () => {
     );
   });
 
+  // Round contracts1: a refusal of an override read over a recipe's row was placed at the recipe's
+  // field, in another module or a library the author cannot change. It is placed at the override,
+  // and its sentence names the recipe's row.
+  it("whose override fails over a recipe's row is refused at the override", async () => {
+    const root = await copied("joined-place", {
+      "field.css.ts": `${surface}import * as Part from "@kutur-kit/strict-css/Part";\nimport * as Recipe from "@kutur-kit/strict-css/Recipe";\n\nexport const fieldPart = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });\n\nexport const field = Recipe.make(fieldPart, {\n  base: Look.merge(\n    Surface.own({ label: "field", fill: "#ffffff", ink: "#171717" }),\n    Look.make({ "::placeholder": { color: "#767676" } }),\n  ),\n});\n`,
+      "pale.css.ts": `${surface}import * as Part from "@kutur-kit/strict-css/Part";\n\nimport { fieldPart } from "./field.css.ts";\n\nexport const pale = Part.override(\n  fieldPart,\n  Surface.own({ label: "pale", fill: "#eeeeee", ink: "#000000" }),\n);\n`,
+      "main.ts": `import "./page.css.ts";\nimport "./field.css.ts";\nimport "./pale.css.ts";\n`,
+    });
+
+    const { message, file, line } = await refused(() => page(root));
+
+    expect(message).toMatch(
+      /^SC112 LowContrast: pale\.css\.ts pale over field\.css\.ts field, light scheme, at rest: ::placeholder text color #767676 \(#767676\) on its element's backgroundColor #eee \(#eeeeee\)/,
+    );
+    expect([file, line]).toEqual([`${root}/pale.css.ts`, 9]);
+  });
+
   // One build names every refusal of the whole app's checks, as `strict-css check` does: an author
   // fixing six took seven builds when it named the first alone.
   it("that fails the whole app's checks in two places is refused with both", async () => {

@@ -10,6 +10,7 @@ import { expect } from "vitest";
 import { page as vitestPage } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
+import * as Drawing from "../../../src/Drawing.ts";
 import { ratio } from "../../../src/internal/color.ts";
 import { classOf } from "../../untyped.ts";
 import { forcedColors, render } from "./fixture.ts";
@@ -21,6 +22,8 @@ import {
   heading,
   hugeDim,
   inked,
+  label,
+  labelOnNight,
   night,
   onNight,
   onWell,
@@ -445,6 +448,31 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
           rule: "Nesting",
           at: 'span#lost "Lost"',
           reason: unread(shown("auditNight"), null),
+        },
+      ]);
+    }),
+  );
+
+  // Round contracts1: an override's `on` is checked where an element is drawn with it, as a
+  // look's is: the label's recipe sets no color, and the override's white names the night fill.
+  it.effect("reports text whose override's on names a surface it does not lie on", () =>
+    Effect.gen(function* () {
+      const [classes] = Drawing.make(label, { override: labelOnNight });
+
+      grounded(`
+        <p id="lost" class="${classes}">On the ground</p>
+        <div class="${on(night)}"><p class="${classes}">On the night fill</p></div>
+      `);
+
+      expect(yield* checked).toEqual([
+        {
+          rule: "Nesting",
+          at: 'p#lost "On the ground"',
+          reason: Audit.NestingReason.cases.Unread.make({
+            surface: shown("auditGround"),
+            fill: null,
+            readOver: [shown("auditNight")],
+          }),
         },
       ]);
     }),

@@ -11,7 +11,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Facts from "../design/facts.css.ts";
 import { disabled, field, frame, sizes, surface, themes } from "../design/looks.css.ts";
 import { box, color, layers } from "../design/tokens.css.ts";
-import { input } from "./input.css.ts";
+import { parts as inputParts } from "./input.css.ts";
 
 export const parts = {
   stepper: Part.make("@kutur-kit/effect-ui/NumberField.stepper", Facts.numberField.stepper, {
@@ -66,12 +66,12 @@ export const group = Recipe.make(parts.group, {
  * buttons, in digits of one width, so it holds still as it steps.
  */
 export const centred = Part.override(
-  Recipe.part(input),
+  inputParts.input,
   Look.make({ fontVariantNumeric: "tabular-nums", textAlign: "center" }),
 );
 
 /** The contract of a NumberField's `<input>`: an Input's, less what `centred` sets. */
-export const number = Part.narrow(Recipe.part(input), centred);
+export const number = Part.narrow(inputParts.input, centred);
 
 /**
  * A button that fills its cap: a ghost button as wide as the field is tall, so its mark is

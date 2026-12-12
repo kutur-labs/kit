@@ -28,9 +28,11 @@ import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
   DuplicateGroup,
+  DuplicateKey,
   DuplicateSurface,
   ModuleThrew,
   NamesMissing,
+  OverridesAlike,
   type Contrasted,
   type Owed,
   type Diagnostic,
@@ -60,6 +62,7 @@ import {
 } from "./serialize.ts";
 import * as Short from "./short.ts";
 import {
+  bySite,
   copiesOf,
   fileOf as fileWritten,
   surfaceLists,
@@ -82,6 +85,13 @@ export class Evaluator extends Context.Service<
     readonly source: (id: string) => Effect.Effect<string | undefined>;
     /** A place of the running code, in its source: the host's map back, or the place itself. */
     readonly placed: (place: Place) => Effect.Effect<Place>;
+    /**
+     * The compiled style modules of libraries, run as authored, that the modules run so far
+     * imported and the host did not compile itself: `strict-css check` compiles them with the app's, so it
+     * joins an app's override to a library's recipe as a build does. A bundler's host compiles
+     * every style module it is asked for, and has none.
+     */
+    readonly imported: () => ReadonlyArray<string>;
   }
 >()("@kutur-kit/strict-css/Evaluator") {}
 
@@ -333,6 +343,19 @@ export const compile = (
     return { store, modules };
   });
 
+/**
+ * The elements of some modules the audit's manifest names: each once, and the callers' overrides
+ * of each key laid over its recipes, as the build reads them (`withOverrides`), so the audit reads
+ * an element drawn with a recipe and an override by what the two state together.
+ */
+export const auditDrawablesIn = (
+  store: Store,
+  modules: ReadonlyArray<{ readonly drawables: ReadonlyArray<Drawable> }>,
+): ReadonlyArray<Drawable> => [
+  ...drawablesIn(modules),
+  ...withOverrides(store, drawablesIn(modules)).filter((each) => each.overrides !== undefined),
+];
+
 /** The elements of some modules, each once (`oneEach`). */
 export const drawablesIn = (
   modules: ReadonlyArray<{ readonly drawables: ReadonlyArray<Drawable> }>,
@@ -417,6 +440,8 @@ const copied = (
 
     const [surface] = copiesOf(surfaceLists(store), packageDirectory, reaches);
     const [group] = copiesOf(store.groupDefinitions.values(), packageDirectory, reaches);
+    const [key] = copiesOf(store.keyDefinitions.values(), packageDirectory, reaches);
+    const [alike] = statedApart(store, reaches);
 
     const refusal: Effect.Effect<void, Refusal> =
       surface !== undefined
@@ -433,9 +458,63 @@ const copied = (
                 }),
               ),
             )
-          : Effect.void;
+          : key !== undefined
+            ? Effect.flatMap(sitesShown(evaluator, key), (pair) =>
+                Effect.fail(new DuplicateKey({ ...pair, key: key.copy.id })),
+              )
+            : alike !== undefined
+              ? Effect.flatMap(sitesShown(evaluator, alike), (pair) =>
+                  Effect.fail(new OverridesAlike(pair)),
+                )
+              : Effect.void;
 
     return yield* refusal;
+  });
+
+// Of each override's text, the first two places it was made at with statements apart, by where
+// the later was made: an element drawn with either holds the same classes.
+const statedApart = (
+  store: Store,
+  reaches: (made: Defined) => boolean,
+): ReadonlyArray<Copied<Defined>> =>
+  [...store.overrideStatements.values()]
+    .flatMap((made) => {
+      const sorted = [...made].sort(bySite);
+
+      return sorted.flatMap((copy, index) => {
+        const first = sorted
+          .slice(0, index)
+          .find((each) => each.statements !== copy.statements && (reaches(each) || reaches(copy)));
+
+        return first === undefined ? [] : [{ first, copy, labels: false }];
+      });
+    })
+    .sort((a, b) => bySite(a.copy, b.copy));
+
+// Two places of a pair as `file:line`, from the folder that holds both, and the later's place.
+const sitesShown = (evaluator: Evaluator["Service"], { first, copy }: Copied<Defined>) =>
+  Effect.gen(function* () {
+    const placed = (made: Defined) => {
+      const place = placeOf(`at\n    at ${made.site ?? ""}`);
+
+      return place === undefined ? Effect.undefined : evaluator.placed(place);
+    };
+
+    const [one, two] = [yield* placed(first), yield* placed(copy)];
+    const root = commonRoot([one?.file ?? fileWritten(first), two?.file ?? fileWritten(copy)]);
+
+    const shown = (at: Place | undefined, made: Defined): string =>
+      at === undefined
+        ? (made.site ?? "an unknown place")
+        : `${fromRoot(at.file, root)}:${at.line}`;
+
+    return {
+      first: shown(one, first),
+      copy: shown(two, copy),
+      file: two?.file,
+      line: two?.line,
+      column: two?.column,
+    };
   });
 
 // Two definitions of a copy as its sentence names them, and the place of the later one.

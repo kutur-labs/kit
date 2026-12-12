@@ -2,15 +2,14 @@
 // are drawn the same way.
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
-import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { input } from "./input.css.ts";
+import { parts as inputParts } from "./input.css.ts";
 
 /** The digits keep one width, so a date does not shift as it is typed. */
 export const digits = Part.override(
-  Recipe.part(input),
+  inputParts.input,
   Look.make({ fontVariantNumeric: "tabular-nums" }),
 );
 
 /** An input's contract, less what `digits` sets: what the `inputStyle` of a date's input takes. */
-export const dateInput = Part.narrow(Recipe.part(input), digits);
+export const dateInput = Part.narrow(inputParts.input, digits);

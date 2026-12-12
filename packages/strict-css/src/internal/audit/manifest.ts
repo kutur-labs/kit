@@ -62,12 +62,19 @@ export const ManifestTable: Schema.Struct<{
   rows: Schema.Array(TableRow),
 });
 
-/** A look or a recipe the app's style modules export. A look is a recipe of a base alone. */
+/**
+ * A look or a recipe the app's style modules export. A look is a recipe of a base alone. A recipe
+ * with callers' overrides laid over its rows, as the build joins them, is a drawing of its own:
+ * an element that holds the recipe's classes and those overrides' is read by its rows, which say
+ * what the overrides state (`on`, a `Contrast` statement) and the colors they draw.
+ */
 export const ManifestDrawing: Schema.Struct<{
   readonly name: Schema.String;
   readonly base: Schema.$Array<Schema.String>;
   readonly tables: Schema.$Array<typeof ManifestTable>;
   readonly rows: Schema.$Array<typeof ManifestRow>;
+  readonly overrides: Schema.$Array<Schema.String>;
+  readonly over: Schema.NullOr<Schema.String>;
 }> = Schema.Struct({
   /** The module and the export, as `src/field.css.ts input.icon`. */
   name: Schema.String,
@@ -75,6 +82,10 @@ export const ManifestDrawing: Schema.Struct<{
   base: Schema.Array(Schema.String),
   tables: Schema.Array(ManifestTable),
   rows: Schema.Array(ManifestRow),
+  /** Of overrides laid over a recipe: the classes of the overrides. Empty for any other. */
+  overrides: Schema.Array(Schema.String),
+  /** Of overrides laid over a recipe: the recipe's drawing, by its name, which this one replaces. */
+  over: Schema.NullOr(Schema.String),
 });
 
 export type ManifestDrawing = typeof ManifestDrawing.Type;

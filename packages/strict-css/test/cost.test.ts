@@ -360,7 +360,7 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,460,000 instantiations",
+    "of the package's sources and tests is within 5,520,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -379,8 +379,10 @@ describe("what the types cost to check", () => {
       // default reads, `Css.LightDark`, a contract's groups and their tests (size is no
       // constraint now). Contracts per component: 5,450,767 measured, with a contract's key, an
       // override's key and narrowed keys, `Override.compose` held to a narrowed contract and
-      // their tests (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_460_000);
+      // their tests (size is no constraint now). Round contracts1: 5,503,287 measured, with
+      // `Part.Keyed` asked of a union and a template's holes, `Part.also`, `Override.compose`'s
+      // narrowed keys and the tests of each (size is no constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_520_000);
     },
   );
 });
@@ -542,7 +544,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,106,000 bytes of declarations", () => {
+  it("is within 1,120,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -580,8 +582,10 @@ describe("what the package declares", () => {
       // measured, with internal/identity.ts, `Css.LightDark` and a grant's groups (size is no
       // constraint now). Contracts per component: 1,102,768 bytes measured, with a contract's
       // key in `Part`, `Override` and `Fitting`, `Part.Key` and `Part.Keyed` (size is no
-      // constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_106_000);
+      // constraint now). Round contracts1: 1,112,121 bytes measured, with `Part.also`,
+      // `DuplicateKey`, `OverridesAlike`, the manifest's joined drawings and the evaluator's
+      // imported modules (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_120_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

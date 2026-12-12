@@ -536,6 +536,70 @@ describe("the strict-css command, run by Node", () => {
     60_000,
   );
 
+  // Round contracts1: `strict-css check` read an app's override of a compiled library's contract
+  // alone, over the page, where `vite build` joined it to the library's recipe: a light label
+  // over the library's dark chip was refused by check and taken by the build, and a dim one the
+  // other way round. Check now compiles the library modules the app's import, as a build does.
+  it.effect(
+    "check reads an app's override of a compiled library's contract over its recipes, as a build does",
+    () =>
+      Effect.gen(function* () {
+        const chip = `import * as Part from "@kutur-kit/strict-css/Part";\nimport * as Recipe from "@kutur-kit/strict-css/Recipe";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const part = Part.make("chip-lib/Chip", Part.noFacts, { allow: ["color"] });\n\nexport const chip = Recipe.make(part, {\n  base: Surface.own({ label: "chip", fill: "#171717", ink: "#ffffff" }),\n});\n`;
+
+        const label = (color: string) =>
+          `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Part from "@kutur-kit/strict-css/Part";\nimport { part } from "chip-lib/chip.css";\n\nexport const label = Part.override(part, Look.make({ color: "${color}" }));\n`;
+
+        const app = (color: string) =>
+          Effect.promise(() =>
+            copied("cli-library-join", {
+              "node_modules/chip-lib/package.json": JSON.stringify({
+                name: "chip-lib",
+                version: "1.0.0",
+                type: "module",
+                exports: { "./chip.css": "./dist/chip.css.js", "./package.json": "./package.json" },
+              }),
+              "node_modules/chip-lib/dist/chip.css.js": chip,
+              "label.css.ts": label(color),
+              "server.ts": `import { chip } from "chip-lib/chip.css";\nimport { label } from "./label.css.ts";\nimport { card } from "./page.css.ts";\n\nexport { href } from "virtual:strict-css";\n\nexport const held = { chip, label, card };\n`,
+            }),
+          );
+
+        const read = (color: string) =>
+          Effect.gen(function* () {
+            const root = yield* app(color);
+            const built = yield* run(root, "build", "node_modules/chip-lib/dist");
+            const checked = yield* run(root, "check", "label.css.ts", "page.css.ts");
+
+            const { message } = yield* Effect.promise(() =>
+              refused(() => both(root, { libraries: ["chip-lib"] })),
+            );
+
+            return { built: built.code, checked, message };
+          });
+
+        // #fafafa on the chip's #171717 reads; alone on the page's white it would not.
+        const light = yield* read("#fafafa");
+
+        expect(light).toEqual({
+          built: 0,
+          checked: { code: 0, printed: "strict-css: 2 style modules, nothing refused\n" },
+          message: "nothing was refused",
+        });
+
+        // #656565 on #171717 is 3.07:1: refused by both, in one sentence.
+        const dim = yield* read("#656565");
+
+        const said =
+          /SC112 LowContrast: label\.css\.ts label over [^,]*chip\.css\.js chip, light scheme, at rest: text color #656565 \(#656565\) on backgroundColor #171717 \(#171717\)/;
+
+        expect(dim.built).toBe(0);
+        expect(dim.checked.code).toBe(1);
+        expect(dim.checked.printed).toMatch(said);
+        expect(dim.message).toMatch(said);
+      }),
+    120_000,
+  );
+
   it.effect("check reports the refusal of every module, and one a module imports once", () =>
     Effect.gen(function* () {
       const bad = (key: string) =>

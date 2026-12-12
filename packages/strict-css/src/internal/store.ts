@@ -3,7 +3,7 @@
 
 import type { Kind } from "../Css.ts";
 import type { Makers } from "./makers.ts";
-import type { GroupMade, Made } from "./statement.ts";
+import type { Defined, GroupMade, Made } from "./statement.ts";
 import type { RuleKind, Tree } from "./value.ts";
 
 /** One branch of a field as a rule: where it applies, and the value there. */
@@ -159,15 +159,28 @@ export interface Store {
    */
   readonly makers: Makers;
   /**
-   * The keys of the contracts each override was made for, by its text: the build joins it to the
-   * rows of every recipe of each key. One text made for two contracts holds both keys.
+   * The keys of the contracts each override was made for, by its text, each with the narrowings
+   * of the contracts of that key it was made for (the class keys a wrapper's own override set,
+   * joined by spaces; "" for a contract no wrapper narrowed). The build joins it to the rows of
+   * every recipe of each key, and an override made for a narrowed contract with the overrides of
+   * that narrowing's keys alone (`composable`): one look made for two narrowed contracts is two
+   * overrides, each joined by its own (round contracts1).
    */
-  readonly overrideKeys: Map<string, ReadonlySet<string>>;
+  readonly overrideKeys: Map<string, ReadonlyMap<string, ReadonlySet<string>>>;
   /**
-   * The class keys a wrapper's own override set, by the text of each override made for a contract
-   * `Part.narrow` made: `Override.compose` joins it with an override of those keys alone.
+   * The statements of each override (`on`, `Contrast.*`), by its text, each with where it was
+   * made: two of one text that state apart are refused (`OverridesAlike`), as an element drawn
+   * with either holds the same classes.
    */
-  readonly overrideNarrowed: Map<string, ReadonlySet<string>>;
+  readonly overrideStatements: Map<string, ReadonlyArray<OverrideMade>>;
+  /** Every place `Part.make` was given each key: one key at two places is `DuplicateKey`. */
+  readonly keyDefinitions: Map<string, ReadonlyArray<Defined>>;
+}
+
+/** Where an override was made, and what it states beside its classes. */
+export interface OverrideMade extends Defined {
+  /** Its statements, as text: the same for two overrides that state the same. */
+  readonly statements: string;
 }
 
 /** A class of a stylesheet, and what it declares: what `Sheet.classes` lists. */

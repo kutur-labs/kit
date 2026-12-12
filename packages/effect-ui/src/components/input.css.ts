@@ -8,16 +8,19 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { disabled, field, focus, sizes, themes } from "../design/looks.css.ts";
 import { box, color, glyph, layers, size } from "../design/tokens.css.ts";
-import { button } from "./button.css.ts";
+import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // The input's shadow holds its focus ring, and its inline padding is the room its adornments
-  // leave the text.
-  input: Part.make("@kutur-kit/effect-ui/Input", Part.noFacts, {
+  // leave the text. A caller's `inputStyle` is made for it.
+  input: Part.make("@kutur-kit/effect-ui/Input.input", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
-  frame: Part.make("@kutur-kit/effect-ui/Input.frame", Part.noFacts, { tokens: themes }),
+  // The box the page lays out, which `Input`'s `style` restyles: the key of the component is its
+  // (round contracts1: an override made for the key named after the component went to `style`
+  // and was refused, as the frame's key was another).
+  frame: Part.make("@kutur-kit/effect-ui/Input", Part.noFacts, { tokens: themes }),
   adornment: Part.make("@kutur-kit/effect-ui/Input.adornment", Part.noFacts, { tokens: themes }),
 };
 
@@ -116,10 +119,10 @@ const quiet = field.capButton;
  * reach, so the text's room is the same with and without it.
  */
 export const capButton = {
-  shown: Part.override(Recipe.part(button), Look.merge(inCap, quiet)),
-  active: Part.override(Recipe.part(button), Look.merge(inCap, field.capButtonActive)),
+  shown: Part.override(buttonParts.button, Look.merge(inCap, quiet)),
+  active: Part.override(buttonParts.button, Look.merge(inCap, field.capButtonActive)),
   hidden: Part.override(
-    Recipe.part(button),
+    buttonParts.button,
     Look.merge(inCap, quiet, Look.make({ visibility: "hidden" })),
   ),
 };

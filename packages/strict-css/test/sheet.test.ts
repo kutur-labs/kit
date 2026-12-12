@@ -34,9 +34,9 @@ const customOf = (token: Css.Value<Css.Kind, string>): string => {
   return Predicate.isString(id) ? customName(id) : "none";
 };
 
-// The slot an older copy of the package held its store under, before the store held group
-// definitions.
-const olderSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/5");
+// The slot an older copy of the package held its store under, before the store held key
+// definitions and the statements of overrides.
+const olderSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/6");
 
 interface OlderRealm {
   [olderSlot]?: object;
@@ -278,15 +278,22 @@ describe("Token.local", () => {
     );
   });
 
-  // The store moved to the slot `registry/6` when its shape gained `overrideKeys`: a store an
-  // older copy of the package left in the slot before holds none, and is not read.
-  it("reads no store an older copy left under the slot before, which lacks override keys", () => {
+  // The store moved to the slot `registry/7` when its shape gained `keyDefinitions` and
+  // `overrideStatements`: a store an older copy of the package left in the slot before holds
+  // neither, and is not read.
+  it("reads no store an older copy left under the slot before, which lacks key definitions", () => {
     // SAFETY: the slot is the package's own, under a name no other code writes, as registry.ts
     // reads it: empty, or a store an older copy made.
     const realm = globalThis as typeof globalThis & OlderRealm;
     const held = realm[olderSlot];
 
-    realm[olderSlot] = { atoms: new Map(), variables: new Map(), groups: new Map() };
+    realm[olderSlot] = {
+      atoms: new Map(),
+      variables: new Map(),
+      groups: new Map(),
+      overrideKeys: new Map(),
+      overrideNarrowed: new Map(),
+    };
 
     try {
       const group = untyped(Token.vars)("sheetTestOlderStore", { a: "#0a0b0c" });

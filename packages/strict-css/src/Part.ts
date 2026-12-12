@@ -42,6 +42,7 @@ import { shadowIn, shadowSentence } from "./internal/cond.ts";
 import { givenIn } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { heldBy, isOverride as madeHere, overrideOf } from "./internal/look.ts";
+import { running } from "./internal/makers.ts";
 import {
   contractFrom,
   contractOf,
@@ -53,7 +54,7 @@ import {
   type PartFacts,
   type Stated,
 } from "./internal/part.ts";
-import { listedAlike } from "./internal/statement.ts";
+import { listedAlike, putKeyDefinition } from "./internal/statement.ts";
 import { kebab, longhand } from "./internal/table.ts";
 import { compose, keywordsOf, read, Ref } from "./internal/value.ts";
 
@@ -87,17 +88,27 @@ export interface Part<
 export type Key<P> = P extends Part<infer K, infer _S, infer _W, infer _R> ? K : never;
 
 /**
- * `unknown` for a key written as a literal, and a sentence for one widened to `string` or left
- * empty: the key is what holds an override to its component, so it is known where it is written.
+ * `unknown` for a key written as one string literal, and a sentence for one widened to `string`,
+ * a union, a template with a hole (`` `app/${string}` ``), or one left empty: the key is what
+ * holds an override to its component, so it is known where it is written. An override is made for
+ * its contract's key, and a key that named several components would take an override made for
+ * any of them (round contracts1: `` `app/${string}` `` took one made for `"app/A"`).
  *
  * @since 0.1.0
  * @category models
  */
 export type Keyed<K extends string> = string extends K
   ? Wrong<"a contract's key is a string literal, written in place: it names the component's element, and an override made for it is held to it by the key">
-  : K extends ""
-    ? Wrong<"a contract's key is not empty: it names the component's element, as \"app/Button\"">
-    : unknown;
+  : [One<K>] extends [true]
+    ? {} extends Record<K, 1>
+      ? Wrong<"a contract's key is one string literal: this one has a hole of string or number, so it names many components, and an override made for any of them would pass to its recipes">
+      : K extends ""
+        ? Wrong<"a contract's key is not empty: it names the component's element, as \"app/Button\"">
+        : unknown
+    : Wrong<"a contract's key is one string literal: this one is a union, which names several components, and an override made for any of them would pass to its recipes">;
+
+// `true` for one member, `boolean` for a union: each member asked whether the whole is it.
+type One<K, All = K> = K extends unknown ? ([All] extends [K] ? true : false) : never;
 
 // What a part's facts hold where it takes focus: no state, and no attribute of its element.
 type Focus = "~focusable";
@@ -565,24 +576,92 @@ export const make: <
 >(
   key: K & Keyed<K>,
   facts: Facts<S, W, unknown, unknown>,
-  options?: {
-    readonly deny?: Names<D, PropName, "deny", "is no longhand: a contract denies longhands">;
-    readonly allow?: Names<
-      A,
-      Free<W>,
-      "allow",
-      "is no key a caller of this part may set: it is no key of a look, or the part writes it inline"
-    > &
-      ([D] extends [never] ? unknown : Wrong<"a contract has deny or allow, not both">);
-    readonly tokens?: { readonly [I in keyof G]: Named<G[I]> } & Listed_<G, "tokens">;
-    readonly pseudos?: Names<
-      E,
-      FixedPseudo,
-      "pseudos",
-      "is no pseudo-element a contract leaves a caller: one with no argument a look draws"
-    >;
-  },
-) => Part<
+  options?: Options<W, D, A, G, E>,
+) => Contracted<K, S, W, D, A, G, E> =
+  // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
+  // member again when the style module runs.
+  ((key: string, facts: Stated, options: Listed = {}): Any => {
+    const made = contracted("Part.make", keyIn(key), facts, options);
+
+    // Where the key is written: one key at two places of a package is refused at build
+    // (`DuplicateKey`), as two features that each name their card "app/Card" would be one
+    // component.
+    putKeyDefinition({
+      id: key,
+      label: undefined,
+      stack: new Error("at").stack,
+      module: running(),
+    });
+
+    return made;
+  }) as never;
+
+/**
+ * Makes another contract of the key of `contract`, with facts and a grant of its own: one element
+ * a part draws in more than one way, as a popup's arrow is drawn with the facts of a block side
+ * or of an inline side, and a caller styles with one override. The key is written once, at
+ * `Part.make`: a key written at two places of a package is refused at build.
+ *
+ * ```ts
+ * const arrowBlock = Part.make("app/Popover.arrow", Facts.arrow.block, { deny: ["display"] })
+ * const arrowInline = Part.also(arrowBlock, Facts.arrow.inline, { deny: ["display"] })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const also: <
+  P extends Any,
+  S extends string,
+  W extends PropName,
+  const D extends ReadonlyArray<string> = never,
+  const A extends ReadonlyArray<string> = never,
+  const G extends ReadonlyArray<Group.Any> = readonly [],
+  const E extends ReadonlyArray<string> = readonly [],
+>(
+  contract: P & Known<FactsOf<P>>,
+  facts: Facts<S, W, unknown, unknown>,
+  options?: Options<W, D, A, G, E>,
+) => Contracted<Key<P>, S, W, D, A, G, E> =
+  // SAFETY: as `make`.
+  ((contract: Any, facts: Stated, options: Listed = {}): Any =>
+    contracted("Part.also", contractOf("Part.also", contract).key, facts, options)) as never;
+
+// What `Part.make` and `Part.also` are given beside the key and the facts.
+interface Options<
+  W extends PropName,
+  D extends ReadonlyArray<string>,
+  A extends ReadonlyArray<string>,
+  G extends ReadonlyArray<Group.Any>,
+  E extends ReadonlyArray<string>,
+> {
+  readonly deny?: Names<D, PropName, "deny", "is no longhand: a contract denies longhands">;
+  readonly allow?: Names<
+    A,
+    Free<W>,
+    "allow",
+    "is no key a caller of this part may set: it is no key of a look, or the part writes it inline"
+  > &
+    ([D] extends [never] ? unknown : Wrong<"a contract has deny or allow, not both">);
+  readonly tokens?: { readonly [I in keyof G]: Named<G[I]> } & Listed_<G, "tokens">;
+  readonly pseudos?: Names<
+    E,
+    FixedPseudo,
+    "pseudos",
+    "is no pseudo-element a contract leaves a caller: one with no argument a look draws"
+  >;
+}
+
+// The contract `Part.make` and `Part.also` make of their lists.
+type Contracted<
+  K extends string,
+  S extends string,
+  W extends PropName,
+  D extends ReadonlyArray<string>,
+  A extends ReadonlyArray<string>,
+  G extends ReadonlyArray<Group.Any>,
+  E extends ReadonlyArray<string>,
+> = Part<
   K,
   S,
   W,
@@ -593,36 +672,35 @@ export const make: <
         G[number]
       >
     : Only<Longhands<A[number]> | Themes<G[number]> | (E[number] & PseudoName), G[number]>
-> =
-  // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
-  // member again when the style module runs.
-  ((key: string, facts: Stated, options: Listed = {}): Any =>
-    partOf(
-      contractFrom(keyIn(key), factsIn("Part.make", facts), {
-        ...options,
-        tokens: (options.tokens ?? []).map((group) => {
-          // What a cast gives in place of a group has no name.
-          if (!Predicate.hasProperty(group, groupId) || !Predicate.isString(group[groupId])) {
-            throw new InvalidValue({
-              where: "Part.make",
-              value: shown(group),
-              takes: "tokens takes the groups themselves, as Token.vars made them.",
-            });
-          }
+>;
 
-          if (Predicate.hasProperty(group, "~strict-css/Token/Fixed")) {
-            throw new InvalidValue({
-              where: "Part.make",
-              value: `the group ${group[groupId]}`,
-              takes:
-                "tokens takes the groups a theme sets. A group made by Token.consts takes none, and every recipe reads it as it is.",
-            });
-          }
+const contracted = (where: string, key: string, facts: Stated, options: Listed): Any =>
+  partOf(
+    contractFrom(key, factsIn(where, facts), {
+      ...options,
+      tokens: (options.tokens ?? []).map((group) => {
+        // What a cast gives in place of a group has no name.
+        if (!Predicate.hasProperty(group, groupId) || !Predicate.isString(group[groupId])) {
+          throw new InvalidValue({
+            where,
+            value: shown(group),
+            takes: "tokens takes the groups themselves, as Token.vars made them.",
+          });
+        }
 
-          return group[groupId];
-        }),
+        if (Predicate.hasProperty(group, "~strict-css/Token/Fixed")) {
+          throw new InvalidValue({
+            where,
+            value: `the group ${group[groupId]}`,
+            takes:
+              "tokens takes the groups a theme sets. A group made by Token.consts takes none, and every recipe reads it as it is.",
+          });
+        }
+
+        return group[groupId];
       }),
-    )) as never;
+    }),
+  );
 
 // Each member of a list written in place, held to what the list takes: a member that is none
 // is a sentence that names it, in place of an overload that matched nothing.

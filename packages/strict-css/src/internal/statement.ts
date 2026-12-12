@@ -286,6 +286,15 @@ export const putGroupDefinition = (given: Omit<GroupMade, "site">): void => {
   );
 };
 
+/**
+ * Holds a contract's key where `Part.make` was given it, beside every other place it was given
+ * at (`DuplicateKey`). The same place run again, as a dev server runs a module again, is the one
+ * made again.
+ */
+export const putKeyDefinition = (given: Omit<Defined, "site">): void => {
+  define(store().keyDefinitions, { ...given, site: siteOf(given.stack) });
+};
+
 /** The first definition of a token group's id by place, or none. */
 const groupMade = (id: string): GroupMade | undefined =>
   groupDefinitionsOf(store())

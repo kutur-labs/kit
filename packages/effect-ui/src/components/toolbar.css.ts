@@ -7,8 +7,8 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { rule, sizes, themes } from "../design/looks.css.ts";
 import { box, glyph, space } from "../design/tokens.css.ts";
-import { button } from "./button.css.ts";
-import { frame } from "./input.css.ts";
+import { parts as buttonParts } from "./button.css.ts";
+import { parts as inputParts } from "./input.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
@@ -53,22 +53,19 @@ export const group = Recipe.make(parts.group, {
  * What the toolbar sets on a button of a column and on a link: its label starts where the
  * others do.
  */
-export const start = Part.override(
-  Recipe.part(button),
-  Look.make({ justifyContent: "flex-start" }),
-);
+export const start = Part.override(buttonParts.button, Look.make({ justifyContent: "flex-start" }));
 
 /** The contract of a toolbar's button and of its link: a Button's, less what `start` sets. */
-export const buttonPart = Part.narrow(Recipe.part(button), start);
+export const buttonPart = Part.narrow(buttonParts.button, start);
 
 /** What the toolbar sets on an input's box: as wide as the row leaves it, at least ten characters. */
 export const grow = Part.override(
-  Recipe.part(frame),
+  inputParts.frame,
   Look.make({ flexGrow: 1, flexBasis: "10rem", minInlineSize: 0 }),
 );
 
 /** The contract of the box of a toolbar's input: an Input's, less what `grow` sets. */
-export const inputPart = Part.narrow(Recipe.part(frame), grow);
+export const inputPart = Part.narrow(inputParts.frame, grow);
 
 /**
  * A hairline between two items. Between two controls of a row it is as tall as their labels, and

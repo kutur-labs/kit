@@ -25,8 +25,8 @@ import {
   isRefusal,
   printed,
   sharedTheme,
+  Evaluator,
   type Compiled,
-  type Evaluator,
 } from "./compiler.ts";
 import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
 import { authorFrame } from "./frames.ts";
@@ -276,6 +276,19 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
     // module that imports a refused one is refused with the same line, which is said once. One
     // store for all of them: one name with two contents in two modules is refused in it.
     for (const id of ids) {
+      const result = yield* Effect.result(compile([id], { store }));
+
+      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
+      else modules.push(...result.success.modules);
+    }
+
+    // The style modules of compiled libraries the app's imported, as a build compiles them with
+    // the app's: an app's override of a library's contract is read over the library's recipes
+    // here too (round contracts1: check read it alone, over the page, where the build joined it).
+    // Node ran each already, so its exports are read and nothing is made again.
+    const evaluator = yield* Evaluator;
+
+    for (const id of evaluator.imported()) {
       const result = yield* Effect.result(compile([id], { store }));
 
       if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));

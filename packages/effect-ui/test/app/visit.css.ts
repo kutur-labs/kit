@@ -9,7 +9,7 @@ import { space } from "../../src/design/tokens.css.ts";
 export const s = {
   // Under a finger the calendar is 308px wide, which a 320px screen holds with 4px each side.
   /** The page, at the size its controls take. */
-  page: Recipe.make(Part.make("test-app/page", Part.noFacts, { tokens: themes }), {
+  page: Recipe.make(Part.make("test-app/visit.page", Part.noFacts, { tokens: themes }), {
     base: Look.make({
       display: "grid",
       justifyItems: "start",

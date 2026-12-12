@@ -27,7 +27,7 @@ import {
   tone,
   type,
 } from "../design/tokens.css.ts";
-import { button } from "./button.css.ts";
+import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // A day's shadow holds its focus ring.
@@ -120,10 +120,10 @@ const stepLook = Look.merge(
  */
 export const step = {
   previous: Part.override(
-    Recipe.part(button),
+    buttonParts.button,
     Look.merge(stepLook, Look.make({ gridColumnStart: 1 })),
   ),
-  next: Part.override(Recipe.part(button), Look.merge(stepLook, Look.make({ gridColumnStart: 3 }))),
+  next: Part.override(buttonParts.button, Look.merge(stepLook, Look.make({ gridColumnStart: 3 }))),
 };
 
 /** Turns an arrow over on a right-to-left page, where the previous month is on the right. */

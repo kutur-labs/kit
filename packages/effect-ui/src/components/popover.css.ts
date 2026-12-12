@@ -8,6 +8,13 @@ import * as Facts from "../design/facts.css.ts";
 import { anchored, arrows, motion, origin, popup, surface, themes } from "../design/looks.css.ts";
 import { ground } from "../design/tokens.css.ts";
 
+// The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
+// key, written once.
+const arrowOnBlock = Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.block, {
+  deny: ["display", "insetBlockStart", "insetBlockEnd"],
+  tokens: themes,
+});
+
 export const parts = {
   backdrop: Part.make("@kutur-kit/effect-ui/Popover.backdrop", Facts.backdrop, { tokens: themes }),
   // It reads what its positioner writes, and a caller may set every property.
@@ -16,11 +23,9 @@ export const parts = {
     deny: ["display"],
     tokens: themes,
   }),
-  arrowBlock: Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.block, {
-    deny: ["display", "insetBlockStart", "insetBlockEnd"],
-    tokens: themes,
-  }),
-  arrowInline: Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.inline, {
+  arrowBlock: arrowOnBlock,
+  // The arrow's other side: one element, styled with one override, of the key written once.
+  arrowInline: Part.also(arrowOnBlock, Facts.arrow.inline, {
     deny: ["display", "insetInlineStart", "insetInlineEnd"],
     tokens: themes,
   }),

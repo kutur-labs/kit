@@ -31,6 +31,12 @@ export interface Drawable {
   readonly themes?: ReadonlyArray<Row>;
   readonly value?: object | undefined;
   readonly override?: string | undefined;
+  /** Of overrides laid over a recipe's rows: the recipe. */
+  readonly over?: Drawable | undefined;
+  /** Of overrides laid over a recipe's rows: the overrides. */
+  readonly overrides?: ReadonlyArray<Drawable> | undefined;
+  /** Of overrides laid over a recipe's rows: the recipe's rows under them. */
+  readonly joinedRowsOf?: ((wanted: (id: string) => boolean) => ReadonlyArray<Row>) | undefined;
 }
 
 /** What a manifest is made from: a build's or a dev server's compiled style modules. */
@@ -192,12 +198,44 @@ const flattened = (
     ? [{ cases, classes: classesIn(input.rename(rows)) }]
     : Object.entries(rows).flatMap(([name, inner]) => flattened(input, inner, [...cases, name]));
 
+const nameIn = (input: Input, drawable: Drawable): string =>
+  `${input.moduleName(drawable.module)} ${drawable.path}`;
+
+// Overrides laid over a recipe, as an element drawn with both holds them: read by the audit where
+// one of them sets what it reads (a color, `on`, a statement). One that sets none of it changes
+// nothing the recipe's own drawing does not say.
+const joinedOf = (input: Input, drawable: Drawable): Manifest["drawings"][number] | undefined => {
+  const { over, overrides, joinedRowsOf } = drawable;
+  const recipe = over?.value === undefined ? undefined : recipeIn(over.value);
+
+  if (over === undefined || overrides === undefined || joinedRowsOf === undefined) return undefined;
+
+  if (recipe === undefined) return undefined;
+
+  const reads = overrides.some((each) =>
+    (each.themes ?? []).some((row) => [...row.slots.keys()].some((id) => read.has(id))),
+  );
+
+  if (!reads) return undefined;
+
+  const [base, , , tables] = recipe.compiled;
+
+  return {
+    name: `${overrides.map((each) => nameIn(input, each)).join(" with ")} over ${nameIn(input, over)}`,
+    base: classesIn(input.rename(base)),
+    tables: tables.map(([variants, rows]) => ({ variants, rows: flattened(input, rows) })),
+    rows: joinedRowsOf((id) => read.has(id)).map((row) => rowOf(input, row)),
+    overrides: overrides.flatMap((each) => classesIn(input.rename(each.override ?? ""))),
+    over: nameIn(input, over),
+  };
+};
+
 const drawingOf = (input: Input, drawable: Drawable): Manifest["drawings"][number] | undefined => {
   const { value } = drawable;
 
-  if (value === undefined) return undefined;
+  if (value === undefined) return joinedOf(input, drawable);
 
-  const name = `${input.moduleName(drawable.module)} ${drawable.path}`;
+  const name = nameIn(input, drawable);
   const look = lookIn(value);
 
   if (look !== undefined && Array.isArray(value)) {
@@ -208,6 +246,8 @@ const drawingOf = (input: Input, drawable: Drawable): Manifest["drawings"][numbe
       base: classesIn(input.rename(Predicate.isString(classes) ? classes : "")),
       tables: [],
       rows: [rowOf(input, { chosen: {}, slots: look.slots })],
+      overrides: [],
+      over: null,
     };
   }
 
@@ -225,6 +265,8 @@ const drawingOf = (input: Input, drawable: Drawable): Manifest["drawings"][numbe
       rows: flattened(input, rows),
     })),
     rows: drawable.rowsOf((id) => read.has(id)).map((row) => rowOf(input, row)),
+    overrides: [],
+    over: null,
   };
 };
 

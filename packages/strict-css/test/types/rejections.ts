@@ -367,11 +367,16 @@ export const badgeStyled: Recipe.Override<typeof badge> = roomy;
 export const badgeDrawn = <Msg>(h: Html.H<Msg>) => Style.on(h, "span", badge, { override: roomy });
 
 // Two contracts of one key are one component: an arrow drawn with two sets of facts takes one
-// override, which each contract holds to its grant.
+// override, which each contract holds to its grant. The key is written once: `Part.also` makes
+// the second contract of it.
+const arrowOnBlock = Part.make("app/Popover.arrow", Facts.arrow.block, { deny: ["display"] });
+
 const arrowAt = {
-  block: Part.make("app/Popover.arrow", Facts.arrow.block, { deny: ["display"] }),
-  inline: Part.make("app/Popover.arrow", Facts.arrow.inline, { deny: ["display"] }),
+  block: arrowOnBlock,
+  inline: Part.also(arrowOnBlock, Facts.arrow.inline, { deny: ["display"] }),
 };
+
+holds<Equal<Part.Key<typeof arrowAt.inline>, "app/Popover.arrow">>();
 
 const tinted = Part.override(arrowAt.block, Look.make({ color: "#000" }));
 
@@ -398,6 +403,40 @@ Part.make("", Part.noFacts);
 // @ts-expect-error -- 4.14 a wrapper's own override and its caller's are of one key
 Override.compose(roomy, Part.override(badgePart, Look.make({ zIndex: 1 })));
 
+// The same where the caller's override is made for a contract of the other key narrowed by the
+// same keys: the key alone parts them.
+const badgeNarrowed = Part.narrow(
+  badgePart,
+  Part.override(badgePart, Look.make({ paddingInline: "1rem" })),
+);
+
+// @ts-expect-error -- 4.14 a caller's override of another key narrowed by the same keys
+Override.compose(roomy, Part.override(badgeNarrowed, Look.make({ zIndex: 1 })));
+
+declare const wideKey: `app/${string}`;
+
+declare const numberedKey: `app/Card${number}`;
+
+declare const eitherKey: "app/C" | "app/D";
+
+// @ts-expect-error -- 4.17 a key with a hole names many components (round contracts1)
+Part.make(wideKey, Part.noFacts);
+
+// @ts-expect-error -- 4.17 a hole of a number too
+Part.make(numberedKey, Part.noFacts);
+
+// @ts-expect-error -- 4.18 a union names several components
+Part.make(eitherKey, Part.noFacts);
+
+// A key built of literals is one literal.
+const area = "app";
+
+holds<Equal<Part.Key<ReturnType<typeof keyedOfArea>>, "app/Field">>();
+
+function keyedOfArea() {
+  return Part.make(`${area}/Field`, Part.noFacts);
+}
+
 // @ts-expect-error -- 4.15 a contract narrowed by an override of another component
 Part.narrow(badgePart, roomy);
 
@@ -409,6 +448,36 @@ export const composed = Override.compose(
 );
 
 export const composedAlone = Override.compose(roomy, undefined);
+
+// A wrapper of a wrapper (round contracts1). The inner one narrows the chip by `roomy` and
+// composes it with its caller's; the outer one narrows the inner one's contract by `raised`,
+// made for that contract, and gives the inner one `raised` composed with its own caller's. The
+// composed override is made for the contract `raised` was made for, so the inner one takes it.
+const raised = Part.override(chipNarrowed, Look.make({ zIndex: 1 }));
+
+const chipTwice = Part.narrow(chipNarrowed, raised);
+
+const inner = (style: Part.OverrideOf<typeof chipNarrowed>): Recipe.Override<typeof chip> =>
+  Override.compose(roomy, style);
+
+const outer = (style: Part.OverrideOf<typeof chipTwice>): Recipe.Override<typeof chip> =>
+  inner(Override.compose(raised, style));
+
+export const drawnTwice = outer(Part.override(chipTwice, Look.make({ color: "#000" })));
+
+holds<
+  Equal<
+    ReturnType<typeof composedRaised>,
+    Part.Override<"app/Chip", "zIndex", never, "paddingInlineStart" | "paddingInlineEnd">
+  >
+>();
+
+function composedRaised() {
+  return Override.compose(raised, undefined);
+}
+
+// @ts-expect-error -- 4.19 the outer wrapper's caller gives an override made for the inner one's contract, which `raised` did not narrow
+outer(Part.override(chipNarrowed, Look.make({ color: "#000" })));
 
 // @ts-expect-error -- 4.16 the caller's override was not made for a contract Part.narrow made of an override of these keys
 Override.compose(roomy, Part.override(chipPart, Look.make({ zIndex: 1 })));

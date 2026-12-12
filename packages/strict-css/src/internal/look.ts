@@ -17,12 +17,13 @@ import { fieldOf, framesOf } from "./branches.ts";
 import { isShadowing, whereOf } from "./cond.ts";
 import { mark } from "./drawable.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
+import { running } from "./makers.ts";
 import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
 import { isPseudo } from "./pseudo.ts";
 import { shared } from "./realm.ts";
 import { madeKeyframes, putAtom, store } from "./registry.ts";
-import { isStated, onOf, type StatementId } from "./statement.ts";
+import { isStated, onOf, siteOf, type StatementId } from "./statement.ts";
 import {
   constructedBy,
   familyOf,
@@ -192,7 +193,8 @@ const overrideSlots = shared("override-slots/1", () => new Map<string, ReadonlyA
 
 /**
  * An override of some slots: its classes in the layer of overrides, one a longhand, so a
- * contract reads each.
+ * contract reads each. The build's store holds the key it was made for, with the narrowing of
+ * that contract, and what it states beside its classes, with where it was made.
  */
 export const overrideOf = (
   slots: ReadonlyArray<Slot>,
@@ -209,16 +211,37 @@ export const overrideOf = (
   overrides.add(text);
   overrideSlots.set(text, slots);
   // The build's: a text made for one key in another build is not this one's.
-  const { overrideKeys, overrideNarrowed } = store();
+  const { overrideKeys, overrideStatements } = store();
+  const byKey = new Map(overrideKeys.get(text));
+  const narrowing = [...narrowed].sort().join(" ");
 
-  overrideKeys.set(text, new Set([...(overrideKeys.get(text) ?? []), key]));
+  byKey.set(key, new Set([...(byKey.get(key) ?? []), narrowing]));
+  overrideKeys.set(text, byKey);
 
-  if (narrowed.length > 0) {
-    overrideNarrowed.set(text, new Set([...(overrideNarrowed.get(text) ?? []), ...narrowed]));
-  }
+  const stack = new Error("at").stack;
+  const made = { id: text, label: undefined, stack, module: running() };
+  const statements = statementsText(slots);
+
+  // Every place it was made: the same place run again is the one made again.
+  overrideStatements.set(text, [
+    ...(overrideStatements.get(text) ?? []).filter(
+      (each) => each.site !== siteOf(stack) || each.module !== made.module,
+    ),
+    { ...made, site: siteOf(stack), statements },
+  ]);
 
   return text;
 };
+
+// What some slots state beside their classes, as one text: two that state the same give one.
+const statementsText = (slots: ReadonlyArray<Slot>): string =>
+  JSON.stringify(
+    slots
+      .flatMap((slot) =>
+        slot.statement === undefined ? [] : [[slot.id, slot.field.branches] as const],
+      )
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 
 /** The slots of an override `Part.override` made, by its text, or `undefined`. */
 export const overrideIn = (text: string): ReadonlyArray<Slot> | undefined =>

@@ -22,6 +22,13 @@ import {
 } from "../design/looks.css.ts";
 import { box, font, palette, radius, shadow, size, type } from "../design/tokens.css.ts";
 
+// The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
+// key, written once.
+const arrowOnBlock = Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.block, {
+  deny: ["display", "insetBlockStart", "insetBlockEnd"],
+  tokens: themes,
+});
+
 export const parts = {
   // effect/ui/kit places the layer, and writes the `sideOffset` as its padding on the side that
   // faces the trigger. It stays shown for the label's exit, so its transition is its own too.
@@ -42,11 +49,9 @@ export const parts = {
     deny: ["display"],
     tokens: themes,
   }),
-  arrowBlock: Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.block, {
-    deny: ["display", "insetBlockStart", "insetBlockEnd"],
-    tokens: themes,
-  }),
-  arrowInline: Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.inline, {
+  arrowBlock: arrowOnBlock,
+  // The arrow's other side: one element, styled with one override, of the key written once.
+  arrowInline: Part.also(arrowOnBlock, Facts.arrow.inline, {
     deny: ["display", "insetInlineStart", "insetInlineEnd"],
     tokens: themes,
   }),

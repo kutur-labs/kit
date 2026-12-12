@@ -390,6 +390,7 @@ export const layer = (
             ),
           ),
         placed: (place: Place) => Effect.promise(() => mapped(environment, place)),
+        imported: () => [],
       };
     }),
   );

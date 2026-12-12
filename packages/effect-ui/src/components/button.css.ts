@@ -26,7 +26,7 @@ export const parts = {
 
 /**
  * A button. Draw another element with it, as a link that reads as a button:
- * `Style.on(h, "a", button, { props })`. `Recipe.part(button)` is its contract: the button's
+ * `Style.on(h, "a", button, { props })`. `parts.button` is its contract: the button's
  * shadow holds its focus ring, so an override themes `layers` and sets no `boxShadow`.
  */
 export const button = Recipe.make(parts.button, {

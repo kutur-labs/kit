@@ -322,6 +322,24 @@ Override.compose(
   Part.override(ringed, Look.make({ zIndex: 2 })),
 );
 
+declare const keyOfString: string;
+
+declare const keyWithHole: `app/${string}`;
+
+declare const keyOfTwo: "app/C" | "app/D";
+
+// expect: a contract's key is a string literal, written in place
+Part.make(keyOfString, Part.noFacts);
+
+// expect: a contract's key is not empty
+Part.make("", Part.noFacts);
+
+// expect: this one has a hole of string or number, so it names many components
+Part.make(keyWithHole, Part.noFacts);
+
+// expect: this one is a union, which names several components
+Part.make(keyOfTwo, Part.noFacts);
+
 // --- Recipes ------------------------------------------------------------------------------------
 
 // expect: "a" and "b" set one key and neither names more

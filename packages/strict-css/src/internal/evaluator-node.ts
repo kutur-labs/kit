@@ -29,6 +29,10 @@ const authored = (url: string): string | undefined => {
     : undefined;
 };
 
+// Each compiled library module an import was answered for with the module as authored, in the
+// order first asked: a sentence names it by the compiled module, as a build does.
+const answered = new Set<string>();
+
 let hooked = false;
 
 const hook = (): void => {
@@ -40,6 +44,8 @@ const hook = (): void => {
     resolve: (specifier, context, next) => {
       const resolved = next(specifier, context);
       const source = authored(resolved.url);
+
+      if (source !== undefined) answered.add(fileURLToPath(resolved.url));
 
       return source === undefined ? resolved : { ...resolved, url: source };
     },
@@ -81,4 +87,6 @@ export const layer: Layer.Layer<Evaluator> = Layer.succeed(Evaluator, {
     ),
   // Node strips the types of a module in place: its places are the source's.
   placed: Effect.succeed,
+  // A module this layer ran is the app's own, compiled by its own ask.
+  imported: () => [...answered].filter((file) => !ran.has(file)),
 });

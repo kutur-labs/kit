@@ -48,6 +48,10 @@ type Narrowed<A extends string, N extends string> = [Exclude<A, N>] extends [nev
  * exported override made for a narrowed contract with every exported override of its key that
  * sets only keys the contract narrowed, as this joins them.
  *
+ * The two joined are made for the contract `own` was made for: of a wrapper of a wrapper, whose
+ * own override was made for the contract the inner wrapper narrowed, they pass to the inner
+ * wrapper's `style`, which composes them with its own in turn.
+ *
  * ```ts
  * Button(h, { ...options, style: Override.compose(corner, options.style) })
  * ```
@@ -59,12 +63,13 @@ export const compose: <
   K extends string,
   A extends string,
   S extends string,
-  // Every override fits `never` narrowed keys: they are read back by `NarrowedBy`.
+  M extends string = never,
+  // Every override fits `never` narrowed keys: they are read back by `Joinable`.
   G extends Part.Override<NoInfer<K>, string, string> | undefined = undefined,
 >(
-  own: Part.Override<K, A, S>,
+  own: Part.Override<K, A, S, M>,
   given: G & NoInfer<Joinable<A, G>>,
-) => Part.Override<K, A | KeysOf<G>, S | FactsOf<G>> =
+) => Part.Override<K, A | KeysOf<G>, S | FactsOf<G>, M> =
   // SAFETY: an override is opaque. It is its classes, so two joined are the classes of both,
   // and `Apart` refuses two that set one longhand, as `joined` does.
   joined as never;

@@ -23,6 +23,13 @@ import {
 import { color, time } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
+// The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
+// key, written once.
+const arrowOnBlock = Part.make("@kutur-kit/effect-ui/PreviewCard.arrow", Facts.arrow.block, {
+  deny: ["display", "insetBlockStart", "insetBlockEnd"],
+  tokens: themes,
+});
+
 export const parts = {
   link: Part.make("@kutur-kit/effect-ui/PreviewCard.link", Part.noFacts, {
     deny: ["boxShadow"],
@@ -33,11 +40,9 @@ export const parts = {
     tokens: themes,
   }),
   card: Part.make("@kutur-kit/effect-ui/PreviewCard.card", Facts.popup, { tokens: themes }),
-  arrowBlock: Part.make("@kutur-kit/effect-ui/PreviewCard.arrow", Facts.arrow.block, {
-    deny: ["display", "insetBlockStart", "insetBlockEnd"],
-    tokens: themes,
-  }),
-  arrowInline: Part.make("@kutur-kit/effect-ui/PreviewCard.arrow", Facts.arrow.inline, {
+  arrowBlock: arrowOnBlock,
+  // The arrow's other side: one element, styled with one override, of the key written once.
+  arrowInline: Part.also(arrowOnBlock, Facts.arrow.inline, {
     deny: ["display", "insetInlineStart", "insetInlineEnd"],
     tokens: themes,
   }),

@@ -676,6 +676,43 @@ export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
   }
 }
 
+/**
+ * One contract key given to `Part.make` at two places of one package. Two contracts of one key
+ * are one component: an override made for either passes to the recipes of both and is read over
+ * their rows. `Part.also` makes another contract of a key where the two are one element.
+ */
+export class DuplicateKey extends Data.TaggedError("DuplicateKey")<
+  Placed & {
+    readonly key: string;
+    /** Where it was given first, as `file:line`. */
+    readonly first: string;
+    /** Where it was given again, as `file:line`: where the refusal is placed. */
+    readonly copy: string;
+  }
+> {
+  override get message(): string {
+    return `The contract key ${JSON.stringify(this.key)} is given to Part.make at ${this.first} and at ${this.copy}: two contracts of one key are one component, so an override made for either passes to the recipes of both, and the build reads it over every row of each. Give each its own key, or, where the two are one element drawn in two ways, make the second with Part.also(first, facts, options).`;
+  }
+}
+
+/**
+ * Two overrides of the same classes that state apart (`on`, a `Contrast` statement): an element
+ * drawn with either holds the same classes, so neither the build nor the audit can tell which of
+ * the two it was drawn with.
+ */
+export class OverridesAlike extends Data.TaggedError("OverridesAlike")<
+  Placed & {
+    /** Where the first was made, as `file:line`. */
+    readonly first: string;
+    /** Where the second was made, as `file:line`: where the refusal is placed. */
+    readonly copy: string;
+  }
+> {
+  override get message(): string {
+    return `The overrides made at ${this.first} and at ${this.copy} set the same classes and state apart (on, contrast): an element drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with. Make one override of the two, or state in both what one states.`;
+  }
+}
+
 /** What the build's checks of what a reader is owed say of one element: where, and what fails. */
 interface OwedFields extends Placed {
   /** The element: its module and export, and a recipe's row. */
@@ -738,6 +775,8 @@ export const codes = {
   FocusUnseen: "SC122",
   DuplicateSurface: "SC123",
   DuplicateGroup: "SC124",
+  DuplicateKey: "SC125",
+  OverridesAlike: "SC126",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -766,6 +805,8 @@ export type Refusal =
   | NotKept
   | DuplicateSurface
   | DuplicateGroup
+  | DuplicateKey
+  | OverridesAlike
   | Contrasted
   | Owed;
 

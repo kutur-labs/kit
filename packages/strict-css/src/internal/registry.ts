@@ -16,7 +16,7 @@ import { dynamicName } from "./names.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref } from "./value.ts";
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/6");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/7");
 
 interface Realm {
   [slot]?: Store;
@@ -44,7 +44,8 @@ export const empty = (): Store => ({
   definitions: new Map(),
   makers: new Map(),
   overrideKeys: new Map(),
-  overrideNarrowed: new Map(),
+  overrideStatements: new Map(),
+  keyDefinitions: new Map(),
 });
 
 // The tables an entry is refused in under a second content, and so withdrawn from with the
@@ -105,6 +106,8 @@ export const withdraw = (store: Store, modules: ReadonlySet<string>): void => {
 
   left(store.definitions, store.surfaces);
   left(store.groupDefinitions);
+  left(store.keyDefinitions);
+  left(store.overrideStatements);
 };
 
 // Everything ever made in the realm that a look can read and its own module may not make again:

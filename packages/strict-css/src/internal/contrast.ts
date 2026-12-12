@@ -78,6 +78,22 @@ export interface Drawable {
   readonly override?: string | undefined;
   /** For overrides joined to a recipe's rows: the recipe, which a sentence names after them. */
   readonly over?: Drawable | undefined;
+  /**
+   * For overrides joined to a recipe's rows: the overrides, the wrapper's own first and the
+   * caller's last, as a view composes them. A refusal of the joined rows is placed at the
+   * caller's, where it is written, unless the field it fails at is one of theirs.
+   */
+  readonly overrides?: ReadonlyArray<Drawable> | undefined;
+  /**
+   * Of an override, the other exports of its text: one text made twice is one override to the
+   * build, and a sentence names each export of it.
+   */
+  readonly aliases?: ReadonlyArray<Drawable> | undefined;
+  /**
+   * Of overrides joined to a recipe's rows: the rows the audit reads, every row of the recipe with
+   * the overrides' slots `wanted` keeps laid over it.
+   */
+  readonly joinedRowsOf?: ((wanted: (id: string) => boolean) => ReadonlyArray<Row>) | undefined;
 }
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
@@ -287,7 +303,14 @@ export const oneEach = (drawables: ReadonlyArray<Drawable>): ReadonlyArray<Drawa
       const slot = first?.base?.values().next().value;
       const made = placeOfField(slot?.field).file;
 
-      return group.find((drawable) => made !== undefined && drawable.module === made) ?? first;
+      const kept =
+        group.find((drawable) => made !== undefined && drawable.module === made) ?? first;
+
+      const aliases = group.filter((drawable) => drawable !== kept && drawable.path !== kept?.path);
+
+      // An override's other exports, which a sentence names beside it (round contracts1: a
+      // refusal named an export of another component made of the same look).
+      return kept?.override !== undefined && aliases.length > 0 ? { ...kept, aliases } : kept;
     })
     .flatMap((drawable) => (drawable === undefined ? [] : [drawable]));
 };
@@ -320,10 +343,16 @@ const alone = (drawable: Drawable): Drawable => ({
     ),
 });
 
+// The fields of overrides laid over a recipe's rows: a refusal at one is placed there, and at
+// any other field of a joined row at the caller's override (`refusedOf`).
+const overFields = new WeakSet<Field>();
+
 // A field of an override laid over a row's: its branches after the row's, so that of the
 // branches that hold in a cell the override's is the last, which `pick` takes, as the override's
 // layer wins over the recipe's in the stylesheet wherever one of its rules applies.
 const laid = (under: Slot | undefined, over: Slot): Slot => {
+  overFields.add(over.field);
+
   if (under === undefined) return over;
 
   const field: Field = {
@@ -332,6 +361,7 @@ const laid = (under: Slot | undefined, over: Slot): Slot => {
   };
 
   placedAs(field, over.field);
+  overFields.add(field);
 
   return { ...over, field };
 };
@@ -352,46 +382,65 @@ const classKeys = (text: string): ReadonlyArray<string> =>
   text.split(" ").flatMap((name) => /^O([A-Za-z]+)\d/.exec(name)?.[1] ?? []);
 
 // The sets of overrides a view can draw on one element of a key: each alone, and each made for a
-// contract `Part.narrow` made with every set of others of the key that set only keys the contract
-// narrowed and none in common, as `Override.compose(own, given)` joins a wrapper's own with a
-// caller's made for that contract (its types refuse any other `given`).
+// contract `Part.narrow` made with every set of others of the key that set only keys that
+// contract narrowed and none in common, as `Override.compose(own, given)` joins a wrapper's own
+// with a caller's made for that contract (its types refuse any other `given`). An override made
+// for two narrowed contracts of the key is joined by each narrowing apart: a view composes it
+// with the overrides of one wrapper (round contracts1: one look made for two wrappers was read
+// with the own overrides of both).
 const composable = (
   store: Store,
+  key: string,
   overrides: ReadonlyArray<Drawable>,
 ): ReadonlyArray<ReadonlyArray<Drawable>> =>
   overrides.flatMap((given) => {
-    const narrowed = store.overrideNarrowed.get(given.override ?? "");
-
-    if (narrowed === undefined) return [[given]];
-
-    const owns = overrides.filter((other) => {
-      const keys = classKeys(other.override ?? "");
-
-      return other !== given && keys.length > 0 && keys.every((key) => narrowed.has(key));
-    });
+    const narrowings = [...(store.overrideKeys.get(given.override ?? "")?.get(key) ?? [])].filter(
+      (narrowing) => narrowing !== "",
+    );
 
     const out: Array<ReadonlyArray<Drawable>> = [[given]];
 
-    const walk = (from: number, chosen: ReadonlyArray<Drawable>, taken: ReadonlySet<string>) => {
-      for (let index = from; index < owns.length; index++) {
-        const own = owns[index];
+    for (const narrowing of narrowings) {
+      const narrowed = new Set(narrowing.split(" "));
 
-        if (own === undefined) continue;
+      const owns = overrides.filter((other) => {
+        const keys = classKeys(other.override ?? "");
 
-        const keys = classKeys(own.override ?? "");
+        return other !== given && keys.length > 0 && keys.every((each) => narrowed.has(each));
+      });
 
-        if (keys.some((key) => taken.has(key))) continue;
+      const walk = (from: number, chosen: ReadonlyArray<Drawable>, taken: ReadonlySet<string>) => {
+        for (let index = from; index < owns.length; index++) {
+          const own = owns[index];
 
-        const grown = [...chosen, own];
+          if (own === undefined) continue;
 
-        out.push([...grown, given]);
-        walk(index + 1, grown, new Set([...taken, ...keys]));
-      }
-    };
+          const keys = classKeys(own.override ?? "");
 
-    walk(0, [], new Set());
+          if (keys.some((each) => taken.has(each))) continue;
 
-    return out;
+          const grown = [...chosen, own];
+
+          out.push([...grown, given]);
+          walk(index + 1, grown, new Set([...taken, ...keys]));
+        }
+      };
+
+      walk(0, [], new Set());
+    }
+
+    // One set reached by two narrowings is read once.
+    const seen = new Set<string>();
+
+    return out.filter((set) => {
+      const id = set.map((each) => each.override ?? "").join("\n");
+
+      if (seen.has(id)) return false;
+
+      seen.add(id);
+
+      return true;
+    });
   });
 
 /**
@@ -418,7 +467,9 @@ export const withOverrides = (
   const keysOf = (drawable: Drawable): ReadonlyArray<string> =>
     drawable.override === undefined
       ? []
-      : [...(store.overrideKeys.get(drawable.override) ?? [])].filter((key) => recipesBy.has(key));
+      : [...(store.overrideKeys.get(drawable.override)?.keys() ?? [])].filter((key) =>
+          recipesBy.has(key),
+        );
 
   const overridesBy = new Map<string, Array<Drawable>>();
 
@@ -429,7 +480,7 @@ export const withOverrides = (
   }
 
   const laidOver = [...overridesBy].flatMap(([key, overrides]) =>
-    composable(store, overrides).flatMap((set) =>
+    composable(store, key, overrides).flatMap((set) =>
       (recipesBy.get(key) ?? []).map((recipe): Drawable => {
         const [first] = set;
         const overs = set.map((each) => each.themes?.[0]?.slots ?? new Map<string, Slot>());
@@ -452,6 +503,14 @@ export const withOverrides = (
           rows: rowsFor(recipe.rows, wanted),
           rowsOf: (keep) => rowsFor(recipe.rowsOf(keep), keep),
           over: recipe,
+          overrides: set,
+          joinedRowsOf: (keep) =>
+            recipe.rowsOf(keep).map((row) =>
+              rowUnder(
+                row,
+                overs.map((over) => new Map([...over].filter(([id]) => keep(id)))),
+              ),
+            ),
         };
       }),
     ),
@@ -4834,6 +4893,24 @@ const placeAt = (frame: string | undefined): Placed => {
 export const placeOfField = (field: Field | undefined): Placed =>
   placeAt(field === undefined ? undefined : authorFrame(stackOf(field)));
 
+/**
+ * Where a refusal of an element at a field is placed: at the field, or of overrides joined to a
+ * recipe's rows, at the caller's override where the field is the recipe's (round contracts1: a
+ * refusal of an app's override was placed at a library's fill, which its author cannot change).
+ * The sentence names the recipe's row.
+ */
+export const placeIn = (element: Drawable, field: Field | undefined): Placed => {
+  if (element.overrides === undefined || (field !== undefined && overFields.has(field))) {
+    return placeOfField(field);
+  }
+
+  const caller = element.overrides.at(-1)?.themes?.[0]?.slots;
+  const slots = [...(caller?.values() ?? [])];
+  const [written = slots[0]] = slots.filter((slot) => slot.statement === undefined);
+
+  return placeOfField(written?.field ?? field);
+};
+
 // --- Surfaces ----------------------------------------------------------------------------------
 
 // What one cell of a surface refuses: a fill that is not opaque, or an ink that does not read.
@@ -5125,10 +5202,39 @@ const regionFaded = <A>(
 // The key of keyframes that fades a region, by its CSS name.
 const opacityFramed: ReadonlyMap<string, string> = new Map([["opacity", "opacity"]]);
 
-export const nameOf = (element: Drawable, root: string): string =>
-  `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}${
-    element.over === undefined ? "" : ` over ${nameOf(element.over, root)}`
-  }`;
+const moduleShown = (module: string, root: string): string =>
+  module.startsWith(root) ? module.slice(root.length) : module;
+
+// An export, and the other exports of its text: each in its module where that is another.
+const pathShown = (element: Drawable, root: string): string =>
+  [
+    element.path,
+    ...(element.aliases ?? []).map((alias) =>
+      alias.module === element.module
+        ? alias.path
+        : `${moduleShown(alias.module, root)} ${alias.path}`,
+    ),
+  ].join(" or ");
+
+/**
+ * An element as a sentence names it: its module and export, and of overrides joined to a recipe,
+ * each override (in its module where that is another than the one before) over the recipe.
+ */
+export const nameOf = (element: Drawable, root: string): string => {
+  if (element.over === undefined || element.overrides === undefined) {
+    return `${moduleShown(element.module, root)} ${pathShown(element, root)}${
+      element.over === undefined ? "" : ` over ${nameOf(element.over, root)}`
+    }`;
+  }
+
+  const named = element.overrides.map((each, index) =>
+    index > 0 && element.overrides?.[index - 1]?.module === each.module
+      ? pathShown(each, root)
+      : `${moduleShown(each.module, root)} ${pathShown(each, root)}`,
+  );
+
+  return `${named.join(" with ")} over ${nameOf(element.over, root)}`;
+};
 
 const repainted = (app: App, element: Drawable, root: string): Draft | undefined => {
   const { surfaces } = app;
@@ -5421,7 +5527,7 @@ const schemeRefusals = (
       ? []
       : [
           draft(
-            placeOfField(found.field),
+            placeIn(element, found.field),
             (at) =>
               new SchemeUndrawn({
                 element: `${nameOf(element, root)}${rowText(found.row)}`,
@@ -5517,6 +5623,13 @@ const readBy = (store: Store, trees: ReadonlyArray<Tree>): Set<string> => {
   return found;
 };
 
+// What a low contrast of overrides joined to a recipe's row says to do: `on` names what the
+// element lies on, and the pair that fails is the override's color on the recipe's fill, or the
+// recipe's color on the override's (round contracts1: a muted color for a ghost button, read
+// over the solid one, was told to name what it lies on, which changed nothing).
+const overFix =
+  "An override is read over every row of the recipes of its key, as its type passes it with every variant: change its color so it reads over each, or give it a fill of its own with Surface.own, so its text is read on that fill.";
+
 // What one element is refused for: a code at most once, the first pair that fails named and
 // the rest counted.
 const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Draft> => {
@@ -5534,7 +5647,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
 
     out.push(
       draft(
-        placeOfField(unstated.field),
+        placeIn(element, unstated.field),
         (at) =>
           new Unstated({
             element: `${name}${rowText(unstated.row)}`,
@@ -5549,7 +5662,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   if (unknown !== undefined) {
     out.push(
       draft(
-        placeOfField(unknown.field),
+        placeIn(element, unknown.field),
         (at) =>
           new Unresolved({
             element: `${name}${rowText(unknown.row)}`,
@@ -5568,7 +5681,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   if (unseen !== undefined) {
     out.push(
       draft(
-        placeOfField(unseen.field),
+        placeIn(element, unseen.field),
         (at) =>
           new FocusUnseen({
             element: `${name}${rowText(unseen.row)}`,
@@ -5584,7 +5697,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   if (low !== undefined) {
     out.push(
       draft(
-        placeOfField(low.field),
+        placeIn(element, low.field),
         (at) =>
           new LowContrast({
             element: `${name}${rowText(low.row)}`,
@@ -5592,7 +5705,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
             pair: low.pair,
             verdict: low.verdict,
             more: summary(verdicts.low),
-            fix: low.fix,
+            fix: low.fix ?? (element.overrides === undefined ? undefined : overFix),
             ...at,
           }),
       ),

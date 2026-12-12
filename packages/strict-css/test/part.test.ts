@@ -7,6 +7,7 @@ import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Style from "../src/effect-ui/Style.ts";
 import * as Focus from "../src/Focus.ts";
+import { keyOfPart } from "../src/internal/part.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Override from "../src/Override.ts";
@@ -167,6 +168,26 @@ describe("Part.make with no options", () => {
     const ink = Look.make({ color: "#000004", boxShadow: "none" });
 
     expect(String(override(bare, ink))).toBe(String(override(empty, ink)));
+  });
+});
+
+describe("a contract's key", () => {
+  // Round contracts1 R3: the run takes a key of 256 characters, the most it takes.
+  it("is taken of 1 and of 256 characters, and kept", () => {
+    const longest = untyped(Part.make)("k".repeat(256), facts);
+
+    expect(Part.isPart(Part.make("k", facts))).toBe(true);
+    expect(keyOfPart(longest)).toBe("k".repeat(256));
+  });
+
+  // `Part.also` writes no key: it makes another contract of the key of the one it is given.
+  it("is the key of the contract Part.also is given, whatever facts and grant it takes", () => {
+    const block = Part.make("app/Arrow", facts, { deny: ["display"] });
+
+    expect(keyOfPart(Part.also(block, Part.noFacts, { allow: ["color"] }))).toBe("app/Arrow");
+    expect(said(() => untyped(Part.also)({}, facts))).toBe(
+      "Part.also: an object of no key is not taken. It takes a contract made while styles are built: Part.make or Part.narrow.",
+    );
   });
 });
 

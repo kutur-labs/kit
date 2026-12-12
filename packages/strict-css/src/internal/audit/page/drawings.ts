@@ -1,5 +1,7 @@
 // Which look or recipe of the build drew an element, found by its classes in the build's
-// manifest, and which branch of each of its statements holds now. `Style.on` gives an element
+// manifest, and which branch of each of its statements holds now. An element that holds the
+// classes of callers' overrides beside a recipe's is read by the rows of the overrides laid over
+// the recipe, as the build read them, where the manifest has them. `Style.on` gives an element
 // exactly the classes its drawing and its override come to, so an element drawn through the
 // binding matches its drawing exactly; an element drawn by hand with classes of the build that
 // no drawing holds together is unidentified. A class the build did not make, which a renderer
@@ -176,14 +178,37 @@ export const drawingsOf = (
   const byClass = indexOf(manifest);
   const byKey = new Map<string, ReadonlyArray<Matched>>();
 
-  const matchedOf = (classes: ReadonlyArray<string>): ReadonlyArray<Matched> => {
-    const key = classes.join(" ");
+  // An element's drawings: those its classes are, and of a recipe drawn with overrides the build
+  // laid over it, the joined drawing of exactly those overrides in place of the recipe's own.
+  const matchedOf = (
+    classes: ReadonlyArray<string>,
+    overridden: ReadonlyArray<string>,
+  ): ReadonlyArray<Matched> => {
+    const key = `${classes.join(" ")}|${overridden.join(" ")}`;
     const held = byKey.get(key);
 
     if (held !== undefined) return held;
     const set = new Set(classes);
     const drawings = [...new Set(classes.flatMap((each) => byClass.get(each) ?? []))];
-    const matched = drawings.flatMap((drawing) => matchOf(drawing, set) ?? []);
+
+    const fits = (drawing: ManifestDrawing): boolean =>
+      drawing.overrides.length === overridden.length &&
+      drawing.overrides.every((each) => overridden.includes(each));
+
+    const joined = drawings.flatMap((drawing) =>
+      drawing.overrides.length > 0 && fits(drawing) ? (matchOf(drawing, set) ?? []) : [],
+    );
+
+    const replaced = new Set(joined.map(({ drawing }) => drawing.over));
+
+    const matched = [
+      ...drawings.flatMap((drawing) =>
+        drawing.overrides.length === 0 && !replaced.has(drawing.name)
+          ? (matchOf(drawing, set) ?? [])
+          : [],
+      ),
+      ...joined,
+    ];
 
     byKey.set(key, matched);
 
@@ -199,7 +224,8 @@ export const drawingsOf = (
       .sort();
 
     if (classes.length === 0) continue;
-    const matched = matchedOf(classes);
+    const overridden = [...element.classList].filter((each) => overrides.has(each)).sort();
+    const matched = matchedOf(classes, overridden);
 
     if (matched.length === 0) unidentified.push([element, classes]);
     else found.set(element, matched);

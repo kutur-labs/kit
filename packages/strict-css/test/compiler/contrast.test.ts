@@ -25,9 +25,14 @@ import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as TypeScale from "../../src/TypeScale.ts";
 import { animated, type Fields, looked, size } from "../animated.ts";
+import * as Facts from "../app/facts.ts";
 import { thrown } from "../thrown.ts";
 import { classOf, untyped } from "../untyped.ts";
 import { table } from "./table.ts";
+
+// What a low contrast of overrides joined to a recipe's row says to do.
+const overFix =
+  "An override is read over every row of the recipes of its key, as its type passes it with every variant: change its color so it reads over each, or give it a fill of its own with Surface.own, so its text is read on that fill.";
 
 const here = new URL(import.meta.url).pathname;
 
@@ -44,6 +49,14 @@ const refusedOf = (modules: Readonly<Record<string, () => object>>, schemes: Sch
 const said = (modules: Readonly<Record<string, () => object>>, schemes: Schemes = both) =>
   Effect.map(refusedOf(modules, schemes), (found) =>
     found.map((each) => `${each.code} ${each.tag}: ${each.message}`),
+  );
+
+// What a compile of the whole app refuses before its checks read it: its one refusal.
+const refusedWhole = (modules: Readonly<Record<string, () => object>>) =>
+  compile(Object.keys(modules)).pipe(
+    Effect.flip,
+    Effect.map((refusal) => diagnose(refusal)),
+    Effect.provide(table(modules)),
   );
 
 // A page of white, with near-black text: what most modules below lie on.
@@ -4126,7 +4139,12 @@ describe("surfaces made by construction", () => {
       const app = (key: string, fill: string) => () => {
         const { ground } = page();
         const field = Part.make("app/Field", Part.noFacts);
-        const other = untyped(Part.make)(key, Part.noFacts);
+
+        // One key is given to `Part.make` once: a second contract of it is made from the first.
+        const other =
+          key === "app/Field"
+            ? Part.also(field, Part.noFacts)
+            : untyped(Part.make)(key, Part.noFacts);
 
         return {
           ground,
@@ -4150,7 +4168,7 @@ describe("surfaces made by construction", () => {
       };
 
       expect(yield* said({ "/app/page.css.ts": app("app/Field", "#eeeeee") })).toEqual([
-        'SC112 LowContrast: page.css.ts pale over page.css.ts field { hint: "plain" }, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element\'s backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: { hint: "plain" }, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.',
+        'SC112 LowContrast: page.css.ts pale over page.css.ts field { hint: "plain" }, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element\'s backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: { hint: "plain" }, dark scheme, at rest. An override is read over every row of the recipes of its key, as its type passes it with every variant: change its color so it reads over each, or give it a fill of its own with Surface.own, so its text is read on that fill.',
       ]);
 
       // Made for a contract of another key, the override is never drawn on the field, and read
@@ -4192,10 +4210,263 @@ describe("surfaces made by construction", () => {
       };
 
       expect(yield* said({ "/app/page.css.ts": app("#eeeeee", true) })).toEqual([
-        "SC112 LowContrast: page.css.ts pale with hinted over page.css.ts field, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element's backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+        "SC112 LowContrast: page.css.ts pale with hinted over page.css.ts field, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element's backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. An override is read over every row of the recipes of its key, as its type passes it with every variant: change its color so it reads over each, or give it a fill of its own with Surface.own, so its text is read on that fill.",
       ]);
       expect(yield* said({ "/app/page.css.ts": app("#eeeeee", false) })).toEqual([]);
       expect(yield* said({ "/app/page.css.ts": app("#ffffff", true) })).toEqual([]);
+    }),
+  );
+
+  // Round contracts1: one look made into overrides for two narrowed contracts of one field is one
+  // text. Its narrowings were kept as one, and the build read it with both wrappers' own overrides,
+  // a set no view composes. Each narrowing is read apart: with its own wrapper's override alone.
+  it.effect("reads an override made for two narrowed contracts with each wrapper's own apart", () =>
+    Effect.gen(function* () {
+      const app = (shared: boolean) => () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+        const pale = Part.override(
+          field,
+          Surface.own({ label: "overPale", fill: "#eeeeee", ink: "#000000" }),
+        );
+
+        const hinted = Part.override(field, Look.make({ "::placeholder": { color: "#767676" } }));
+        const raised = Look.make({ fontWeight: 700 });
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale,
+          hinted,
+          raisedPale: Part.override(Part.narrow(field, pale), raised),
+          // Of a look of its own, the two are two texts: the control.
+          raisedHinted: shared
+            ? Part.override(Part.narrow(field, hinted), raised)
+            : Part.override(Part.narrow(field, hinted), Look.make({ fontWeight: 600 })),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app(true) })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app(false) })).toEqual([]);
+    }),
+  );
+
+  // Round contracts1: an override of the key that sets a key the contract did not narrow, or a
+  // key besides those it narrowed, is no wrapper's own, and is not read with the caller's.
+  it.effect("reads a caller's override with the overrides of its narrowed keys alone", () =>
+    Effect.gen(function* () {
+      const app = (unrelated: Look.Any) => () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+        const tinted = Part.override(field, Look.make({ zIndex: 1 }));
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          tinted,
+          // The pale fill under the field's placeholder fails only together with the hint.
+          unrelated: untyped(Part.override)(field, unrelated),
+          hinted: Part.override(
+            Part.narrow(field, tinted),
+            Look.make({ "::placeholder": { color: "#767676" } }),
+          ),
+        };
+      };
+
+      // A fill alone: no key the contract narrowed (round contracts1 J5, J7).
+      expect(
+        yield* said({
+          "/app/page.css.ts": app(
+            Surface.own({ label: "overPale", fill: "#eeeeee", ink: "#000000" }),
+          ),
+        }),
+      ).toEqual([]);
+
+      // A fill and the narrowed key: one key it narrowed, and others (J6).
+      expect(
+        yield* said({
+          "/app/page.css.ts": app(
+            Look.merge(
+              Surface.own({ label: "overPale", fill: "#eeeeee", ink: "#000000" }),
+              Look.make({ zIndex: 2 }),
+            ),
+          ),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // Round contracts1 J5: two overrides of the narrowed keys that set one key in common are no set a
+  // view composes (`Override.compose` refuses two that set one key): each is read with the
+  // caller's apart. Together, the pale fill of one under the other's grey would read 3.91:1.
+  it.effect("reads no two own overrides that set one key in common together", () =>
+    Effect.gen(function* () {
+      const app = () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts);
+
+        const pale = Part.override(
+          field,
+          Surface.own({ label: "overPale", fill: "#eeeeee", ink: "#000000" }),
+        );
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale,
+          grey: Part.override(field, Look.make({ color: "#767676" })),
+          raised: Part.override(Part.narrow(field, pale), Look.make({ fontWeight: 700 })),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app })).toEqual([]);
+    }),
+  );
+
+  // Round contracts1: a wrapper of a wrapper. The inner one narrows the field by `pale`, the outer
+  // one the inner one's contract by `hinted`, made for it; the outer one's caller gives an override
+  // made for the outer one's contract. A view composes the three on the field, and the build reads
+  // them together.
+  it.effect("reads the overrides of a wrapper of a wrapper together", () =>
+    Effect.gen(function* () {
+      const app = (hint: string) => () => {
+        const { ground } = page();
+        const field = Part.make("app/Field", Part.noFacts, { pseudos: ["::placeholder"] });
+
+        const pale = Part.override(
+          field,
+          Surface.own({ label: "overPale", fill: "#eeeeee", ink: "#000000" }),
+        );
+
+        const paleField = Part.narrow(field, pale);
+
+        const hinted = Part.override(
+          paleField,
+          untyped(Look.make)({ "::placeholder": { color: hint } }),
+        );
+
+        return {
+          ground,
+          field: Recipe.make(field, {
+            base: Surface.own({ label: "overField", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale,
+          hinted,
+          // SAFETY: `hinted` sets the placeholder's color, which the types lose of a color given
+          // as a string; `Part.narrow` reads its classes again.
+          raised: untyped(Part.override)(
+            untyped(Part.narrow)(paleField, hinted),
+            Look.make({ fontWeight: 700 }),
+          ),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app("#767676") })).toEqual([
+        `SC112 LowContrast: page.css.ts pale with hinted over page.css.ts field, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element's backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. ${overFix}`,
+        `SC112 LowContrast: page.css.ts pale with hinted with raised over page.css.ts field, light scheme, at rest: ::placeholder text color #767676 (#767676) on its element's backgroundColor #eee (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. ${overFix}`,
+      ]);
+      expect(yield* said({ "/app/page.css.ts": app("#595959") })).toEqual([]);
+    }),
+  );
+
+  // Round contracts1: two overrides of one text that state apart were read as the one made last,
+  // with its statements, so `plain` was taken on the white ground where it draws 1.16:1.
+  it.effect("refuses two overrides of the same classes that state apart (SC126)", () =>
+    Effect.gen(function* () {
+      const app = (second: "stated" | "nothing" | "alike", reversed: boolean) => () => {
+        const { ground } = page();
+        const band = Surface.make(ground, { label: "aliveBand", fill: "#212121", ink: "#ffffff" });
+        const label = Part.make("app/Label", Part.noFacts);
+        const make = () => Part.override(label, Look.make({ color: "#eeeeee" }));
+
+        const looks = {
+          stated: () => Look.make({ on: [band], color: "#eeeeee" }),
+          nothing: () =>
+            Look.make({ color: "#eeeeee", contrast: Contrast.nothing({ because: "a rule" }) }),
+          alike: () => Look.make({ color: "#eeeeee" }),
+        };
+
+        const other = () => Part.override(label, looks[second]());
+
+        const [plain, stated] = reversed ? [other(), make()].reverse() : [make(), other()];
+
+        return {
+          ground,
+          band,
+          label: Recipe.make(label, { base: Look.make({ display: "inline-block" }) }),
+          plain,
+          stated,
+        };
+      };
+
+      for (const reversed of [false, true]) {
+        for (const second of ["stated", "nothing"] as const) {
+          const found = yield* refusedWhole({ "/app/page.css.ts": app(second, reversed) });
+
+          expect([`${found.code} ${found.tag}: ${found.message}`]).toEqual([
+            expect.stringMatching(
+              /^SC126 OverridesAlike: The overrides made at contrast\.test\.ts:\d+ and at contrast\.test\.ts:\d+ set the same classes and state apart \(on, contrast\): an element drawn with either holds the same classes, so the build and the audit cannot tell which of the two it was drawn with\. Make one override of the two, or state in both what one states\.$/,
+            ),
+          ]);
+        }
+      }
+
+      // Two that state the same are one override: the build reads it over the label's row.
+      expect((yield* said({ "/app/page.css.ts": app("alike", false) }))[0]).toMatch(
+        /^SC112 LowContrast: page\.css\.ts plain or stated over page\.css\.ts label, light scheme/,
+      );
+    }),
+  );
+
+  // Round contracts1: two features each named their card "app/Card", and the build joined each
+  // one's override to the other's recipe. One key given to `Part.make` at two places of a package
+  // is refused; `Part.also` makes a second contract of a key from the first.
+  it.effect("refuses one key given to Part.make at two places (SC125)", () =>
+    Effect.gen(function* () {
+      const base = Look.make({ display: "block" });
+
+      const found = yield* refusedWhole({
+        "/app/page.css.ts": page,
+        "/app/billing.css.ts": () => ({
+          billing: Recipe.make(Part.make("app/Card", Part.noFacts), { base }),
+        }),
+        "/app/profile.css.ts": () => ({
+          profile: Recipe.make(Part.make("app/Card", Part.noFacts), { base }),
+        }),
+      });
+
+      expect([`${found.code} ${found.tag}: ${found.message}`]).toEqual([
+        expect.stringMatching(
+          /^SC125 DuplicateKey: The contract key "app\/Card" is given to Part\.make at contrast\.test\.ts:\d+ and at contrast\.test\.ts:\d+: two contracts of one key are one component/,
+        ),
+      ]);
+
+      // One place, run by one module: the one key. `Part.also` writes no key.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/arrow.css.ts": () => {
+            const block = Part.make("app/Popover.arrow", Facts.arrow.block, {
+              deny: ["display"],
+            });
+
+            return {
+              block: Recipe.make(block, { base: Look.make({ display: "block" }) }),
+              inline: Recipe.make(Part.also(block, Facts.arrow.inline, { deny: ["display"] }), {
+                base: Look.make({ display: "block" }),
+              }),
+            };
+          },
+        }),
+      ).toEqual([]);
     }),
   );
 
