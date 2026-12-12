@@ -52,7 +52,12 @@ import { running } from "./internal/makers.ts";
 import { customKey, customName, dynamicName, groupId, groupKey } from "./internal/names.ts";
 import { registrable, syntaxOf } from "./internal/registered.ts";
 import { putCustomKey, putDynamic, putGroup, putVariable } from "./internal/registry.ts";
-import { putGroupDefinition, SurfaceTypeId } from "./internal/statement.ts";
+import {
+  groundMade,
+  groupsApart,
+  putGroupDefinition,
+  SurfaceTypeId,
+} from "./internal/statement.ts";
 import { unvisitable, visits } from "./internal/table.ts";
 import {
   compose,
@@ -105,10 +110,27 @@ export interface Var<
   // What the token's default answers for the user: `"forced"` where its value under forced
   // colors is the user's own (`Answers`). `string` is a token whose default is not known here.
   out A extends string = string,
+  // The group's defaults as `Identity` holds them: what tells two groups of one label apart in
+  // the types where a token meets another (a theme that reads a token of another group).
+  out I = unknown,
 > extends Value<K, R> {
   readonly "~token": `--${G}.${N}`;
   readonly "~Answers": A;
+  readonly "~group": I;
 }
+
+/**
+ * What tells a token group from another of its label in the types: its tokens and the types of
+ * their defaults, a token a default reads by its key. The build's id holds the defaults as
+ * written, so two groups whose defaults are of one type and differ in value (two calls of
+ * `Css.lightDark`) are one group here and two in the build.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Identity<D> = {
+  readonly [N in keyof D]: D[N] extends { readonly "~token": infer T } ? T : D[N];
+};
 
 /**
  * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
@@ -178,7 +200,8 @@ export type Group<G extends string, D> = {
     | ReadsOf<Leaves<D[N]>>
     | PercentOf<Leaves<D[N]>>
     | TokenZoom<Leaves<D[N]>>,
-    Answers<D[N]>
+    Answers<D[N]>,
+    Identity<D>
   >;
 } & { readonly [TypeId]: G };
 
@@ -204,6 +227,8 @@ export declare namespace Group {
   export type Any = { readonly [TypeId]: string };
   /** The name of a group. Distributive: a union of groups is the union of their names. */
   export type Name<V> = V extends { readonly [TypeId]: infer G extends string } ? G : never;
+  /** What tells a group from another of its name in the types: `Identity` of its defaults. */
+  export type Identity<V> = GroupIdentity<V>;
 }
 
 /**
@@ -219,7 +244,8 @@ export type Constants<G extends string, D> = {
     G,
     N,
     ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>> | TokenZoom<Leaves<D[N]>>,
-    Answers<D[N]>
+    Answers<D[N]>,
+    Identity<D>
   >;
 } & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
 
@@ -240,7 +266,8 @@ export type Local<G extends string, D> = {
     | ReadsOf<Leaves<D[N]>>
     | PercentOf<Leaves<D[N]>>
     | TokenZoom<Leaves<D[N]>>,
-    Answers<D[N]>
+    Answers<D[N]>,
+    Identity<D>
   > &
     LocalDefault<D[N]>;
 } & { readonly [TypeId]: G };
@@ -305,8 +332,10 @@ export const isGroup = (u: unknown): u is Group.Any => Predicate.hasProperty(u, 
  * @since 0.1.0
  * @category models
  */
-export interface Assigned<out G extends string, out V> {
-  readonly [AssignedTypeId]: { readonly group: G; readonly value: V };
+export interface Assigned<out G extends string, out V, out I = unknown> {
+  // `identity`: the group's `Identity`, which tells two themes of one key of two groups of one
+  // label apart where two looks meet (`Look.merge`).
+  readonly [AssignedTypeId]: { readonly group: G; readonly value: V; readonly identity: I };
 }
 
 /**
@@ -404,10 +433,17 @@ const registeredOf = (where: string, kind: Kind): { syntax: string; initial: str
   })();
 
 const groupOf = (
-  made: "Token.vars" | keyof typeof madeTags,
+  given: "Token.vars" | keyof typeof madeTags,
   group: string,
   defaults: Readonly<Record<string, Entry>>,
 ): Group.Any => {
+  // `Surface.ground` makes its group by `Token.vars`, and marks it: a ground and a `Token.vars`
+  // group of the same tokens are two groups, as a theme takes one and refuses the other.
+  const made =
+    given === "Token.vars" && Predicate.hasProperty(defaults, groundMade)
+      ? "Surface.ground"
+      : given;
+
   const local = made === "Token.local";
   const fixed = made === "Token.consts";
   const label = named(made, group);
@@ -499,20 +535,29 @@ const groupOf = (
     return { name, kind, steps, field, follows, registered, percent, zooms, tinted, sized };
   });
 
-  // The group as written: what made it, and each token's kind, default and syntax, by name. A
-  // token a default reads is its id, which holds its own group's definition.
+  // The group as written: what made it, and each token's kind, default and syntax, by name, with
+  // every fact of the token a theme or a key reads from it (round tokens1: a step of a type scale
+  // and the same length written as a literal were one id, so a theme of the literal's group set
+  // the step's). A token a default reads is its id, which holds its own group's definition.
   const id = groupId(
     label,
     JSON.stringify([
       made,
       [...drafted]
         .sort((a, b) => (a.name < b.name ? -1 : 1))
-        .map((token) => [token.name, token.kind, token.steps, token.registered?.syntax ?? null]),
+        .map((token) => [
+          token.name,
+          token.kind,
+          token.steps,
+          token.registered?.syntax ?? null,
+          [token.percent, token.zooms, token.tinted, token.sized],
+        ]),
     ]),
   );
 
-  putGroup(groupKey(id), id);
   putGroupDefinition({ id, label, made, stack: new Error("at").stack, module: running() });
+  // After the definition: a clash of key letters names where each group was made.
+  putGroup(groupKey(id), id, groupsApart);
 
   const tokens = Object.fromEntries(
     drafted.map(
@@ -542,9 +587,13 @@ const groupOf = (
                     )
                     .join("")}`,
               )
-              .join("; ")}${made === "Token.vars" ? "" : `, made by ${made}`}`,
+              .join(
+                "; ",
+              )}${made === "Token.vars" || made === "Surface.ground" ? "" : `, made by ${made}`}`,
             encoding: JSON.stringify(
-              made === "Token.vars" ? [kind, steps] : [kind, steps, madeTags[made]],
+              made === "Token.vars" || made === "Surface.ground"
+                ? [kind, steps]
+                : [kind, steps, madeTags[made]],
             ),
           },
           customName(token),
@@ -789,7 +838,7 @@ type CheckedTheme<V, T> =
             readonly [N in keyof T]-?: {} extends Pick<T, N>
               ? Wrong<`"${N & string}" is optional: a theme sets a token or does not`>
               : N extends Exclude<keyof V, typeof TypeId | typeof FixedTypeId>
-                ? [Loop<Group.Name<V>, T, N>] extends [never]
+                ? [Loop<Group.Name<V>, GroupIdentity<V>, T, N>] extends [never]
                   ? SizeThemed<V[N], T[N]> extends true
                     ? Wrong<`"${N & string}" is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes)`>
                     : CalmThemed<V[N], T[N]> extends true
@@ -797,7 +846,7 @@ type CheckedTheme<V, T> =
                       : PointerThemed<V[N], T[N]> extends true
                         ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
                         : Themed<N & string, V[N], T[N]>
-                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
+                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, GroupIdentity<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, GroupIdentity<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
                 : Wrong<`"${N & string}" is not a token of this group`>;
           };
 
@@ -828,18 +877,33 @@ type CalmThemed<Vr, T> =
       : false
     : false;
 
-// The tokens of the group `G` a themed value is, by name.
-type Read<G extends string, V> =
+// The `Identity` of a group's tokens.
+type GroupIdentity<V> = V[Exclude<keyof V, typeof TypeId | typeof FixedTypeId>] extends {
+  readonly "~group": infer I;
+}
+  ? I
+  : never;
+
+// The tokens of the group `G` a themed value is, by name: of the group itself, as `Identity`
+// tells it from another group of its label (round tokens1: a theme of an app's palette that read
+// effect-ui's palette was said to read itself).
+type Read<G extends string, I, V> =
   Leaves<V> extends infer L
-    ? L extends { readonly "~token": `--${G}.${infer M}` }
-      ? M
+    ? L extends { readonly "~token": `--${G}.${infer M}`; readonly "~group": infer J }
+      ? [I, J] extends [J, I]
+        ? M
+        : never
       : never
     : never;
 
 // The tokens of this theme that read `N` and that `N` reads: itself, or one other. A longer
 // cycle, and one through a composed value, is refused when the style module runs.
-type Loop<G extends string, T, N extends keyof T> = {
-  readonly [M in keyof T]: N extends Read<G, T[M]> ? (M extends Read<G, T[N]> ? M : never) : never;
+type Loop<G extends string, I, T, N extends keyof T> = {
+  readonly [M in keyof T]: N extends Read<G, I, T[M]>
+    ? M extends Read<G, I, T[N]>
+      ? M
+      : never
+    : never;
 }[keyof T];
 
 /**
@@ -856,7 +920,11 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   group: V & Themable<V>,
   values: T & CheckedTheme<V, T>,
 ): Look<{
-  readonly [N in keyof T & string as `--${Group.Name<V>}.${N}`]: Assigned<Group.Name<V>, T[N]>;
+  readonly [N in keyof T & string as `--${Group.Name<V>}.${N}`]: Assigned<
+    Group.Name<V>,
+    T[N],
+    GroupIdentity<V>
+  >;
 }> => {
   // What a cast gives in place of a group has no name.
   if (!Predicate.isString(group[TypeId])) {

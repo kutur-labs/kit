@@ -34,7 +34,14 @@ const pageFollows = Token.consts("exposedPageFollows", { ink: open.ink });
 holds<
   Equal<
     typeof open.ink,
-    Token.Var<"color", "exposedOpen", "ink", "~token:exposedOpen" | "~token:exposedOpen.ink", never>
+    Token.Var<
+      "color",
+      "exposedOpen",
+      "ink",
+      "~token:exposedOpen" | "~token:exposedOpen.ink",
+      never,
+      Token.Group.Identity<typeof open>
+    >
   >
 >();
 
@@ -136,3 +143,28 @@ export const taken = [
 const shadowOf = (color: Css.Value<"color">) => Css.shadow({ spread: "1px", color });
 
 export const helped = Recipe.make(shut, { base: Look.make({ boxShadow: shadowOf(own.ink) }) });
+
+// --- Two groups of one label --------------------------------------------------------------------
+
+// A theme of a group whose value reads a token of another group of its label reads no token of
+// its own group, and is taken (round tokens1: it was "reads itself"). The types tell the two
+// apart by `Token.Group.Identity`: their tokens and the types of their defaults.
+const sameLabel = Token.vars("exposedOpen", { ink: "#000009", size: "1px" });
+
+export const followsOther = Token.theme(sameLabel, { ink: open.ink });
+
+holds<
+  Equal<
+    Look.FieldsOf<typeof followsOther>,
+    {
+      readonly "--exposedOpen.ink": Token.Assigned<
+        "exposedOpen",
+        typeof open.ink,
+        Token.Group.Identity<typeof sameLabel>
+      >;
+    }
+  >
+>();
+
+// @ts-expect-error -- a token whose theme reads itself is still refused
+Token.theme(sameLabel, { ink: sameLabel.ink });

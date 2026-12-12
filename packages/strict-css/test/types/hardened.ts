@@ -353,13 +353,28 @@ export const localTypes = [
   holds<
     Equal<
       typeof own.edge,
-      Token.Var<"color", "own", "edge", "~token:own.edge", never> & Token.LocalDefault<"#101010">
+      Token.Var<
+        "color",
+        "own",
+        "edge",
+        "~token:own.edge",
+        never,
+        Token.Group.Identity<typeof own>
+      > &
+        Token.LocalDefault<"#101010">
     >
   >(),
   holds<
     Equal<
       typeof own.gap,
-      Token.Var<"length", "own", "gap", "~token:own.gap" | "~zoom:scaled", never> &
+      Token.Var<
+        "length",
+        "own",
+        "gap",
+        "~token:own.gap" | "~zoom:scaled",
+        never,
+        Token.Group.Identity<typeof own>
+      > &
         Token.LocalDefault<"1px">
     >
   >(),
@@ -367,7 +382,9 @@ export const localTypes = [
   holds<
     Equal<
       Look.FieldsOf<ReturnType<typeof Token.theme<typeof own, { readonly edge: "#202020" }>>>,
-      { readonly "--own.edge": Token.Assigned<"own", "#202020"> }
+      {
+        readonly "--own.edge": Token.Assigned<"own", "#202020", Token.Group.Identity<typeof own>>;
+      }
     >
   >(),
   Part.make(Part.noFacts, { tokens: [own] }),

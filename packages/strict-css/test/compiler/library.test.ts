@@ -629,7 +629,7 @@ describe("the strict-css command, run by Node", () => {
           "styles/a.css.js": group("cliTwice", "#010101"),
           "styles/b.css.js": group("cliTwice", "#020202"),
           "copied/a.css.js": group("cliTwice", "#010101"),
-          "copied/b.css.js": group("cliOnce", "#010101"),
+          "copied/b.css.js": group("cliTwice", "#010101"),
         }),
       );
 
@@ -642,7 +642,7 @@ describe("the strict-css command, run by Node", () => {
 
       expect(copy.code).toBe(1);
       expect(copy.printed).toContain(
-        "SC124 DuplicateGroup: The token groups cliTwice in a.css.js and cliOnce in b.css.js are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+        "SC124 DuplicateGroup: The token groups cliTwice in a.css.js and cliTwice in b.css.js are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.",
       );
     }),
   );

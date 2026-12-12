@@ -589,6 +589,24 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     );
   });
 
+  // A contract that lists a group of the label the key reads, which is another group of it:
+  // the sentence says so, and where each was made (round tokens1: it said the contract did not
+  // list "palette", for a contract that listed a palette).
+  it("names the group the contract lists and the one of its label a key reads, by place", () => {
+    const listedTone = Token.vars("recipeTestAlike", { ink: "#000007" });
+    const ownTone = Token.vars("recipeTestAlike", { ink: "#000008" });
+    const lists = Part.make(facts, { deny: ["boxShadow"], tokens: [listedTone] });
+
+    expect(
+      said(() => make(lists, { base: Look.make({ boxShadow: shadowOf(ownTone.ink) }) })),
+    ).toMatch(
+      /^Recipe\.make: base: boxShadow reads recipeTestAlike\.ink, and its contract refuses the key to a caller and does not list its group: the contract lists the recipeTestAlike made in recipe\.test\.ts:(\d+), and the key reads the recipeTestAlike made in recipe\.test\.ts:(?!\1)\d+, another group of that label\. Read a token of the group the contract lists, or list this one\. A theme of a group made by Token\.vars/,
+    );
+    expect(said(() => Part.override(lists, Token.theme(ownTone, { ink: "#000009" })))).toMatch(
+      /^Part\.override: a look that sets --recipeTestAlike\.ink is not taken\. This contract refuses these keys\. It lists the recipeTestAlike made in recipe\.test\.ts:(\d+), and the look themes the recipeTestAlike made in recipe\.test\.ts:(?!\1)\d+, another group of that label: theme the one the contract lists\.$/,
+    );
+  });
+
   it("Token.consts takes no theme, and no contract lists it", () => {
     expect(said(() => untyped(Token.theme)(page, { ink: "#000006" }))).toBe(
       "Token.theme(recipeTestPage): a group made by Token.consts is not taken. Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",

@@ -859,19 +859,76 @@ describe("a token group of one label in two packages", () => {
     expect(css).not.toContain(`${library}:#111}`);
   }, 60_000);
 
-  it("refuses a library's own copy, named in the library", async () => {
+  it("refuses a library's own copy under one label, named in the library", async () => {
     const root = await copied("group-library-copy", {
-      ...under(
-        "node_modules/hues",
-        hues(`export const shade = Token.vars("shade", { fg: "#404040" });\n`),
-      ),
+      ...under("node_modules/hues", {
+        ...hues(`export { palette as again } from "./again.css.js";\n`),
+        "again.css.js": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const palette = Token.vars("palette", { fg: "#404040" });\n`,
+      }),
       ...app,
     });
 
     const { message } = await refused(() => both(root, { libraries: ["hues"] }));
 
     expect(message).toBe(
-      "SC124 DuplicateGroup: The token groups palette in hue.css.js and shade in hue.css.js are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+      "SC124 DuplicateGroup: The token groups palette in again.css.js and palette in hue.css.js are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.",
     );
+  }, 60_000);
+
+  // A library's token whose default is a step of a type scale, and an app's group of its label
+  // with the same length as a literal: two groups, so the app's theme of 0px, which a theme of
+  // the library's step refuses, sets the app's token alone (round tokens1: one id, and the
+  // library's text was drawn at 0px).
+  it("reads a library's step of a type scale and an app's literal of its label apart", async () => {
+    const root = await copied("group-sized", {
+      ...under("node_modules/sizes", {
+        "package.json": JSON.stringify({
+          name: "sizes",
+          version: "1.0.0",
+          type: "module",
+          exports: { "./text.css": "./text.css.js" },
+        }),
+        "text.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\nimport * as TypeScale from "@kutur-kit/strict-css/TypeScale";\n\nconst scale = TypeScale.make({ body: "1rem" });\nexport const type = Token.vars("type", { body: scale.body });\nexport const libText = Look.make({ fontSize: type.body, color: "#171717" });\n`,
+      }),
+      ...app,
+      "tone.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\nimport { libText } from "sizes/text.css";\n\nimport { ground } from "./tokens.css.ts";\n\nexport const mine = Token.vars("type", { body: "1rem" });\nexport const held = { libText, tiny: Token.theme(mine, { body: "0px" }), page: Surface.page(ground) };\n`,
+    });
+
+    const [, css] = sheet((await both(root, { libraries: ["sizes"] })).client);
+
+    const read = /font-size:var\((--[\w-]+)\)/.exec(css)?.[1];
+    const themed = /\{(--[\w-]+):0px\}/.exec(css)?.[1];
+
+    expect(read).toBeDefined();
+    expect(themed).toBeDefined();
+    expect(themed).not.toBe(read);
+  }, 60_000);
+
+  // A library's ground, and an app's Token.vars group of its label and colors: two groups, so
+  // the app's theme of its ink does not reach the library's text (round tokens1: one id, and the
+  // ground, which takes no theme, was themed to #f5f5f5 on #ffffff).
+  it("reads a library's ground and an app's Token.vars group of its label and colors apart", async () => {
+    const root = await copied("group-ground", {
+      ...under("node_modules/grounds", {
+        "package.json": JSON.stringify({
+          name: "grounds",
+          version: "1.0.0",
+          type: "module",
+          exports: { "./page.css": "./page.css.js" },
+        }),
+        "page.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const ground = Surface.ground("ground", { fill: "#ffffff", ink: "#171717" });\nexport const libPage = Surface.page(ground);\nexport const libText = Look.make({ color: ground.ink });\n`,
+      }),
+      ...app,
+      "tone.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\nimport { libPage, libText } from "grounds/page.css";\n\nexport const same = Token.vars("ground", { fill: "#ffffff", ink: "#171717" });\nexport const held = { libText, libPage, light: Token.theme(same, { ink: "#f5f5f5" }) };\n`,
+    });
+
+    const [, css] = sheet((await both(root, { libraries: ["grounds"] })).client);
+
+    const read = /[{;]color:var\((--[\w-]+)\)/.exec(css)?.[1];
+    const themed = /\{(--[\w-]+):#f5f5f5\}/.exec(css)?.[1];
+
+    expect(read).toBeDefined();
+    expect(themed).toBeDefined();
+    expect(themed).not.toBe(read);
   }, 60_000);
 });

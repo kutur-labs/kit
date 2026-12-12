@@ -1,4 +1,4 @@
-// A token group that tint-copy.css.ts writes again under another label. Apart from text-a.css.ts,
+// A token group that tint-copy.css.ts writes again under its label. Apart from text-a.css.ts,
 // so text.test.ts reads no module of the refused pair: Vitest's server refuses both while the copy
 // stands.
 import * as Look from "@kutur-kit/strict-css/Look";

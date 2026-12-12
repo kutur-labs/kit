@@ -138,14 +138,14 @@ describe("a style module", () => {
   // trying pairs of names; a change to the hash or to a group's id moves the pair).
   it("that makes two tokens whose keys hash alike is refused", async () => {
     const root = await copied("key-clash", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const col = Token.vars("col", { tyfq: "#333333", uyfq: "#444444" });\n`,
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const col = Token.vars("col", { hdza: "#333333", odzn: "#444444" });\n`,
       "main.ts": `import "./extra.css.ts";\nimport "./view.ts";\n`,
     });
 
     const { message } = await refused(() => page(root, { names: "hash" }));
 
     expect(message).toBe(
-      "SC004 Clash: Two contents are named the key letters Xbdzkxoq: the token col.tyfq and the token col.uyfq. The name is a hash of the content, and these two hash alike: change either one, by any detail.",
+      "SC004 Clash: Two contents are named the key letters Xgpdsbmx: the token col.hdza and the token col.odzn. The name is a hash of the content, and these two hash alike: change either one, by any detail.",
     );
   });
 

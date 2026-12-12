@@ -113,12 +113,12 @@ describe("vitest with the plugin", () => {
     );
   });
 
-  it("imports looks of two token groups of one label, and refuses a copy under another", () => {
+  it("imports looks of two token groups of one label, and refuses a copy under that label", () => {
     expect(output).toMatch(
       /✓ text\.test\.ts > imports looks of two groups of one label from two modules, each its own/,
     );
     expect(output).toMatch(
-      /FAIL {2}tint-copy\.test\.ts \[ tint-copy\.test\.ts \]\nError: SC124 DuplicateGroup: The token groups tint in tint-a\.css\.ts and hue in tint-copy\.css\.ts are written alike: the same constructor, tokens and defaults\. Keep one, and import it where the other is read\./,
+      /FAIL {2}tint-copy\.test\.ts \[ tint-copy\.test\.ts \]\nError: SC124 DuplicateGroup: The token groups tint in tint-a\.css\.ts and tint in tint-copy\.css\.ts are written alike under one label, so they are one group: a theme of either sets both\. Keep one and import it where the other is read, or give one another label to theme the two apart\./,
     );
   });
 

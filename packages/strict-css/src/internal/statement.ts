@@ -14,6 +14,7 @@ import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
 import { authorFrame, pathOf } from "./frames.ts";
+import { shownToken } from "./group-id.ts";
 import { hasRun } from "./makers.ts";
 import { contentId } from "./names.ts";
 import { shared } from "./realm.ts";
@@ -57,6 +58,13 @@ export const isStatement = (id: string): id is StatementId =>
 /** The key a surface holds its id under: a ground's group, or the hash of its definition. */
 export const SurfaceTypeId = "~strict-css/Surface";
 
+/**
+ * The key `Surface.ground` marks the defaults it gives `Token.vars` by, so the group's definition
+ * names `Surface.ground` as what made it. A symbol: `Token.vars` reads a default by each string
+ * key, and no program outside the package holds this one.
+ */
+export const groundMade: unique symbol = Symbol("strict-css/ground");
+
 /** `Surface.unknown`: a surface of any opaque color. */
 export const unknownName = "~unknown";
 
@@ -92,9 +100,16 @@ export interface Defined {
 
 /** A token group as the duplicate rule reads it: what made it, besides its id and place. */
 export interface GroupMade extends Defined {
-  /** `Token.vars`, `Token.local`, `Token.consts` or `Token.registered`. */
+  /** `Token.vars`, `Token.local`, `Token.consts`, `Token.registered` or `Surface.ground`. */
   readonly made: string;
 }
+
+/**
+ * Whether no theme sets a group of what made it: a group made by `Token.consts`, and a ground. Two
+ * such groups written alike draw alike wherever they are read, whatever their labels.
+ */
+export const unthemable = (made: string): boolean =>
+  made === "Token.consts" || made === "Surface.ground";
 
 /** A surface as the build reads it. */
 export interface Made extends Defined {
@@ -257,16 +272,77 @@ export const putSurface = (given: Omit<Made, "site">): void => {
 };
 
 /**
- * Holds a token group made in this pass beside every other definition written alike: under the
- * hash of its definition, which its id holds after its label, so two labels of one definition are
- * read as a copy (`DuplicateGroup`).
+ * Holds a token group made in this pass beside every other definition of its id
+ * (`DuplicateGroup`). A group no theme sets is held under the hash of its definition, which its id
+ * holds after its label, so two labels of one definition are read as a copy. A group a theme sets
+ * is held under its id: two labels of one definition are two groups a theme sets apart (round
+ * tokens1: `buttonColors` and `linkColors` of one default, themed apart, were refused).
  */
 export const putGroupDefinition = (given: Omit<GroupMade, "site">): void => {
   define(
     store().groupDefinitions,
     { ...given, site: siteOf(given.stack) },
-    given.id.slice(given.id.indexOf("~") + 1),
+    unthemable(given.made) ? given.id.slice(given.id.indexOf("~") + 1) : given.id,
   );
+};
+
+/** The first definition of a token group's id by place, or none. */
+const groupMade = (id: string): GroupMade | undefined =>
+  groupDefinitionsOf(store())
+    .filter((each) => each.id === id)
+    .sort(bySite)[0];
+
+/**
+ * Two token groups as one sentence names them: each by its label and, where the two share their
+ * label, the file it was written in, from the first folder at which the two files part, with its
+ * line where the file is one (round tokens1: a refusal named "palette" for a contract that lists
+ * a palette, another one).
+ */
+export const groupsApart = (a: string, b: string): readonly [string, string] => {
+  const [labelA, labelB] = [shownToken(a), shownToken(b)];
+  const [madeA, madeB] = [groupMade(a), groupMade(b)];
+
+  const [fileA, fileB] = [madeA, madeB].map((made) =>
+    made === undefined ? undefined : writtenIn(made),
+  );
+
+  if (labelA !== labelB || fileA === undefined || fileB === undefined) return [labelA, labelB];
+
+  const [partsA, partsB] = [fileA.split("/"), fileB.split("/")];
+  let parted = 0;
+
+  while (
+    parted < partsA.length - 1 &&
+    parted < partsB.length - 1 &&
+    partsA[parted] === partsB[parted]
+  ) {
+    parted += 1;
+  }
+
+  // One file: each by its line.
+  const line = (made: GroupMade | undefined): string =>
+    fileA === fileB ? `:${partsOf(made?.site)[1]}` : "";
+
+  return [
+    `${labelA} made in ${partsA.slice(parted).join("/")}${line(madeA)}`,
+    `${labelB} made in ${partsB.slice(parted).join("/")}${line(madeB)}`,
+  ];
+};
+
+/**
+ * A token group a contract does not list, and the one of its label the contract lists (by the
+ * letters of each group it lists), as a sentence names the two: or `undefined` where the contract
+ * lists no other group of the label.
+ */
+export const listedAlike = (
+  listed: ReadonlyArray<string>,
+  id: string,
+): readonly [string, string] | undefined => {
+  const alike = listed
+    .map((letters) => store().groups.get(letters))
+    .find((other) => other !== undefined && other !== id && shownToken(other) === shownToken(id));
+
+  return alike === undefined ? undefined : groupsApart(id, alike);
 };
 
 /** Every definition of the token groups of a store, by id, each id's by place. */

@@ -40,6 +40,7 @@ import {
   type PartFacts,
   type Stated,
 } from "./internal/part.ts";
+import { listedAlike } from "./internal/statement.ts";
 import { kebab, longhand } from "./internal/table.ts";
 import { compose, keywordsOf, read, Ref } from "./internal/value.ts";
 
@@ -685,10 +686,19 @@ const made = (part: Any, look: Look.Any | undefined): Override<string, string> =
   const lacking = held.reads.filter((fact) => !contract.facts.facts.includes(fact));
 
   if (refused.length > 0) {
+    // A theme of a group of a label the contract lists, which is another group of it.
+    const alike = refused
+      .flatMap((id) => /^--([^.]+)\./.exec(id)?.[1] ?? [])
+      .map((group) => listedAlike(contract.groups, group))
+      .find((pair) => pair !== undefined);
+
     throw new InvalidValue({
       where: "Part.override",
       value: `a look that sets ${refused.join(", ")}`,
-      takes: "This contract refuses these keys.",
+      takes:
+        alike === undefined
+          ? "This contract refuses these keys."
+          : `This contract refuses these keys. It lists the ${alike[1]}, and the look themes the ${alike[0]}, another group of that label: theme the one the contract lists.`,
     });
   }
 

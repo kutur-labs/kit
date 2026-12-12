@@ -7,6 +7,7 @@ import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Forced from "../src/Forced.ts";
 import { customName, groupKey } from "../src/internal/names.ts";
+import { empty, swap } from "../src/internal/registry.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
@@ -32,6 +33,14 @@ const customOf = (token: Css.Value<Css.Kind, string>): string => {
 
   return Predicate.isString(id) ? customName(id) : "none";
 };
+
+// The slot an older copy of the package held its store under, before the store held group
+// definitions.
+const olderSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/4");
+
+interface OlderRealm {
+  [olderSlot]?: object;
+}
 
 describe("Sheet.css", () => {
   it("declares the recipes' layer before the overrides', whatever was made first", () => {
@@ -240,6 +249,53 @@ describe("Token.local", () => {
     expect(made.get(letters)).toBe(first);
     // The first group is still made, and made again as a module that runs twice makes it.
     expect(thrown(() => untyped(Token.vars)(first, { a: "#000" }))).toBe("nothing");
+  });
+
+  // Of two groups of one label whose letters meet, the sentence says the second is another group
+  // of that label, and where each was made (round tokens1: it named neither place). Each group
+  // has another default, so each is another id under the one label.
+  it("names two groups of one label whose ids hash to the same letters by where each was made", () => {
+    let refusal = "nothing";
+    // A store of its own: a group of another label made by another test may meet one first.
+    const before = swap(empty());
+
+    try {
+      for (let index = 0; index < 5000 && refusal === "nothing"; index++) {
+        const defaults = { a: `#${index.toString(16).padStart(6, "0")}` };
+
+        refusal = thrown(() =>
+          index % 2 === 0
+            ? untyped(Token.vars)("sheetTestAlike", defaults)
+            : untyped(Token.vars)("sheetTestAlike", defaults),
+        );
+      }
+    } finally {
+      swap(before);
+    }
+
+    expect(refusal).toMatch(
+      /^Clash Two contents are named the key letters \w+: the token group sheetTestAlike made in sheet\.test\.ts:\d+ and another token group sheetTestAlike made in sheet\.test\.ts:\d+\. The name is a hash of the content, and these two hash alike: change either one, by any detail\.$/,
+    );
+  });
+
+  // The store moved to the slot `registry/5` when its shape gained `groupDefinitions`: a store an
+  // older copy of the package left in the slot before holds none, and is not read.
+  it("reads no store an older copy left under the slot before, which lacks group definitions", () => {
+    // SAFETY: the slot is the package's own, under a name no other code writes, as registry.ts
+    // reads it: empty, or a store an older copy made.
+    const realm = globalThis as typeof globalThis & OlderRealm;
+    const held = realm[olderSlot];
+
+    realm[olderSlot] = { atoms: new Map(), variables: new Map(), groups: new Map() };
+
+    try {
+      const group = untyped(Token.vars)("sheetTestOlderStore", { a: "#0a0b0c" });
+
+      expect(idOf(group)).toMatch(/^sheetTestOlderStore~\w{8}$/);
+    } finally {
+      if (held === undefined) delete realm[olderSlot];
+      else realm[olderSlot] = held;
+    }
   });
 
   // Two groups of one label with other tokens are two groups: a contract that lists one and a

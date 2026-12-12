@@ -63,6 +63,7 @@ import {
   copiesOf,
   fileOf as fileWritten,
   surfaceLists,
+  unthemable,
   writtenIn,
   type Copied,
   type Defined,
@@ -424,7 +425,13 @@ const copied = (
           )
         : group !== undefined
           ? Effect.flatMap(pairShown(evaluator, group, "a token group"), (pair) =>
-              Effect.fail(new DuplicateGroup({ ...pair, group: pair.copy })),
+              Effect.fail(
+                new DuplicateGroup({
+                  ...pair,
+                  group: pair.copy,
+                  unthemable: unthemable(group.copy.made) ? group.copy.made : undefined,
+                }),
+              ),
             )
           : Effect.void;
 

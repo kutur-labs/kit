@@ -1000,7 +1000,7 @@ describe("a surface's id, from its definition", () => {
       });
 
       expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
-        "SC124 DuplicateGroup: The token groups idSharedGround in a.css.ts and idSharedGround in b.css.ts are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+        "SC124 DuplicateGroup: The token groups idSharedGround in a.css.ts and idSharedGround in b.css.ts are written alike: the same constructor, tokens and defaults, and a group made by Surface.ground takes no theme that could part them. Keep one, and import it where the other is read.",
       );
     }),
   );
@@ -1137,15 +1137,15 @@ describe("a token group's id, from its definition", () => {
     }),
   );
 
-  it.effect("refuses a group written as another, whatever its label (SC124)", () =>
+  it.effect("refuses a group written as another under one label: one group (SC124)", () =>
     Effect.gen(function* () {
       const found = yield* failed({
         "/app/a.css.ts": () => ({ ink: Token.vars("ink", { fg: "#171717", bg: "#ffffff" }) }),
-        "/app/b.css.ts": () => ({ paint: Token.vars("paint", { bg: "#ffffff", fg: "#171717" }) }),
+        "/app/b.css.ts": () => ({ ink: Token.vars("ink", { bg: "#ffffff", fg: "#171717" }) }),
       });
 
       expect(printed(found)).toBe(
-        "SC124 DuplicateGroup: The token groups ink in a.css.ts and paint in b.css.ts are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+        "SC124 DuplicateGroup: The token groups ink in a.css.ts and ink in b.css.ts are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.",
       );
       // At the one written later, in the source.
       expect(found.file).toBe(here);
@@ -1153,17 +1153,91 @@ describe("a token group's id, from its definition", () => {
     }),
   );
 
-  it.effect("refuses one place that makes a group under two labels: a helper's", () =>
+  // Two labels of one definition are two knobs: a theme of one leaves the other (round tokens1:
+  // `buttonColors` and `linkColors` of one default, themed apart, were refused as a copy). The
+  // theme of linkColors to #aaaaaa (2.32:1 on white) reaches no text, as no element reads it;
+  // were the two one group, the button's text would fail under it.
+  it.effect(
+    "takes one definition of Token.vars or Token.local under two labels, themed apart",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/button.css.ts": () => {
+              const buttonColors = Token.vars("buttonColors", { ink: "#171717" });
+              const chipPad = Token.local("chipPad", { inline: "0.5rem" });
+
+              return {
+                buttonColors,
+                chipPad,
+                label: Look.make({ color: buttonColors.ink, paddingInline: chipPad.inline }),
+              };
+            },
+            "/app/link.css.ts": () => {
+              const linkColors = Token.vars("linkColors", { ink: "#171717" });
+              const tagPad = Token.local("tagPad", { inline: "0.5rem" });
+
+              return {
+                linkColors,
+                tagPad,
+                faint: Token.theme(linkColors, { ink: "#aaaaaa" }),
+                wide: Token.theme(tagPad, { inline: "1rem" }),
+              };
+            },
+          }),
+        ).toEqual([]);
+      }),
+  );
+
+  it.effect("takes one place that makes a group of Token.vars under two labels: a helper's", () =>
     Effect.gen(function* () {
       const tone = (label: "warm" | "cool") => Token.vars(label, { base: "#171717" });
 
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => {
+            const warm = tone("warm");
+
+            return { warm, note: Look.make({ color: warm.base }) };
+          },
+          "/app/b.css.ts": () => {
+            const cool = tone("cool");
+
+            return { cool, faint: Token.theme(cool, { base: "#aaaaaa" }) };
+          },
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // No theme parts two groups of Token.consts: written alike, they draw alike wherever read.
+  it.effect("refuses a group of Token.consts written as another, whatever its label (SC124)", () =>
+    Effect.gen(function* () {
       const found = yield* failed({
-        "/app/a.css.ts": () => ({ warm: tone("warm") }),
-        "/app/b.css.ts": () => ({ cool: tone("cool") }),
+        "/app/a.css.ts": () => ({ ink: Token.consts("ink", { fg: "#171717", bg: "#ffffff" }) }),
+        "/app/b.css.ts": () => ({ paint: Token.consts("paint", { bg: "#ffffff", fg: "#171717" }) }),
+      });
+
+      expect(printed(found)).toBe(
+        "SC124 DuplicateGroup: The token groups ink in a.css.ts and paint in b.css.ts are written alike: the same constructor, tokens and defaults, and a group made by Token.consts takes no theme that could part them. Keep one, and import it where the other is read.",
+      );
+      expect(found.file).toBe(here);
+    }),
+  );
+
+  it.effect("refuses one place that makes a group of Token.consts under two labels", () =>
+    Effect.gen(function* () {
+      const space = (label: "wide" | "roomy") => Token.consts(label, { gap: "1rem" });
+
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({ wide: space("wide") }),
+        "/app/b.css.ts": () => ({ roomy: space("roomy") }),
       });
 
       expect(printed(found)).toMatch(
-        /^SC124 DuplicateGroup: cool in b\.css\.ts and warm in a\.css\.ts are one token group, made at \S*contrast\.test\.ts:\d+ under two labels\. Make it once, under one label, and import it where the other is read\.$/,
+        /^SC124 DuplicateGroup: roomy in b\.css\.ts and wide in a\.css\.ts are one token group, made at \S*contrast\.test\.ts:\d+ under two labels, and a group made by Token\.consts takes no theme that could part them\. Make it once, under one label, and import it where the other is read\.$/,
       );
     }),
   );

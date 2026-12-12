@@ -335,19 +335,28 @@ export const putVariable = (variable: Variable, custom: string): void => {
   origin().variables.set(variable.id, { variable, custom });
 };
 
-/** Holds a token group's letters for the group. Two groups whose letters meet are a `Clash`. */
-export const putGroup = (letters: string, id: string): void => {
+/**
+ * Holds a token group's letters for the group. Two groups whose letters meet are a `Clash`, which
+ * names each by `apart`: its label, and where the two share it, its place.
+ */
+export const putGroup = (
+  letters: string,
+  id: string,
+  apart: (held: string, id: string) => readonly [string, string] = (a, b) => [a, b],
+): void => {
   const held = store().groups.get(letters);
 
   makes("groups", letters);
 
   if (held === undefined) store().groups.set(letters, id);
   else if (held !== id) {
+    const [first, second] = apart(held, id);
+
     throw new Clash({
       named: `the key letters ${letters}`,
-      first: `the token group ${held}`,
+      first: `the token group ${first}`,
       // A sentence names a group by its label, which two groups may share.
-      second: `${shownToken(held) === shownToken(id) ? "another" : "the"} token group ${id}`,
+      second: `${shownToken(held) === shownToken(id) ? "another" : "the"} token group ${second}`,
       hashed: true,
     });
   }

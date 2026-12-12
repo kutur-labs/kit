@@ -134,6 +134,11 @@ export class Exposed extends Data.TaggedError("Exposed")<{
   readonly through?: ReadonlyArray<string> | undefined;
   /** Every group the recipe's refused keys read that its contract does not list. */
   readonly groups?: ReadonlyArray<string>;
+  /**
+   * The group read and the one of its label the contract lists, each by its label and place,
+   * where the contract lists another group of the label.
+   */
+  readonly alike?: readonly [string, string] | undefined;
 }> {
   override get message(): string {
     return shownToken(this.sentence);
@@ -149,7 +154,12 @@ export class Exposed extends Data.TaggedError("Exposed")<{
         ? ""
         : ` The refused keys of this recipe read ${others.map((other) => `"${other}"`).join(", ")} too.`;
 
-    return `${this.where} reads ${way}${this.token}, and its contract refuses the key to a caller and does not list the group "${group}".${more} A theme of a group made by Token.vars reaches every element inside the one it is set on: list the group in the contract's tokens, make it with Token.local, whose theme stays on its element, or with Token.consts, which takes no theme.`;
+    const unlisted =
+      this.alike === undefined
+        ? `does not list the group "${group}".`
+        : `does not list its group: the contract lists the ${this.alike[1]}, and the key reads the ${this.alike[0]}, another group of that label. Read a token of the group the contract lists, or list this one.`;
+
+    return `${this.where} reads ${way}${this.token}, and its contract refuses the key to a caller and ${unlisted}${more} A theme of a group made by Token.vars reaches every element inside the one it is set on: list the group in the contract's tokens, make it with Token.local, whose theme stays on its element, or with Token.consts, which takes no theme.`;
   }
 }
 
@@ -627,9 +637,10 @@ export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
 }
 
 /**
- * A token group written as another is, whatever its label: the same constructor, tokens and
- * defaults at two places of one package, or at one place under two labels. One of the two is
- * imported where both are read.
+ * A token group written as another is at two places of one package: under one label, where the
+ * two are one group and a theme of either sets both; or, for a group no theme sets
+ * (`Token.consts`, `Surface.ground`), under any label, and at one place under two labels. One of
+ * the two is imported where both are read.
  */
 export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
   Placed & {
@@ -637,6 +648,8 @@ export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
     readonly group: string;
     /** The one written first, by its label and file. */
     readonly first: string;
+    /** What made both, where no theme sets such a group: `Token.consts`, `Surface.ground`. */
+    readonly unthemable?: string | undefined;
     /** The one place both were made at, under two labels, as `file:line`. */
     readonly at?: string | undefined;
   }
@@ -646,9 +659,13 @@ export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
   }
 
   private get sentence(): string {
+    if (this.unthemable === undefined) {
+      return `The token groups ${this.first} and ${this.group} are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.`;
+    }
+
     return this.at === undefined
-      ? `The token groups ${this.first} and ${this.group} are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.`
-      : `${this.first} and ${this.group} are one token group, made at ${this.at} under two labels. Make it once, under one label, and import it where the other is read.`;
+      ? `The token groups ${this.first} and ${this.group} are written alike: the same constructor, tokens and defaults, and a group made by ${this.unthemable} takes no theme that could part them. Keep one, and import it where the other is read.`
+      : `${this.first} and ${this.group} are one token group, made at ${this.at} under two labels, and a group made by ${this.unthemable} takes no theme that could part them. Make it once, under one label, and import it where the other is read.`;
   }
 }
 

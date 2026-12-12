@@ -357,7 +357,7 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,275,000 instantiations",
+    "of the package's sources and tests is within 5,300,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -369,8 +369,10 @@ describe("what the types cost to check", () => {
       // leftovers1: 5,255,343 measured, with a ring a mask cuts asked of every merge
       // (`RingMasked`), a part's times held to 1s, a fade's size, a mark's facts, and their type
       // tests (size is no constraint now). Token ids: 5,266,683 measured, with the tests of
-      // groups of one label and of copied groups (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_275_000);
+      // groups of one label and of copied groups (size is no constraint now). Round tokens1:
+      // 5,290,438 measured, with `Token.Identity` on every token and theme, which tells two groups
+      // of one label apart, and its tests (size is no constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_300_000);
     },
   );
 });
@@ -532,7 +534,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,083,000 bytes of declarations", () => {
+  it("is within 1,095,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -564,8 +566,10 @@ describe("what the package declares", () => {
       // Round leftovers1: 1,080,887 bytes measured, with `RingMasked`, `Look.MarkFacts`, a part's
       // times and a fade's size, and their sentences (size is no constraint now). Token ids:
       // 1,084,699 bytes measured, with `DuplicateGroup` and a refusal's message read for group ids
-      // (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_088_000);
+      // (size is no constraint now). Round tokens1: 1,088,654 bytes measured, with
+      // `Token.Identity`, the merge's sentence of two groups of one label and the places of two
+      // groups in a sentence (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_095_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

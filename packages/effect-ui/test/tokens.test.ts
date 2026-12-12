@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -39,6 +40,22 @@ it("leaves an app its own group of the labels palette and tone, read apart from 
   // A theme of the app's palette sets the app's fg alone.
   expect(Sheet.css(Token.theme(own, { fg: "#000003" }))).toContain(
     `${customOf(Look.make({ color: own.fg }))}:#000003`,
+  );
+});
+
+// The types tell the app's palette from the library's by their tokens and the types of their
+// defaults (`Token.Group.Identity`): this file is type-checked, and a theme of the library's
+// palette that reads the app's was "accent reads itself" (round tokens1).
+it("themes the library's palette from an app's palette of the label", () => {
+  const brand = Token.vars("palette", {
+    accent: Css.lightDark("#0b6b3a", "#3ddc84"),
+    onAccent: Css.lightDark("#ffffff", "#04210f"),
+  });
+
+  const themed = Token.theme(palette, { accent: brand.accent, onAccent: brand.onAccent });
+
+  expect(Sheet.css(themed)).toContain(
+    `${customOf(Look.make({ color: palette.accent }))}:var(${customOf(Look.make({ color: brand.accent }))})`,
   );
 });
 

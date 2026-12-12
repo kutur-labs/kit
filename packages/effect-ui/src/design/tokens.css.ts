@@ -14,8 +14,8 @@
 // its corners keeps the brand around it.
 //
 // A group's name is a label: the build gives each group an id from its definition as written, so
-// an app's own `palette` is a group of its own, and a group written as one of these within one
-// package is refused as a copy (SC124).
+// an app's own `palette` is a group of its own, and a group written as one of these under its
+// label within one package is refused as a copy (SC124).
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Surface from "@kutur-kit/strict-css/Surface";

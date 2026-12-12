@@ -31,7 +31,7 @@ import { groupKey } from "./names.ts";
 import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
 import { listDynamic, store } from "./registry.ts";
-import { isStatement } from "./statement.ts";
+import { isStatement, listedAlike } from "./statement.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref, type Tree } from "./value.ts";
 
@@ -1006,6 +1006,7 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
       token: shownToken(first.token),
       through: first.through?.map(shownToken),
       groups: [...new Set(exposed.map((found) => shownToken(found.token.split(".")[0] ?? "")))],
+      alike: listedAlike(contract.groups, first.token.split(".")[0] ?? ""),
     });
   }
 

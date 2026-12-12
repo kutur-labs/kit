@@ -2213,11 +2213,28 @@ export interface Like {
 type Disjoint<A, B> = [Each<A, B>] extends [never]
   ? [Extract<Slots<A>, Slots<B>>] extends [never]
     ? unknown
-    : WrongKeys<
-        "both looks set these keys: Look.replace says which one is drawn",
-        Extract<Slots<A>, Slots<B>>
-      >
+    : [Exclude<Extract<Slots<A>, Slots<B>>, ThemedApart<A, B>>] extends [never]
+      ? WrongKeys<
+          "both looks theme these keys, each of another token group of one label: the types know a theme's key by its group's label and the build by the group, so give one of the two groups another label",
+          Extract<Slots<A>, Slots<B>>
+        >
+      : WrongKeys<
+          "both looks set these keys: Look.replace says which one is drawn",
+          Extract<Slots<A>, Slots<B>>
+        >
   : Wrong<Each<A, B>>;
+
+// The keys two looks theme of two groups of one label, which `Identity` tells apart (round
+// tokens1: such a merge was sent to Look.replace, which the build refuses).
+type ThemedApart<A, B> = {
+  readonly [K in keyof A & keyof B & `--${string}`]: A[K] extends Assigned<string, unknown, infer I>
+    ? B[K] extends Assigned<string, unknown, infer J>
+      ? [I, J] extends [J, I]
+        ? never
+        : K
+      : never
+    : never;
+}[keyof A & keyof B & `--${string}`];
 
 // The first check's sentence, or the second's: two sentences in one intersection are `never`,
 // which names neither.

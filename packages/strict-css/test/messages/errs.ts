@@ -709,6 +709,13 @@ Token.theme(tone, { base: tone.base });
 // expect: "base" reads "on", which reads "base": a token's value in a subtree does not read the token
 Token.theme(tone, { base: tone.on, on: tone.base });
 
+// Two groups of one label: the types know a theme's key by its group's label, so a merge of a
+// theme of each is refused, and not sent to Look.replace, which the build refuses (round tokens1).
+const otherTone = Token.vars("tone", { base: "#4c1d95", on: "#ffffff" });
+
+// expect: both looks theme these keys, each of another token group of one label: the types know a theme's key by its group's label and the build by the group, so give one of the two groups another label
+Look.merge(Token.theme(tone, { base: "#111111" }), Token.theme(otherTone, { base: "#222222" }));
+
 // --- Recipes, widened and dynamic ---------------------------------------------------------------
 
 // expect: the variants of a recipe are literals: these were widened to string

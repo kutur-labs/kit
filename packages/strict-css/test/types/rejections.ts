@@ -27,7 +27,7 @@ import { root } from "../app/components/tabs.css.ts";
 import { focused, forced, hover, rtl } from "../app/conds.css.ts";
 import * as Facts from "../app/facts.ts";
 import { control, fills, free, motion, popup, ringed, sizes, tones } from "../app/looks.css.ts";
-import { color, layers, palette, shadow, tone } from "../app/tokens.css.ts";
+import { type box, color, layers, palette, shadow, tone } from "../app/tokens.css.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -222,7 +222,8 @@ holds<
       "tone",
       "on",
       "~token:tone" | "~token:tone.on" | "~token:palette" | "~token:palette.bg",
-      never
+      never,
+      Token.Group.Identity<typeof tone>
     >
   >
 >();
@@ -230,7 +231,14 @@ holds<
 holds<
   Equal<
     typeof palette.fg,
-    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg", never>
+    Token.Var<
+      "color",
+      "palette",
+      "fg",
+      "~token:palette" | "~token:palette.fg",
+      never,
+      Token.Group.Identity<typeof palette>
+    >
   >
 >();
 
@@ -421,7 +429,7 @@ holds<
 holds<
   Equal<
     Recipe.Drawn<typeof button, { size: "sm" }>["--box.height"],
-    Token.Assigned<"box", "1.75rem">
+    Token.Assigned<"box", "1.75rem", Token.Group.Identity<typeof box>>
   >
 >();
 

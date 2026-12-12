@@ -58,6 +58,7 @@ import { running } from "./internal/makers.ts";
 import {
   becauseOf,
   decorUnread,
+  groundMade,
   putStatement,
   putSurface,
   surfaceId,
@@ -525,12 +526,15 @@ export const ground = <const G extends string, const F, const I>(
   const group = spelt("Surface.ground", name);
 
   // SAFETY: `Token.Default` holds each default to what `Token.vars` holds it to, which reads
-  // both again when the style module runs.
+  // both again when the style module runs. The mark names `Surface.ground` in the group's
+  // definition: an app's `Token.vars` group of the same tokens is another group, whose theme
+  // does not reach the ground (round tokens1).
   const tokens: Token.Group.Any = Token.vars(
     group as never,
     {
       fill: colors.fill,
       ink: colors.ink,
+      [groundMade]: true,
     } as never,
   );
 
