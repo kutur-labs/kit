@@ -86,7 +86,7 @@ export const positioner = Recipe.make(positioned, {
 });
 
 // A transition of the fade alone, for a list laid over its trigger.
-const fading = (duration: Css.Value<"time", Css.TokenRead<"effectUiScale">>) =>
+const fading = (duration: Css.Value<"time", Css.TokenRead<"scale">>) =>
   Motion.transitions(Motion.fade("opacity", duration));
 
 export const popup = Recipe.make(parts.popup, {

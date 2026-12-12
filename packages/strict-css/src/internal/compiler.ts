@@ -27,6 +27,7 @@ import {
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
+  DuplicateGroup,
   DuplicateSurface,
   ModuleThrew,
   NamesMissing,
@@ -58,7 +59,14 @@ import {
   type Rename,
 } from "./serialize.ts";
 import * as Short from "./short.ts";
-import { copiesOf, fileOf as fileWritten, writtenIn, type Made } from "./statement.ts";
+import {
+  copiesOf,
+  fileOf as fileWritten,
+  surfaceLists,
+  writtenIn,
+  type Copied,
+  type Defined,
+} from "./statement.ts";
 
 // What a tool prints above the refusals of the whole app: the compiler alone imports the check.
 export { sharedTheme } from "./contrast.ts";
@@ -338,13 +346,13 @@ const fromRoot = (file: string, root: string): string =>
  * with no label, or one whose label another surface of its file has, is named with its line too,
  * in its source.
  */
-export const surfacesShown = (
-  surfaces: ReadonlyArray<Made>,
+export const surfacesShown = <D extends Defined>(
+  surfaces: ReadonlyArray<D>,
   root: string,
-): Effect.Effect<ReadonlyMap<Made, string>, never, Evaluator> =>
+): Effect.Effect<ReadonlyMap<D, string>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-    const out = new Map<Made, string>();
+    const out = new Map<D, string>();
 
     for (const surface of surfaces) {
       const file = writtenIn(surface);
@@ -392,26 +400,44 @@ const rootOf = (compiled: Compiled): string =>
     ...[...compiled.store.definitions.values()].flat().flatMap((made) => writtenIn(made) ?? []),
   ]);
 
-// Fails with the first surface written as another is (`copiesOf`), placed at the one written
-// later, so a build, a dev server and the CLI name the same pair the same way.
+// Fails with the first surface written as another is (`copiesOf`), then the first token group,
+// each placed at the one written later, so a build, a dev server and the CLI name the same pair
+// the same way.
 const copied = (
   evaluator: Evaluator["Service"],
   store: Store,
   reach: ReadonlySet<string> | undefined,
 ): Effect.Effect<void, Refusal> =>
   Effect.gen(function* () {
-    const [found] = copiesOf(
-      store,
-      packageDirectory,
-      (made) =>
-        reach === undefined ||
-        (made.module !== undefined && reach.has(made.module)) ||
-        reach.has(fileWritten(made)),
-    );
+    const reaches = (made: Defined): boolean =>
+      reach === undefined ||
+      (made.module !== undefined && reach.has(made.module)) ||
+      reach.has(fileWritten(made));
 
-    if (found === undefined) return;
+    const [surface] = copiesOf(surfaceLists(store), packageDirectory, reaches);
+    const [group] = copiesOf(store.groupDefinitions.values(), packageDirectory, reaches);
 
-    const { first, copy, labels } = found;
+    const refusal: Effect.Effect<void, Refusal> =
+      surface !== undefined
+        ? Effect.flatMap(pairShown(evaluator, surface, "a surface"), (pair) =>
+            Effect.fail(new DuplicateSurface({ ...pair, surface: pair.copy })),
+          )
+        : group !== undefined
+          ? Effect.flatMap(pairShown(evaluator, group, "a token group"), (pair) =>
+              Effect.fail(new DuplicateGroup({ ...pair, group: pair.copy })),
+            )
+          : Effect.void;
+
+    return yield* refusal;
+  });
+
+// Two definitions of a copy as its sentence names them, and the place of the later one.
+const pairShown = (
+  evaluator: Evaluator["Service"],
+  { first, copy, labels }: Copied<Defined>,
+  unlabelled: string,
+) =>
+  Effect.gen(function* () {
     const files = [first, copy].flatMap((each) => writtenIn(each) ?? []);
     const root = commonRoot([...files, ...[first, copy].flatMap((each) => each.module ?? [])]);
 
@@ -425,17 +451,17 @@ const copied = (
     const at = place === undefined ? undefined : yield* evaluator.placed(place);
 
     // One place under two labels: each by the module that gave its label, as the place is one.
-    const by = (made: Made): string =>
-      `${made.label ?? "a surface"} in ${fromRoot(made.module ?? fileWritten(made), root)}`;
+    const by = (made: Defined): string =>
+      `${made.label ?? unlabelled} in ${fromRoot(made.module ?? fileWritten(made), root)}`;
 
-    return yield* new DuplicateSurface({
-      surface: labels ? by(copy) : (shown.get(copy) ?? copy.id),
+    return {
+      copy: labels ? by(copy) : (shown.get(copy) ?? copy.id),
       first: labels ? by(first) : (shown.get(first) ?? first.id),
       at: labels && at !== undefined ? `${fromRoot(at.file, root)}:${at.line}` : undefined,
       file: at?.file,
       line: at?.line,
       column: at?.column,
-    });
+    };
   });
 
 /**
@@ -731,23 +757,22 @@ export const sheetMap = (
 };
 
 /**
- * What a stylesheet says that no name says: the default of each token and the initial value of
- * each dynamic property, by the name a look reads it under, as a hash of its content. A class is
- * named by its rules, so a changed look is a class the names lack; a token keeps its name when
- * its default changes.
+ * What a stylesheet says that no name says: the initial value of each dynamic property, by the
+ * name a look reads it under, as a hash of its content. A class is named by its rules and a token
+ * by its group's definition, so a changed look or default is a name the names lack; a dynamic
+ * property keeps its name when its initial value changes.
  */
 export const defaultsOf = (store: Store): Readonly<Record<string, string>> =>
-  Object.fromEntries([
-    ...Array.from(store.variables, ([id, variable]) => [id, contentId(variable.encoding)] as const),
-    ...Array.from(
+  Object.fromEntries(
+    Array.from(
       store.dynamics,
       ([custom, dynamic]) => [`dynamic ${custom}`, contentId(dynamic.encoding)] as const,
     ),
-  ]);
+  );
 
 /**
- * The first token or dynamic property of a build whose default is not the one the stylesheet
- * named by a names file was written with.
+ * The first dynamic property of a build whose initial value is not the one the stylesheet named
+ * by a names file was written with.
  */
 export const stale = (
   store: Store,

@@ -1,11 +1,12 @@
 // The stylesheet's text: its layers, the tokens at the root, and what `Sheet.css` holds for the
 // values it is given.
+import * as Predicate from "effect/Predicate";
 import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Forced from "../src/Forced.ts";
-import { groupKey } from "../src/internal/names.ts";
+import { customName, groupKey } from "../src/internal/names.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
@@ -17,6 +18,20 @@ import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
 const part = Part.make(Part.noFacts, {});
+
+// A group's id, as `Token.vars` holds it under its key.
+const idOf = (group: Token.Group.Any): string => {
+  const id: unknown = Object.entries(group).find(([key]) => key === "~strict-css/Token")?.[1];
+
+  return Predicate.isString(id) ? id : "none";
+};
+
+// The custom property a token is written to: of its id, which the token holds under its key.
+const customOf = (token: Css.Value<Css.Kind, string>): string => {
+  const id: unknown = Object.entries(token).find(([key]) => key === "~strict-css/var")?.[1];
+
+  return Predicate.isString(id) ? customName(id) : "none";
+};
 
 describe("Sheet.css", () => {
   it("declares the recipes' layer before the overrides', whatever was made first", () => {
@@ -191,54 +206,71 @@ describe("Token.local", () => {
     );
   });
 
-  it("refuses a name a group made by Token.vars has: the two are read differently", () => {
-    Token.vars("sheetTestTwice", { a: "#000" });
+  // A group's id is its label and a hash of its definition: what made it is part of it.
+  it("takes a group of a label a group made by Token.vars has: two groups, read apart", () => {
+    const shared = Token.vars("sheetTestTwice", { a: "#000" });
+    const own = Token.local("sheetTestTwice", { a: "#000" });
 
-    expect(thrown(() => Token.local("sheetTestTwice", { a: "#000" }))).toBe(
-      "Clash Two contents are named the token sheetTestTwice.a: a default of #000 and a default of #000, made by Token.local. Rename one of them.",
-    );
+    expect(customOf(shared.a)).not.toBe(customOf(own.a));
+    expect(Sheet.css(Look.make({ color: shared.a }))).toContain(`${customOf(shared.a)}:#000`);
   });
 
-  // A contract allows a theme of a group by four letters hashed from the group's name, and of
-  // some 800 names two share them. These two were found by scratchpad/r9/collide.mjs; a change
-  // to the hash moves the pair, and the first line says so.
-  it("refuses two groups whose names hash to the same letters: a contract would list both", () => {
-    expect(groupKey("sheetTestTwin197")).toBe(groupKey("sheetTestTwin681"));
+  // A contract allows a theme of a group by four letters hashed from the group's id, and of some
+  // 800 groups two share them: the run that makes the second is refused. Which label is the
+  // second follows from the hash, so the test makes groups until one is.
+  it("refuses two groups whose ids hash to the same letters: a contract would list both", () => {
+    const made = new Map<string, string>();
+    let refusal = "nothing";
 
-    Token.vars("sheetTestTwin197", { a: "#000" });
+    for (let index = 0; index < 5000 && refusal === "nothing"; index++) {
+      const label = `sheetTestTwin${index}`;
 
-    expect(thrown(() => Token.vars("sheetTestTwin681", { a: "#000" }))).toBe(
-      `Clash Two contents are named the key letters ${groupKey("sheetTestTwin197")}: the token group sheetTestTwin197 and the token group sheetTestTwin681. The name is a hash of the content, and these two hash alike: change either one, by any detail.`,
+      refusal = thrown(() => {
+        made.set(groupKey(idOf(untyped(Token.vars)(label, { a: "#000" }))), label);
+      });
+    }
+
+    const [, letters = "", first = "", second = ""] =
+      /the key letters (\w+): the token group (\w+) and the token group (\w+)\./.exec(refusal) ??
+      [];
+
+    expect(refusal).toBe(
+      `Clash Two contents are named the key letters ${letters}: the token group ${first} and the token group ${second}. The name is a hash of the content, and these two hash alike: change either one, by any detail.`,
     );
-    // Whichever of Token.vars, Token.local and Token.consts makes the second.
-    expect(thrown(() => Token.local("sheetTestTwin681", { a: "#000" }))).toContain(
-      "the token group sheetTestTwin197 and the token group sheetTestTwin681",
-    );
-    expect(thrown(() => Token.consts("sheetTestTwin681", { a: "#000" }))).toContain(
-      "the token group sheetTestTwin197 and the token group sheetTestTwin681",
-    );
+    expect(made.get(letters)).toBe(first);
     // The first group is still made, and made again as a module that runs twice makes it.
-    expect(thrown(() => Token.vars("sheetTestTwin197", { a: "#000" }))).toBe("nothing");
+    expect(thrown(() => untyped(Token.vars)(first, { a: "#000" }))).toBe("nothing");
   });
 
-  // The two share no token, so no token is made twice: the group is. A contract that lists it
-  // and a theme of it would each read one group with the tokens of two.
-  it("refuses a group made twice under one name with other tokens, and says what each is", () => {
-    Token.vars("sheetTestShape", { a: "#000" });
+  // Two groups of one label with other tokens are two groups: a contract that lists one and a
+  // theme of one read that one's tokens.
+  it("takes two groups of one label with other tokens, and themes each apart", () => {
+    const first = Token.vars("sheetTestShape", { a: "#000001" });
+    const second = Token.vars("sheetTestShape", { b: "#000002" });
 
-    expect(said(() => Token.vars("sheetTestShape", { b: "#000" }))).toBe(
-      "Two contents are named the token group sheetTestShape: a group Token.vars made with the tokens a and a group Token.vars made with the tokens b. Rename one of them.",
+    const css = Sheet.css(
+      Look.merge(
+        Token.theme(first, { a: "#000003" }),
+        Token.theme(second, { b: "#000004" }),
+        Look.make({ color: first.a, borderColor: second.b }),
+      ),
     );
+
+    expect(idOf(first)).not.toBe(idOf(second));
+    expect(css).toContain(`${customOf(first.a)}:#000003`);
+    expect(css).toContain(`${customOf(second.b)}:#000004`);
     // The same group made again, as a module that runs twice makes it, is one group.
-    expect(thrown(() => Token.vars("sheetTestShape", { a: "#000" }))).toBe("nothing");
+    expect(idOf(Token.vars("sheetTestShape", { a: "#000001" }))).toBe(idOf(first));
   });
 
-  it("says of one token made with two defaults what each default is", () => {
-    Token.vars("sheetTestDefault", { a: "#000000", b: "1px" });
+  it("takes two groups of one label whose token has two defaults, each with its own", () => {
+    const dark = Token.vars("sheetTestDefault", { a: "#000000", b: "1px" });
+    const light = Token.vars("sheetTestDefault", { a: "#111111", b: "1px" });
+    const css = Sheet.css(Look.make({ color: dark.a, borderColor: light.a }));
 
-    expect(said(() => Token.vars("sheetTestDefault", { a: "#111111", b: "1px" }))).toBe(
-      "Two contents are named the token sheetTestDefault.a: a default of #000 and a default of #111. Rename one of them.",
-    );
+    expect(css).toContain(`${customOf(dark.a)}:#000`);
+    expect(css).toContain(`${customOf(light.a)}:#111`);
+    expect(customOf(dark.b)).not.toBe(customOf(light.b));
   });
 });
 
@@ -294,11 +326,12 @@ describe("Token.registered", () => {
     );
   });
 
-  it("refuses a name a group made by Token.vars has: the two are read differently", () => {
-    Token.vars("sheetTestRegisteredTwice", { a: "#000" });
+  it("takes a group of a label a group made by Token.vars has: one is registered, one not", () => {
+    const plain = Token.vars("sheetTestRegisteredTwice", { a: "#000" });
+    const typed = Token.registered("sheetTestRegisteredTwice", { a: "#000" });
+    const css = Sheet.css(Look.make({ color: plain.a, borderColor: typed.a }));
 
-    expect(thrown(() => Token.registered("sheetTestRegisteredTwice", { a: "#000" }))).toBe(
-      "Clash Two contents are named the token sheetTestRegisteredTwice.a: a default of #000 and a default of #000, made by Token.registered. Rename one of them.",
-    );
+    expect(css).toContain(`@property ${customOf(typed.a)}{syntax:"<color>"`);
+    expect(css).not.toContain(`@property ${customOf(plain.a)}`);
   });
 });

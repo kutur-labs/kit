@@ -3,28 +3,20 @@
 // twice, add to one stylesheet. Making the same content twice is no error; two contents under
 // one name are a `Clash`.
 
-import type {
-  Atom,
-  Dynamic,
-  Keyframes,
-  Listed,
-  NamedRule,
-  Store,
-  Tokens,
-  Variable,
-} from "./store.ts";
+import type { Atom, Dynamic, Keyframes, Listed, NamedRule, Store, Variable } from "./store.ts";
 import type { RuleKind, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { render } from "./emit.ts";
 import { Clash } from "./errors.ts";
+import { shownToken } from "./group-id.ts";
 import { noted, withdrawn } from "./makers.ts";
 import { dynamicName } from "./names.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref } from "./value.ts";
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/4");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/5");
 
 interface Realm {
   [slot]?: Store;
@@ -39,7 +31,7 @@ export const empty = (): Store => ({
   atoms: new Map(),
   variables: new Map(),
   groups: new Map(),
-  tokensOf: new Map(),
+  groupDefinitions: new Map(),
   customs: new Map(),
   dynamics: new Map(),
   keyframes: new Map(),
@@ -60,7 +52,6 @@ const owned = [
   "variables",
   "customs",
   "groups",
-  "tokensOf",
   "dynamics",
   "marks",
   "customKeys",
@@ -85,25 +76,33 @@ export const withdraw = (store: Store, modules: ReadonlySet<string>): void => {
     if (table !== undefined) store[table].delete(entry.slice(at + 1));
   }
 
-  // A surface's definitions each name the module that made it, kept in the order of their
-  // places: the first left is the one held.
-  for (const [id, definitions] of store.definitions) {
-    const left = definitions.filter(
-      (made) => made.module === undefined || !modules.has(made.module),
-    );
+  // A surface's and a token group's definitions each name the module that made it, kept in the
+  // order of their places: the first left is the one held.
+  const left = <D extends { readonly module: string | undefined }>(
+    map: Map<string, ReadonlyArray<D>>,
+    held?: Map<string, D>,
+  ): void => {
+    for (const [id, definitions] of map) {
+      const kept = definitions.filter(
+        (made) => made.module === undefined || !modules.has(made.module),
+      );
 
-    const [first] = left;
+      const [first] = kept;
 
-    if (left.length === definitions.length) continue;
+      if (kept.length === definitions.length) continue;
 
-    if (first === undefined) {
-      store.definitions.delete(id);
-      store.surfaces.delete(id);
-    } else {
-      store.definitions.set(id, left);
-      store.surfaces.set(id, first);
+      if (first === undefined) {
+        map.delete(id);
+        held?.delete(id);
+      } else {
+        map.set(id, kept);
+        held?.set(id, first);
+      }
     }
-  }
+  };
+
+  left(store.definitions, store.surfaces);
+  left(store.groupDefinitions);
 };
 
 // Everything ever made in the realm that a look can read and its own module may not make again:
@@ -328,7 +327,8 @@ export const putVariable = (variable: Variable, custom: string): void => {
     });
   }
 
-  put(all.variables, variable.id, `the token ${variable.id}`, variable);
+  // A token's id holds a hash of its group's definition: two contents under one id hash alike.
+  put(all.variables, variable.id, `the token ${variable.id}`, variable, true);
   all.customs.set(custom, variable.id);
   makes("variables", variable.id);
   makes("customs", custom);
@@ -336,30 +336,21 @@ export const putVariable = (variable: Variable, custom: string): void => {
 };
 
 /** Holds a token group's letters for the group. Two groups whose letters meet are a `Clash`. */
-export const putGroup = (letters: string, name: string): void => {
+export const putGroup = (letters: string, id: string): void => {
   const held = store().groups.get(letters);
 
   makes("groups", letters);
 
-  if (held === undefined) store().groups.set(letters, name);
-  else if (held !== name) {
+  if (held === undefined) store().groups.set(letters, id);
+  else if (held !== id) {
     throw new Clash({
       named: `the key letters ${letters}`,
       first: `the token group ${held}`,
-      second: `the token group ${name}`,
+      // A sentence names a group by its label, which two groups may share.
+      second: `${shownToken(held) === shownToken(id) ? "another" : "the"} token group ${id}`,
       hashed: true,
     });
   }
-};
-
-/**
- * Holds what a token group is. One name made twice with other tokens, or by another of
- * `Token.vars`, `Token.local` and `Token.consts`, is a `Clash`: the second group's tokens would
- * be read as the first's.
- */
-export const putTokens = (name: string, tokens: Tokens): void => {
-  put(store().tokensOf, name, `the token group ${name}`, tokens);
-  makes("tokensOf", name);
 };
 
 /**

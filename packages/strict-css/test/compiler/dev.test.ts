@@ -20,7 +20,8 @@ let server: ViteDevServer | undefined;
 
 const dev = (): ViteDevServer => server ?? expect.fail("The server did not start.");
 
-// A token group alone. `g7kx` and `gjax` hash to the same four key letters.
+// A token group alone. `g6oa` of #111111 and `gmba` of #222222 hash to the same four key letters
+// (found by trying labels: a group's letters are a hash of its id, which holds its definition).
 const group = (name: string, color: string) =>
   `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ${name} = Token.vars("${name}", { c: "${color}" });\n`;
 
@@ -32,10 +33,18 @@ const supported = (value: string) =>
 const surfaced = (label: string, fill: string) =>
   `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const badge = Surface.own({ label: "${label}", fill: "${fill}", ink: "#171717" });\n\nexport const note = Look.make({ color: "#404040", on: [badge] });\n`;
 
+// A token group and a look that reads it.
+const grouped = (label: string, color: string) =>
+  `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const text = Token.vars("${label}", { quiet: "${color}" });\n\nexport const note = Look.make({ borderColor: text.quiet });\n`;
+
 beforeAll(async () => {
   root = await copied("dev", {
     // Two surfaces of one label, and a copy of the first under another.
     "badge-a.css.ts": surfaced("badge", "#ffffff"),
+    // Two token groups of one label, and a copy of the first under another label.
+    "text-a.css.ts": grouped("text", "#a1a1a1"),
+    "text-b.css.ts": grouped("text", "#b2b2b2"),
+    "tone-copy.css.ts": grouped("hue", "#a1a1a1"),
     "badge-b.css.ts": surfaced("badge", "#eeeeee"),
     "copy.css.ts": surfaced("panel", "#ffffff"),
     // Two surfaces apart, until an edit makes the second a copy of the first.
@@ -44,8 +53,8 @@ beforeAll(async () => {
     "moved.css.ts": surfaced("moved", "#f6f6f6"),
     "later.css.ts": surfaced("later", "#f0f0f0"),
     // There before the server starts: its watcher reports a file made later as a change of it.
-    "first.css.ts": group("g7kx", "#111111"),
-    "second.css.ts": group("gjax", "#222222"),
+    "first.css.ts": group("g6oa", "#111111"),
+    "second.css.ts": group("gmba", "#222222"),
     "supported.css.ts": supported("Css.oklch(0.7, 0.2, 240)"),
     // A package that makes a token. Node loads it once: it does not run again after an edit.
     "node_modules/shade-tokens/package.json": JSON.stringify({
@@ -137,7 +146,9 @@ describe("a style module in dev", () => {
     );
   });
 
-  it("keeps its exports and changes its rules when a token's default is edited", async () => {
+  // A token's id holds its group's definition: an edited default is another token, so a look
+  // that reads it is another class, and the page's importers update.
+  it("changes its rules and its exports when a token's default is edited", async () => {
     const before = await sent("page.css.ts");
 
     await edited("tokens.css.ts", (text) => text.replace('bg: "#f0f0f0"', 'bg: "#e0e0e0"'));
@@ -147,9 +158,8 @@ describe("a style module in dev", () => {
     expect(before).toContain(":#f0f0f0");
     expect(after).toContain(":#e0e0e0");
     expect(after).not.toContain(":#f0f0f0");
-    // The exports are what they were: the page's module takes the update, and no importer runs.
-    expect(exportsMark(after)).toBe(exportsMark(before));
-    expect(exportsMark(after)).not.toBe("");
+    expect(exportsMark(before)).not.toBe("");
+    expect(exportsMark(after)).not.toBe(exportsMark(before));
   });
 
   it("keeps the default of a dependency's token after an edit of a file the module imports", async () => {
@@ -241,7 +251,7 @@ describe("the schemes the app draws, in dev", () => {
 describe("what the modules of a dev server made, after an edit", () => {
   it("still refuses a module whose token group's key meets that of a module not edited", async () => {
     const clash =
-      /SC004 Clash: Two contents are named the key letters lyew: the token group g7kx and the token group gjax\./;
+      /SC004 Clash: Two contents are named the key letters pumv: the token group g6oa and the token group gmba\./;
 
     expect(await sent("first.css.ts")).toContain("export");
     await expect(sent("second.css.ts")).rejects.toThrow(clash);
@@ -252,9 +262,9 @@ describe("what the modules of a dev server made, after an edit", () => {
     await expect(sent("second.css.ts")).rejects.toThrow(clash);
 
     // Once the first module no longer makes the group, the second is compiled.
-    await edited("first.css.ts", () => group("g7ky", "#111111"));
+    await edited("first.css.ts", () => group("g6ob", "#111111"));
 
-    expect(await sent("second.css.ts")).toContain("export const gjax");
+    expect(await sent("second.css.ts")).toContain("export const gmba");
   });
 
   it("compiles a module again after its mark moved to another line", async () => {
@@ -339,6 +349,46 @@ describe("a surface's id in dev", () => {
 
     expect(await sent("copy.css.ts")).toContain("{background-color:#f5f5f5}");
     expect(await sent("badge-a.css.ts")).toContain("{background-color:#fff}");
+  });
+});
+
+describe("a token group's id in dev", () => {
+  it("compiles two groups of one label in two modules, each its own", async () => {
+    const [a, b] = await Promise.all([sent("text-a.css.ts"), sent("text-b.css.ts")]);
+
+    expect(a).toMatch(/\{--x\w{6}:#a1a1a1\}/);
+    expect(b).toMatch(/\{--x\w{6}:#b2b2b2\}/);
+  });
+
+  it("refuses a module whose group is written as another module's, whatever its label", async () => {
+    expect(await sent("text-a.css.ts")).toContain("export const text");
+
+    const refused =
+      /SC124 DuplicateGroup: The token groups text in text-a\.css\.ts and hue in tone-copy\.css\.ts are written alike: the same constructor, tokens and defaults\. Keep one, and import it where the other is read\./;
+
+    await expect(sent("tone-copy.css.ts")).rejects.toThrow(refused);
+    // Asked for again with no edit: refused from what the store holds.
+    await expect(sent("tone-copy.css.ts")).rejects.toThrow(refused);
+  });
+
+  it("takes a group made again where it is written, after an edit moved it", async () => {
+    await edited("text-a.css.ts", (text) =>
+      text.replace("export const text", "// Moved down a line.\nexport const text"),
+    );
+
+    // Either module of the pair is refused while the copy stands; the edited module is not a
+    // copy of its earlier self.
+    const refused =
+      /^SC124 DuplicateGroup: The token groups text in text-a\.css\.ts and hue in tone-copy\.css\.ts are written alike/m;
+
+    await expect(sent("text-a.css.ts")).rejects.toThrow(refused);
+    await expect(sent("tone-copy.css.ts")).rejects.toThrow(refused);
+
+    // Once the copy has a default of its own, both are compiled.
+    await edited("tone-copy.css.ts", () => grouped("hue", "#c3c3c3"));
+
+    expect(await sent("tone-copy.css.ts")).toMatch(/\{--x\w{6}:#c3c3c3\}/);
+    expect(await sent("text-a.css.ts")).toMatch(/\{--x\w{6}:#a1a1a1\}/);
   });
 });
 

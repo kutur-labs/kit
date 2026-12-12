@@ -58,7 +58,7 @@ describe("vitest with the plugin", () => {
     expect(output).toMatch(
       /✓ ok\.test\.ts > lists in Sheet\.classes\(\) every class of a compiled look, with what it declares/,
     );
-    expect(output).toContain("Tests  7 passed (7)");
+    expect(output).toContain("Tests  8 passed (8)");
   });
 
   it("fails the test file that imports a token from a style module", () => {
@@ -110,6 +110,15 @@ describe("vitest with the plugin", () => {
     );
     expect(output).toMatch(
       /FAIL {2}copy\.test\.ts \[ copy\.test\.ts \]\nError: SC123 DuplicateSurface: The surfaces badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike: the same fill, ink, states and themes\. Keep one, and import it where the other is drawn\./,
+    );
+  });
+
+  it("imports looks of two token groups of one label, and refuses a copy under another", () => {
+    expect(output).toMatch(
+      /✓ text\.test\.ts > imports looks of two groups of one label from two modules, each its own/,
+    );
+    expect(output).toMatch(
+      /FAIL {2}tint-copy\.test\.ts \[ tint-copy\.test\.ts \]\nError: SC124 DuplicateGroup: The token groups tint in tint-a\.css\.ts and hue in tint-copy\.css\.ts are written alike: the same constructor, tokens and defaults\. Keep one, and import it where the other is read\./,
     );
   });
 

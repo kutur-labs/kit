@@ -3,7 +3,7 @@
 
 import type { Kind } from "../Css.ts";
 import type { Makers } from "./makers.ts";
-import type { Made } from "./statement.ts";
+import type { GroupMade, Made } from "./statement.ts";
 import type { RuleKind, Tree } from "./value.ts";
 
 /** One branch of a field as a rule: where it applies, and the value there. */
@@ -110,8 +110,8 @@ export interface NamedRule {
 /** The key of a named rule in a store: its kind and its content's id. */
 export const ruleKey = (kind: RuleKind, id: string): string => `${kind}:${id}`;
 
-/** A token group as it was made: one name made twice with other tokens is two groups. */
-export interface Tokens {
+/** A rule its author named, as it was made: one name made twice with other content is a clash. */
+export interface AuthorNamed {
   readonly encoding: string;
   readonly shown: string;
 }
@@ -119,10 +119,14 @@ export interface Tokens {
 export interface Store {
   readonly atoms: Map<string, Atom>;
   readonly variables: Map<string, Variable>;
-  /** The letters of each token group in its keys, to the group's name. */
+  /** The letters of each token group in its keys, to the group's id. */
   readonly groups: Map<string, string>;
-  /** What each token group is, by name: what made it, and the names of its tokens. */
-  readonly tokensOf: Map<string, Tokens>;
+  /**
+   * Every definition of each token group, by the hash of its definition (its id less the label),
+   * in the order of their places: one per place, label and module. More than one is a copy unless
+   * a package boundary parts them.
+   */
+  readonly groupDefinitions: Map<string, ReadonlyArray<GroupMade>>;
   /** Each token's custom property, to the token. */
   readonly customs: Map<string, string>;
   /** By the custom property each is written to. */
@@ -131,7 +135,7 @@ export interface Store {
   /** The rules values name, by `ruleKey`. */
   readonly rules: Map<string, NamedRule>;
   /** The rules an author names, by `ruleKey` of the name, to their content: a view transition. */
-  readonly ruleNames: Map<string, Tokens>;
+  readonly ruleNames: Map<string, AuthorNamed>;
   /** The dynamic properties a recipe lists, by name: registered whether or not a look reads one. */
   readonly listed: Set<string>;
   /** Each mark made, by name, to where it was made: a second place under one name is a `Clash`. */

@@ -71,8 +71,33 @@ export const unnamed = {
   text: "~text",
 } as const;
 
+/**
+ * A definition the build gives an id from what it says and tells apart from a copy by where it was
+ * written: a surface, or a token group.
+ */
+export interface Defined {
+  readonly id: string;
+  /** The label a sentence names it by, or none. */
+  readonly label: string | undefined;
+  /** Where it was made, as a stack. */
+  readonly stack: string | undefined;
+  /** Where it was written: its author's frame of `stack` (`siteOf`). */
+  readonly site: string | undefined;
+  /**
+   * The module whose body made it, where the host says (the plugin's runner); else the file it
+   * was written in is read from `stack`. A sentence names it by its label there.
+   */
+  readonly module: string | undefined;
+}
+
+/** A token group as the duplicate rule reads it: what made it, besides its id and place. */
+export interface GroupMade extends Defined {
+  /** `Token.vars`, `Token.local`, `Token.consts` or `Token.registered`. */
+  readonly made: string;
+}
+
 /** A surface as the build reads it. */
-export interface Made {
+export interface Made extends Defined {
   /**
    * What `on` and every check key it by: a ground's group, or `@` and the hash of the definition
    * as written (`surfaceId`), so two surfaces are one id only when they are written alike.
@@ -98,15 +123,6 @@ export interface Made {
   readonly placeholder: Field | undefined;
   /** The scheme the surface holds for itself and what lies on it, where it holds one. */
   readonly scheme: "light" | "dark" | undefined;
-  /** Where it was made, as a stack. */
-  readonly stack: string | undefined;
-  /** Where it was written: its author's frame of `stack` (`siteOf`). */
-  readonly site: string | undefined;
-  /**
-   * The module whose body made it, where the host says (the plugin's runner); else the file it
-   * was written in is read from `stack`. A sentence names it by its label there.
-   */
-  readonly module: string | undefined;
 }
 
 /**
@@ -172,7 +188,7 @@ const partsOf = (site: string | undefined): readonly [string, number, number] =>
  * Orders surfaces by where they were written: file, then line, then column, then label and
  * module. Whichever host runs the modules, in whatever order, the same one comes first.
  */
-export const bySite = (a: Made, b: Made): number => {
+export const bySite = (a: Defined, b: Defined): number => {
   const [fileA, lineA, columnA] = partsOf(a.site);
   const [fileB, lineB, columnB] = partsOf(b.site);
 
@@ -196,61 +212,91 @@ export const bySite = (a: Made, b: Made): number => {
 };
 
 /** The file of the place a surface was written at. */
-export const fileOf = (made: Made): string => pathOf((made.site ?? "").replace(/:\d+:\d+$/, ""));
+export const fileOf = (made: Defined): string => pathOf((made.site ?? "").replace(/:\d+:\d+$/, ""));
 
 /**
  * The file a surface was written in, as a sentence names it: the file of its place where that is
  * a module a host ran (a helper's module, or the style module itself), else the module whose body
  * made it (the test table's host runs functions written in a test file), else the place's file.
  */
-export const writtenIn = (made: Made): string | undefined => {
+export const writtenIn = (made: Defined): string | undefined => {
   const file = made.site === undefined ? undefined : fileOf(made);
 
   return file !== undefined && hasRun(file) ? file : (made.module ?? file);
 };
 
-/**
- * Holds a surface made in this pass, under its id, beside every other definition of the id. The
- * same id from the same place, under the same label and by the same module, is the surface made
- * again, as a dev server runs a module again, and takes its place. Any other is kept beside it
- * for the compile to refuse as a copy (`DuplicateSurface`), and leaves with the module that made
- * it (`withdraw`), so a dev server that compiles a module twice refuses it twice.
- */
-export const putSurface = (given: Omit<Made, "site">): void => {
-  const all = store();
-  const made: Made = { ...given, site: siteOf(given.stack) };
-
-  const others = (all.definitions.get(made.id) ?? []).filter(
+// Holds a definition beside every other of its id. The same id from the same place, under the
+// same label and by the same module, is the one made again, as a dev server runs a module again,
+// and takes its place. Any other is kept beside it for the compile to refuse as a copy, and leaves
+// with the module that made it (`withdraw`), so a dev server that compiles a module twice refuses
+// it twice. Returns the first by place, which the build holds.
+const define = <D extends Defined>(
+  map: Map<string, ReadonlyArray<D>>,
+  made: D,
+  key: string = made.id,
+): D => {
+  const others = (map.get(key) ?? []).filter(
     (each) => each.site !== made.site || each.label !== made.label || each.module !== made.module,
   );
 
   const definitions = [...others, made].sort(bySite);
 
-  all.definitions.set(made.id, definitions);
-  all.surfaces.set(made.id, definitions[0] ?? made);
+  map.set(key, definitions);
+
+  return definitions[0] ?? made;
 };
 
-/** A surface written as another is: at another place of one package, or at one under two labels. */
-export interface Copied {
-  readonly first: Made;
-  readonly copy: Made;
+/**
+ * Holds a surface made in this pass, under its id, beside every other definition of the id
+ * (`DuplicateSurface`).
+ */
+export const putSurface = (given: Omit<Made, "site">): void => {
+  const all = store();
+
+  all.surfaces.set(given.id, define(all.definitions, { ...given, site: siteOf(given.stack) }));
+};
+
+/**
+ * Holds a token group made in this pass beside every other definition written alike: under the
+ * hash of its definition, which its id holds after its label, so two labels of one definition are
+ * read as a copy (`DuplicateGroup`).
+ */
+export const putGroupDefinition = (given: Omit<GroupMade, "site">): void => {
+  define(
+    store().groupDefinitions,
+    { ...given, site: siteOf(given.stack) },
+    given.id.slice(given.id.indexOf("~") + 1),
+  );
+};
+
+/** Every definition of the token groups of a store, by id, each id's by place. */
+export const groupDefinitionsOf = (of: Store): ReadonlyArray<GroupMade> =>
+  [...of.groupDefinitions.values()].flat();
+
+/**
+ * A definition written as another is: at another place of one package, or at one under two
+ * labels.
+ */
+export interface Copied<D extends Defined = Made> {
+  readonly first: D;
+  readonly copy: D;
   /** Whether the two were made at one place, under two labels: a helper's, or a loop's. */
   readonly labels: boolean;
 }
 
 /**
- * The copies among the surfaces of a store, by where the copy was written: the same definition at
- * two places of one package (`packageOf` a file: a library's own copies are its own, and an app
- * cannot import what a library does not export), or at one place under two labels. Only pairs
- * one of which `reaches` are given: a dev server's pass asks of the modules it compiled.
+ * The copies among definitions, each list one id's, by where the copy was written: the same
+ * definition at two places of one package (`packageOf` a file: a library's own copies are its own,
+ * and an app cannot import what a library does not export), or at one place under two labels.
+ * Only pairs one of which `reaches` are given: a dev server's pass asks of the modules it compiled.
  */
-export const copiesOf = (
-  of: Store,
+export const copiesOf = <D extends Defined>(
+  lists: Iterable<ReadonlyArray<D>>,
   packageOf: (file: string) => string | undefined,
-  reaches: (made: Made) => boolean,
-): ReadonlyArray<Copied> => {
+  reaches: (made: D) => boolean,
+): ReadonlyArray<Copied<D>> => {
   // Of two definitions of one id, the later by place: a copy, or none.
-  const copied = (first: Made, copy: Made): ReadonlyArray<Copied> => {
+  const copied = (first: D, copy: D): ReadonlyArray<Copied<D>> => {
     if (!reaches(first) && !reaches(copy)) return [];
 
     if (first.site === copy.site) {
@@ -262,18 +308,23 @@ export const copiesOf = (
       : [];
   };
 
-  return (
-    [...of.definitions.values()]
-      // A ground is a token group: one name of one content, which `Token.vars` holds.
-      .filter((definitions) => definitions.every((made) => made.kind !== "ground"))
-      .flatMap((definitions) =>
-        definitions.flatMap((copy, index) =>
-          definitions.slice(0, index).flatMap((first) => copied(first, copy)),
-        ),
-      )
-      .sort((a, b) => bySite(a.copy, b.copy) || bySite(a.first, b.first))
-  );
+  return [...lists]
+    .flatMap((definitions) =>
+      definitions.flatMap((copy, index) =>
+        definitions.slice(0, index).flatMap((first) => copied(first, copy)),
+      ),
+    )
+    .sort((a, b) => bySite(a.copy, b.copy) || bySite(a.first, b.first));
 };
+
+/**
+ * The definitions of the surfaces of a store that the duplicate rule of surfaces reads, by id. A
+ * ground is a token group, whose copies the rule of groups refuses.
+ */
+export const surfaceLists = (of: Store): ReadonlyArray<ReadonlyArray<Made>> =>
+  [...of.definitions.values()].filter((definitions) =>
+    definitions.every((made) => made.kind !== "ground"),
+  );
 
 /** The ids of the surfaces `on` holds, or `InvalidValue` for what is none. */
 export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string> => {

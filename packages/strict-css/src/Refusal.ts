@@ -159,6 +159,14 @@ export {
    */
   DuplicateSurface,
   /**
+   * A token group written as another is, at another place: the same constructor, tokens and
+   * defaults, whatever its label. Import that one.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  DuplicateGroup,
+  /**
    * The code a diagnostic prints for each refusal, by tag.
    *
    * @since 0.1.0

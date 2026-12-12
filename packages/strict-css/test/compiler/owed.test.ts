@@ -420,7 +420,8 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
           );
 
         const faded = (fill: string, on: boolean) => () => {
-          const ground = Surface.ground("owedFadeGround", { fill: "#ffffff", ink: "#171717" });
+          // Another ink than owedGround's: a ground written as that one would be its copy (SC124).
+          const ground = Surface.ground("owedFadeGround", { fill: "#ffffff", ink: "#111111" });
 
           const fields = {
             animationName: Motion.keyframes({ "50%": { opacity: 0 } }),

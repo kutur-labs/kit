@@ -15,7 +15,7 @@ import * as Forced from "../../src/Forced.ts";
 import { appRefused, compile, diagnose, sharedTheme, within } from "../../src/internal/compiler.ts";
 import { empty } from "../../src/internal/registry.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
-import { copiesOf, putSurface, surfacesOf } from "../../src/internal/statement.ts";
+import { copiesOf, putSurface, surfaceLists, surfacesOf } from "../../src/internal/statement.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
@@ -920,7 +920,9 @@ describe("a surface's id, from its definition", () => {
           yield* said({
             "/app/page.css.ts": page,
             "/app/a.css.ts": () => {
-              const other = Surface.ground("idOtherGround", plain);
+              // Another ground of the page's fill: a ground is a token group, and one written as
+              // the page's would be its copy (SC124).
+              const other = Surface.ground("idOtherGround", { fill: "#ffffff", ink: "#111111" });
 
               return {
                 other,
@@ -984,18 +986,22 @@ describe("a surface's id, from its definition", () => {
 
   // A ground is a token group, one name of one content, which `Token.vars` holds: two modules
   // of one package may make it.
-  it.effect("takes one ground made in two modules of one package", () =>
+  // A ground is a token group: its copy is refused by the rule of groups (SC124), not as a
+  // surface.
+  it.effect("refuses one ground written in two modules of one package as a token group", () =>
     Effect.gen(function* () {
-      expect(
-        yield* said({
-          "/app/a.css.ts": () => ({
-            ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
-          }),
-          "/app/b.css.ts": () => ({
-            ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
-          }),
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({
+          ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
         }),
-      ).toEqual([]);
+        "/app/b.css.ts": () => ({
+          ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
+        }),
+      });
+
+      expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
+        "SC124 DuplicateGroup: The token groups idSharedGround in a.css.ts and idSharedGround in b.css.ts are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+      );
     }),
   );
 
@@ -1041,7 +1047,7 @@ describe("a surface's id, from its definition", () => {
           }
 
           return copiesOf(
-            store,
+            surfaceLists(store),
             () => undefined,
             () => true,
           ).filter(({ first }) => first.site?.startsWith("/app/") === true);
@@ -1066,6 +1072,141 @@ describe("a surface's id, from its definition", () => {
         }),
       ).toEqual([]);
     }),
+  );
+});
+
+// A token group's id is its label and a hash of its definition as written (scratchpad/design/
+// token-ids/SPEC.md): two modules may give one label, and a copy within one package is refused.
+describe("a token group's id, from its definition", () => {
+  const failed = (modules: Readonly<Record<string, () => object>>) =>
+    compile(Object.keys(modules)).pipe(
+      Effect.flip,
+      Effect.map((refusal) => diagnose(refusal)),
+      Effect.provide(table(modules)),
+    );
+
+  const printed = (found: { code: string; tag: string; message: string }) =>
+    `${found.code} ${found.tag}: ${found.message}`;
+
+  // #767676 reads 4.54:1 on white, #8a8a8a 3.45:1.
+  it.effect("reads two groups of one label in two modules apart, each by its own default", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => {
+            const text = Token.vars("text", { quiet: "#767676" });
+
+            return { text, note: Look.make({ color: text.quiet }) };
+          },
+          "/app/b.css.ts": () => {
+            const text = Token.vars("text", { quiet: "#8a8a8a" });
+
+            return { text, note: Look.make({ color: text.quiet }) };
+          },
+        }),
+      ).toEqual([
+        "SC112 LowContrast: b.css.ts note, light scheme, at rest, on the surface checkGround in page.css.ts, #ffffff: text color text.quiet (#8a8a8a) on no fill of its own (#ffffff) is 3.45:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface checkGround in page.css.ts, #ffffff. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+      ]);
+    }),
+  );
+
+  // A theme of one group of the label sets that group's tokens, and no other's: b's theme of
+  // #aaaaaa is of b's group, which no element reads.
+  it.effect("themes one group of a label and leaves the other of the label as it is", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => {
+            const text = Token.vars("text", { quiet: "#767676" });
+
+            return {
+              text,
+              note: Look.make({ color: text.quiet }),
+              loud: Token.theme(text, { quiet: "#111111" }),
+            };
+          },
+          "/app/b.css.ts": () => {
+            const text = Token.vars("text", { quiet: "#757575" });
+
+            return { text, faint: Token.theme(text, { quiet: "#aaaaaa" }) };
+          },
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses a group written as another, whatever its label (SC124)", () =>
+    Effect.gen(function* () {
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({ ink: Token.vars("ink", { fg: "#171717", bg: "#ffffff" }) }),
+        "/app/b.css.ts": () => ({ paint: Token.vars("paint", { bg: "#ffffff", fg: "#171717" }) }),
+      });
+
+      expect(printed(found)).toBe(
+        "SC124 DuplicateGroup: The token groups ink in a.css.ts and paint in b.css.ts are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+      );
+      // At the one written later, in the source.
+      expect(found.file).toBe(here);
+      expect(found.line).toBeGreaterThan(0);
+    }),
+  );
+
+  it.effect("refuses one place that makes a group under two labels: a helper's", () =>
+    Effect.gen(function* () {
+      const tone = (label: "warm" | "cool") => Token.vars(label, { base: "#171717" });
+
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({ warm: tone("warm") }),
+        "/app/b.css.ts": () => ({ cool: tone("cool") }),
+      });
+
+      expect(printed(found)).toMatch(
+        /^SC124 DuplicateGroup: cool in b\.css\.ts and warm in a\.css\.ts are one token group, made at \S*contrast\.test\.ts:\d+ under two labels\. Make it once, under one label, and import it where the other is read\.$/,
+      );
+    }),
+  );
+
+  it.effect("takes one helper's group of one label made by two modules: one group", () =>
+    Effect.gen(function* () {
+      const tone = () => Token.vars("tone", { base: "#171717" });
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({ tone: tone() }),
+          "/app/b.css.ts": () => ({ tone: tone() }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // What made a group is part of it, and a default that reads a token is read by the token: two
+  // tokens of one value may part under a theme.
+  it.effect(
+    "takes groups that differ only in their constructor, or in a token their defaults read",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/a.css.ts": () => {
+              const ink = Token.vars("ink", { fg: "#171717" });
+              const paint = Token.vars("paint", { fg: "#171717", bg: "#ffffff" });
+
+              return {
+                ink,
+                paint,
+                own: Token.local("own", { fg: "#171717" }),
+                fromInk: Token.vars("tone", { base: ink.fg }),
+                fromPaint: Token.vars("tone", { base: paint.fg }),
+              };
+            },
+            "/app/b.css.ts": () => ({ fixed: Token.consts("own", { fg: "#171717" }) }),
+          }),
+        ).toEqual([]);
+      }),
   );
 });
 

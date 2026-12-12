@@ -159,7 +159,7 @@ describe("short names", () => {
 // Contracts of every kind, and an override of each key a caller might set.
 const contracts = () => {
   const tone = Token.vars("shortTone", { base: "#102030" });
-  const other = Token.vars("shortOther", { base: "#102030" });
+  const other = Token.vars("shortOther", { base: "#203040" });
   const facts = Part.facts({ states: { on: true }, writes: ["position"] });
   const anything = Part.make(Part.noFacts, { tokens: [tone, other], pseudos: ["::before"] });
 

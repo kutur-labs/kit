@@ -24,6 +24,7 @@ import {
 } from "./cond.ts";
 import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
+import { shownToken } from "./group-id.ts";
 import { classesOf, evenly, heldBy, sided } from "./look.ts";
 import { promisedTo } from "./mark.ts";
 import { groupKey } from "./names.ts";
@@ -999,9 +1000,12 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
   // One refusal names every group the recipe's refused keys read: a build that named one a run
   // was a build a group.
   if (first !== undefined) {
+    // Each token and group by its label, as a sentence names it.
     throw new Exposed({
-      ...first,
-      groups: [...new Set(exposed.map((found) => found.token.split(".")[0] ?? ""))],
+      where: first.where,
+      token: shownToken(first.token),
+      through: first.through?.map(shownToken),
+      groups: [...new Set(exposed.map((found) => shownToken(found.token.split(".")[0] ?? "")))],
     });
   }
 

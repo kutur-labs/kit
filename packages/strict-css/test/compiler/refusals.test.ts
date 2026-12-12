@@ -134,17 +134,18 @@ describe("a style module", () => {
   });
 
   // The key is what a part allows a theme by and what a merge tells two themes apart by. It is
-  // three letters of a hash, and these two names share theirs.
+  // three letters of a hash of the token's id, and these two share theirs in this group (found by
+  // trying pairs of names; a change to the hash or to a group's id moves the pair).
   it("that makes two tokens whose keys hash alike is refused", async () => {
     const root = await copied("key-clash", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const col = Token.vars("col", { t3tz: "#333333", t5xz: "#444444" });\n`,
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const col = Token.vars("col", { tyfq: "#333333", uyfq: "#444444" });\n`,
       "main.ts": `import "./extra.css.ts";\nimport "./view.ts";\n`,
     });
 
     const { message } = await refused(() => page(root, { names: "hash" }));
 
     expect(message).toBe(
-      "SC004 Clash: Two contents are named the key letters Xovtsnyq: the token col.t3tz and the token col.t5xz. The name is a hash of the content, and these two hash alike: change either one, by any detail.",
+      "SC004 Clash: Two contents are named the key letters Xbdzkxoq: the token col.tyfq and the token col.uyfq. The name is a hash of the content, and these two hash alike: change either one, by any detail.",
     );
   });
 
@@ -164,15 +165,26 @@ describe("a style module", () => {
     });
   });
 
-  it("that names a token group as another module does, with other content, is refused", async () => {
+  // A group's id is its label and a hash of its definition: two modules may give one label.
+  it("that names a token group as another module does, with other content, is taken", async () => {
     const root = await copied("clash", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("ink", { fg: "#ff0000" });\n`,
-      "main.ts": `import "./extra.css.ts";\nimport "./view.ts";\n`,
+      "extra.css.ts": `${look}import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("ink", { fg: "#ff0000" });\nexport const red = Look.make({ borderColor: ink.fg });\n`,
+      "main.ts": `import { red } from "./extra.css.ts";\nimport "./view.ts";\n\ndocument.body.className = String(red);\n`,
     });
 
-    const { message } = await refused(() => page(root));
+    const [, css] = sheet(await page(root));
 
-    expect(message).toMatch(/^SC004 Clash: Two contents are named the token ink\.fg: /);
+    // Each group's fg is a custom property of its own, with its own default.
+    const fg = [...css.matchAll(/(--[\w-]+):(#f00|#102030)[;}]/g)].map(([, name, value]) => [
+      name,
+      value,
+    ]);
+
+    expect(fg.map(([, value = ""]) => value).sort((a, b) => a.localeCompare(b))).toEqual([
+      "#102030",
+      "#f00",
+    ]);
+    expect(new Set(fg.map(([name]) => name)).size).toBe(2);
   });
 });
 

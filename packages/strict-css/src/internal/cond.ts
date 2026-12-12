@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 
 import { below } from "./baseline.ts";
 import { InvalidValue } from "./errors.ts";
+import { tokenIdSource } from "./group-id.ts";
 import { reserved } from "./ident.ts";
 import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
@@ -282,9 +283,7 @@ const scrolling = new RegExp(
 const scoped = new RegExp(`^~scope\\((${markName}) to (${markName})\\)$`);
 
 // A token of the marked element at one value: a style query.
-const styled = new RegExp(
-  `^~style\\((${markName}):--([a-z][\\dA-Za-z]*\\.[a-z][\\dA-Za-z]*)=([\\w#%+.-]+)\\)$`,
-);
+const styled = new RegExp(`^~style\\((${markName}):--(${tokenIdSource})=([\\w#%+.-]+)\\)$`);
 
 const supportsSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/supports/1");
 
@@ -699,7 +698,7 @@ const heldToBaseline = (literal: string, positive: string): void => {
 };
 
 // The element's own token at one value, which `Cond.ownToken` makes: a test of `if()` alone.
-const ownStyled = /^style\(--([a-z][\dA-Za-z]*\.[a-z][\dA-Za-z]*)=([\w#%+.-]+)\)$/;
+const ownStyled = new RegExp(String.raw`^style\(--(${tokenIdSource})=([\w#%+.-]+)\)$`);
 
 // A literal as `if()` tests it, with no negation: a feature of the page, what the browser
 // reads, or the element's own token.

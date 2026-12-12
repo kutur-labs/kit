@@ -419,8 +419,14 @@ describe("what the run refuses of a test of if(), as the types do", () => {
   const when = untyped(Css.when);
 
   it("holds a test spelt by hand to the token it names and the token's kind", () => {
-    expect(thrown(() => when([["style(--functionsOwn.n=zz)", "1px"]], "2px"))).toBe(
-      'InvalidValue a condition: "style(--functionsOwn.n=zz)" is not taken. The token functionsOwn.n is of the kind number: the value is one of that kind.',
+    // The token's id is its group's label and a hash: a test spelt by hand with the id is read.
+    const spelt = Cond.ownToken(own.n, 2).replace("=2)", "=zz)");
+
+    expect(thrown(() => when([[spelt, "1px"]], "2px"))).toBe(
+      `InvalidValue a condition: "style(--functionsOwn.n=zz)" is not taken. The token functionsOwn.n is of the kind number: the value is one of that kind.`,
+    );
+    expect(thrown(() => when([["style(--functionsOwn.n=2)", "1px"]], "2px"))).toBe(
+      'InvalidValue a condition: "style(--functionsOwn.n=2)" is not taken. No token functionsOwn.n was made: Cond.ownToken takes a token of Token.vars or Token.local.',
     );
     expect(thrown(() => when([["style(--nope.n=2)", "1px"]], "2px"))).toBe(
       'InvalidValue a condition: "style(--nope.n=2)" is not taken. No token nope.n was made: Cond.ownToken takes a token of Token.vars or Token.local.',
@@ -432,9 +438,9 @@ describe("what the run refuses of a test of if(), as the types do", () => {
     fresh();
 
     expect(thrown(() => Css.when([[Cond.ownToken(own.n, 2), "1px"]], "2px"))).toBe("nothing");
-    expect(thrown(() => when([["style(--functionsOwn.n=zz)", "1px"]], "2px"))).toMatch(
-      /The token functionsOwn\.n is of the kind number/,
-    );
+    expect(
+      thrown(() => when([[Cond.ownToken(own.n, 2).replace("=2)", "=zz)"), "1px"]], "2px")),
+    ).toMatch(/The token functionsOwn\.n is of the kind number/);
   });
 
   it("asks the element's own token alone, and refuses a test that never holds", () => {

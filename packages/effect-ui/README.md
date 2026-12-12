@@ -736,7 +736,7 @@ export const Plan = <Msg>(h: Html.H<Msg>) =>
 
 `/tokens`, `/looks` and `/conds` are for an app's style modules: the token groups, the shared looks and cases, and the conditions the package's own looks are written with. `hover` of `/conds` holds only where the device hovers, so a look keyed with it does not stick after a tap.
 
-A group's name is the page's, shared by every style module of a build, so each is named with the prefix `effectUi`: `palette` is the group `effectUiPalette`, and an app's own `palette` is another group.
+Each group is labelled by its export (`palette`, `tone`). A label is no id: `@kutur-kit/strict-css` gives each group an id from its definition as written, so an app's own `palette` is another group, which its themes and contracts reach alone, and a sentence names a token by its label (`palette.fg`). The types know a group by its label, so a look or a contract that holds an app's `palette` beside this package's is read apart by the build alone.
 
 | Group        | Made by          | Holds                                                                                                    |
 | ------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |

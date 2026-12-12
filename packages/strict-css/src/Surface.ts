@@ -505,6 +505,9 @@ const fieldsOf = (
     : { ...colors, "::placeholder": { color: placeholder, opacity: 1 } };
 };
 
+// The key a group holds its id under, as `Token.vars` sets it.
+const groupTypeId = "~strict-css/Token";
+
 /**
  * Makes a ground: the page's surface, whose fill and ink are the defaults of a group of two
  * tokens of the name given. A region the app makes sets both.
@@ -532,14 +535,16 @@ export const ground = <const G extends string, const F, const I>(
   );
 
   const at = new Error("at");
+  // A ground's id is its group's: the label and a hash of the group's definition.
+  const held = Predicate.hasProperty(tokens, groupTypeId) ? tokens[groupTypeId] : undefined;
+  const id = Predicate.isString(held) ? held : group;
 
-  // A ground's id is its group's name, which `Token.vars` holds to one content.
   putSurface({
-    id: group,
+    id,
     label: group,
-    group,
-    fill: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.fill` })] }], reads: [] },
-    ink: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.ink` })] }], reads: [] },
+    group: id,
+    fill: { branches: [{ lits: [], value: [Ref.Var({ id: `${id}.fill` })] }], reads: [] },
+    ink: { branches: [{ lits: [], value: [Ref.Var({ id: `${id}.ink` })] }], reads: [] },
     themes: new Map(),
     kind: "ground",
     placeholder: undefined,
@@ -548,8 +553,8 @@ export const ground = <const G extends string, const F, const I>(
     module: running(),
   });
 
-  // SAFETY: a ground is its group's tokens, and its name under the key of a surface.
-  return Object.freeze({ ...tokens, [SurfaceTypeId]: group }) as never;
+  // SAFETY: a ground is its group's tokens, and its id under the key of a surface.
+  return Object.freeze({ ...tokens, [SurfaceTypeId]: id }) as never;
 };
 
 // A ground's tokens as a group `Token.theme` takes: the same, less the key of a surface.

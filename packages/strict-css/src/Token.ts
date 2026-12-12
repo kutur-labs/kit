@@ -46,11 +46,13 @@ import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { shownToken } from "./internal/group-id.ts";
 import { fromSlots, lookOf, placed, uncircular, type Slot } from "./internal/look.ts";
-import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
+import { running } from "./internal/makers.ts";
+import { customKey, customName, dynamicName, groupId, groupKey } from "./internal/names.ts";
 import { registrable, syntaxOf } from "./internal/registered.ts";
-import { putCustomKey, putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
-import { SurfaceTypeId } from "./internal/statement.ts";
+import { putCustomKey, putDynamic, putGroup, putVariable } from "./internal/registry.ts";
+import { putGroupDefinition, SurfaceTypeId } from "./internal/statement.ts";
 import { unvisitable, visits } from "./internal/table.ts";
 import {
   compose,
@@ -408,150 +410,161 @@ const groupOf = (
 ): Group.Any => {
   const local = made === "Token.local";
   const fixed = made === "Token.consts";
-  const groupName = named(made, group);
+  const label = named(made, group);
 
-  putGroup(groupKey(groupName), groupName);
+  // Every token is read before any is held: the group's id is a hash of them all.
+  const drafted = Object.entries(defaults).map(([given, written]) => {
+    const name = named(`${made}(${label})`, given);
+    const where = `${made}: ${label}.${name}`;
+    const kinds = new Set<Kind>();
+    // A default that is a length that may be a percentage makes the token one.
+    let percent = false;
+    // What each branch of the default is to page zoom, and whether one carries a color.
+    const zooms: Array<ReadonlyArray<Zoom>> = [];
+    let tinted = false;
+    // Whether every value of the default is a size of a type scale: a text size reads it then.
+    let sized = true;
 
-  const tokens = Object.fromEntries(
-    Object.entries(defaults).map(([name, written]) => {
-      const id = `${groupName}.${named(`${made}(${groupName})`, name)}`;
-      const where = `${made}: ${id}`;
-      const kinds = new Set<Kind>();
-      // A default that is a length that may be a percentage makes the token one.
-      let percent = false;
-      // What each branch of the default is to page zoom, and whether one carries a color.
-      const zooms: Array<ReadonlyArray<Zoom>> = [];
-      let tinted = false;
-      // Whether every value of the default is a size of a type scale: a text size reads it then.
-      let sized = true;
+    const field = fieldOf(
+      where,
+      written,
+      (input, reads) => {
+        const kind = kindOfWritten(where, input);
+        const value = read(where, { kinds: [kind], words: [] }, input);
 
-      const field = fieldOf(
+        kinds.add(kind);
+        percent ||= value.percent === true;
+        zooms.push(zoomOf(value));
+        tinted ||= value.tinted === true || kind === "shadow" || kind === "textShadow";
+        sized &&= isComposed(input) && input.sized === true;
+
+        for (const fact of value.reads) reads.add(fact);
+
+        return wholeOf(value);
+      },
+      (lits) =>
+        isPage(lits)
+          ? undefined
+          : "A token's default takes conditions of the page (Cond.reducedMotion, Cond.minWidth, Cond.supports): an element's state has no meaning at the root.",
+      (input, at) => forcedHeld(where, "", input, at, false),
+    );
+
+    const [kind, ...others] = kinds;
+    const [rest] = field.branches;
+    const follows = field.branches.some((branch) => refers(branch.value));
+
+    if (kind === undefined || others.length > 0) {
+      throw new InvalidValue({
         where,
-        written,
-        (input, reads) => {
-          const kind = kindOfWritten(where, input);
-          const value = read(where, { kinds: [kind], words: [] }, input);
+        value: `values of the kinds ${[...kinds].join(", ")}`,
+        takes: "The values of a token are of one kind.",
+      });
+    }
 
-          kinds.add(kind);
-          percent ||= value.percent === true;
-          zooms.push(zoomOf(value));
-          tinted ||= value.tinted === true || kind === "shadow" || kind === "textShadow";
-          sized &&= isComposed(input) && input.sized === true;
+    // A color's branch under forced colors is the user's own, as in a look.
 
-          for (const fact of value.reads) reads.add(fact);
+    const registered = made === "Token.registered" ? registeredOf(where, kind) : undefined;
 
-          return wholeOf(value);
-        },
-        (lits) =>
-          isPage(lits)
-            ? undefined
-            : "A token's default takes conditions of the page (Cond.reducedMotion, Cond.minWidth, Cond.supports): an element's state has no meaning at the root.",
-        (input, at) => forcedHeld(where, "", input, at, false),
-      );
+    if (field.reads.length > 0) {
+      throw new InvalidValue({
+        where,
+        value: `a value that reads ${field.reads.join(", ")}`,
+        takes: "A token's default reads no fact of a part.",
+      });
+    }
 
-      const [kind, ...others] = kinds;
-      const [rest] = field.branches;
-      const follows = field.branches.some((branch) => refers(branch.value));
+    if (rest === undefined || rest.lits.length > 0) {
+      throw new InvalidValue({
+        where,
+        value: "branches with no rest",
+        takes: "A default has a value where no condition holds: add rest.",
+      });
+    }
 
-      if (kind === undefined || others.length > 0) {
-        throw new InvalidValue({
-          where,
-          value: `values of the kinds ${[...kinds].join(", ")}`,
-          takes: "The values of a token are of one kind.",
-        });
-      }
+    if ((follows || local) && field.branches.length > 1) {
+      throw new InvalidValue({
+        where,
+        value: "branches",
+        takes: local
+          ? "A local token's default is a fallback where the token is read, so it takes no branches. Give them to a token it reads."
+          : "A default that reads a token is a fallback where the token is read, so it takes no branches. Give the token it reads the branches.",
+      });
+    }
 
-      // A color's branch under forced colors is the user's own, as in a look.
+    const steps = field.branches.map((branch) => ({
+      at: whereOf(branch.lits).at.map((rule) => rule.filter(Predicate.isString).join("")),
+      value: branch.value,
+    }));
 
-      const registered = made === "Token.registered" ? registeredOf(where, kind) : undefined;
-
-      if (field.reads.length > 0) {
-        throw new InvalidValue({
-          where,
-          value: `a value that reads ${field.reads.join(", ")}`,
-          takes: "A token's default reads no fact of a part.",
-        });
-      }
-
-      if (rest === undefined || rest.lits.length > 0) {
-        throw new InvalidValue({
-          where,
-          value: "branches with no rest",
-          takes: "A default has a value where no condition holds: add rest.",
-        });
-      }
-
-      if ((follows || local) && field.branches.length > 1) {
-        throw new InvalidValue({
-          where,
-          value: "branches",
-          takes: local
-            ? "A local token's default is a fallback where the token is read, so it takes no branches. Give them to a token it reads."
-            : "A default that reads a token is a fallback where the token is read, so it takes no branches. Give the token it reads the branches.",
-        });
-      }
-
-      const steps = field.branches.map((branch) => ({
-        at: whereOf(branch.lits).at.map((rule) => rule.filter(Predicate.isString).join("")),
-        value: branch.value,
-      }));
-
-      putVariable(
-        {
-          id,
-          kind,
-          steps,
-          lits: field.branches.map((branch) => branch.lits),
-          rooted: !follows && !local,
-          local,
-          fixed,
-          syntax: registered?.syntax,
-          shown: `a default of ${steps
-            .map(
-              (step) =>
-                `${step.at.length === 0 ? "" : `${step.at.join(" ")} `}${step.value
-                  .map((piece) =>
-                    Predicate.isString(piece)
-                      ? piece
-                      : Ref.$is("Var")(piece)
-                        ? piece.id
-                        : piece._tag,
-                  )
-                  .join("")}`,
-            )
-            .join("; ")}${made === "Token.vars" ? "" : `, made by ${made}`}`,
-          // What a group was made by is part of what it is: one name made by two is a clash.
-          encoding: JSON.stringify(
-            made === "Token.vars" ? [kind, steps] : [kind, steps, madeTags[made]],
-          ),
-        },
-        customName(id),
-      );
-      putCustomKey(customKey(groupName, name), id);
-
-      const zoom = tokenZoom(zooms);
-
-      return [
-        name,
-        Object.freeze({
-          ...compose(kind, [Ref.Var({ id })], { percent, zoom, tinted, sized }),
-          [idKey]: id,
-        }),
-      ];
-    }),
-  );
-
-  // Made twice under one name with other tokens, the two would be one group to a contract and
-  // to a theme, each with tokens the other lacks. After its tokens, so that one token made with
-  // two defaults is said of the token.
-  const names = Object.keys(defaults);
-
-  putTokens(groupName, {
-    encoding: JSON.stringify([made, [...names].sort()]),
-    shown: `a group ${made} made with the tokens ${names.join(", ")}`,
+    return { name, kind, steps, field, follows, registered, percent, zooms, tinted, sized };
   });
 
-  const made_ = { ...tokens, [TypeId]: groupName };
+  // The group as written: what made it, and each token's kind, default and syntax, by name. A
+  // token a default reads is its id, which holds its own group's definition.
+  const id = groupId(
+    label,
+    JSON.stringify([
+      made,
+      [...drafted]
+        .sort((a, b) => (a.name < b.name ? -1 : 1))
+        .map((token) => [token.name, token.kind, token.steps, token.registered?.syntax ?? null]),
+    ]),
+  );
+
+  putGroup(groupKey(id), id);
+  putGroupDefinition({ id, label, made, stack: new Error("at").stack, module: running() });
+
+  const tokens = Object.fromEntries(
+    drafted.map(
+      ({ name, kind, steps, field, follows, registered, percent, zooms, tinted, sized }) => {
+        const token = `${id}.${name}`;
+
+        putVariable(
+          {
+            id: token,
+            kind,
+            steps,
+            lits: field.branches.map((branch) => branch.lits),
+            rooted: !follows && !local,
+            local,
+            fixed,
+            syntax: registered?.syntax,
+            shown: `a default of ${steps
+              .map(
+                (step) =>
+                  `${step.at.length === 0 ? "" : `${step.at.join(" ")} `}${step.value
+                    .map((piece) =>
+                      Predicate.isString(piece)
+                        ? piece
+                        : Ref.$is("Var")(piece)
+                          ? shownToken(piece.id)
+                          : piece._tag,
+                    )
+                    .join("")}`,
+              )
+              .join("; ")}${made === "Token.vars" ? "" : `, made by ${made}`}`,
+            encoding: JSON.stringify(
+              made === "Token.vars" ? [kind, steps] : [kind, steps, madeTags[made]],
+            ),
+          },
+          customName(token),
+        );
+        putCustomKey(customKey(id, name), token);
+
+        const zoom = tokenZoom(zooms);
+
+        return [
+          name,
+          Object.freeze({
+            ...compose(kind, [Ref.Var({ id: token })], { percent, zoom, tinted, sized }),
+            [idKey]: token,
+          }),
+        ];
+      },
+    ),
+  );
+
+  const made_ = { ...tokens, [TypeId]: id };
 
   return Object.freeze(fixed ? { ...made_, [FixedTypeId]: true } : made_);
 };
@@ -855,11 +868,13 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   }
 
   const groupName = group[TypeId];
+  // A sentence names the group by its label.
+  const label = shownToken(groupName);
   const tokens: Readonly<Record<string, Group.Any[typeof TypeId] | Value<Kind>>> = group;
 
   if (Predicate.hasProperty(group, SurfaceTypeId)) {
     throw new InvalidValue({
-      where: `Token.theme(${groupName})`,
+      where: `Token.theme(${label})`,
       value: "a ground made by Surface.ground",
       takes:
         "A ground takes no theme: Surface.make(ground, { fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
@@ -868,7 +883,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
 
   if (Predicate.hasProperty(group, FixedTypeId)) {
     throw new InvalidValue({
-      where: `Token.theme(${groupName})`,
+      where: `Token.theme(${label})`,
       value: "a group made by Token.consts",
       takes:
         "Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",
@@ -877,7 +892,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
 
   if (!Predicate.isObject(values) || Object.keys(values).length === 0) {
     throw new InvalidValue({
-      where: `Token.theme(${groupName})`,
+      where: `Token.theme(${label})`,
       value: shown(values),
       takes: "A theme sets a token: it takes an object of at least one token and its value.",
     });
@@ -888,7 +903,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   const slots = Object.entries<Entry>(values as never).map(([name, written]): Slot => {
     const token = Object.hasOwn(tokens, name) ? tokens[name] : undefined;
     const id = `${groupName}.${name}`;
-    const where = `Token.theme: ${id}`;
+    const shownId = `${label}.${name}`;
+    const where = `Token.theme: ${shownId}`;
 
     if (!isToken(token)) {
       throw new InvalidValue({
@@ -921,7 +937,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
           throw new InvalidValue({
             where,
             value: shown(input),
-            takes: `${id} is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes), so a text size that reads it is one the scale checked.`,
+            takes: `${shownId} is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale.make(sizes), so a text size that reads it is one the scale checked.`,
           });
         }
 
@@ -929,7 +945,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
           throw new InvalidValue({
             where,
             value: "a length of the viewport or a container, or a term against zoom",
-            takes: `${id} scales with page zoom in its default: a text size that reads it may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max).`,
+            takes: `${shownId} scales with page zoom in its default: a text size that reads it may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max).`,
           });
         }
 

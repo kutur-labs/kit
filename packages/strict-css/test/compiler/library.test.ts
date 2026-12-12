@@ -617,22 +617,33 @@ describe("the strict-css command, run by Node", () => {
     }),
   );
 
-  it.effect("check refuses one name with two contents in two modules, each fine alone", () =>
+  // A token group's id is its label and a hash of its definition: one label of two contents is
+  // two groups, and one content under two labels in one package is a copy.
+  it.effect("check takes one label of two contents in two modules, and refuses a copy", () =>
     Effect.gen(function* () {
-      const group = (value: string) =>
-        `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const twice = Token.vars("cliTwice", { fg: "${value}" });\n`;
+      const group = (label: string, value: string) =>
+        `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const twice = Token.vars("${label}", { fg: "${value}" });\n`;
 
       const root = yield* Effect.promise(() =>
         copied("cli-check-clash", {
-          "styles/a.css.js": group("#010101"),
-          "styles/b.css.js": group("#020202"),
+          "styles/a.css.js": group("cliTwice", "#010101"),
+          "styles/b.css.js": group("cliTwice", "#020202"),
+          "copied/a.css.js": group("cliTwice", "#010101"),
+          "copied/b.css.js": group("cliOnce", "#010101"),
         }),
       );
 
-      const { code, printed } = yield* run(root, "check", "styles");
+      expect(yield* run(root, "check", "styles")).toEqual({
+        code: 0,
+        printed: "strict-css: 2 style modules, nothing refused\n",
+      });
 
-      expect(code).toBe(1);
-      expect(printed).toContain("SC004 Clash: Two contents are named the token cliTwice.fg");
+      const copy = yield* run(root, "check", "copied");
+
+      expect(copy.code).toBe(1);
+      expect(copy.printed).toContain(
+        "SC124 DuplicateGroup: The token groups cliTwice in a.css.js and cliOnce in b.css.js are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
+      );
     }),
   );
 

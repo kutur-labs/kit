@@ -882,8 +882,9 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
               schemes,
             );
 
-            // A names file names the stylesheet another build wrote: a token whose default
-            // changed since has its name there, and the old default in that stylesheet.
+            // A names file names the stylesheet another build wrote: a dynamic property whose
+            // initial value changed since has its name there, and the old value in that
+            // stylesheet.
             yield* from === undefined ? Effect.void : stale(assembled.store, from.defaults);
 
             const host = yield* Host;

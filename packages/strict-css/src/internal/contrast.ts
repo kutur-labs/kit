@@ -43,6 +43,7 @@ import {
   type Placed,
 } from "./errors.ts";
 import { authorFrame } from "./frames.ts";
+import { shownToken } from "./group-id.ts";
 import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
@@ -986,9 +987,10 @@ const themesRead = (
   });
 };
 
-// How a branch names a theme it is read under; `sharedTheme` reads it back.
+// How a branch names a theme it is read under, by its group's label and its place; `sharedTheme`
+// reads it back.
 const themeSaid = (group: string, at: string | undefined): string =>
-  `, under the theme of ${group} made at ${at ?? "an unknown place"}`;
+  `, under the theme of ${shownToken(group)} made at ${at ?? "an unknown place"}`;
 
 const themeIn = /under the theme of ([\w-]+) made at (\S+:\d+:\d+|an unknown place)/g;
 

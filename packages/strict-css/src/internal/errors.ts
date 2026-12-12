@@ -1,8 +1,11 @@
 // What a style module refuses when it runs. Each is thrown where the value is made, so the stack
-// is the style module's, and it is the same error in Node, in Vitest and in a build.
+// is the style module's, and it is the same error in Node, in Vitest and in a build. Each message
+// is its `sentence` with every token group's id in it named by the group's label (`shownToken`).
 
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
+
+import { shownToken } from "./group-id.ts";
 
 /** A value its text form or its constructor does not take. */
 export class InvalidValue extends Data.TaggedError("InvalidValue")<{
@@ -14,6 +17,10 @@ export class InvalidValue extends Data.TaggedError("InvalidValue")<{
   readonly takes: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.where}: ${this.value} is not taken. ${this.takes}`;
   }
 }
@@ -24,6 +31,10 @@ export class Unreachable extends Data.TaggedError("Unreachable")<{
   readonly reason: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.key} never draws: ${this.reason}`;
   }
 }
@@ -35,6 +46,10 @@ export class SelfReference extends Data.TaggedError("SelfReference")<{
   readonly through?: ReadonlyArray<string>;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     const way = (this.through ?? []).map((token) => `${token}, which reads `).join("");
 
     return `A theme sets ${this.token} to a value that reads ${way}${this.token}. A custom property that reads itself has no value.`;
@@ -53,6 +68,10 @@ export class Clash extends Data.TaggedError("Clash")<{
   readonly marks?: boolean;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     if (this.marks === true) {
       return `Two marks are named ${this.named}: ${this.first} and ${this.second}. Rename one of them.`;
     }
@@ -75,6 +94,10 @@ export class Ambiguous extends Data.TaggedError("Ambiguous")<{
   readonly fix: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.key}: ${this.first} and ${this.second} can both hold and neither says more. ${this.fix}`;
   }
 }
@@ -91,6 +114,10 @@ export class TooManyRows extends Data.TaggedError("TooManyRows")<{
   readonly whole?: boolean | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return this.whole === true
       ? `The tables of this recipe hold ${this.rows} rows together, and a recipe holds ${this.limit}: the table of the variants ${this.variants}, which decide ${this.keys}, is the one that passes it. A compound that names many variants makes a row for every combination of them: name fewer.`
       : `The variants ${this.variants} decide ${this.keys} together in ${this.rows} combinations, and a table holds ${this.limit}. A compound that names many variants makes a row for every combination of them: name fewer.`;
@@ -104,11 +131,15 @@ export class Exposed extends Data.TaggedError("Exposed")<{
   /** The token read, as `group.name`. */
   readonly token: string;
   /** The tokens read on the way to it, from the key's own value. */
-  readonly through?: ReadonlyArray<string>;
+  readonly through?: ReadonlyArray<string> | undefined;
   /** Every group the recipe's refused keys read that its contract does not list. */
   readonly groups?: ReadonlyArray<string>;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     const [group = ""] = this.token.split(".");
     const way = (this.through ?? []).map((token) => `${token}, which reads `).join("");
     const others = (this.groups ?? []).filter((other) => other !== group);
@@ -197,6 +228,10 @@ export class ModuleThrew extends Data.TaggedError("ModuleThrew")<{
   readonly bare?: boolean | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.module} threw when it ran${this.at === "" ? "" : ` at ${this.at}`}: ${this.thrown}. A style module runs at build time, in Node: it reads no browser global and nothing a page computes.${this.bare === true ? " The strict-css command runs it as Node does, with no bundler: an alias, import.meta.env, an import with no extension and an enum are a Vite build's to take, so such a module is checked by vite build." : ""}`;
   }
 }
@@ -207,6 +242,10 @@ export class PathRefused extends Data.TaggedError("PathRefused")<{
   readonly issue: "missing" | "empty";
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return this.issue === "missing"
       ? `${this.path} is no file and no directory.`
       : `${this.path} holds no style module: a style module is a file named *.css.ts, *.css.mts, *.css.js or *.css.mjs.`;
@@ -224,6 +263,10 @@ export class MixedExport extends Data.TaggedError("MixedExport")<{
   readonly buildTime: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.module}: the export ${this.exported} holds ${this.compiled}, which a compiled module keeps, and ${this.buildTime}, which exists while styles are built. Export them apart.`;
   }
 }
@@ -242,6 +285,10 @@ export class BuildOnlyImport extends Data.TaggedError("BuildOnlyImport")<{
   readonly line?: number | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     if (this.through === "import()" || this.through === "export *") {
       return `${this.importer} takes ${this.module} whole, with ${this.through}. Its export ${this.imported} is ${this.found}, which exists while styles are built, and what reads it from there is not checked. ${this.through === "import()" ? "Import by name what a view draws." : "Hand on by name what a view draws, or make the index a style module (*.css.ts): a style module hands on anything."}`;
     }
@@ -270,6 +317,10 @@ export class AuthoringInBundle extends Data.TaggedError("AuthoringInBundle")<{
   readonly line?: number | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return this.dependency === true
       ? `${this.importer} imports ${this.authoring}: its package makes looks when it runs. List the package in the plugin's libraries option, so its style modules are compiled with the app's.`
       : `${this.importer} imports ${this.authoring}. Looks and recipes are made in style modules (*.css.ts): move the call to one and import what it exports. A module that makes looks for tests alone is named by the plugin's authoring option. (import type is fine.)`;
@@ -283,6 +334,10 @@ export class NotScanned extends Data.TaggedError("NotScanned")<{
   readonly unread?: ReadonlyArray<readonly [module: string, why: string]> | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     const unread = (this.unread ?? [])
       .map(([module, why]) => ` The scan could not read ${module}: ${why.split("\n")[0] ?? ""}`)
       .join("");
@@ -295,12 +350,16 @@ export class NotScanned extends Data.TaggedError("NotScanned")<{
 export class NamesMissing extends Data.TaggedError("NamesMissing")<{
   /** What has no name: the build, or one class, fact or property of it. */
   readonly missing: string;
-  /** The token or dynamic property named has a name, and another default than the stylesheet's. */
+  /** The dynamic property named has a name, and another initial value than the stylesheet's. */
   readonly stale?: boolean | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     if (this.stale === true) {
-      return `${this.missing.startsWith("dynamic ") ? `The dynamic property ${this.missing.slice(8)}` : `The token ${this.missing}`} has another default in this build than in the build that wrote the stylesheet, which a page of this build would be drawn with. Build the client again and pass names.from its .vite/strict-css.json, or build both with vite build --app.`;
+      return `The dynamic property ${this.missing.replace(/^dynamic /, "")} has another default in this build than in the build that wrote the stylesheet, which a page of this build would be drawn with. Build the client again and pass names.from its .vite/strict-css.json, or build both with vite build --app.`;
     }
 
     return `${this.missing} has no short name from the build that wrote the stylesheet. Build both with vite build --app, pass names.from the client build's .vite/strict-css.json, or set names: "hash".`;
@@ -317,6 +376,10 @@ export class NameTaken extends Data.TaggedError("NameTaken")<{
   readonly what?: "custom property" | "keyframes" | "rule" | undefined;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     if (this.what !== undefined) {
       return `The short ${this.what} ${this.className} of this build ${this.what === "keyframes" ? "are" : "is"} also declared in ${this.file}: each would be read as the other. Set names.prefix, or give the other another name.`;
     }
@@ -337,6 +400,10 @@ export class LibraryNotListed extends Data.TaggedError("LibraryNotListed")<{
   readonly library: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.module} is a module of ${this.library}, whose style modules strict-css build compiled with names of its own. This build would have no rule for its classes and none of its tokens. Add the package to the plugin's libraries option.`;
   }
 }
@@ -350,6 +417,10 @@ export class LookAsText extends Data.TaggedError("LookAsText")<{
   readonly className: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.module}: ${this.exported} is text that holds the class ${this.className}, and is no look: a build would not name it again, and no element is drawn with text. Export the look, or join looks with Look.merge.`;
   }
 }
@@ -363,6 +434,10 @@ export class NotKept extends Data.TaggedError("NotKept")<{
   readonly issue: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.module}: the export ${this.exported} is not kept: ${this.issue}. A compiled style module holds each export as a literal.`;
   }
 }
@@ -373,6 +448,10 @@ export class ManifestInvalid extends Data.TaggedError("ManifestInvalid")<{
   readonly issue: string;
 }> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.file} is no manifest this package reads: ${this.issue}. Build the library again with strict-css build.`;
   }
 }
@@ -402,6 +481,10 @@ export class LowContrast extends Data.TaggedError("LowContrast")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} ${this.fix ?? "Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast."}`;
   }
 }
@@ -423,6 +506,10 @@ export class FocusUnseen extends Data.TaggedError("FocusUnseen")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}, ${this.branch}: ${this.issue}${this.more === undefined ? "" : ` ${this.more}`}`;
   }
 }
@@ -438,6 +525,10 @@ export class Unstated extends Data.TaggedError("Unstated")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return this.wide === undefined
       ? `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or draw it with Surface.decor, which holds no text.`
       : `${this.element} paints ${this.paints} and sets color to ${this.wide}, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or draw it with Surface.decor, which holds no text.`;
@@ -457,6 +548,10 @@ export class Unresolved extends Data.TaggedError("Unresolved")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}, ${this.branch}: ${this.pair} reads ${this.unknown}, so the build cannot know the ratio. ${this.fix}`;
   }
 }
@@ -476,6 +571,10 @@ export class SurfaceMisdrawn extends Data.TaggedError("SurfaceMisdrawn")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `the surface ${this.surface}, ${this.branch}: ${this.issue}`;
   }
 }
@@ -493,6 +592,10 @@ export class SchemeUndrawn extends Data.TaggedError("SchemeUndrawn")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}: ${this.issue}`;
   }
 }
@@ -513,9 +616,39 @@ export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
   }
 > {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return this.at === undefined
       ? `The surfaces ${this.first} and ${this.surface} are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.`
       : `${this.first} and ${this.surface} are one surface, made at ${this.at} under two labels. Make it once, under one label, and import it where the other is drawn.`;
+  }
+}
+
+/**
+ * A token group written as another is, whatever its label: the same constructor, tokens and
+ * defaults at two places of one package, or at one place under two labels. One of the two is
+ * imported where both are read.
+ */
+export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
+  Placed & {
+    /** The one written later, by its label and file: where the refusal is placed. */
+    readonly group: string;
+    /** The one written first, by its label and file. */
+    readonly first: string;
+    /** The one place both were made at, under two labels, as `file:line`. */
+    readonly at?: string | undefined;
+  }
+> {
+  override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
+    return this.at === undefined
+      ? `The token groups ${this.first} and ${this.group} are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.`
+      : `${this.first} and ${this.group} are one token group, made at ${this.at} under two labels. Make it once, under one label, and import it where the other is read.`;
   }
 }
 
@@ -532,6 +665,10 @@ interface OwedFields extends Placed {
 /** An animation that can flash more than three times in one second (WCAG 2.2 2.3.1). */
 export class Flashes extends Data.TaggedError("Flashes")<OwedFields> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}, ${this.branch}: ${this.issue}`;
   }
 }
@@ -539,6 +676,10 @@ export class Flashes extends Data.TaggedError("Flashes")<OwedFields> {
 /** A text size that zoom up to 500% does not bring to twice its size (WCAG 2.2 1.4.4). */
 export class Unzoomable extends Data.TaggedError("Unzoomable")<OwedFields> {
   override get message(): string {
+    return shownToken(this.sentence);
+  }
+
+  private get sentence(): string {
     return `${this.element}, ${this.branch}: ${this.issue}`;
   }
 }
@@ -572,6 +713,7 @@ export const codes = {
   SchemeUndrawn: "SC121",
   FocusUnseen: "SC122",
   DuplicateSurface: "SC123",
+  DuplicateGroup: "SC124",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -599,6 +741,7 @@ export type Refusal =
   | LookAsText
   | NotKept
   | DuplicateSurface
+  | DuplicateGroup
   | Contrasted
   | Owed;
 

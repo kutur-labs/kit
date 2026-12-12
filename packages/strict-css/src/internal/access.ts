@@ -11,6 +11,7 @@ import * as Predicate from "effect/Predicate";
 import { expansionOf, isColor, isTinted } from "./branches.ts";
 import { says, whereOf } from "./cond.ts";
 import { InvalidValue, shown } from "./errors.ts";
+import { shownToken } from "./group-id.ts";
 import { madeKeyframes, madeVariable } from "./registry.ts";
 import { isStill, pointerBounded, pointerKinds, pointerSafe, tinting } from "./table.ts";
 import {
@@ -237,7 +238,7 @@ export const answered = (where: string, id: string, field: Field): void => {
   throw new InvalidValue({
     where,
     value: "a value with no answer to forced colors",
-    takes: `${id} answers forced colors in its default, Forced.as: every theme of it does. Write Forced.as(value, name).`,
+    takes: `${shownToken(id)} answers forced colors in its default, Forced.as: every theme of it does. Write Forced.as(value, name).`,
   });
 };
 
@@ -360,7 +361,7 @@ export const calmThemed = (where: string, id: string, written: Entry): void => {
   throw new InvalidValue({
     where,
     value: shown(written),
-    takes: `${id} is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too.`,
+    takes: `${shownToken(id)} is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too.`,
   });
 };
 

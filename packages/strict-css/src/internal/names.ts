@@ -5,6 +5,7 @@
 // letters and the value id starts with a digit. A class of a caller's override has `O` before
 // its key. That is all a contract's expression reads: `internal/contract.ts` writes it.
 
+import { groupDigits } from "./group-id.ts";
 import { groups, longhands } from "./table.ts";
 
 /**
@@ -56,6 +57,14 @@ export const valueId = (encoding: string): string => {
 
   return `${Math.floor(whole / 36 ** 5) % 10}${whole.toString(36).padStart(5, "0").slice(-5)}`;
 };
+
+/**
+ * A token group's id: its label, `~` and a hash of its definition as written. The hash keeps two
+ * groups of one label apart; the label lets a sentence name the group from its id alone
+ * (`shownToken`).
+ */
+export const groupId = (label: string, definition: string): string =>
+  `${label}~${base36(`group:${definition}`, groupDigits)}`;
 
 /** How long the group's part of a custom property's key is. */
 const groupLetters = 4;

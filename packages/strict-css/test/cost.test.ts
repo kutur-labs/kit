@@ -357,7 +357,7 @@ describe("what the types cost to check", () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,265,000 instantiations",
+    "of the package's sources and tests is within 5,275,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -368,8 +368,9 @@ describe("what the types cost to check", () => {
       // shadowed states, a part's timing and Surface.scrollFade, and their type tests. Round
       // leftovers1: 5,255,343 measured, with a ring a mask cuts asked of every merge
       // (`RingMasked`), a part's times held to 1s, a fade's size, a mark's facts, and their type
-      // tests (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_265_000);
+      // tests (size is no constraint now). Token ids: 5,266,683 measured, with the tests of
+      // groups of one label and of copied groups (size is no constraint now).
+      expect(counted.instantiations).toBeLessThanOrEqual(5_275_000);
     },
   );
 });
@@ -561,8 +562,10 @@ describe("what the package declares", () => {
       // written and every definition of a surface in the manifest. Not-done round: 1,075,491
       // bytes measured, with Surface.scrollFade, `Look.DecorText` and a part's timing sentences.
       // Round leftovers1: 1,080,887 bytes measured, with `RingMasked`, `Look.MarkFacts`, a part's
-      // times and a fade's size, and their sentences (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_083_000);
+      // times and a fade's size, and their sentences (size is no constraint now). Token ids:
+      // 1,084,699 bytes measured, with `DuplicateGroup` and a refusal's message read for group ids
+      // (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_088_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

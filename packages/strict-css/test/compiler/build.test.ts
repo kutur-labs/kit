@@ -256,14 +256,16 @@ describe("a server build run apart from its client build", () => {
     );
   }, 60_000);
 
-  // A token keeps its name when its default changes, so the names alone would take a server
-  // build whose pages link a stylesheet with the old default.
+  // A dynamic property keeps its name when its initial value changes, so the names alone would
+  // take a server build whose pages link a stylesheet with the old value. A token's id holds its
+  // group's definition, so a changed default is a token, and a class that reads it, the names
+  // lack.
   it.each([
     {
       what: "a token",
       was: 'gap: "8px"',
       now: 'gap: "80px"',
-      says: "SC106 NamesMissing: The token space.gap has another default in this build than in the build that wrote the stylesheet, which a page of this build would be drawn with. Build the client again and pass names.from its .vite/strict-css.json, or build both with vite build --app.",
+      says: /^SC106 NamesMissing: The class \w+ has no short name from the build that wrote the stylesheet\./,
     },
     {
       what: "a dynamic property",
@@ -792,6 +794,84 @@ describe("a surface written alike in two packages, or in a module no entry is", 
 
     expect(message).toMatch(
       /^SC112 LowContrast: features\/search\/styles\.css\.ts title, light scheme, at rest, on the surface card in shared\/surfaces\.css\.ts, #ffffff: /,
+    );
+  }, 60_000);
+});
+
+// A token group's id is its label and a hash of its definition (scratchpad/design/token-ids/
+// SPEC.md): a library and an app may each make a group of one label, as effect-ui's `palette` and
+// an app's.
+describe("a token group of one label in two packages", () => {
+  // A library that makes a group and draws with it.
+  const hues = (extra = "") => ({
+    "package.json": JSON.stringify({
+      name: "hues",
+      version: "1.0.0",
+      type: "module",
+      exports: { "./hue.css": "./hue.css.js" },
+    }),
+    "hue.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const palette = Token.vars("palette", { fg: "#404040" });\nexport const hueText = Look.make({ color: palette.fg });\n${extra}`,
+  });
+
+  const under = (folder: string, files: Readonly<Record<string, string>>) =>
+    Object.fromEntries(Object.entries(files).map(([file, text]) => [`${folder}/${file}`, text]));
+
+  // An app that draws the library's text on the fixture's page, makes a group of the library's
+  // label with another default and themes it, and writes the library's group as its own.
+  const app = {
+    "main.ts": `import { held } from "./tone.css.ts";\n\nconsole.log(held);\n`,
+    "server.ts": `export { href } from "virtual:strict-css";\nexport { held } from "./tone.css.ts";\n`,
+    "tone.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\nimport { hueText } from "hues/hue.css";\n\nimport { ground } from "./tokens.css.ts";\n\nexport const palette = Token.vars("palette", { fg: "#505050" });\nexport const same = Token.vars("palette", { fg: "#404040" });\nexport const held = {\n  hueText,\n  toneText: Look.make({ color: palette.fg }),\n  loud: Token.theme(palette, { fg: "#111111" }),\n  sameEdge: Look.make({ borderColor: same.fg }),\n  page: Surface.page(ground),\n};\n`,
+  };
+
+  it("takes an app's group of a library's label, its copy of the library's, and a library installed twice", async () => {
+    const root = await copied("group-packages", {
+      ...under("node_modules/hues", hues()),
+      // npm nests a second copy of the library under the package that depends on it.
+      ...under("node_modules/widgets/node_modules/hues", hues()),
+      "node_modules/widgets/package.json": JSON.stringify({
+        name: "widgets",
+        version: "1.0.0",
+        type: "module",
+        exports: { "./panel.css": "./panel.css.js" },
+      }),
+      "node_modules/widgets/panel.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { hueText } from "hues/hue.css";\n\nexport const panelText = Look.merge(hueText, Look.make({ marginBlock: "1rem" }));\n`,
+      ...app,
+      "tone.css.ts": app["tone.css.ts"]
+        .replace(
+          'import { hueText } from "hues/hue.css";',
+          'import { hueText } from "hues/hue.css";\nimport { panelText } from "widgets/panel.css";',
+        )
+        .replace("  hueText,\n", "  hueText,\n  panelText,\n"),
+    });
+
+    const [, css] = sheet((await both(root, { libraries: ["hues", "widgets"] })).client);
+
+    // The library's palette, which the app's copy is, and the app's own: two custom properties.
+    const library = /(--[\w-]+):#404040[;}]/.exec(css)?.[1];
+    const own = /(--[\w-]+):#505050[;}]/.exec(css)?.[1];
+
+    expect(library).toBeDefined();
+    expect(own).toBeDefined();
+    expect(own).not.toBe(library);
+    // The app's theme sets its own palette's fg alone.
+    expect(css).toContain(`${own}:#111}`);
+    expect(css).not.toContain(`${library}:#111}`);
+  }, 60_000);
+
+  it("refuses a library's own copy, named in the library", async () => {
+    const root = await copied("group-library-copy", {
+      ...under(
+        "node_modules/hues",
+        hues(`export const shade = Token.vars("shade", { fg: "#404040" });\n`),
+      ),
+      ...app,
+    });
+
+    const { message } = await refused(() => both(root, { libraries: ["hues"] }));
+
+    expect(message).toBe(
+      "SC124 DuplicateGroup: The token groups palette in hue.css.js and shade in hue.css.js are written alike: the same constructor, tokens and defaults. Keep one, and import it where the other is read.",
     );
   }, 60_000);
 });

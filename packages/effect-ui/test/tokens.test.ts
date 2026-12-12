@@ -1,15 +1,17 @@
-// The token groups are named with the package's prefix. A group's name is the page's, shared by
-// every style module of a build: an app that makes a group of the same word as a group here has
-// a group of its own, and one of the same name is refused as two contents of one name.
+// The token groups carry plain labels. A group's id is its label and a hash of its definition as
+// written, so an app's group of a label used here, with other tokens or defaults, is a group of
+// its own: no prefix keeps the two apart.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { expect, it } from "vitest";
 
 import "../src/components/range-calendar.css.ts";
-import { ground, palette } from "../src/design/tokens.css.ts";
+import { ground, palette, tone } from "../src/design/tokens.css.ts";
 
 const said = (make: () => object): string => {
   try {
@@ -21,16 +23,22 @@ const said = (make: () => object): string => {
   }
 };
 
-it("leaves an app its own group of the words palette, tone and box", () => {
-  expect(palette.bg).toBeDefined();
-  expect(said(() => Token.vars("palette", { bg: "#000001" }))).toBe("nothing");
-  expect(said(() => Token.vars("tone", { base: "#000001" }))).toBe("nothing");
-  expect(said(() => Token.vars("box", { height: "1rem" }))).toBe("nothing");
-});
+// The custom property a look reads, from its rule.
+const customOf = (look: Look.Any): string => /var\((--x\w+)\)/.exec(Sheet.css(look))?.[1] ?? "none";
 
-it("refuses a group of the package's own name with other contents", () => {
-  expect(said(() => Token.vars("effectUiPalette", { bg: "#000001" }))).toContain(
-    "Two contents are named the token effectUiPalette.bg",
+it("leaves an app its own group of the labels palette and tone, read apart from the library's", () => {
+  const own = Token.vars("palette", { fg: "#000001" });
+  const ownTone = Token.vars("tone", { base: "#000002" });
+
+  expect(customOf(Look.make({ color: own.fg }))).not.toBe(
+    customOf(Look.make({ color: palette.fg })),
+  );
+  expect(customOf(Look.make({ color: ownTone.base }))).not.toBe(
+    customOf(Look.make({ color: tone.base })),
+  );
+  // A theme of the app's palette sets the app's fg alone.
+  expect(Sheet.css(Token.theme(own, { fg: "#000003" }))).toContain(
+    `${customOf(Look.make({ color: own.fg }))}:#000003`,
   );
 });
 
@@ -41,28 +49,30 @@ const sources = readdirSync(path.join(import.meta.dirname, "../src"), {
   .filter((file) => file.endsWith(".ts"))
   .map((file) => readFileSync(path.join(import.meta.dirname, "../src", file), "utf8"));
 
-const named = (pattern: RegExp): ReadonlyArray<string> =>
-  sources.flatMap((source) => [...source.matchAll(pattern)].map((match) => match[1] ?? ""));
-
 // Every group a module of the package makes, read from the sources: a group added later is read
 // as these are.
-const groups = named(/(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g);
+const groups = sources.flatMap((source) =>
+  [...source.matchAll(/(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g)].map(
+    (match) => match[1] ?? "",
+  ),
+);
 
-it("names every group it makes with the prefix effectUi", () => {
+it("labels its groups by what they are, with no prefix of the package", () => {
   expect(groups).toEqual(
     expect.arrayContaining([
-      "effectUiPalette",
-      "effectUiCorners",
-      "effectUiScale",
-      "effectUiType",
-      "effectUiTone",
-      "effectUiBox",
-      "effectUiDevice",
-      "effectUiLayers",
-      "effectUiGround",
+      "palette",
+      "corners",
+      "scale",
+      "type",
+      "tone",
+      "box",
+      "device",
+      "layers",
+      "focusColor",
+      "ground",
     ]),
   );
-  expect(groups.filter((name) => !/^effectUi[A-Z]/.test(name))).toEqual([]);
+  expect(groups.filter((label) => label.startsWith("effectUi"))).toEqual([]);
 });
 
 // range-calendar.css.ts makes the library's band. A surface's id is the build's hash of its
