@@ -32,12 +32,10 @@ import * as Formatter from "effect/Formatter";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import { parseSync } from "vite";
 
 import { manifestOf as auditManifestOf } from "./internal/audit-manifest.ts";
 import { holdTo } from "./internal/baseline.ts";
-import { styleModule } from "./internal/cli.ts";
 import {
   assemble,
   compile,
@@ -77,7 +75,7 @@ import {
   type Refusal,
 } from "./internal/errors.ts";
 import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
-import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
+import { decodeManifest, manifestName, sourceOf, styleModule } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
@@ -193,38 +191,51 @@ export interface Options {
   readonly schemes?: Schemes;
 }
 
-const Texts = Schema.Array(Schema.String);
+// These guards run while Vite loads its config, before a build has any modules to compile.
+const texts = (value: unknown): value is ReadonlyArray<string> => {
+  if (!Array.isArray(value)) return false;
 
-// One scheme, or both in the order `color-scheme` writes them: one spelling for each.
-const Given = Schema.Union([
-  Schema.Tuple([Schema.Literal("light")]),
-  Schema.Tuple([Schema.Literal("dark")]),
-  Schema.Tuple([Schema.Literal("light"), Schema.Literal("dark")]),
-]);
+  for (const item of value) if (!Predicate.isString(item)) return false;
 
-// What each option is: its schema, and the sentence an error says it with.
+  return true;
+};
+
+const namesOption = (value: unknown): value is NonNullable<Options["names"]> =>
+  value === "hash" ||
+  value === "short" ||
+  (Predicate.isObject(value) &&
+    (value["prefix"] === undefined || Predicate.isString(value["prefix"])) &&
+    (value["avoid"] === undefined || texts(value["avoid"])) &&
+    (value["from"] === undefined || Predicate.isString(value["from"])));
+
+const schemesOption = (value: unknown): value is Schemes =>
+  Array.isArray(value) &&
+  ((value.length === 1 && (value[0] === "light" || value[0] === "dark")) ||
+    (value.length === 2 && value[0] === "light" && value[1] === "dark"));
+
 const optionTypes = {
-  include: [Schema.RegExp, "one RegExp, tested against a file's path"],
-  always: [Texts, "a list of paths from the root"],
+  include: [Predicate.isRegExp, "one RegExp, tested against a file's path"],
+  always: [texts, "a list of paths from the root"],
   names: [
-    Schema.Union([
-      Schema.Literals(["hash", "short"]),
-      Schema.Struct({
-        prefix: Schema.optional(Schema.String),
-        avoid: Schema.optional(Texts),
-        from: Schema.optional(Schema.String),
-      }),
-    ]),
+    namesOption,
     '"hash", "short", or { prefix, avoid, from }: two texts and a list of class names',
   ],
-  libraries: [Texts, "a list of package names"],
+  libraries: [texts, "a list of package names"],
   authoring: [
-    Schema.RegExp,
+    Predicate.isRegExp,
     "one RegExp, tested against a file's path: several are joined with | in one expression",
   ],
-  engines: [Schema.Literals([1, 2, 3]), "1, 2 or 3: how many engines must read a key"],
-  schemes: [Given, '["light"], ["dark"] or ["light", "dark"]: the schemes the app draws'],
-} as const satisfies Readonly<Record<keyof Options, readonly [Schema.Top, string]>>;
+  engines: [
+    (value): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3,
+    "1, 2 or 3: how many engines must read a key",
+  ],
+  schemes: [schemesOption, '["light"], ["dark"] or ["light", "dark"]: the schemes the app draws'],
+} as const satisfies {
+  readonly [K in keyof Options]-?: readonly [
+    (value: unknown) => value is NonNullable<Options[K]>,
+    string,
+  ];
+};
 
 const isOption = (name: string): name is keyof Options => Object.hasOwn(optionTypes, name);
 
@@ -243,16 +254,16 @@ const checkedOptions = (options: GivenOptions): Options => {
       );
     }
 
-    const [schema, what] = optionTypes[name];
+    const [accepts, what] = optionTypes[name];
 
-    if (given !== undefined && !Schema.is(schema)(given)) {
+    if (given !== undefined && !accepts(given)) {
       throw new TypeError(
         `strict-css: the option ${name} is ${what}, and was given ${Formatter.format(given)}.`,
       );
     }
   }
 
-  // SAFETY: each option was held to its schema above, the schemes to the three lists the plugin
+  // SAFETY: each option was held to its guard above, the schemes to the three lists the plugin
   // reads, and an option of no name refused.
   return options as Options;
 };
@@ -272,6 +283,8 @@ const rootOf = (file: string): string =>
 const virtual = "virtual:strict-css";
 
 const devClient = "virtual:strict-css/dev";
+
+const contractPrefix = "virtual:strict-css/contract/";
 
 const sheetPath = "@strict-css/sheet.css";
 
@@ -445,6 +458,7 @@ interface DevModule {
 }
 
 interface Built {
+  readonly contracts: ReadonlyMap<string, string>;
   readonly compiled: Compiled;
   readonly assembled: Assembled;
   readonly modules: ReadonlyMap<
@@ -894,9 +908,28 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
               { readonly code: string; readonly map: string; readonly files: ReadonlyArray<string> }
             >();
 
+            // Name each expression by its contents. Lazy chunks can then load just their
+            // contracts, and a watch rebuild never reuses a name for a different check.
+            const contracts = new Map<string, string>();
+
+            const share = (text: string): string => {
+              const id = contractPrefix + createHash("sha256").update(text).digest("hex");
+
+              contracts.set(id, `export default ${text};`);
+
+              return id;
+            };
+
+            const rename = hashedNames
+              ? asIs
+              : {
+                  ...assembled.rename,
+                  share,
+                };
+
             for (const module of compiled.modules) {
               modules.set(module.id, {
-                ...(yield* printed(module, assembled)),
+                ...(yield* printed(module, { rename })),
                 files: host.files(module.id),
               });
             }
@@ -917,6 +950,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
             return {
               compiled,
               assembled,
+              contracts,
               modules,
               unread,
               statements,
@@ -1195,6 +1229,25 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     return [{ tag: "link", attrs: { rel: "stylesheet", href }, injectTo: "head" }];
   };
 
+  const loadVirtual = async (id: string, server: boolean): Promise<string | undefined> => {
+    if (id === `\0${devClient}`) return devClientCode(rootSheet);
+
+    if (id.startsWith(`\0${contractPrefix}`) && resolved().command === "build") {
+      return (await build(server)).contracts.get(id.slice(1));
+    }
+
+    if (id === `\0${virtual}`) {
+      const href =
+        resolved().command === "build"
+          ? (await build(server)).href
+          : `${resolved().base}${sheetPath}`;
+
+      return `export const href = ${JSON.stringify(href)};\n`;
+    }
+
+    return undefined;
+  };
+
   const plugin: Plugin & VitestHooks = {
     name: "strict-css",
     sharedDuringBuild: true,
@@ -1367,21 +1420,17 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     },
 
     resolveId(source) {
-      return !inner && (source === virtual || source === devClient) ? `\0${source}` : undefined;
+      return !inner &&
+        (source === virtual || source === devClient || source.startsWith(contractPrefix))
+        ? `\0${source}`
+        : undefined;
     },
 
     async load(id) {
       if (inner) return undefined;
 
-      if (id === `\0${devClient}`) return devClientCode(rootSheet);
-
-      if (id === `\0${virtual}`) {
-        const href =
-          resolved().command === "build"
-            ? (await build(this.environment.config.consumer === "server")).href
-            : `${resolved().base}${sheetPath}`;
-
-        return `export const href = ${JSON.stringify(href)};\n`;
+      if (id.startsWith(`\0${virtual}`)) {
+        return loadVirtual(id, this.environment.config.consumer === "server");
       }
 
       // `./page.css.ts?v=2` is the style module still; `?raw` and `?url` are Vite's own.

@@ -32,13 +32,17 @@ import {
 } from "./compiler.ts";
 import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
 import { authorFrame } from "./frames.ts";
-import { decodeManifest, encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
+import {
+  decodeManifest,
+  encodeManifest,
+  manifestName,
+  sheetName,
+  sourceOf,
+  styleModule,
+} from "./manifest.ts";
 import { empty } from "./registry.ts";
 import { both, type Schemes } from "./schemes.ts";
 import { statementsOf } from "./statement.ts";
-
-/** A style module by its file name. */
-export const styleModule = /\.css\.[cm]?[jt]s$/;
 
 // "1 style module", "2 style modules".
 const modulesText = (count: number): string => `${count} style module${count === 1 ? "" : "s"}`;

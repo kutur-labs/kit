@@ -100,6 +100,37 @@ describe("an app built as one", () => {
     expect(script).not.toMatch(/\b(?:stepped|toggle|quiet)\b =/);
   });
 
+  it("shares the same override check across modules without shadowing exports", async () => {
+    const recipe = (name: string) => `
+      import * as Part from "@kutur-kit/strict-css/Part";
+      import * as Recipe from "@kutur-kit/strict-css/Recipe";
+      import * as Look from "@kutur-kit/strict-css/Look";
+      const part = Part.make("${name}", Part.noFacts);
+      export const c0 = Recipe.make(part, { base: Look.make({ display: "grid" }) });
+      export const change = Part.override(part, Look.make({ paddingBlockStart: "1rem" }));
+    `;
+
+    const root = await copied("contracts", {
+      "a.css.ts": recipe("first"),
+      "b.css.ts": recipe("second"),
+      "server.ts": `
+        import { make } from "@kutur-kit/strict-css/Drawing";
+        import { c0 as first, change } from "./a.css.ts";
+        import { c0 as second } from "./b.css.ts";
+        export { href } from "virtual:strict-css";
+        export const render = async () => [first, second].map(r =>
+          make(r, { override: change })[0]).join("|");
+      `,
+    });
+
+    const { server: file } = await both(root);
+    const code = await readFile(file, "utf8");
+    const html = await (await served(file)).render();
+
+    expect(html).toMatch(/^(\w+ O\w+)\|\1$/);
+    expect(code.match(/\/\^\(\?:O/g)).toHaveLength(1);
+  });
+
   it("writes no rule for a look that no export holds", () => {
     const [, css] = sheet(app().client);
 

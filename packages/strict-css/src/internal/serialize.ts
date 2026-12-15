@@ -468,14 +468,16 @@ export interface Rename {
   /** Classes with a space between, and before them in a recipe's row. */
   readonly classes: (text: string) => string;
   /** The expression a caller's whole override must match. */
-  readonly contract: (allowed: RegExp) => RegExp;
+  readonly contract: (allowed: RegExp) => string;
+  /** In a Vite build, the module that exports one contract expression. */
+  readonly share?: (expression: string) => string;
   /** The custom property a dynamic prop is written to. */
   readonly custom: (property: string) => string;
 }
 
 export const asIs: Rename = {
   classes: (text) => text,
-  contract: (allowed) => allowed,
+  contract: String,
   custom: (property) => property,
 };
 
@@ -528,7 +530,7 @@ const recipeText = (
 ): string => {
   const written: Array<string | undefined> = [
     JSON.stringify(rename.classes(base)),
-    String(rename.contract(allowed)),
+    rename.contract(allowed),
     Object.keys(defaults).length === 0
       ? undefined
       : members(Object.entries(defaults).map(([name, value]) => [name, JSON.stringify(value)])),
@@ -684,6 +686,40 @@ export interface Printed {
   readonly map: string;
 }
 
+// A Vite build can import the same expression from several modules. Contracts use
+// neither the global nor the sticky flag, so checking one never advances the next.
+const moduleContracts = (rename: Rename, taken: ReadonlySet<string>) => {
+  const share = rename.share;
+
+  if (share === undefined) return { rename, lines: () => [] };
+
+  const imports = new Map<string, string>();
+  let next = 0;
+
+  const contract = (allowed: RegExp): string => {
+    const text = rename.contract(allowed);
+
+    if (text === "/^$/") return text;
+
+    const known = imports.get(text);
+
+    if (known !== undefined) return known;
+
+    while (taken.has(`c${next}`)) next++;
+
+    const local = `c${next++}`;
+
+    imports.set(text, local);
+
+    return local;
+  };
+
+  const lines = () =>
+    [...imports].map(([text, local]) => `import ${local} from ${JSON.stringify(share(text))};`);
+
+  return { rename: { ...rename, contract }, lines };
+};
+
 /**
  * The compiled module's text: one line an export, and the import of `Drawing.compiled` where it
  * holds a look or a recipe. `source` is the style module's own text, for the map.
@@ -708,8 +744,10 @@ export const print = (
     (name) => !taken.has(name),
   );
 
+  const contracts = moduleContracts(rename, taken);
+
   const written = exports.map(([name, node], index) => {
-    const value = literal(node, rename, whole ?? "f");
+    const value = literal(node, contracts.rename, whole ?? "f");
 
     if (name === "default") return `export default ${value};`;
 
@@ -720,11 +758,12 @@ export const print = (
 
   // Imported first, and only by a module that holds a look or a recipe.
   const frozen = written.some((line) => line.includes(`${whole}(`));
-  const lines = frozen ? [wholly(whole ?? "f"), ...written] : written;
+  const imports = frozen ? [wholly(whole ?? "f"), ...contracts.lines()] : [];
+  const lines = [...imports, ...written];
 
   const marks = [
-    // The import's line points at no declaration.
-    ...(frozen ? [[]] : []),
+    // Imports point at no declaration.
+    ...imports.map(() => []),
     ...exports.flatMap(([name], index) => {
       const position = declared(source ?? "", name);
       const mark: ReadonlyArray<readonly [number, Position]> = [[0, position]];

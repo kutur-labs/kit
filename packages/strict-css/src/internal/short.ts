@@ -351,7 +351,7 @@ const oneOf = (members: ReadonlyArray<string>): string =>
  * whether it takes a class of that key. What it takes is written as a list, or as every key but
  * those it refuses, whichever is shorter. No table of the contract is kept.
  */
-export const contract = (names: Names, allowed: RegExp): RegExp => {
+export const contracts = (names: Names) => {
   const keys = [
     ...new Set(
       Object.keys(names.classes)
@@ -360,9 +360,31 @@ export const contract = (names: Names, allowed: RegExp): RegExp => {
     ),
   ];
 
-  const shortOf = (key: string): string => names.keys[key] ?? "";
-  const taken = keys.flatMap((key) => (allowed.test(`O${key}0`) ? [shortOf(key)] : []));
-  const refused = keys.flatMap((key) => (allowed.test(`O${key}0`) ? [] : [shortOf(key)]));
+  const cache = new Map<string, string>();
+
+  return (allowed: RegExp): string => {
+    const id = String(allowed);
+    const known = cache.get(id);
+
+    if (known !== undefined) return known;
+
+    const value = String(contract(names, keys, allowed));
+
+    cache.set(id, value);
+
+    return value;
+  };
+};
+
+const contract = (names: Names, keys: ReadonlyArray<string>, allowed: RegExp): RegExp => {
+  const taken: Array<string> = [];
+  const refused: Array<string> = [];
+
+  for (const key of keys) {
+    const list = allowed.test(`O${key}0`) ? taken : refused;
+
+    list.push(names.keys[key] ?? "");
+  }
 
   // No override of the build is this contract's: no text passes, and an override is never "".
   if (taken.length === 0) return /^$/;

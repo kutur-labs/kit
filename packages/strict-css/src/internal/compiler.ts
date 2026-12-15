@@ -844,7 +844,7 @@ export const assemble = (
       naming,
       rename: {
         classes: (text) => Short.classes(names, text),
-        contract: (allowed) => Short.contract(names, allowed),
+        contract: Short.contracts(names),
         custom: (property) => Short.custom(names, store, property),
       },
       store,

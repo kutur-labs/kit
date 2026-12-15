@@ -13,6 +13,9 @@ import * as Predicate from "effect/Predicate";
 
 import { ManifestInvalid } from "./errors.ts";
 
+/** A style module by its file name. */
+export const styleModule = /\.css\.[cm]?[jt]s$/;
+
 /** The manifest's and the stylesheet's names in a library's directory. */
 export const manifestName = "strict-css.json";
 

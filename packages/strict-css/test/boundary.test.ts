@@ -177,6 +177,18 @@ describe("what the graph of imports cannot follow", () => {
   });
 });
 
+it("keeps Effect CLI and Schema out of Vite config loading", () => {
+  const dependencies = (entry: string) =>
+    [...loaded(entry)].flatMap((file) =>
+      loadsOf(file).filter((name) => name.startsWith("effect/cli/") || name === "effect/Schema"),
+    );
+
+  expect(dependencies("src/bin.ts")).toEqual(
+    expect.arrayContaining(["effect/cli/Command", "effect/Schema"]),
+  );
+  expect(dependencies("src/Vite.ts")).toEqual([]);
+});
+
 describe("the colors a build reads", () => {
   // The evaluator of colors and the check of contrast are the build's: no part of a page, and a
   // style module that makes a look loads neither. The compiler alone imports the check.
