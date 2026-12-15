@@ -483,9 +483,14 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
       })
       .join("");
 
-  const atoms = [...store.atoms.values()].sort((a, b) =>
-    naming.atom(a.className) < naming.atom(b.className) ? -1 : 1,
-  );
+  const atoms = [...store.atoms.values()].sort((a, b) => {
+    const left = naming.atom(a.className);
+    const right = naming.atom(b.className);
+
+    if (left === right) return a.className < b.className ? -1 : 1;
+
+    return left < right ? -1 : 1;
+  });
 
   const has = (key: string): boolean => store.rules.has(key);
 

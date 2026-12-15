@@ -209,7 +209,7 @@ const named = (
 };
 
 /**
- * Names everything of a store. `held` are the classes the compiled modules hold, each as often
+ * Names everything of a store. `held` are the class lists the compiled modules hold, each as often
  * as it is written: a class written in ten rows is worth a shorter name than one written once.
  */
 export const assign = (store: Store, held: ReadonlyArray<string>, options: Options): Names => {
@@ -225,11 +225,22 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
 
   read(store, uses);
 
-  // A mark is a class with no atom: it is named here, where a look holds it.
-  for (const className of held) {
-    count(uses.keys, keyOf(className));
-    count(uses.classes, className);
-  }
+  // A mark can be referenced by a selector and an override can be composed by
+  // the caller. Only ordinary atoms can share the class of another property.
+  const occurrences = new Map<string, Array<number>>();
+
+  held.forEach((list, index) => {
+    for (const name of list.split(" ")) {
+      if (name === "") continue;
+      count(uses.keys, keyOf(name));
+      count(uses.classes, name);
+
+      if (store.atoms.get(name)?.layer !== "sc") continue;
+      const at = occurrences.get(name) ?? [];
+      at.push(index);
+      occurrences.set(name, at);
+    }
+  });
 
   // A key of a custom property or of a mark starts with an uppercase letter, as its hashed key
   // does, and never with the `O` of an override.
@@ -267,6 +278,23 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
     ),
   );
 
+  // Give repeated sets of declarations their shortest available class. Each
+  // base and each row is a separate occurrence, even within the same recipe.
+  const shared = new Map<string, string>();
+
+  const combined = [...classes]
+    .sort(([, a], [, b]) => a.length - b.length)
+    .map(([name, value]) => {
+      const at = occurrences.get(name);
+
+      if (at === undefined || at.length < 2) return [name, value] as const;
+      const key = (isUpper(name) ? "U" : "L") + at.join(",");
+      const first = shared.get(key) ?? value;
+      shared.set(key, first);
+
+      return [name, first] as const;
+    });
+
   // Tokens and dynamic properties are custom properties alike, so they share one sequence, and
   // none takes the name of a variable effect/ui/kit writes.
   const customs = named(
@@ -296,7 +324,7 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
 
   return {
     keys: Object.fromEntries(keys),
-    classes: Object.fromEntries(classes),
+    classes: Object.fromEntries(combined),
     variables: pick("v:"),
     dynamics: pick("d:"),
     keyframes: Object.fromEntries(
@@ -346,11 +374,40 @@ export const naming = (names: Names, hashed: Naming): Naming => ({
 });
 
 /** Classes under short names: a look's, an override's, or a recipe's row with its space. */
-export const classes = (names: Names, text: string): string =>
-  text
-    .split(" ")
-    .map((className) => (className === "" ? "" : lookup(names.classes, className, "The class")))
-    .join(" ");
+export const classes = (names: Names) => {
+  const counts = new Map<string, number>();
+
+  for (const name of Object.values(names.classes)) count(counts, name);
+
+  return (text: string): string => {
+    // Drawing.make must still see duplicate keys in a composed override.
+    if (isOverride(text))
+      return text
+        .split(" ")
+        .map((name) => lookup(names.classes, name, "The class"))
+        .join(" ");
+
+    const written = new Set<string>();
+    let expected = 0;
+    const originals = new Set(text.split(" "));
+
+    for (const original of originals) {
+      const name = original === "" ? "" : lookup(names.classes, original, "The class");
+
+      if (written.has(name)) continue;
+      written.add(name);
+      expected += counts.get(name) ?? 1;
+    }
+
+    // A server using the client's names file must still draw the whole group.
+    // A partial group would silently apply declarations the server removed.
+    if (expected !== originals.size) {
+      throw new NamesMissing({ missing: `The partial class group in "${text}"` });
+    }
+
+    return [...written].join(" ");
+  };
+};
 
 const oneOf = (members: ReadonlyArray<string>): string =>
   members.length === 1 ? (members[0] ?? "") : `(?:${[...members].sort().join("|")})`;

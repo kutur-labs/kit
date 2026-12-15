@@ -426,20 +426,25 @@ const leftAs = (store: Store, module: string, name: string, value: Exported): st
 const rowClasses = (rows: Rows): ReadonlyArray<string> =>
   Predicate.isString(rows) ? [rows] : Object.values(rows).flatMap(rowClasses);
 
-/** Every class a node holds, each as often as it is written. */
-export const classesOf: (node: Node) => ReadonlyArray<string> = Node.$match({
-  Look: ({ classes }) => classes.split(" "),
-  Recipe: ({ compiled: [base, , , tables] }) =>
-    [base, ...tables.flatMap(([, rows]) => rowClasses(rows))].flatMap((text) => text.split(" ")),
-  Override: ({ text }) => text.split(" "),
+/** Every class list a node holds, each as often as it is written. */
+export const listsOf: (node: Node) => ReadonlyArray<string> = Node.$match({
+  Look: ({ classes }) => [classes],
+  Recipe: ({ compiled: [base, , , tables] }) => [
+    base,
+    ...tables.flatMap(([, rows]) => rowClasses(rows)),
+  ],
+  Override: ({ text }) => [text],
   Plain: () => [],
   Undefined: () => [],
   Hole: () => [],
   // Its classes are written once, where the export it is the same as is written.
   Same: () => [],
-  List: ({ items }) => items.flatMap((item) => classesOf(item)),
-  Members: ({ entries }) => entries.flatMap(([, member]) => classesOf(member)),
+  List: ({ items }) => items.flatMap((item) => listsOf(item)),
+  Members: ({ entries }) => entries.flatMap(([, member]) => listsOf(member)),
 });
+
+export const classesOf = (node: Node): ReadonlyArray<string> =>
+  listsOf(node).flatMap((list) => list.split(" "));
 
 /** Every class some exports hold, each as often as it is written. A row's space is no class. */
 export const held = (exports: Exports): ReadonlyArray<string> =>

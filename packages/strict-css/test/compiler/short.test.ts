@@ -75,6 +75,34 @@ describe("short names", () => {
       }).pipe(Effect.provide(counted)),
   );
 
+  it.effect(
+    "shares one class across inseparable declarations and rejects a partial server look",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* compile(["client"]);
+        const { assembled, exported } = yield* exportsOf(client, named());
+
+        expect(exported).toMatchObject({ first: ["a0"], second: ["a0 c0"], third: ["c0"] });
+        expect(assembled.css).toContain(".a0{display:grid}");
+        expect(assembled.css).toContain(".a0{cursor:grab}");
+
+        const server = yield* compile(["server"]);
+        const error = yield* Effect.flip(exportsOf(server, { ...named(), from: assembled.names }));
+        expect(error._tag).toBe("NamesMissing");
+      }).pipe(
+        Effect.provide(
+          table({
+            client: () => ({
+              first: Look.make({ display: "grid", cursor: "grab" }),
+              second: Look.make({ display: "grid", cursor: "grab", opacity: 0.5 }),
+              third: Look.make({ opacity: 0.5 }),
+            }),
+            server: () => ({ first: Look.make({ display: "grid" }) }),
+          }),
+        ),
+      ),
+  );
+
   it.effect("shares state rules and keeps later branches that restore a base value", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["states"]);

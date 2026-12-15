@@ -52,6 +52,7 @@ import {
   declared,
   dynamicsOf,
   held,
+  listsOf,
   print,
   sourceMap,
   type Exports,
@@ -835,7 +836,14 @@ export const assemble = (
       };
     }
 
-    const names = named.from ?? Short.assign(store, held(exports), named);
+    const names =
+      named.from ??
+      Short.assign(
+        store,
+        exports.flatMap(([, node]) => listsOf(node)),
+        named,
+      );
+
     const naming = Short.naming(names, hashed);
 
     return {
@@ -843,7 +851,7 @@ export const assemble = (
       names,
       naming,
       rename: {
-        classes: (text) => Short.classes(names, text),
+        classes: Short.classes(names),
         contract: Short.contracts(names),
         custom: (property) => Short.custom(names, store, property),
       },
