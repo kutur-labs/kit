@@ -931,10 +931,10 @@ export const make: Make =
     // default, and one with none is the row "undefined": only an optional variant has it. The
     // rows under a case have no prototype, as `Recipe.make` and a build write them, so a prop
     // that names a member of `Object.prototype` is no case, and a read is the whole lookup.
-    for (const table of tables) {
-      let at: Rows | undefined = table[1];
+    for (const [variants, rows] of tables) {
+      let at: Rows | undefined = rows;
 
-      for (const name of table[0]) {
+      for (const name of variants) {
         // SAFETY: a case is read by its text, which a property read makes of a boolean and of
         // `undefined`; under the last variant `at` is the row, and no variant is left to read
         // it by.
@@ -943,7 +943,7 @@ export const make: Make =
 
       // After the last variant a row is the classes, or nothing where a prop is no case.
       // SAFETY: what is left after every variant of the table was read is a row's text.
-      classes += (at as string | undefined) ?? fail("UnknownCase", { variants: table[0], props });
+      classes += (at as string | undefined) ?? fail("UnknownCase", { variants, props });
     }
 
     for (const prop in dynamic) {
@@ -953,7 +953,9 @@ export const make: Make =
 
       // The property and its unit, with the number between them: `--a:40%`.
       // SAFETY: `prop` is a key of `dynamic`, read off it by the loop.
-      style += (style && ";") + (dynamic[prop] as readonly [string, string]).join(`:${value}`);
+      const [property, unit] = dynamic[prop] as readonly [string, string];
+
+      style += (style && ";") + property + ":" + value + unit;
     }
 
     if (override) {

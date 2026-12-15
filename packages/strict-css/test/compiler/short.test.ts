@@ -75,6 +75,32 @@ describe("short names", () => {
       }).pipe(Effect.provide(counted)),
   );
 
+  it.effect("shares state rules and keeps later branches that restore a base value", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["states"]);
+      const { css } = yield* assemble(compiled, named(), both);
+
+      expect(css.match(/:where\(:active\)\{opacity:1\}/g)).toHaveLength(1);
+      expect(css).toMatch(/:is\(\.\w+,\.\w+\):where\(:active\)\{opacity:1\}/);
+      expect(css).not.toContain(":where(:focus-visible){opacity:.75}");
+      expect(css).toMatch(
+        /:where\(:active\)\{opacity:1\}.*:where\([^)]*focus-visible[^)]*\)\{opacity:\.25\}/,
+      );
+    }).pipe(
+      Effect.provide(
+        table({
+          states: () => ({
+            first: Look.make({
+              opacity: { rest: 0.25, [Cond.active]: { rest: 1, [Cond.focusVisible]: 0.25 } },
+            }),
+            second: Look.make({ opacity: { rest: 0.5, [Cond.active]: 1 } }),
+            same: Look.make({ opacity: { rest: 0.75, [Cond.focusVisible]: 0.75 } }),
+          }),
+        }),
+      ),
+    ),
+  );
+
   it.effect("skip a class the build may not use, and put a prefix before every key", () =>
     Effect.gen(function* () {
       const avoided = yield* exportsOf(yield* compile(["counted"]), named({ avoid: ["a0"] }));

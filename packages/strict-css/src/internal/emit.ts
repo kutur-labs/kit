@@ -314,6 +314,50 @@ const nested = (
   return out;
 };
 
+// Within one query block, a class can join an earlier declaration only after its
+// own preceding branch. Identical suffixes keep unsupported pseudo-elements apart.
+const groupRules = (compact: boolean) => {
+  const groups: Array<{ classes: Array<string>; suffix: string; declaration: string }> = [];
+  const last = new Map<string, number>();
+
+  const add = (selector: string, suffix: string, declaration: string, after: number): number => {
+    const key = JSON.stringify([suffix, declaration]);
+    const index = last.get(key);
+    const group = index === undefined || index < after ? undefined : groups[index];
+
+    if (group !== undefined && index !== undefined) {
+      group.classes.push(selector);
+
+      return index + 1;
+    }
+
+    last.set(key, groups.length);
+
+    return groups.push({ classes: [selector], suffix, declaration });
+  };
+
+  const text = () =>
+    groups
+      .map(({ classes, suffix, declaration }) => {
+        const selectors =
+          compact && classes.length > 1 && suffix.startsWith(":where(")
+            ? `:is(${classes.join(",")})${suffix}`
+            : classes.map((name) => name + suffix).join(",");
+
+        return `${selectors}{${declaration}}`;
+      })
+      .join("");
+
+  const write = (
+    selector: string,
+    suffixes: ReadonlyArray<string>,
+    declaration: string,
+    after = 0,
+  ) => suffixes.reduce((next, suffix) => add(selector, suffix, declaration, next), after);
+
+  return { write, text };
+};
+
 // Merge adjacent stops only. A later stop at the same offset can override an earlier one.
 const stopsOf = (frames: Keyframes, text: (tree: Tree) => string): string => {
   const groups: Array<{ offsets: Array<string>; body: string }> = [];
@@ -476,8 +520,8 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
 
   // A selector for each name the pseudo-element is written under: a list of them would be
   // dropped whole by an engine that reads one name and not another.
-  const selectorsOf = (atom: Atom, step: Rule): ReadonlyArray<string> => {
-    const element = `.${held("a class", nameText, naming.atom(atom.className))}${
+  const suffixesOf = (atom: Atom, step: Rule): ReadonlyArray<string> => {
+    const element = `${
       step.own.length === 0 ? "" : `:where(${selectorPart(text(step.own))})`
     }${step.around.map((around) => `:where(${selectorPart(text(around))})`).join("")}`;
 
@@ -491,16 +535,14 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
     );
   };
 
-  const isRest = (rule: Rule): boolean =>
-    rule.at.length === 0 &&
-    rule.own.length === 0 &&
-    rule.around.length === 0 &&
-    (rule.self?.length ?? 0) === 0;
+  const unconditional = (rule: Rule): boolean =>
+    rule.own.length === 0 && rule.around.length === 0 && (rule.self?.length ?? 0) === 0;
 
   const layer = (name: Atom["layer"]): string => {
-    // The values where no branch holds, first: one rule for every class that declares the same.
-    // A class's other rules all stand after it.
-    const rest = new Map<string, { declaration: string; selectors: Array<string> }>();
+    // Keep authored states explicit in Sheet.css() and dev, where tools inspect
+    // individual selectors. Short names belong to the compiled stylesheet.
+    const compact = naming !== hashed;
+    const rest = groupRules(compact);
 
     // Rules under the same queries share the queries' block, across classes. The order between
     // two classes decides nothing, and the order of one class's rules decides which branch is
@@ -512,54 +554,64 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
     const blocks: Array<{
       readonly at: ReadonlyArray<string>;
       readonly key: string;
-      body: string;
+      readonly rules: ReturnType<typeof groupRules>;
     }> = [];
 
-    for (const atom of atoms) {
-      if (atom.layer !== name) continue;
+    const blockFor = (at: ReadonlyArray<string>, key: string, from: number) => {
+      const found = blocks.findIndex((block, index) => index >= from && block.key === key);
+      const existing = blocks[found];
 
+      if (existing !== undefined) return { index: found, rules: existing.rules };
+
+      const index = beside(blocks, from, at);
+      const rules = groupRules(compact);
+
+      blocks.splice(index, 0, { at, key, rules });
+
+      return { index, rules };
+    };
+
+    const writeAtom = (atom: Atom) => {
+      const selector = "." + held("a class", nameText, naming.atom(atom.className));
+      const property = propertyOf(atom);
       let from = 0;
+      let previous: ReturnType<typeof groupRules> | undefined;
+      let after = 0;
+      let fallback: string | undefined;
 
       for (const rule of atom.rules) {
-        const declaration = declared(propertyOf(atom), text(rule.value));
-        const selectors = selectorsOf(atom, rule);
+        const declaration = declared(property, text(rule.value));
+        const suffixes = suffixesOf(atom, rule);
+        const at = rule.at.map(text);
+        const key = at.join("\n");
+        // :where() adds no specificity. The same value under a state cannot
+        // change the preceding unconditional declaration in this query.
+        const current = JSON.stringify([key, declaration]);
 
-        if (isRest(rule)) {
-          // One rule a name the pseudo-element is written under, of every class that declares
-          // the same there.
-          selectors.forEach((selector, index) => {
-            const key = `${atom.pseudo} ${index} ${declaration}`;
-            const held = rest.get(key) ?? { declaration, selectors: [] };
+        if (compact && fallback === current && (rule.self?.length ?? 0) === 0) continue;
 
-            held.selectors.push(selector);
-            rest.set(key, held);
-          });
+        fallback = unconditional(rule) ? current : undefined;
+
+        if (at.length === 0 && fallback !== undefined) {
+          rest.write(selector, suffixes, declaration);
 
           continue;
         }
 
-        const at = rule.at.map(text);
-        const key = at.join("\n");
-        const found = blocks.findIndex((block, index) => index >= from && block.key === key);
-        const body = selectors.map((selector) => `${selector}{${declaration}}`).join("");
+        const { index, rules } = blockFor(at, key, from);
 
-        if (found === -1) {
-          const place = beside(blocks, from, at);
+        if (previous !== rules) after = 0;
 
-          blocks.splice(place, 0, { at, key, body });
-          from = place;
-        } else {
-          (blocks[found] ?? { body: "" }).body += body;
-          from = found;
-        }
+        from = index;
+        previous = rules;
+
+        after = rules.write(selector, suffixes, declaration, after);
       }
-    }
+    };
 
-    return (
-      [...rest.values()]
-        .map(({ declaration, selectors }) => `${selectors.join(",")}{${declaration}}`)
-        .join("") + nested(blocks)
-    );
+    for (const atom of atoms) if (atom.layer === name) writeAtom(atom);
+
+    return rest.text() + nested(blocks.map(({ at, rules }) => ({ at, body: rules.text() })));
   };
 
   // A mark a container query names is its element's container name. The root and the limit of

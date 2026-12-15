@@ -100,13 +100,16 @@ describe("an app built as one", () => {
     expect(script).not.toMatch(/\b(?:stepped|toggle|quiet)\b =/);
   });
 
-  it("shares the same override check across modules without shadowing exports", async () => {
+  it("shares variant tables and override checks across modules without shadowing exports", async () => {
     const recipe = (name: string) => `
       import * as Part from "@kutur-kit/strict-css/Part";
       import * as Recipe from "@kutur-kit/strict-css/Recipe";
       import * as Look from "@kutur-kit/strict-css/Look";
       const part = Part.make("${name}", Part.noFacts);
-      export const c0 = Recipe.make(part, { base: Look.make({ display: "grid" }) });
+      export const c0 = Recipe.make(part, {
+        base: Look.make({ display: "grid" }),
+        variants: { compactRow: Recipe.flag(Look.make({ gap: "1rem" })) },
+      });
       export const change = Part.override(part, Look.make({ paddingBlockStart: "1rem" }));
     `;
 
@@ -119,7 +122,7 @@ describe("an app built as one", () => {
         import { c0 as second } from "./b.css.ts";
         export { href } from "virtual:strict-css";
         export const render = async () => [first, second].map(r =>
-          make(r, { override: change })[0]).join("|");
+          make(r, { props: { compactRow: true }, override: change })[0]).join("|");
       `,
     });
 
@@ -127,8 +130,9 @@ describe("an app built as one", () => {
     const code = await readFile(file, "utf8");
     const html = await (await served(file)).render();
 
-    expect(html).toMatch(/^(\w+ O\w+)\|\1$/);
+    expect(html).toMatch(/^(\w+ \w+ O\w+)\|\1$/);
     expect(code.match(/\/\^\(\?:O/g)).toHaveLength(1);
+    expect(code.match(/\[["'`]compactRow["'`]\]/g)).toHaveLength(1);
   });
 
   it("writes no rule for a look that no export holds", () => {

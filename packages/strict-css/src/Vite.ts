@@ -50,6 +50,7 @@ import {
   placeOf,
   printed,
   readNames,
+  refusing,
   sharedTheme,
   sheetMap,
   sheetOf,
@@ -78,7 +79,7 @@ import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
 import { decodeManifest, manifestName, sourceOf, styleModule } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
-import { asIs } from "./internal/serialize.ts";
+import { asIs, repeatedOf } from "./internal/serialize.ts";
 import { definitionsOf, statementsOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
@@ -284,7 +285,7 @@ const virtual = "virtual:strict-css";
 
 const devClient = "virtual:strict-css/dev";
 
-const contractPrefix = "virtual:strict-css/contract/";
+const sharedPrefix = "virtual:strict-css/shared/";
 
 const sheetPath = "@strict-css/sheet.css";
 
@@ -458,7 +459,7 @@ interface DevModule {
 }
 
 interface Built {
-  readonly contracts: ReadonlyMap<string, string>;
+  readonly shared: ReadonlyMap<string, string>;
   readonly compiled: Compiled;
   readonly assembled: Assembled;
   readonly modules: ReadonlyMap<
@@ -909,22 +910,33 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
             >();
 
             // Name each expression by its contents. Lazy chunks can then load just their
-            // contracts, and a watch rebuild never reuses a name for a different check.
-            const contracts = new Map<string, string>();
+            // own tables and checks. A watch rebuild cannot reuse a name for a different value.
+            const shared = new Map<string, string>();
 
-            const share = (text: string): string => {
-              const id = contractPrefix + createHash("sha256").update(text).digest("hex");
+            const repeated = new Map<string, string>();
 
-              contracts.set(id, `export default ${text};`);
+            const expressions = yield* hashedNames
+              ? Effect.succeed([])
+              : refusing(() =>
+                  repeatedOf(
+                    compiled.modules.map((module) => module.exports),
+                    assembled.rename,
+                  ),
+                );
 
-              return id;
-            };
+            for (const text of expressions) {
+              const id =
+                sharedPrefix + createHash("sha256").update(text).digest("base64url").slice(0, 22);
+
+              repeated.set(text, id);
+              shared.set(id, `export default ${text};`);
+            }
 
             const rename = hashedNames
               ? asIs
               : {
                   ...assembled.rename,
-                  share,
+                  share: (text: string) => repeated.get(text),
                 };
 
             for (const module of compiled.modules) {
@@ -950,7 +962,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
             return {
               compiled,
               assembled,
-              contracts,
+              shared,
               modules,
               unread,
               statements,
@@ -1232,8 +1244,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   const loadVirtual = async (id: string, server: boolean): Promise<string | undefined> => {
     if (id === `\0${devClient}`) return devClientCode(rootSheet);
 
-    if (id.startsWith(`\0${contractPrefix}`) && resolved().command === "build") {
-      return (await build(server)).contracts.get(id.slice(1));
+    if (id.startsWith(`\0${sharedPrefix}`) && resolved().command === "build") {
+      return (await build(server)).shared.get(id.slice(1));
     }
 
     if (id === `\0${virtual}`) {
@@ -1421,7 +1433,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
     resolveId(source) {
       return !inner &&
-        (source === virtual || source === devClient || source.startsWith(contractPrefix))
+        (source === virtual || source === devClient || source.startsWith(sharedPrefix))
         ? `\0${source}`
         : undefined;
     },

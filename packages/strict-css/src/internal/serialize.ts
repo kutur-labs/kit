@@ -445,12 +445,10 @@ export const classesOf: (node: Node) => ReadonlyArray<string> = Node.$match({
 export const held = (exports: Exports): ReadonlyArray<string> =>
   exports.flatMap(([, node]) => classesOf(node)).filter((name) => name !== "");
 
-/** The custom properties the recipes of some exports write a dynamic prop to. */
-export const dynamicsOf = (exports: Exports): ReadonlyArray<string> => {
-  const read: (node: Node) => ReadonlyArray<string> = Node.$match({
+const recipesOf = (exports: Exports): ReadonlyArray<Compiled> => {
+  const read: (node: Node) => ReadonlyArray<Compiled> = Node.$match({
     Look: () => [],
-    Recipe: ({ compiled: [, , , , dynamic] }) =>
-      Object.values(dynamic ?? {}).map(([property]) => property),
+    Recipe: ({ compiled }) => [compiled],
     Override: () => [],
     Plain: () => [],
     Undefined: () => [],
@@ -463,14 +461,20 @@ export const dynamicsOf = (exports: Exports): ReadonlyArray<string> => {
   return exports.flatMap(([, node]) => read(node));
 };
 
+/** The custom properties the recipes of some exports write a dynamic prop to. */
+export const dynamicsOf = (exports: Exports): ReadonlyArray<string> =>
+  recipesOf(exports).flatMap(([, , , , dynamic]) =>
+    Object.values(dynamic ?? {}).map(([property]) => property),
+  );
+
 /** How a build writes what it names. Hashed names write each as it is. */
 export interface Rename {
   /** Classes with a space between, and before them in a recipe's row. */
   readonly classes: (text: string) => string;
   /** The expression a caller's whole override must match. */
   readonly contract: (allowed: RegExp) => string;
-  /** In a Vite build, the module that exports one contract expression. */
-  readonly share?: (expression: string) => string;
+  /** In a Vite build, a reference to a shared expression. */
+  readonly share?: (expression: string) => string | undefined;
   /** The custom property a dynamic prop is written to. */
   readonly custom: (property: string) => string;
 }
@@ -528,16 +532,20 @@ const recipeText = (
   [base, allowed, defaults, tables, dynamic, states, writes]: Compiled,
   rename: Rename,
 ): string => {
+  const shared = (text: string) => rename.share?.(text) ?? text;
+
   const written: Array<string | undefined> = [
     JSON.stringify(rename.classes(base)),
-    rename.contract(allowed),
+    shared(rename.contract(allowed)),
     Object.keys(defaults).length === 0
       ? undefined
       : members(Object.entries(defaults).map(([name, value]) => [name, JSON.stringify(value)])),
     tables.length === 0
       ? undefined
       : `[${tables
-          .map(([variants, rows]) => `[${JSON.stringify(variants)}, ${rowsText(rows, rename)}]`)
+          .map(([variants, rows]) =>
+            shared(`[${JSON.stringify(variants)}, ${rowsText(rows, rename)}]`),
+          )
           .join(", ")}]`,
     dynamic === undefined
       ? undefined
@@ -547,13 +555,38 @@ const recipeText = (
             JSON.stringify([rename.custom(property), unit]),
           ]),
         ),
-    states === undefined ? undefined : String(states),
-    writes === undefined ? undefined : String(writes),
+    states === undefined ? undefined : shared(String(states)),
+    writes === undefined ? undefined : shared(String(writes)),
   ];
 
   while (written.at(-1) === undefined) written.pop();
 
   return `[${written.map((member) => member ?? "undefined").join(", ")}]`;
+};
+
+/** Tables and checks worth extracting from the compiled recipes. */
+export const repeatedOf = (
+  modules: ReadonlyArray<Exports>,
+  rename: Rename,
+): ReadonlySet<string> => {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+
+  const share = (text: string): string => {
+    if (text !== "/^$/" && seen.has(text)) repeated.add(text);
+
+    seen.add(text);
+
+    return text;
+  };
+
+  const counting = { ...rename, share };
+
+  for (const exports of modules) {
+    for (const recipe of recipesOf(exports)) recipeText(recipe, counting);
+  }
+
+  return repeated;
 };
 
 // Whether an export is written `export const name = …`, so that a later export can name it.
@@ -686,9 +719,9 @@ export interface Printed {
   readonly map: string;
 }
 
-// A Vite build can import the same expression from several modules. Contracts use
+// A Vite build can import the same expression from several modules. The checks use
 // neither the global nor the sticky flag, so checking one never advances the next.
-const moduleContracts = (rename: Rename, taken: ReadonlySet<string>) => {
+const moduleBindings = (rename: Rename, taken: ReadonlySet<string>) => {
   const share = rename.share;
 
   if (share === undefined) return { rename, lines: () => [] };
@@ -696,12 +729,12 @@ const moduleContracts = (rename: Rename, taken: ReadonlySet<string>) => {
   const imports = new Map<string, string>();
   let next = 0;
 
-  const contract = (allowed: RegExp): string => {
-    const text = rename.contract(allowed);
+  const binding = (text: string): string => {
+    const id = share(text);
 
-    if (text === "/^$/") return text;
+    if (id === undefined) return text;
 
-    const known = imports.get(text);
+    const known = imports.get(id);
 
     if (known !== undefined) return known;
 
@@ -709,15 +742,15 @@ const moduleContracts = (rename: Rename, taken: ReadonlySet<string>) => {
 
     const local = `c${next++}`;
 
-    imports.set(text, local);
+    imports.set(id, local);
 
     return local;
   };
 
   const lines = () =>
-    [...imports].map(([text, local]) => `import ${local} from ${JSON.stringify(share(text))};`);
+    [...imports].map(([id, local]) => `import ${local} from ${JSON.stringify(id)};`);
 
-  return { rename: { ...rename, contract }, lines };
+  return { rename: { ...rename, share: binding }, lines };
 };
 
 /**
@@ -744,10 +777,10 @@ export const print = (
     (name) => !taken.has(name),
   );
 
-  const contracts = moduleContracts(rename, taken);
+  const bindings = moduleBindings(rename, taken);
 
   const written = exports.map(([name, node], index) => {
-    const value = literal(node, contracts.rename, whole ?? "f");
+    const value = literal(node, bindings.rename, whole ?? "f");
 
     if (name === "default") return `export default ${value};`;
 
@@ -758,7 +791,7 @@ export const print = (
 
   // Imported first, and only by a module that holds a look or a recipe.
   const frozen = written.some((line) => line.includes(`${whole}(`));
-  const imports = frozen ? [wholly(whole ?? "f"), ...contracts.lines()] : [];
+  const imports = frozen ? [wholly(whole ?? "f"), ...bindings.lines()] : [];
   const lines = [...imports, ...written];
 
   const marks = [

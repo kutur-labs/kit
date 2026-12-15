@@ -907,18 +907,23 @@ export const sheetMap = (
 ): string => {
   const marks: Array<readonly [number, Position]> = [];
 
+  const positions = new Map<string, Position>();
+
   for (const [className, position] of origins(compiled)) {
-    if (!assembled.store.atoms.has(className)) continue;
+    if (assembled.store.atoms.has(className))
+      positions.set(assembled.naming.atom(className), position);
+  }
 
-    const selector = new RegExp(String.raw`\.${assembled.naming.atom(className)}(?![\w-])`, "g");
+  for (const match of css.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) {
+    const position = positions.get(match[1] ?? "");
 
-    for (const found of css.matchAll(selector)) marks.push([found.index, position]);
+    if (position !== undefined) marks.push([match.index, position]);
   }
 
   return sourceMap(
     file,
     compiled.modules.map((module) => ({ name: sourceName(module.id), content: module.source })),
-    [marks.sort(([a], [b]) => a - b)],
+    [marks],
   );
 };
 
