@@ -126,8 +126,8 @@ export interface Var<
 // What tells a token group from another of its label in the types (`Group.Identity`): what made
 // it, its tokens and the types of their defaults, a token a default reads by its key and its own
 // group's identity. The build's id holds the defaults as written, so two groups whose defaults
-// are of one type and differ in value where the type holds no value (two calls of `Css.mix` of
-// other shares) are one group here and two in the build: `Untold` names them.
+// are of one type and differ in value where the type holds no value (two calculations of
+// different lengths) are one group here and two in the build: `Untold` names them.
 type IdentityOf<D, M extends Made> = {
   readonly [N in keyof D | "~made"]: N extends keyof D ? Spelling<D[N]> : M;
 };
@@ -864,7 +864,7 @@ type CheckedTheme<V, T> =
                       : PointerThemed<V[N], T[N]> extends true
                         ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
                         : Themed<N & string, V[N], T[N]>
-                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, GroupIdentity<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, GroupIdentity<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token${[Untold<GroupIdentity<V>>] extends [never] ? "" : ". The types read a token of another group of this label as this group's where the defaults differ only in a value Css made (Css.mix holds no arguments in its type): if the token read is another group's, give that group another label"}`>
+                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, GroupIdentity<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, GroupIdentity<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token${[Untold<GroupIdentity<V>>] extends [never] ? "" : ". The types read a token of another group of this label as this group's where the defaults differ only in a value Css made (some constructors omit arguments from their types): if the token read is another group's, give that group another label"}`>
                 : Wrong<`"${N & string}" is not a token of this group`>;
           };
 

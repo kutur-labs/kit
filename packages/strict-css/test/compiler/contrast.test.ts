@@ -66,6 +66,135 @@ const page = () => ({
   ground: Surface.ground("checkGround", { fill: "#ffffff", ink: "#171717" }),
 });
 
+describe("visible edges and SVG paint", () => {
+  it.effect("holds visible borders and icon paints to 3:1 independently of text", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/marks.css.ts": () => ({
+          edge: Look.make({ borderStyle: "solid", borderColor: "#aaaaaa", color: "#000000" }),
+          icon: Look.make({ fill: "#aaaaaa" }),
+          line: Look.make({ stroke: "#aaaaaa" }),
+          hidden: Look.make({ borderWidth: 0, borderStyle: "solid", borderColor: "#aaaaaa" }),
+          clear: Look.make({ borderStyle: "solid", borderColor: "transparent" }),
+          translucent: Look.make({ stroke: "#00000020" }),
+          good: Look.make({ borderStyle: "solid", borderColor: "#949494" }),
+        }),
+      });
+
+      expect(failures).toHaveLength(4);
+      expect(failures).toContainEqual(expect.stringContaining("translucent"));
+      expect(failures).toContainEqual(expect.stringContaining("borderBlockStartColor"));
+      expect(failures).toContainEqual(expect.stringContaining("fill #aaa"));
+      expect(failures).toContainEqual(expect.stringContaining("stroke #aaa"));
+
+      for (const failure of failures) expect(failure).toContain("needs 3:1");
+    }),
+  );
+});
+
+describe("decorations", () => {
+  it.effect("exempts only the marked paint, keeping text checks", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/line.css.ts": () => ({
+          line: Contrast.decorative(Look.make({ stroke: "#eeeeee" }), {
+            because: "the caption identifies the section",
+          }),
+          label: Contrast.decorative(Look.make({ stroke: "#eeeeee", color: "#bbbbbb" }), {
+            because: "the caption identifies the section",
+          }),
+        }),
+      });
+
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain("label, light scheme, at rest");
+      expect(failures[0]).toContain("text color #bbb");
+      expect(failures[0]).not.toContain("stroke");
+    }),
+  );
+
+  it.effect("checks a recipe's focus ring when a variant moves it off screen", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/panel.css.ts": () => ({
+          panel: Recipe.make(Part.make("panel", Part.noFacts), {
+            base: Focus.ring({ color: "#000000", width: "2px", gap: "2px" }),
+            variants: { away: Recipe.flag(Look.make({ marginInlineStart: "-200px" })) },
+          }),
+        }),
+      });
+
+      expect(failures[0]).toContain("moved off the page by marginInlineStart");
+    }),
+  );
+});
+
+describe("inherited contrast", () => {
+  it.effect("combines partial themes on successive ancestors", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/themes.css.ts": () => {
+          const tone = Token.vars("tone", { fg: "#000000", bg: "#ffffff" });
+
+          return {
+            card: Surface.own({ label: "card", fill: tone.bg, ink: tone.fg }),
+            outer: Token.theme(tone, { fg: "#737373" }),
+            inner: Token.theme(tone, { bg: "#787878" }),
+          };
+        },
+      });
+
+      expect(failures[0]).toContain("1.07:1");
+    }),
+  );
+
+  it.effect("inherits a theme's computed ink across a palette change", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/themes.css.ts": () => {
+          const tone = Token.vars("tone", { fg: "#000000", other: "#010101", bg: "#ffffff" });
+          const alias = Token.vars("alias", { ink: tone.other });
+
+          return {
+            card: Surface.own({ label: "card", fill: tone.bg, ink: alias.ink }),
+            outer: Token.theme(alias, { ink: tone.fg }),
+            inverse: Token.theme(tone, { fg: "#ffffff", other: "#fefefe", bg: "#000000" }),
+          };
+        },
+      });
+
+      expect(failures[0]).toContain("1.00:1");
+    }),
+  );
+
+  it.effect("checks a recipe's focus outline against the page in each variant", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/control.css.ts": () => ({
+          control: Recipe.make(Part.make("control", Part.noFacts), {
+            base: Look.empty,
+            variants: {
+              tone: {
+                dark: Focus.ring({ color: "#000000", width: "2px", gap: "2px" }),
+                pale: Focus.ring({ color: "#eeeeee", width: "2px", gap: "2px" }),
+              },
+            },
+          }),
+        }),
+      });
+
+      expect(failures[0]).toContain('tone: "pale"');
+      expect(failures[0]).toContain("focus outline color");
+    }),
+  );
+});
+
 describe("text on its own fill (SC112 LowContrast)", () => {
   it.effect("is refused at 4.47:1 and taken at 4.54:1, with no rounding of the ratio", () =>
     Effect.gen(function* () {
@@ -1250,33 +1379,21 @@ describe("a token group's id, from its definition", () => {
     }),
   );
 
-  // No theme parts two groups of Token.consts: written alike, they draw alike wherever read.
-  it.effect("refuses a group of Token.consts written as another, whatever its label (SC124)", () =>
+  it.effect("allows equal constants under distinct labels and refuses a duplicate label", () =>
     Effect.gen(function* () {
-      const found = yield* failed({
-        "/app/a.css.ts": () => ({ ink: Token.consts("ink", { fg: "#171717", bg: "#ffffff" }) }),
-        "/app/b.css.ts": () => ({ paint: Token.consts("paint", { bg: "#ffffff", fg: "#171717" }) }),
-      });
-
-      expect(printed(found)).toBe(
-        "SC124 DuplicateGroup: The token groups ink in a.css.ts and paint in b.css.ts are written alike: the same constructor, tokens and defaults, and a group made by Token.consts takes no theme that could part them. Keep one, and import it where the other is read.",
-      );
-      expect(found.file).toBe(here);
-    }),
-  );
-
-  it.effect("refuses one place that makes a group of Token.consts under two labels", () =>
-    Effect.gen(function* () {
-      const space = (label: "wide" | "roomy") => Token.consts(label, { gap: "1rem" });
+      expect(
+        yield* said({
+          "/app/a.css.ts": () => ({ radius: Token.consts("radius", { sm: "4px" }) }),
+          "/app/b.css.ts": () => ({ space: Token.consts("space", { sm: "4px" }) }),
+        }),
+      ).toEqual([]);
 
       const found = yield* failed({
-        "/app/a.css.ts": () => ({ wide: space("wide") }),
-        "/app/b.css.ts": () => ({ roomy: space("roomy") }),
+        "/app/a.css.ts": () => ({ radius: Token.consts("radius", { sm: "4px" }) }),
+        "/app/b.css.ts": () => ({ radius: Token.consts("radius", { sm: "4px" }) }),
       });
 
-      expect(printed(found)).toMatch(
-        /^SC124 DuplicateGroup: roomy in b\.css\.ts and wide in a\.css\.ts are one token group, made at \S*contrast\.test\.ts:\d+ under two labels, and a group made by Token\.consts takes no theme that could part them\. Make it once, under one label, and import it where the other is read\.$/,
-      );
+      expect(printed(found)).toContain("SC124 DuplicateGroup");
     }),
   );
 

@@ -8,7 +8,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Preferences } from "../app/preferences.ts";
-import { container, eventually, focusByKeyboard, ringOf, heightOf } from "./page.ts";
+import { container, eventually, focusByKeyboard, ringOf, heightOf, media } from "./page.ts";
 
 const mounted = Effect.gen(function* () {
   const root = yield* container();
@@ -82,9 +82,14 @@ it.live("moves with the keys, and shows the ring on the thumb while its input ha
   Effect.gen(function* () {
     yield* mounted;
 
-    expect(ringOf(thumb())).toBeUndefined();
+    expect(ringOf(thumb(), "thumb")).toBeUndefined();
     yield* focusByKeyboard(volume());
-    expect(ringOf(thumb())).toBe("outside");
+    expect(ringOf(thumb(), "thumb")).toBe("outside");
+
+    if (!media.forcedColors) {
+      expect(getComputedStyle(thumb()).boxShadow).toContain("rgb(255, 255, 255)");
+    }
+
     yield* Effect.promise(() => userEvent.keyboard("{ArrowRight}"));
     yield* eventually(() => volume().getAttribute("aria-valuenow"), "41");
     yield* Effect.promise(() => userEvent.keyboard("{End}"));

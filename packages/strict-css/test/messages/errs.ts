@@ -175,7 +175,7 @@ Cond.within(Cond.mark("row"), "[data-open]");
 // expect: "color": ":focus-visible" and ":hover&@hover" can both hold and neither says more: say what is drawn where both hold, by nesting one in the other: { ":focus-visible": { rest: a, ":hover&@hover": b }, ":hover&@hover": c }
 Look.make({ color: { rest: "#000", [focused]: "#111", [hover]: "#222" } });
 
-// expect: can both hold and their values are composed
+// expect: can both hold and neither says more
 Look.make({
   color: {
     rest: palette.bg,
@@ -765,17 +765,12 @@ Look.merge(Token.theme(tone, { base: "#111111" }), Token.theme(otherTone, { base
 // expect: these keys theme two token groups that share a label: the types key a theme by its group's label and the build by the group, so give one of the two groups another label
 Look.replace(Token.theme(tone, { base: "#111111" }), Token.theme(otherTone, { base: "#222222" }));
 
-// Two groups of one label whose defaults differ only in a value Css made: one identity to the
-// types, which cannot say whether a merge of a theme of each is of one group or of two.
 const twinOne = Token.vars("errsTwin", { mixed: Css.mix("#000000", 40, "#ffffff") });
 
 const twinTwo = Token.vars("errsTwin", { mixed: Css.mix("#000000", 60, "#ffffff") });
 
-// expect: both looks theme these keys: of one token group, Look.replace says which theme is drawn; of two groups of one label whose defaults the types cannot tell apart (a value Css made, as Css.mix, holds no arguments in its type), give one of the two another label
+// expect: these keys theme two token groups that share a label
 Look.merge(Token.theme(twinOne, { mixed: "#111111" }), Token.theme(twinTwo, { mixed: "#222222" }));
-
-// expect: "mixed" reads itself: a token's value in a subtree does not read the token. The types read a token of another group of this label as this group's where the defaults differ only in a value Css made (Css.mix holds no arguments in its type): if the token read is another group's, give that group another label
-Token.theme(twinOne, { mixed: twinTwo.mixed });
 
 // A contract that lists `tone`, and a theme or a read of another group of that label (round
 // tokens2: the types passed both by the label).

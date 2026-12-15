@@ -1,4 +1,5 @@
 // A style module: the zone of a FileDrop. A well with a dashed edge that centres what it holds.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -31,7 +32,7 @@ export const root = Recipe.make(parts.root, {
       paddingInline: space.x6,
       borderWidth: device.hair,
       borderStyle: "dashed",
-      borderColor: color.borderStrong,
+      borderColor: color.fgMuted,
       fontSize: textSize.md,
       fontWeight: type.quiet,
       lineHeight: font.lineMd,
@@ -58,6 +59,11 @@ export const root = Recipe.make(parts.root, {
     // The edge takes the ring's color under files, unless the zone is off: then it fades to a
     // hairline.
     lit: { when: { over: true, disabled: false }, look: Look.make({ borderColor: color.ring }) },
-    faded: { when: { disabled: true }, look: Look.make({ borderColor: color.border }) },
+    faded: {
+      when: { disabled: true },
+      look: Contrast.decorative(Look.make({ borderColor: color.border }), {
+        because: "the disabled zone accepts no files",
+      }),
+    },
   },
 });

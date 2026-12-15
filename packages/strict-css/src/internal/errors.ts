@@ -636,12 +636,7 @@ export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
   }
 }
 
-/**
- * A token group written as another is at two places of one package: under one label, where the
- * two are one group and a theme of either sets both; or, for a group no theme sets
- * (`Token.consts`, `Surface.ground`), under any label, and at one place under two labels. One of
- * the two is imported where both are read.
- */
+/** Two definitions of one group in a package. Only grounds ignore the label. */
 export class DuplicateGroup extends Data.TaggedError("DuplicateGroup")<
   Placed & {
     /** The one written later, by its label and file: where the refusal is placed. */

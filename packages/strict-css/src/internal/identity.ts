@@ -27,7 +27,7 @@ export type Alike<I, J> = unknown extends I
 
 /**
  * The tokens of an identity whose default's type holds no value: a value a constructor made, as
- * `Css.mix` or `Css.rgb`, which two groups may write with other arguments. `Css.lightDark` holds
+ * `Css.plus` or `Css.minus`, which two groups may write with other arguments. `Css.lightDark` holds
  * its two values in its type, `Css.system` its name, and a token its group's identity. Two groups of one label
  * whose identities agree and hold such a token may be two groups to the build.
  *
@@ -52,11 +52,13 @@ type HiddenLeaf<L> = L extends string | number
     ? [Untold<J>] extends [never]
       ? false
       : true
-    : L extends { readonly "~written": readonly [infer A, infer B] }
-      ? HiddenLeaf<Leaves<A>> | HiddenLeaf<Leaves<B>>
-      : L extends { readonly "~System": string }
-        ? false
-        : true;
+    : L extends { readonly "~colorArguments": infer Args extends ReadonlyArray<unknown> }
+      ? HiddenLeaf<Args[number]>
+      : L extends { readonly "~written": readonly [infer A, infer B] }
+        ? HiddenLeaf<Leaves<A>> | HiddenLeaf<Leaves<B>>
+        : L extends { readonly "~System": string }
+          ? false
+          : true;
 
 /**
  * The groups of `Gs` (a contract's listed groups, a union) of the label `X`.

@@ -18,7 +18,7 @@ import {
   type ToastItem,
 } from "../src/components/toast.ts";
 import { did, drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withAttribute, withText } from "./html.ts";
+import { properties, valueOf, valuesWhen, withAttribute, withText } from "./html.ts";
 import { Notices } from "./usage/toast.ts";
 
 const saved: ToastItem = {
@@ -94,6 +94,7 @@ describe("Toast", () => {
       const limited = yield* rootOf({ ...saved, limited: true });
 
       expect(valueOf(starting, "opacity")).toBe("0");
+      expect(valuesWhen(starting, "opacity", ":focus-visible")).toEqual(["1"]);
       expect(valueOf(starting, "translate")).not.toBe(valueOf(resting, "translate"));
       expect(valueOf(starting, "translate")).toContain("100%");
       expect(valueOf(limited, "opacity")).toBe("0");

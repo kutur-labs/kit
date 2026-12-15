@@ -14,6 +14,7 @@
   "files": [
     "src",
     "dist",
+    "reference.md",
     "client.d.ts"
   ],
   "type": "module",

@@ -11,6 +11,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import { describe, expect, it } from "vitest";
 
+import { thumb } from "../src/components/slider.css.ts";
 import { focus, themes } from "../src/design/looks.css.ts";
 
 // What a style module of the components exports: a recipe, a look, a contract, an override, or
@@ -63,6 +64,14 @@ const takesShadow = (contract: Part.Any) => {
 describe("a focus ring", () => {
   const ringed = recipes.filter(({ recipe }) => Sheet.css(recipe).includes(ringColor));
 
+  it("draws the thumb ring and halo over both the track and the selected range", () => {
+    const css = Sheet.css(thumb);
+
+    expect(css).toContain(":where(:has(:focus-visible)){outline-color:#000}");
+    expect(css).toContain(":where(:has(:focus-visible)){box-shadow:0 0 0 2px #fff,");
+    expect(takesShadow(contractOf(thumb))).toBe(false);
+  });
+
   it("is an outline in the focus color, drawn under :focus-visible", () => {
     expect(ringColor).toMatch(/^outline-color:var\(--\w+/);
     expect(Sheet.css(focus.ring)).toMatch(/:focus-visible\)\{outline-color:var\(--\w+/);
@@ -83,7 +92,6 @@ describe("a focus ring", () => {
         "select.css.ts: item",
         "menu.css.ts: item",
         "combobox.css.ts: inputGroup",
-        "slider.css.ts: thumb",
         "tabs.css.ts: tab",
         "input.css.ts: input",
       ]),

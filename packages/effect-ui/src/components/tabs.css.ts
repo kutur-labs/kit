@@ -1,4 +1,5 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 // A style module: everything Tabs's five elements can be drawn with, a recipe each.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
@@ -141,18 +142,21 @@ export const list = Recipe.make(parts.list, {
     variant: Recipe.like(variant, {
       // The well of a ToggleGroup, laid out as the list is.
       segment: Look.replace(segments.well, Look.make({ display: "flex", flexShrink: 1 })),
-      line: Look.make({
-        gap: space.x1,
-        paddingBlockStart: 0,
-        paddingBlockEnd: below,
-        paddingInline: 0,
-        borderColor: Forced.as(color.border, "GrayText"),
-        borderStyle: "solid",
-        borderBlockStartWidth: 0,
-        borderBlockEndWidth: "1px",
-        borderInlineStartWidth: 0,
-        borderInlineEndWidth: 0,
-      }),
+      line: Contrast.decorative(
+        Look.make({
+          gap: space.x1,
+          paddingBlockStart: 0,
+          paddingBlockEnd: below,
+          paddingInline: 0,
+          borderColor: Forced.as(color.border, "GrayText"),
+          borderStyle: "solid",
+          borderBlockStartWidth: 0,
+          borderBlockEndWidth: "1px",
+          borderInlineStartWidth: 0,
+          borderInlineEndWidth: 0,
+        }),
+        { because: "the hairline separates the tab list from the panel" },
+      ),
     }),
     orientation: Recipe.like(orientation, {
       horizontal: Look.empty,
@@ -346,7 +350,7 @@ export const panel = Recipe.make(parts.panel, {
   base: Look.merge(
     focus.ring,
     // The panel fades in as it shows.
-    Focus.shown({ opacity: { [starting]: 0 } }),
+    Focus.shown({ opacity: { [Cond.and(starting, Cond.not(Cond.focusVisible))]: 0 } }),
     Look.make({
       minInlineSize: 0,
       overflowWrap: "break-word",

@@ -2,7 +2,7 @@
 // element the build can draw puts its text on: every exported look, and every row of every
 // recipe, compounds among them. For each it takes every cell of the conditions its colors read
 // that `cond.ts` does not prove never holds, the app's schemes unless the row pins `colorScheme`,
-// every theme of a token it reads and does not set (jointly, a theme look at a time), and, where
+// the combinations of themes its tokens can inherit, and, where
 // its own fill lets what is under it show, every surface it may lie on. Each pair of ink and
 // fill is held to WCAG 2.2's ratio at the worst 8-bit rounding (`color.ts`).
 //
@@ -45,6 +45,7 @@ import {
 import { authorFrame } from "./frames.ts";
 import { shownToken } from "./group-id.ts";
 import { lookIn, overrideIn, placedAs, stackOf } from "./look.ts";
+import { markPaints } from "./paint.ts";
 import { keyOfPart } from "./part.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
@@ -106,6 +107,10 @@ export interface Drawable {
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
 const keysRead = new Set([
+  ...markPaints.keys(),
+  "fillOpacity",
+  "strokeOpacity",
+  ...Array.from(markPaints.values()).flat(),
   "color",
   "WebkitTextFillColor",
   "backgroundColor",
@@ -140,9 +145,11 @@ const keysRead = new Set([
   "contrast",
   "on",
   "surface",
-  // How an element shows its focus, and what Focus.shown writes, read in each cell of focus
-  // where the element keeps the browser's ring (SC122). A recipe's own ring is not read in its
-  // rows yet: its outline keys are not kept here (keys/SPEC.md, "Found, not closed").
+  "outlineStyle",
+  "outlineColor",
+  "outlineWidth",
+  "outlineOffset",
+  "halo",
   "focus",
   "clipPath",
   "maskImage",
@@ -763,6 +770,8 @@ const pieceText = (scope: Scope, piece: Tree[number], depth: number): string => 
 
 /** A value as CSS text with every token put in, or `Unresolvable`. */
 export function resolved(scope: Scope, tree: Tree, depth = 0): string {
+  if (tree === unresolvedTheme)
+    return unresolvable("an inherited theme whose token references cannot be resolved");
   const cache = resolvedIn.get(scope) ?? new Map<Tree, string | Unresolvable>();
   const known = cache.get(tree);
 
@@ -1289,26 +1298,106 @@ export const sharedTheme = (refusals: ReadonlyArray<object>): string | undefined
     : `${most[1]} of the ${refusals.length} refusals fail under the theme of ${most[0]}: each reads a color that theme sets, so look at its colors first.`;
 };
 
+// A declaration on an ancestor inherits the computed value of var(). Substitute the
+// references together, before a descendant can change the palette they read.
+const inherited = (app: App, cell: Cell, outer: Choice, inner: Choice): Choice => {
+  const tokens = new Map([...outer.tokens, ...inner.tokens]);
+  let depth = 0;
+
+  const scope: Scope = {
+    store: app.store,
+    cell,
+    own: new Map(),
+    env: (id) => {
+      const found = tokens.get(id);
+
+      if (found !== undefined) depth = Math.max(depth, inheritedDepth.get(found) ?? 0);
+
+      return found;
+    },
+  };
+
+  const computed = new Map(tokens);
+
+  for (const [id, tree] of inner.tokens) {
+    if (!tree.some((piece) => !Predicate.isString(piece) && Ref.$is("Var")(piece))) continue;
+
+    depth = 0;
+    const value = attempt(() => resolved(scope, tree));
+
+    // Two themes can feed a calculation back into itself on successive ancestors.
+    // Apply the same depth limit as resolved() and refuse an unbounded expansion.
+    if (value instanceof Unresolvable || depth >= 32 || value.length > 32768) {
+      computed.set(id, unresolvedTheme);
+    } else {
+      const captured = [value];
+      inheritedDepth.set(captured, depth + 1);
+      computed.set(id, captured);
+    }
+  }
+
+  return { tokens: computed, said: outer.said + inner.said };
+};
+
+const unresolvedTheme: Tree = [];
+
+const inheritedDepth = new WeakMap<Tree, number>();
+
+// A nearer theme replaces only the tokens it sets. Visit each distinct set of inherited
+// values once, even when several orders of nesting give the same result.
+const themeCache = new WeakMap<App, Map<string, ReadonlyArray<Choice>>>();
+
 export const choicesOf = (
   app: App,
   groups: ReadonlyArray<string>,
   cell: Cell,
   read: ReadonlySet<string>,
-): ReadonlyArray<Choice> =>
-  groups.reduce<ReadonlyArray<Choice>>(
-    (out, group) => {
-      const themes = themesRead(app, group, read);
+): ReadonlyArray<Choice> => {
+  const cache = themeCache.get(app) ?? new Map<string, ReadonlyArray<Choice>>();
+  const key = JSON.stringify([groups, [...read].sort(), [...cell].filter(isPageLiteral).sort()]);
+  const knownChoices = cache.get(key);
 
-      return out.flatMap((choice) => [
-        // The default of every token of the group.
-        choice,
-        ...themes.flatMap(([fields, theme]) =>
-          withTheme(choice, fields, cell, themeSaid(group, theme.at)),
-        ),
-      ]);
-    },
-    [{ tokens: new Map(), said: "" }],
+  if (knownChoices !== undefined) return knownChoices;
+
+  const choices = nestedThemes(app, groups, cell, read);
+
+  cache.set(key, choices);
+  themeCache.set(app, cache);
+
+  return choices;
+};
+
+const nestedThemes = (
+  app: App,
+  groups: ReadonlyArray<string>,
+  cell: Cell,
+  read: ReadonlySet<string>,
+): ReadonlyArray<Choice> => {
+  const emptyChoice: Choice = { tokens: new Map(), said: "" };
+
+  const themes = groups.flatMap((group) =>
+    themesRead(app, group, read).flatMap(([fields, theme]) =>
+      withTheme(emptyChoice, fields, cell, themeSaid(group, theme.at)),
+    ),
   );
+
+  const choices = [emptyChoice];
+  const seen = new Set(["[]"]);
+
+  for (const outer of choices) {
+    for (const inner of themes) {
+      const choice = inherited(app, cell, outer, inner);
+      const key = JSON.stringify([...choice.tokens].sort(([a], [b]) => a.localeCompare(b)));
+
+      if (seen.has(key)) continue;
+
+      seen.add(key);
+      choices.push(choice);
+    }
+  }
+
+  return choices;
+};
 
 // The option as a refusal names it.
 const optionText = (schemes: Schemes): string => `the option schemes is ${JSON.stringify(schemes)}`;
@@ -1455,6 +1544,7 @@ interface Verdicts {
 
 /** What one row draws a pair with: its fields, the tokens they read and the cells they hold in. */
 interface RowRead {
+  readonly mark: string | undefined;
   readonly app: App;
   readonly row: Row;
   readonly pseudo: string;
@@ -1981,6 +2071,12 @@ const readTimeline = (row: Row, verdicts: Verdicts): void => {
   });
 };
 
+const readMarks = (app: App, row: Row, verdicts: Verdicts): void => {
+  for (const [id, slot] of row.slots) {
+    if (markPaints.has(id) && slot.decorative !== true) readRow(app, row, "", verdicts, id);
+  }
+};
+
 const readElement = (app: App, element: Drawable): Verdicts => {
   const verdicts: Verdicts = { low: [], unknown: [], unstated: [], unseen: [] };
 
@@ -1998,7 +2094,9 @@ const readElement = (app: App, element: Drawable): Verdicts => {
     for (const pseudo of textPseudos(row)) readRow(app, row, pseudo, verdicts);
   }
 
-  for (const row of element.rows) readRing(app, row, verdicts);
+  for (const row of element.rowsOf(ringKey)) readRing(app, row, verdicts);
+
+  for (const row of element.rows) readMarks(app, row, verdicts);
 
   for (const row of element.rows) readPositioned(app, row, verdicts);
 
@@ -2067,14 +2165,24 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
     ),
   );
 
+  // Text and sizing tokens do not set the ring's color. Only an inside or gapless
+  // ring also has to contrast with the element's own fill.
+  const againstFill =
+    facet === "inside" ||
+    valuesOf(fieldAt("outlineOffset")).some((tree) => lengthOf(shownOf(tree)) === 0);
+
+  const colorsRead = fieldsOf([
+    color,
+    fieldAt("halo"),
+    againstFill ? fieldAt("backgroundColor") : undefined,
+  ]);
+
   const fields = fieldsOf(
     [
       ...outlineKeys,
       "halo",
       "backgroundColor",
       "colorScheme",
-      "color",
-      "WebkitTextFillColor",
       "clipPath",
       "maskImage",
       "contrast",
@@ -2083,13 +2191,14 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
     ].map(fieldAt),
   );
 
-  const tokens = tokensIn(app, treesOf(fields), own);
+  const tokens = tokensIn(app, treesOf(colorsRead), own);
+  const conditions = tokensIn(app, treesOf(fields), own);
 
   const atoms = [
     ...new Set(
       [
         ...fields.flatMap((field) => field.branches.flatMap((branch) => branch.lits)),
-        ...literalsOf(app, tokens),
+        ...literalsOf(app, conditions),
         ":focus-visible",
       ].map(atomOf),
     ),
@@ -2531,6 +2640,25 @@ const hidingKeys = [
   "marginBlockStart",
 ];
 
+// A recipe variant can move a ring without changing any of the text colors.
+const ringKeys = new Set([
+  ...outlineKeys,
+  ...hidingKeys,
+  ...animationKeys,
+  "focus",
+  "halo",
+  "on",
+  "backgroundColor",
+  "colorScheme",
+  "clipPath",
+  "maskImage",
+  "contrast",
+  "offsetPath",
+  "rotate",
+]);
+
+const ringKey = (id: string): boolean => ringKeys.has(id) || id.startsWith("--");
+
 // What a length is in CSS pixels where the build can read it, with a length of the viewport or
 // a container read as 20px a unit (a window 2000px wide), and a percentage as `share` px a unit:
 // 20 for an inset or a margin, of the box the element is placed in, and 1 for a translate, of the
@@ -2553,8 +2681,7 @@ const moved =
 // toward its end (1), or by an amount the build cannot read: out of sight on a page that does not
 // scroll there.
 const farOff = (text: string | undefined, toward: -1 | 1, share: number): boolean =>
-  (text ?? "")
-    .split(/\s+(?![^(]*\))/)
+  items(text ?? "", " ")
     .filter((each) => each !== "" && each !== "auto")
     .some((each) => {
       const at = evaluate(each, moved(share));
@@ -2572,8 +2699,7 @@ const windowed: Units = (unit) =>
 // build cannot read: past the window, where scrolling never brings it (round c3 F9: a ring at
 // 200vh drew no pixel in Chromium, Firefox and WebKit).
 const pastWindow = (text: string | undefined): boolean =>
-  (text ?? "")
-    .split(/\s+(?![^(]*\))/)
+  items(text ?? "", " ")
     .filter((each) => each !== "" && each !== "auto")
     .some((each) => {
       const at = evaluate(each, windowed);
@@ -2682,7 +2808,7 @@ const placedAway = (say: (id: string) => string | undefined): string | undefined
     ) ??
     ["insetInlineEnd", "insetBlockEnd"].find((id) => farOff(say(id), 1, 1)) ??
     ["insetInline", "insetBlock", "marginInline", "marginBlock"].find((id) =>
-      farOff(say(id)?.split(/\s+/)[0], -1, 20),
+      farOff(items(say(id) ?? "", " ")[0], -1, 20),
     ) ??
     (farOff(say("translate"), -1, 1)
       ? "translate"
@@ -2755,10 +2881,58 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
 
   const offset = lengthOf(say("outlineOffset") ?? "0");
 
+  const scheme = say("colorScheme");
+  const gapless = ring.facet !== "inside" && offset === 0;
+  const halo = pick(ring.fieldAt("halo"), cell);
+
+  const fill =
+    gapless || ring.facet === "inside" ? pick(ring.fieldAt("backgroundColor"), cell) : undefined;
+
+  const key = JSON.stringify([
+    ringTree,
+    halo,
+    fill,
+    ring.on,
+    ring.facet,
+    gapless,
+    scheme,
+    [...cell],
+    [...ring.read],
+    [...ring.own].flatMap(([slot, field]) =>
+      ring.read.has(slot.slice(2)) ? [[slot, pick(field, cell)]] : [],
+    ),
+  ]);
+
+  const passed = passedRings.get(ring.app) ?? new Set<string>();
+
+  if (passed.has(key)) return;
+
+  const before = ring.verdicts.low.length + ring.verdicts.unknown.length;
+
+  compareRing(ring, cell, ringTree, base, gapless, scheme);
+
+  if (before === ring.verdicts.low.length + ring.verdicts.unknown.length) {
+    passed.add(key);
+    passedRings.set(ring.app, passed);
+  }
+};
+
+// Rows with different geometry can draw the same ring. Only reuse successful color
+// comparisons after checking visibility and clipping on the individual row.
+const passedRings = new WeakMap<App, Set<string>>();
+
+const compareRing = (
+  ring: RingRead,
+  cell: Cell,
+  ringTree: Tree,
+  base: Scope,
+  gapless: boolean,
+  colorScheme: string | undefined,
+): void => {
   for (const choice of choicesOf(ring.app, openGroups(ring.app, ring.read), cell, ring.read)) {
     const scope: Scope = { ...base, env: (id) => choice.tokens.get(id) };
 
-    for (const scheme of schemesOf(ring.app, say("colorScheme"), ring.on, false).schemes) {
+    for (const scheme of schemesOf(ring.app, colorScheme, ring.on, false).schemes) {
       readRingIn(ring, {
         cell,
         scope,
@@ -2766,7 +2940,7 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
         scheme,
         ringTree,
         inside: ring.facet === "inside",
-        gapless: ring.facet !== "inside" && offset === 0,
+        gapless,
       });
     }
   }
@@ -3065,7 +3239,13 @@ const textColor = (tree: Tree | undefined): string =>
 // inherit, unset or currentColor is its element's (round gemini1: a ::before and a ::marker of
 // inherit were refused with a sentence of ::placeholder). A placeholder's is the engine's own grey
 // wherever it states none.
-const inkOf = (fieldAt: (id: string) => Field | undefined, pseudo: string): Field | undefined => {
+const inkOf = (
+  fieldAt: (id: string) => Field | undefined,
+  pseudo: string,
+  mark?: string,
+): Field | undefined => {
+  if (mark !== undefined) return fieldAt(mark);
+
   const own = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
 
   const inherits =
@@ -3082,9 +3262,15 @@ const inkOf = (fieldAt: (id: string) => Field | undefined, pseudo: string): Fiel
   return inherits ? (fieldAt("WebkitTextFillColor") ?? fieldAt("color")) : own;
 };
 
-const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void => {
+const markOpacity = (mark: string | undefined, fieldAt: (key: string) => Field | undefined) =>
+  mark === "stroke" || mark === "fill" ? fieldAt(`${mark}Opacity`) : undefined;
+
+const markControls = (mark: string | undefined) =>
+  mark === undefined ? [] : [...(markPaints.get(mark) ?? []), "color"];
+
+const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts, mark?: string): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
-  const ink = inkOf(fieldAt, pseudo);
+  const ink = inkOf(fieldAt, pseudo, mark);
 
   // A pseudo-element draws its text over its own fill, a Surface's, or else over its element's.
   const paint =
@@ -3092,7 +3278,12 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
 
   // An element that is a region is read where the region is made, and its row held to it. An
   // own surface's element is read as any element is: over its fill, on what it lies on.
-  if (regionOf(app, row) !== undefined && (pseudo === "" || pseudo === placeholder)) return;
+  if (
+    mark === undefined &&
+    regionOf(app, row) !== undefined &&
+    (pseudo === "" || pseudo === placeholder)
+  )
+    return;
 
   if (pseudo === "" && ink === undefined && paint === undefined && !changesText(app, fieldAt)) {
     return;
@@ -3106,8 +3297,11 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
 
   // What the colors read: a theme of an opacity or a filter is a choice of the colors' as a
   // theme of a color is.
+  const paintOpacity = markOpacity(mark, fieldAt);
+
   const colorFields = fieldsOf([
     ink,
+    paintOpacity,
     paint,
     fieldAt("backgroundImage"),
     fieldAt("opacity"),
@@ -3126,6 +3320,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   ]);
 
   const control = fieldsOf([
+    ...markControls(mark).map(fieldAt),
     fieldAt("forcedColorAdjust"),
     fieldAt("colorScheme"),
     fieldAt("contrast"),
@@ -3175,6 +3370,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   const positioned = on === undefined && isPositioned(row);
 
   const asked: RowRead = {
+    mark,
     app,
     row,
     pseudo,
@@ -3184,7 +3380,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
     paint,
     image: fieldAt("backgroundImage"),
     opacity: fieldAt("opacity"),
-    ownOpacity: pseudo === "" ? undefined : fieldAt(`${pseudo}opacity`),
+    ownOpacity: pseudo === "" ? paintOpacity : fieldAt(`${pseudo}opacity`),
     own,
     on: positioned ? [unknownName] : on,
     positioned,
@@ -3442,6 +3638,9 @@ const visitedOf = (field: Field | undefined, cell: Cell, base: Scope): Tree | un
 const visitedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined | null => {
   const tree = visitedOf(asked.ink, cell, base);
 
+  if (asked.mark !== undefined && tree?.[0] === "currentColor")
+    return pick(asked.fieldAt("color"), cell);
+
   if (tree === undefined || !cell.has(":visited")) return tree;
 
   const unvisited = pick(asked.ink, new Set([...cell].filter((literal) => literal !== ":visited")));
@@ -3519,7 +3718,7 @@ const fadedIn = (
   stated: string,
   say: (field: Field | undefined) => string | undefined,
 ): boolean => {
-  if (stated === "inactive" || isDecor(asked.row)) return false;
+  if (asked.mark !== undefined || stated === "inactive" || isDecor(asked.row)) return false;
 
   const faded = [asked.opacity, asked.ownOpacity].flatMap((field) => {
     const text = say(field);
@@ -3567,6 +3766,29 @@ const neededOf = (stated: string, large: boolean) => ({
   what: stated === "mark" ? "a mark" : large ? "large text" : "text",
 });
 
+const statementOfCell = (
+  asked: RowRead,
+  cell: Cell,
+  say: (field: Field | undefined) => string | undefined,
+) => {
+  const statement = say(asked.fieldAt("contrast")) ?? (cell.has(":disabled") ? "inactive" : "text");
+  const stated = asked.mark === undefined || statement === "inactive" ? statement : "mark";
+
+  if (asked.mark !== undefined) {
+    const [width, style] = markPaints.get(asked.mark) ?? [];
+
+    if (style !== undefined && ["none", "hidden"].includes(say(asked.fieldAt(style)) ?? "none"))
+      return undefined;
+
+    if (width !== undefined && /^0(?:[a-z%]+)?$/.test(say(asked.fieldAt(width)) ?? ""))
+      return undefined;
+
+    if (pick(asked.ink, cell) === undefined || say(asked.ink) === "none") return undefined;
+  }
+
+  return stated;
+};
+
 /** What a cell draws apart from the theme and the scheme, or `undefined` where it draws nothing to read. */
 const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   const base: Scope = { store: asked.app.store, cell, own: asked.own, env: () => undefined };
@@ -3583,7 +3805,9 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
 
   // A cell of `:disabled` is of a control that takes no input, as Contrast.inactive states (S15):
   // the program says so in its condition, and is not asked to say it again (round keys1).
-  const stated = say(asked.fieldAt("contrast")) ?? (cell.has(":disabled") ? "inactive" : "text");
+  const stated = statementOfCell(asked, cell, say);
+
+  if (stated === undefined) return undefined;
 
   if (fadedIn(asked, cell, stated, say)) return undefined;
 
@@ -4840,6 +5064,8 @@ const compare = (
     return;
   }
 
+  if (at.mark !== undefined && colorsOf[0][3] === 0) return;
+
   const [ink, fill] = shown(colorsOf, under, at.opacityOf);
   const ratio = worst(ink, fill);
 
@@ -4848,7 +5074,7 @@ const compare = (
   at.verdicts.low.push({
     row: at.row,
     branch: `${branchOf(at, scheme)}${said}`,
-    pair: `${at.pseudo === "" ? "" : `${at.pseudo.slice(0, -1)} `}${textColor(at.inkTree)} (${hex(ink.low)}) on ${at.paintsShown} (${hex(fill.low)})`,
+    pair: `${at.pseudo === "" ? "" : `${at.pseudo.slice(0, -1)} `}${at.mark === undefined ? textColor(at.inkTree) : `${at.mark} ${shownOf(at.inkTree ?? [])}`} (${hex(ink.low)}) on ${at.paintsShown} (${hex(fill.low)})`,
     verdict: `is ${ratioText(ratio)} at worst rounding; ${at.what} needs ${at.needed}:1 (WCAG 2.2 ${at.stated === "mark" ? "1.4.11" : "1.4.3"}).`,
     field: at.paintTree !== undefined && under === undefined ? at.paint : at.ink,
     // In a scheme the app does not draw, the pair is read for a region of it: each token and

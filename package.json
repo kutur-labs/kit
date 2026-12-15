@@ -16,7 +16,7 @@
     "lint": "turbo run lint lint:repo lint:prose lint:structure",
     "lint:fix": "effect-tsgo --tsrs-lint oxlint --fix .",
     "lint:package": "turbo run lint:package",
-    "lint:prose": "kit-prose '*.md' '.agents/skills/*/SKILL.md' '.changeset/*.md' '{apps,packages,tooling}/*/README.md'",
+    "lint:prose": "kit-prose '*.md' '.agents/skills/*/SKILL.md' '.changeset/*.md' '{apps,packages,tooling}/*/README.md' 'packages/strict-css/reference.md'",
     "lint:repo": "effect-tsgo --tsrs-lint oxlint .",
     "lint:structure": "konsistent check --error-on-warnings",
     "prepare": "husky",

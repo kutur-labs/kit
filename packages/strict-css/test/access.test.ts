@@ -1384,6 +1384,29 @@ describe("round neon, when a style module runs", () => {
 
   // S5: a mask that changes fades text at a moment the build does not know, unless it follows a
   // scroll, as Surface.scrollFade writes it.
+  it("turns the fade and its mask with the writing mode", () => {
+    const inline = Sheet.css(
+      Surface.scrollFade({ axis: "inline", size: "1rem", writingMode: "vertical-rl" }),
+    );
+
+    expect(inline).toContain("writing-mode:vertical-rl");
+    expect(inline).toContain("mask-position:0 -1px");
+    expect(inline).toContain("linear-gradient(to bottom,");
+    expect(inline).toContain("linear-gradient(to top,");
+    expect(inline).toContain(":dir(rtl)");
+
+    const block = Sheet.css(
+      Surface.scrollFade({ axis: "block", size: "1rem", writingMode: "vertical-rl" }),
+    );
+
+    expect(block).toContain("mask-position:-1px 0");
+    expect(block).toContain("linear-gradient(to left,");
+    expect(block).not.toContain(":dir(rtl)");
+    expect(
+      Sheet.css(Surface.scrollFade({ axis: "block", size: "1rem", writingMode: "vertical-lr" })),
+    ).toContain("linear-gradient(to right,");
+  });
+
   it("changes a mask by Surface.scrollFade's keyframes alone", () => {
     expect(
       thrown(() =>

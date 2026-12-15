@@ -1,7 +1,8 @@
+import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: everything Accordion's elements can be drawn with, a recipe each. An item's
 // trigger and its chevron are a Collapsible's, and its panel a Collapsible's at the height
 // effect/ui/kit names for an accordion.
-import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -51,16 +52,19 @@ export const root = Recipe.make(parts.root, {
  * next: no hairline.
  */
 export const item = Recipe.make(parts.item, {
-  base: Look.make({
-    minInlineSize: 0,
-    paddingBlock: space.x1,
-    borderColor: Forced.as(color.border, "GrayText"),
-    borderStyle: "solid",
-    borderBlockStartWidth: 0,
-    borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },
-    borderInlineStartWidth: 0,
-    borderInlineEndWidth: 0,
-  }),
+  base: Contrast.decorative(
+    Look.make({
+      minInlineSize: 0,
+      paddingBlock: space.x1,
+      borderColor: Forced.as(color.border, "GrayText"),
+      borderStyle: "solid",
+      borderBlockStartWidth: 0,
+      borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },
+      borderInlineStartWidth: 0,
+      borderInlineEndWidth: 0,
+    }),
+    { because: "the hairline separates items whose headings identify them" },
+  ),
   variants: {
     orientation: Recipe.like(orientation, {
       vertical: Look.empty,

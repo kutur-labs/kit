@@ -15,6 +15,7 @@ import {
 // A style module: the looks of the overview, the gallery's first page: its index of the
 // components, and the cards that lay some of them out as an app's settings page would.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
@@ -220,16 +221,19 @@ export const looks = {
     listStyleType: "none",
   }),
   // A row of a list: who, and what they may do. A hairline parts it from the row before it.
-  member: Look.make({
-    display: "flex",
-    gap: space.x3,
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBlock: space.x2,
-    borderBlockStartWidth: { rest: "1px", [Cond.first]: 0 },
-    borderBlockStartStyle: "solid",
-    borderBlockStartColor: Forced.as(color.border, "GrayText"),
-  }),
+  member: Contrast.decorative(
+    Look.make({
+      display: "flex",
+      gap: space.x3,
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingBlock: space.x2,
+      borderBlockStartWidth: { rest: "1px", [Cond.first]: 0 },
+      borderBlockStartStyle: "solid",
+      borderBlockStartColor: Forced.as(color.border, "GrayText"),
+    }),
+    { because: "each row names the member and role without the separator" },
+  ),
   name: Look.make({ fontSize: textSize.md, fontWeight: type.text, lineHeight: font.lineMd }),
   empty: Look.merge(hint, Look.make({ paddingBlock: space.x4, textAlign: "center" })),
   hairline: Look.merge(

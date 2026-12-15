@@ -46,7 +46,18 @@ await rm(packageOutput, { recursive: true, force: true });
 await mkdir(packageOutput, { recursive: true });
 
 for (const { name, title, description } of pages) {
-  const readme = await readFile(new URL(`packages/${name}/README.md`, root), "utf8");
+  const intro = await readFile(new URL(`packages/${name}/README.md`, root), "utf8");
+
+  // Keep the published section links stable when the package splits its reference out.
+  const readme =
+    name === "strict-css"
+      ? intro.replace("./reference.md", "#modules") +
+        "\n" +
+        (await readFile(new URL("packages/strict-css/reference.md", root), "utf8")).replace(
+          /^# [^\n]+\n/,
+          "",
+        )
+      : intro;
 
   await writeFile(
     new URL(`${name}.md`, packageOutput),

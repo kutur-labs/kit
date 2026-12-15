@@ -1,6 +1,7 @@
 // A style module: everything a toast's elements can be drawn with, a recipe each. Raised
 // notices in the corner at the end of the page's last line, the newest in front. At rest they
 // lie stacked behind it, each a step smaller; spread, they stand in a column.
+import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Look from "@kutur-kit/strict-css/Look";
@@ -154,7 +155,12 @@ export const root = Recipe.make(parts.root, {
       ),
     ),
     /** A toast's first frame and its exit: faded, and faster out. */
-    away: Recipe.flag(Look.merge(Focus.shown({ opacity: 0 }), fading(time.instant))),
+    away: Recipe.flag(
+      Look.merge(
+        Focus.shown({ opacity: { rest: 0, [Cond.focusVisible]: 1 } }),
+        fading(time.instant),
+      ),
+    ),
     /** A toast past the provider's limit, which effect/ui/kit makes inert. */
     limited: Recipe.flag(Look.make({ pointerEvents: "none" })),
   },
@@ -179,7 +185,10 @@ export const root = Recipe.make(parts.root, {
         },
       }),
     },
-    unseen: { when: { limited: true, away: false }, look: Focus.shown({ opacity: 0 }) },
+    unseen: {
+      when: { limited: true, away: false },
+      look: Focus.shown({ opacity: { rest: 0, [Cond.focusVisible]: 1 } }),
+    },
   },
 });
 

@@ -225,14 +225,15 @@ export const cornerOf = (radius: number) => `${smooth ? radius * 1.5 : radius}px
  * the constructors draw it in a system color of the user's palette, CanvasText or the text of the
  * element's pair, so there its color is not compared.
  */
-export const ringOf = (element: Element, ink: Token = "ring") => {
+export const ringOf = (element: Element, ink: Token | "thumb" = "ring") => {
   const { outlineColor, outlineOffset, outlineStyle, outlineWidth } = getComputedStyle(element);
 
   if (outlineStyle !== "solid" || outlineWidth !== "2px") return undefined;
 
   if (
     !media.forcedColors &&
-    outlineColor !== colorOf(ink, element.parentElement ?? document.body)
+    outlineColor !==
+      (ink === "thumb" ? "rgb(0, 0, 0)" : colorOf(ink, element.parentElement ?? document.body))
   ) {
     return undefined;
   }
@@ -309,7 +310,8 @@ export const unringed = Effect.gen(function* () {
           : // An input a field frames draws no box of its own: the frame shows its focus.
             (element.closest("[data-combobox-group]") ?? element);
 
-      if (ringOf(shown, ink) !== undefined) return [];
+      if (ringOf(shown, element.matches('input[type="range"]') ? "thumb" : ink) !== undefined)
+        return [];
 
       // Under forced colors a ring that lies on Highlight, as a pressed segment's does, is the
       // selection's text color.

@@ -1150,7 +1150,17 @@ export const mask = <
 };
 
 // Toward the end of an axis, in the direction a scroll's progress runs.
-type Toward = "right" | "left" | "bottom";
+type Toward = "right" | "left" | "bottom" | "top";
+
+const writingModes = [
+  "horizontal-tb",
+  "vertical-rl",
+  "vertical-lr",
+  "sideways-rl",
+  "sideways-lr",
+] as const;
+
+type WritingMode = (typeof writingModes)[number];
 
 // The stops of a mask along a scroll: whole at an end the scroller has reached, and fading at an
 // end its content lies past. The 1px at each end lies outside the box, as the mask is drawn 1px
@@ -1219,15 +1229,21 @@ const fading = (to: Toward, axis: "inline" | "block", size: Value<"length">) =>
  * @category models
  */
 export type ScrollFade<A extends "inline" | "block" = "inline" | "block"> = Look.Look<
-  {
-    readonly [K in A extends "inline" ? "overflowInline" : "overflowBlock"]: "auto";
-  } & {
-    readonly maskClip: Motion.Written;
-    readonly maskPosition: Motion.Written;
-    readonly maskRepeat: Motion.Written;
-    readonly maskSize: Motion.Written;
-  } & Motion.Animations<Motion.Keyframes<"maskImage", never, "none">, never, string>
+  FadeFields<A>
 >;
+
+type FadeFields<A, W = never> = {
+  readonly [
+    K in
+      | (A extends "inline" ? "overflowInline" : "overflowBlock")
+      | ([W] extends [never] ? never : "writingMode")
+  ]: K extends "writingMode" ? W : "auto";
+} & {
+  readonly maskClip: Motion.Written;
+  readonly maskPosition: Motion.Written;
+  readonly maskRepeat: Motion.Written;
+  readonly maskSize: Motion.Written;
+} & Motion.Animations<Motion.Keyframes<"maskImage", never, "none">, never, string>;
 
 // How long a fade is: a length literal as JavaScript prints it, of at most 4rem, 4em or 64px. A
 // longer fade covers text the reader cannot scroll out of it: one of 12rem on a box of 20rem drew
@@ -1252,6 +1268,66 @@ type FadeSized<S> = string extends S
 
 const fadeSize = /^(\d+(?:\.\d+)?)(rem|em|px)$/;
 
+const fadeMask = (
+  axis: "inline" | "block",
+  writingMode: WritingMode | undefined,
+  horizontal: boolean,
+) => {
+  // The mask is drawn 1px past the box at each end of the axis, whose image the keyframes change.
+  // The element scrolls along its axis, so the reader can bring out what lies under an edge.
+  const fields = {
+    [axis === "inline" ? "overflowInline" : "overflowBlock"]: "auto",
+    maskClip: "no-clip",
+    maskPosition: horizontal ? Css.xy("-1px", 0) : Css.xy(0, "-1px"),
+    maskRepeat: horizontal ? "repeat-y" : "repeat-x",
+    maskSize: horizontal
+      ? Css.xy(Css.plus("100%", "2px"), "100%")
+      : Css.xy("100%", Css.plus("100%", "2px")),
+  };
+
+  // SAFETY: `fromFields` validates the mask longhands and writing mode.
+  return painted(
+    "Surface.scrollFade",
+    (writingMode === undefined ? fields : { ...fields, writingMode }) as never,
+    maskWrites,
+  );
+};
+
+const fadeLook = (
+  axis: "inline" | "block",
+  writingMode: WritingMode | undefined,
+  size: Value<"length">,
+) => {
+  const where = "Surface.scrollFade";
+  const vertical = writingMode !== undefined && writingMode !== "horizontal-tb";
+  const horizontal = (axis === "inline") !== vertical;
+  const forward = writingMode === "sideways-lr" ? "top" : "bottom";
+  const reverse = writingMode === "sideways-lr" ? "bottom" : "top";
+  const block = writingMode?.endsWith("-rl") ? "left" : "right";
+
+  // The engines that run an animation along a scroll: elsewhere a scroller fades no edge. Asked
+  // where the style module that calls this runs, which holds the query's declaration.
+  const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
+
+  // SAFETY: the lists by condition `Motion.animations` takes, of animations `Motion.animate` made;
+  // the run reads them again.
+  const animations =
+    axis === "inline"
+      ? Motion.animations({
+          [timelines]: {
+            rest: [fading(vertical ? forward : "right", axis, size)],
+            [Cond.rtl]: [fading(vertical ? reverse : "left", axis, size)],
+          },
+        } as never)
+      : Motion.animations({
+          [timelines]: [fading(vertical ? block : "bottom", axis, size)],
+        } as never);
+
+  const box = fadeMask(axis, writingMode, horizontal);
+
+  return merged(where, [box, heldBy(where, animations)]);
+};
+
 /**
  * A scroller whose edges fade where its content lies past them: the end edge fades while there
  * is more to scroll toward it, the start edge once the scroller is scrolled from its start, and
@@ -1259,7 +1335,7 @@ const fadeSize = /^(\d+(?:\.\d+)?)(rem|em|px)$/;
  * animation of its mask), so what lies under a faded edge scrolls out of it whole: the build
  * knows the mask, and the element owes no statement. `axis` is the axis it scrolls along:
  * `"inline"` fades the start and the end of a line, turned over on a right-to-left element, and
- * `"block"` the top and the bottom. `size` is the length of each fade: a length literal of at
+ * `"block"` the block edges. Pass `writingMode` to set a vertical or sideways mode on the scroller and turn the mask with it. `size` is the length of each fade: a length literal of at
  * most 4rem, 4em or 64px, and never more than a quarter of the box where it is drawn.
  *
  * It writes the element's overflow along its axis, `auto`: a box the reader cannot scroll would
@@ -1279,10 +1355,15 @@ const fadeSize = /^(\d+(?:\.\d+)?)(rem|em|px)$/;
  * @since 0.1.0
  * @category constructors
  */
-export const scrollFade = <const A extends "inline" | "block", const S extends string>(options: {
+export const scrollFade = <
+  const A extends "inline" | "block",
+  const S extends string,
+  const W extends WritingMode = never,
+>(options: {
   readonly axis: A;
   readonly size: S & FadeSized<S>;
-}): ScrollFade<A> => {
+  readonly writingMode?: W;
+}): Look.Look<FadeFields<A, W>> => {
   const where = "Surface.scrollFade";
 
   if (!Predicate.isObject(options) || Array.isArray(options)) {
@@ -1293,17 +1374,27 @@ export const scrollFade = <const A extends "inline" | "block", const S extends s
     });
   }
 
-  const extra = Object.keys(options).filter((key) => key !== "axis" && key !== "size");
+  const extra = Object.keys(options).filter(
+    (key) => key !== "axis" && key !== "size" && key !== "writingMode",
+  );
 
   if (extra.length > 0) {
     throw new InvalidValue({
       where,
       value: `the key ${JSON.stringify(extra[0])}`,
-      takes: "It takes axis and size.",
+      takes: "It takes axis, size and an optional writingMode.",
     });
   }
 
-  const { axis } = options;
+  const { axis, writingMode } = options;
+
+  if (writingMode !== undefined && !writingModes.includes(writingMode)) {
+    throw new InvalidValue({
+      where,
+      value: shown(writingMode),
+      takes: "Use a writing mode from " + writingModes.join(", ") + ".",
+    });
+  }
 
   if (axis !== "inline" && axis !== "block") {
     throw new InvalidValue({
@@ -1336,47 +1427,7 @@ export const scrollFade = <const A extends "inline" | "block", const S extends s
   // SAFETY: a length and a percentage, which `min()` takes of a length; `Css.minus` reads it again.
   const size = Css.min(given as "1rem", "25%" as never) as Value<"length">;
 
-  // The engines that run an animation along a scroll: elsewhere a scroller fades no edge. Asked
-  // where the style module that calls this runs, which holds the query's declaration.
-  const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
-
-  // SAFETY: the lists by condition `Motion.animations` takes, of animations `Motion.animate` made;
-  // the run reads them again.
-  const animations =
-    axis === "inline"
-      ? Motion.animations({
-          [timelines]: {
-            rest: [fading("right", axis, size)],
-            [Cond.rtl]: [fading("left", axis, size)],
-          },
-        } as never)
-      : Motion.animations({ [timelines]: [fading("bottom", axis, size)] } as never);
-
-  // The mask is drawn 1px past the box at each end of the axis, whose image the keyframes change.
-  // SAFETY: values of the mask's longhands, which `fromFields` reads again.
-  // The element scrolls along its axis, so the reader can bring out what lies under an edge.
-  const box = painted(
-    where,
-    (axis === "inline"
-      ? {
-          overflowInline: "auto",
-          maskClip: "no-clip",
-          maskPosition: Css.xy("-1px", 0),
-          maskRepeat: "repeat-y",
-          maskSize: Css.xy(Css.plus("100%", "2px"), "100%"),
-        }
-      : {
-          overflowBlock: "auto",
-          maskClip: "no-clip",
-          maskPosition: Css.xy(0, "-1px"),
-          maskRepeat: "repeat-x",
-          maskSize: Css.xy("100%", Css.plus("100%", "2px")),
-        }) as never,
-    maskWrites,
-  );
-
-  // SAFETY: the fields of a mask and of animations, which the look's type names.
-  return lookOf(merged(where, [box, heldBy(where, animations)])) as never;
+  return lookOf(fadeLook(axis, writingMode, size));
 };
 
 /**

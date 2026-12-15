@@ -2218,7 +2218,7 @@ type Disjoint<A, B> = [Each<A, B>] extends [never]
       ? WrongKeys<Relabel, Extract<Slots<A>, Slots<B>>>
       : [Exclude<Extract<Slots<A>, Slots<B>>, ThemedUntold<A, B>>] extends [never]
         ? WrongKeys<
-            "both looks theme these keys: of one token group, Look.replace says which theme is drawn; of two groups of one label whose defaults the types cannot tell apart (a value Css made, as Css.mix, holds no arguments in its type), give one of the two another label",
+            "both looks theme these keys: of one token group, Look.replace says which theme is drawn; of two groups of one label whose defaults the types cannot tell apart (some constructors omit arguments from their types), give one of the two another label",
             Extract<Slots<A>, Slots<B>>
           >
         : WrongKeys<

@@ -288,9 +288,9 @@ describe("the packed package, installed outside the workspace", () => {
     const checked = await run("pnpm", ["exec", "strict-css", "check", "."], app);
 
     // The guide's spinner states `Motion.noFlash`, which the command lists with its place.
-    expect(checked.code).toBe(0);
+    expect(checked.code, checked.output).toBe(0);
     expect(checked.output).toMatch(
-      /^strict-css: 10 style modules, nothing refused\nstrict-css: Motion\.noFlash at file:\/\/\S+\/meter\.css\.ts:\d+:\d+: twelve spokes turn in place; no area changes luminance\n$/,
+      /^strict-css: 11 style modules, nothing refused\nstrict-css: Motion\.noFlash at file:\/\/\S+\/meter\.css\.ts:\d+:\d+: twelve spokes turn in place; no area changes luminance\n$/,
     );
   });
 });

@@ -885,12 +885,22 @@ type Unforced<V> = V extends { readonly "~ForcedAs": unknown }
   ? Wrong<"Forced.as answers forced colors at a field or a branch, never inside another value: Chromium draws a mix of system colors as Canvas">
   : unknown;
 
-export const mix = <A extends In["color"], B extends In["color"], const N extends number>(
+type ColorArguments<Args> = { readonly "~colorArguments": Args };
+
+export const mix = <
+  const A extends In["color"],
+  const B extends In["color"],
+  const N extends number,
+  const Space extends MixSpace = "oklab",
+>(
   a: A & Printed<"Css.mix", A> & Unforced<A>,
   share: N & Share<N>,
   b: B & Printed<"Css.mix", B> & Unforced<B>,
-  space: MixSpace = "oklab",
-): Value<"color", ReadsOf<A | B>> & Clears<A | B> => {
+  inSpace?: Space,
+): Value<"color", ReadsOf<A | B>> &
+  Clears<A | B> &
+  ColorArguments<readonly ["mix", A, N, B, Space]> => {
+  const space = inSpace === undefined ? "oklab" : inSpace;
   const first = taking("Css.mix", ["color"], a);
   const second = taking("Css.mix", ["color"], b);
 
@@ -918,7 +928,9 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
     "color",
     [`color-mix(${within},`, ...first.tree, ` ${finite("Css.mix", share)}%,`, ...second.tree, ")"],
     [first, second],
-  ) as Value<"color", ReadsOf<A | B>> & Clears<A | B>;
+  ) as Value<"color", ReadsOf<A | B>> &
+    Clears<A | B> &
+    ColorArguments<readonly ["mix", A, N, B, Space]>;
 };
 
 /**
@@ -3103,7 +3115,9 @@ const colored =
     second: S & Held<Where, Cs[1], S>,
     third: T & Held<Where, Cs[2], T>,
     alpha?: A,
-  ): Value<"color", ReadsOf<A | F | T>> & Alpha<A> => {
+  ): Value<"color", ReadsOf<A | F | T>> &
+    Alpha<A> &
+    ColorArguments<readonly [Where, F, S, T, A]> => {
     const given: ReadonlyArray<number | Hue> = [first, second, third];
 
     // A hue a token or a calculation gives is a part of the color, so what it reads is the
@@ -3147,7 +3161,7 @@ const colored =
 
     // SAFETY: the alpha is a phantom of the type: a check of what hides an element reads the
     // value's tree when the module runs.
-    return made as typeof made & Alpha<A>;
+    return made as typeof made & Alpha<A> & ColorArguments<readonly [Where, F, S, T, A]>;
   };
 
 /**

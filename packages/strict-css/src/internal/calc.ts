@@ -1,5 +1,5 @@
 // The build's reading of a length or a time as CSS computes it: a number, a dimension, and
-// `calc()`, `min()`, `max()` and `clamp()` of them, with every token already put in. A unit is
+// `calc()`, `min()`, `max()`, `round()` and `clamp()` of them, with every token already put in. A unit is
 // read by what the caller says one is worth, so one text is read under several zooms and widths.
 // What it does not read is `undefined`, and the caller says what that means.
 
@@ -94,6 +94,13 @@ const call = (name: string, values: ReadonlyArray<number>): number => {
 
   const [first, middle, high] = values;
 
+  if (name === "round") {
+    if (values.length !== 2 || first === undefined || middle === undefined || middle <= 0)
+      return unread();
+
+    return Math.round(first / middle) * middle;
+  }
+
   if (name === "calc") return values.length === 1 && first !== undefined ? first : unread();
 
   return values.length === 3 && first !== undefined && middle !== undefined && high !== undefined
@@ -116,7 +123,7 @@ const operand = (reader: Reader, units: Units): number => {
     return inner;
   }
 
-  const called = /^(calc|min|max|clamp)\(/i.exec(rest);
+  const called = /^(calc|min|max|clamp|round)\(/i.exec(rest);
 
   if (called !== null) {
     reader.at += called[0].length;
@@ -153,8 +160,8 @@ export const evaluate = (text: string, units: Units): number | undefined => {
   }
 };
 
-/** The values of a list, split at its commas outside any function. */
-export const items = (text: string): ReadonlyArray<string> => {
+/** The values of a list, split at separators outside any function. */
+export const items = (text: string, separator = ","): ReadonlyArray<string> => {
   const out: Array<string> = [];
   let depth = 0;
   let start = 0;
@@ -164,7 +171,7 @@ export const items = (text: string): ReadonlyArray<string> => {
 
     if (char === "(") depth += 1;
     else if (char === ")") depth -= 1;
-    else if (char === "," && depth === 0) {
+    else if (char === separator && depth === 0) {
       out.push(text.slice(start, index).trim());
       start = index + 1;
     }

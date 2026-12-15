@@ -565,6 +565,8 @@ type Mixed =
   | "~token:palette.fg"
   | "~token:palette.bg";
 
+holds<Equal<Css.ReadsOf<typeof color.toneHover>, Mixed>>();
+
 holds<Equal<Solid["color"], typeof tone.on>>();
 
 holds<
@@ -572,13 +574,13 @@ holds<
     Solid["backgroundColor"],
     {
       readonly rest: typeof tone.base;
-      readonly ":hover&@hover": Css.Value<"color", Mixed>;
+      readonly ":hover&@hover": typeof color.toneHover;
     }
   >
 >();
 
 // Held: the compound names `active` and `variant`, so its fill replaces the variant's.
-holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color", Mixed>>>();
+holds<Equal<SolidHeld["backgroundColor"], typeof color.toneHover>>();
 
 // At rest the default variant is drawn: its ring, with an edge under forced colors, replaces the
 // base's, and says how it shows the focus.

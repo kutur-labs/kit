@@ -5,6 +5,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/*/README.md",
+        "$TURBO_ROOT$/packages/strict-css/reference.md",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/packages/effect-ui/src/components/*.ts",
         "$TURBO_ROOT$/packages/effect-ui/test/usage/*.ts",

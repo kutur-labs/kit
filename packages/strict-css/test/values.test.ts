@@ -216,9 +216,12 @@ describe("a hue", () => {
     ["radians", Css.hwb("3.141592653589793rad", 10, 10), "hwb(180 10% 10%)"],
     // 2.5 * 180 / π is 143.2394487827058: six decimals, so no digit of the float's error.
     ["radians of a long fraction", Css.hsl("2.5rad", 50, 50), "hsl(143.239449 50% 50%)"],
-  ])("written as %s is turned into degrees in [0, 360)", (_, color, written) => {
-    expect(declarations(Look.make({ color })).get("color")).toBe(written);
-  });
+  ])(
+    "written as %s is turned into degrees in [0, 360)",
+    (_, color: Css.Value<"color", never>, written) => {
+      expect(declarations(Look.make({ color })).get("color")).toBe(written);
+    },
+  );
 
   // Round clash1: an angle was turned before its spelling was read, so ".5turn" was taken where
   // `rotate` refuses it. The types refuse each too (test/messages/errs.ts).

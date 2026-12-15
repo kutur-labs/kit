@@ -104,10 +104,7 @@ export interface GroupMade extends Defined {
   readonly made: string;
 }
 
-/**
- * Whether no theme sets a group of what made it: a group made by `Token.consts`, and a ground. Two
- * such groups written alike draw alike wherever they are read, whatever their labels.
- */
+/** Whether Token.theme refuses groups made by this constructor. */
 export const unthemable = (made: string): boolean =>
   made === "Token.consts" || made === "Surface.ground";
 
@@ -271,18 +268,13 @@ export const putSurface = (given: Omit<Made, "site">): void => {
   all.surfaces.set(given.id, define(all.definitions, { ...given, site: siteOf(given.stack) }));
 };
 
-/**
- * Holds a token group made in this pass beside every other definition of its id
- * (`DuplicateGroup`). A group no theme sets is held under the hash of its definition, which its id
- * holds after its label, so two labels of one definition are read as a copy. A group a theme sets
- * is held under its id: two labels of one definition are two groups a theme sets apart (round
- * tokens1: `buttonColors` and `linkColors` of one default, themed apart, were refused).
- */
+// Two grounds with the same definition draw one page. Other groups can share defaults
+// under distinct labels, such as a spacing scale and a radius scale.
 export const putGroupDefinition = (given: Omit<GroupMade, "site">): void => {
   define(
     store().groupDefinitions,
     { ...given, site: siteOf(given.stack) },
-    unthemable(given.made) ? given.id.slice(given.id.indexOf("~") + 1) : given.id,
+    given.made === "Surface.ground" ? given.id.slice(given.id.indexOf("~") + 1) : given.id,
   );
 };
 

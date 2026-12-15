@@ -160,7 +160,7 @@ export {
   DuplicateSurface,
   /**
    * A token group written as another is at another place of one package: under its label, which
-   * makes the two one group; or, for a group no theme sets (`Token.consts`, `Surface.ground`),
+   * makes the two one group; or, for a ground,
    * whatever its label. Import that one.
    *
    * @since 0.1.0

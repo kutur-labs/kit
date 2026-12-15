@@ -12,7 +12,9 @@ import { groups } from "../src/internal/table.ts";
 
 const root = path.join(import.meta.dirname, "../../..");
 
-const readme = readFileSync(path.join(import.meta.dirname, "../README.md"), "utf8");
+const readme = ["README.md", "reference.md"]
+  .map((file) => readFileSync(path.join(import.meta.dirname, "..", file), "utf8"))
+  .join("\n");
 
 const demos = [...readme.matchAll(/^<!-- demo: (\S+) -->\n\n```ts\n([\s\S]*?)^```$/gm)].map(
   ([, file = "", code = ""]) => ({ file, code }),
@@ -25,6 +27,7 @@ const { exports: modules } = Schema.decodeSync(
 describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
+      "packages/strict-css/test/guide/intro.css.ts",
       "packages/strict-css/test/guide/tokens.css.ts",
       "packages/strict-css/test/guide/button.css.ts",
       "packages/strict-css/test/guide/button.ts",

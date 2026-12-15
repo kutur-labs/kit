@@ -35,7 +35,8 @@ import type * as Look from "./Look.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { fromFields, lookOf } from "./internal/look.ts";
+import { fromFields, fromSlots, heldBy, lookOf } from "./internal/look.ts";
+import { markPaints } from "./internal/paint.ts";
 import {
   becauseOf,
   ContrastTypeId,
@@ -83,6 +84,40 @@ export const text: Contrast<"text"> = made("text");
  * @category statements
  */
 export const mark: Contrast<"mark"> = made("mark");
+
+/**
+ * Exempts the borders and SVG paint of this look from the 3:1 check. Text and focus
+ * indicators still have to pass. The build lists the reason in its report.
+ *
+ * @since 0.1.0
+ * @category statements
+ */
+export const decorative = <L extends Look.Any, const B extends string>(
+  look: L,
+  statement: { readonly because: B & Because<B> },
+): L => {
+  const where = "Contrast.decorative";
+  const because = becauseOf(where, statement);
+  const slots = [...heldBy(where, look).slots.values()];
+
+  if (!slots.some((slot) => markPaints.has(slot.id))) {
+    throw new InvalidValue({
+      where,
+      value: "a look without a border color, fill or stroke",
+      takes: "Give the look that draws the decoration.",
+    });
+  }
+
+  putStatement({ by: where, because, stack: new Error("at").stack });
+
+  return lookOf(
+    fromSlots(
+      slots.map((slot) =>
+        markPaints.has(slot.id) ? { ...slot, decorative: true as const } : slot,
+      ),
+    ),
+  );
+};
 
 /**
  * Nothing to read, and why, which the build's report lists: a control's box that shows its mark

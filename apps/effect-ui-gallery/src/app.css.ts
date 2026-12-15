@@ -12,6 +12,7 @@ import {
   time,
   type,
 } from "@kutur-kit/effect-ui/tokens";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 // A style module: the gallery's shell. Its header, the pages' links, the page and the theme
 // picker, beside the page where there is room and in a dialog where there is not.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -52,14 +53,17 @@ export const looks = {
       fill: color.bg,
       ink: color.fg,
     }),
-    Look.make({
-      position: "sticky",
-      insetBlockStart: 0,
-      zIndex: 1,
-      borderBlockEndWidth: "1px",
-      borderBlockEndStyle: "solid",
-      borderBlockEndColor: color.border,
-    }),
+    Contrast.decorative(
+      Look.make({
+        position: "sticky",
+        insetBlockStart: 0,
+        zIndex: 1,
+        borderBlockEndWidth: "1px",
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+      }),
+      { because: "the header and its links identify the navigation without the separator" },
+    ),
   ),
   bar: Look.make({
     boxSizing: "border-box",

@@ -1,4 +1,5 @@
 // A style module: everything Slider's elements can be drawn with, a recipe each.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
@@ -14,7 +15,6 @@ import { disabled, field, sizes, themes, tones } from "../design/looks.css.ts";
 import {
   box,
   color,
-  focusColor,
   glyph,
   layers,
   palette,
@@ -195,20 +195,23 @@ export const controlBox = Recipe.make(parts.control, {
 export const track = Recipe.make(parts.track, {
   base: Look.merge(
     Surface.decor({ fill: Forced.as(color.bgHover, "GrayText") }),
-    Look.make({
-      position: "relative",
-      boxSizing: "content-box",
-      flexGrow: 1,
-      blockSize: thickness,
-      marginInline: outdent,
-      borderBlockStartWidth: 0,
-      borderBlockEndWidth: 0,
-      borderInlineStartWidth: half,
-      borderInlineEndWidth: half,
-      borderStyle: "solid",
-      borderColor: Forced.as(color.bgHover, "GrayText"),
-      borderRadius: pill,
-    }),
+    Contrast.decorative(
+      Look.make({
+        position: "relative",
+        boxSizing: "content-box",
+        flexGrow: 1,
+        blockSize: thickness,
+        marginInline: outdent,
+        borderBlockStartWidth: 0,
+        borderBlockEndWidth: 0,
+        borderInlineStartWidth: half,
+        borderInlineEndWidth: half,
+        borderStyle: "solid",
+        borderColor: Forced.as(color.bgHover, "GrayText"),
+        borderRadius: pill,
+      }),
+      { because: "the track border extends the track fill beneath the thumb" },
+    ),
   ),
   variants: {
     orientation: Recipe.like(orientation, {
@@ -275,7 +278,9 @@ export const thumb = Recipe.make(parts.thumb, {
     Token.theme(layers, { edge: shadow.edgeStrong }),
     // The ring while its `<input>` shows the keyboard's ring, and the edge under forced colors.
     Focus.within({
-      color: focusColor.ring,
+      color: "#000000",
+      halo: "#ffffff",
+      under: layers.edge,
       width: "2px",
       gap: "2px",
       when: "focus-visible",
@@ -289,7 +294,6 @@ export const thumb = Recipe.make(parts.thumb, {
         inlineSize: glyph,
         blockSize: glyph,
         borderRadius: pill,
-        boxShadow: layers.edge,
         cursor: "grab",
         "::before": {
           content: Css.str(""),

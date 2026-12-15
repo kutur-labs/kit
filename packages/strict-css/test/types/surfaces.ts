@@ -185,3 +185,18 @@ Motion.keyframes({
   // @ts-expect-error -- a look as a frame
   from: Surface.own({ label: "surfacesFrame", fill: "#fef08a", ink: "#171717" }),
 });
+
+const soft = Token.vars("brandMix", { fg: Css.mix("#000000", 40, "#ffffff") });
+
+const strong = Token.vars("brandMix", { fg: Css.mix("#000000", 60, "#ffffff") });
+
+Token.theme(soft, { fg: strong.fg });
+
+// @ts-expect-error -- the same share and colors identify the same token
+Token.theme(soft, { fg: soft.fg });
+
+const red = Token.vars("channels", { fg: Css.rgb(255, 0, 0) });
+
+const blue = Token.vars("channels", { fg: Css.rgb(0, 0, 255) });
+
+Token.theme(red, { fg: blue.fg });

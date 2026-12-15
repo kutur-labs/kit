@@ -199,9 +199,9 @@ const glyph = neutral(
 );
 
 const line = neutral(
-  "A line, an edge, a decoration, an icon's paint or the engine's own control in a color. A reader needs 3:1 of one that identifies a control or its state; the build reads that only where a look states Contrast.mark, and a ring.",
+  "A line, an edge, a decoration, an icon's paint or the engine's own control in a color. A reader needs 3:1 of one that identifies a control or its state; the build checks visible borders, SVG paint and focus rings.",
   "1.4.11, 1.4.1",
-  "open: the contrast pass reads a ring and Contrast.mark alone",
+  "the contrast pass checks borders and SVG paint. Browser accents need a page check",
 );
 
 const scroll = neutral(

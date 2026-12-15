@@ -1,6 +1,7 @@
+import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: everything VirtualList's elements can be drawn with, a recipe each: a card that
 // scrolls, and rows of one line parted by hairlines.
-import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -93,19 +94,22 @@ export const list = Recipe.make(parts.list, {
  * from row to row.
  */
 export const item = Recipe.make(parts.item, {
-  base: Look.make({
-    alignContent: "center",
-    overflow: "hidden",
-    paddingInline: size.pad,
-    borderColor: Forced.as(color.border, "GrayText"),
-    borderStyle: "solid",
-    borderBlockStartWidth: 0,
-    borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },
-    borderInlineStartWidth: 0,
-    borderInlineEndWidth: 0,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: type.text,
-    textOverflow: "ellipsis",
-    textWrapMode: "nowrap",
-  }),
+  base: Contrast.decorative(
+    Look.make({
+      alignContent: "center",
+      overflow: "hidden",
+      paddingInline: size.pad,
+      borderColor: Forced.as(color.border, "GrayText"),
+      borderStyle: "solid",
+      borderBlockStartWidth: 0,
+      borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },
+      borderInlineStartWidth: 0,
+      borderInlineEndWidth: 0,
+      fontVariantNumeric: "tabular-nums",
+      fontWeight: type.text,
+      textOverflow: "ellipsis",
+      textWrapMode: "nowrap",
+    }),
+    { because: "the hairline separates rows that have their own text" },
+  ),
 });
