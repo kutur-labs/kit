@@ -72,10 +72,13 @@ const fieldIn = (row: Row, pseudo: string, key: string): Field | undefined =>
   row.slots.get(pseudo === "" ? key : `${pseudo}.${key}`)?.field;
 
 // The element and each pseudo-element a row draws something of.
-const pseudosOf = (row: Row): ReadonlyArray<string> => [
-  "",
-  ...new Set([...row.slots.values()].flatMap((slot) => (slot.pseudo === "" ? [] : [slot.pseudo]))),
-];
+const pseudosOf = (row: Row): ReadonlyArray<string> => {
+  const pseudos = new Set([""]);
+
+  for (const slot of row.slots.values()) if (slot.pseudo !== "") pseudos.add(slot.pseudo);
+
+  return [...pseudos];
+};
 
 const ownOf = (row: Row): ReadonlyMap<string, Field> =>
   new Map(
@@ -1185,9 +1188,8 @@ const repeatingStops = (text: string): ReadonlyArray<number> =>
     return args.length - (placed ? 1 : 0);
   });
 
-const patterned = (app: App, row: Row): ReadonlyArray<Failure> => {
+const patterned = (app: App, row: Row, pseudos: ReadonlyArray<string>): ReadonlyArray<Failure> => {
   const found: Array<Failure> = [];
-  const pseudos = pseudosOf(row);
 
   const fields = pseudos.flatMap((pseudo) =>
     ["backgroundImage", "backgroundRepeat", "animationName"].flatMap((key) => {
@@ -1196,8 +1198,6 @@ const patterned = (app: App, row: Row): ReadonlyArray<Failure> => {
       return field === undefined ? [] : [field];
     }),
   );
-
-  if (!pseudos.some((pseudo) => fieldIn(row, pseudo, "backgroundImage") !== undefined)) return [];
 
   for (const at of placesOf(app, row, fields, [], () => true)) {
     const painted = pseudos.some((pseudo) => {
@@ -1437,9 +1437,7 @@ const framedSizes = (app: App, tree: Tree | undefined): ReadonlyArray<Tree> =>
 const sizeReadsWindow = (app: App, row: Row, size: Field | undefined): boolean =>
   size !== undefined &&
   [size, ...ownOf(row).values()].some((field) =>
-    field.branches.some(
-      (branch) => readsWindow(app, branch.value) || readsViewport(branch.value, viewportOf(app)),
-    ),
+    field.branches.some((branch) => readsWindow(app, branch.value)),
   );
 
 /** A text size of the element or of a pseudo-element that zoom does not bring to twice. */
@@ -1836,11 +1834,10 @@ export const owed = (
   const own = drawables.flatMap((element) => {
     const rows = element.rowsOf(() => true);
 
-    const each = (read: (row: Row, pseudo: string) => ReadonlyArray<Failure>) =>
-      rows.flatMap((row) => pseudosOf(row).flatMap((pseudo) => read(row, pseudo)));
+    const parts = rows.map((row) => ({ row, pseudos: pseudosOf(row) }));
 
-    const keyOf = (row: Row, keys: ReadonlyArray<string>): string =>
-      pseudosOf(row)
+    const keyOf = (row: Row, pseudos: ReadonlyArray<string>, keys: ReadonlyArray<string>): string =>
+      pseudos
         .map(
           (pseudo) =>
             `${pseudo}|${keys
@@ -1857,39 +1854,45 @@ export const owed = (
       ...refused(
         element,
         root,
-        rows.flatMap((row) => [
-          ...flashedOf(
-            flashed,
-            row,
-            keyOf(row, [
-              "animationName",
-              "animationDuration",
-              "animationIterationCount",
-              "animationDirection",
-              "animationTimeline",
-              "animationDelay",
-              "animationTimingFunction",
-              "animationFillMode",
-              "opacity",
-              ...colorKeys,
-            ]),
-            () => flashes(app, row),
-            (busiest) => {
-              if (!counted.has(row)) counted.set(row, { element, busiest });
-            },
-          ),
-          ...patterned(app, row),
+        parts.flatMap(({ row, pseudos }) => [
+          ...(pseudos.some((pseudo) => fieldIn(row, pseudo, "animationName") !== undefined)
+            ? flashedOf(
+                flashed,
+                row,
+                keyOf(row, pseudos, [
+                  "animationName",
+                  "animationDuration",
+                  "animationIterationCount",
+                  "animationDirection",
+                  "animationTimeline",
+                  "animationDelay",
+                  "animationTimingFunction",
+                  "animationFillMode",
+                  "opacity",
+                  ...colorKeys,
+                ]),
+                () => flashes(app, row),
+                (busiest) => {
+                  if (!counted.has(row)) counted.set(row, { element, busiest });
+                },
+              )
+            : []),
+          ...(pseudos.some((pseudo) => fieldIn(row, pseudo, "backgroundImage") !== undefined)
+            ? patterned(app, row, pseudos)
+            : []),
         ]),
         (fields) => (at) => new Flashes({ ...fields, ...at }),
       ),
       ...refused(
         element,
         root,
-        each((row, pseudo) => {
-          const found = unzoomable(app, row, pseudo);
+        parts.flatMap(({ row, pseudos }) =>
+          pseudos.flatMap((pseudo) => {
+            const found = unzoomable(app, row, pseudo);
 
-          return found.length > 0 ? found : zoomBranched(app, row, pseudo);
-        }),
+            return found.length > 0 ? found : zoomBranched(app, row, pseudo);
+          }),
+        ),
         (fields) => (at) => new Unzoomable({ ...fields, ...at }),
       ),
     ];

@@ -1541,6 +1541,23 @@ describe("a theme of what a surface reads", () => {
     };
   };
 
+  it.effect("rechecks a fixed focus ring when only the surface beneath it changes", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/ring.css.ts": () => ({
+          ...app("#9ab8de")(),
+          ring: Focus.ring({ color: "#171717", width: "2px", gap: "2px" }),
+        }),
+      });
+
+      expect(failures).toEqual([
+        expect.stringMatching(
+          /under the theme of checkPalette .*focus outline color #171717 .*over #0a0a0a/,
+        ),
+      ]);
+    }),
+  );
+
   it.effect("is read where it lies, jointly with the surface whose fill it themes", () =>
     Effect.gen(function* () {
       const refused = yield* said({ "/app/h.css.ts": app("#0068d6") });

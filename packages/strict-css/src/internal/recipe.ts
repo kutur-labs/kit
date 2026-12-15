@@ -882,14 +882,33 @@ export interface Row {
   readonly slots: ReadonlyMap<string, Slot>;
 }
 
-/**
- * The rows of a recipe that differ in the slots `wanted` keeps: each combination of the cases of
- * the variants that decide one of them, with what the rule that wins there sets. Two rows that
- * draw the same slots are one.
- */
-export const drawnRows = (drawn: Drawn, wanted: (id: string) => boolean): ReadonlyArray<Row> => {
+// A recipe may have many callers with different overrides. Expand each set of
+// requested slots once, before laying the callers' overrides over its rows.
+export const drawnRows = (drawn: Drawn) => {
   const deciding = decidingOf(drawn.rules);
-  const ids = [...deciding.keys()].filter(wanted);
+  const all = [...deciding.keys()];
+  const rows = new Map<string, ReadonlyArray<Row>>();
+
+  return (wanted: (id: string) => boolean): ReadonlyArray<Row> => {
+    const ids = all.filter(wanted);
+    const key = JSON.stringify(ids);
+    const known = rows.get(key);
+
+    if (known !== undefined) return known;
+
+    const made = expandRows(drawn, deciding, ids);
+
+    rows.set(key, made);
+
+    return made;
+  };
+};
+
+const expandRows = (
+  drawn: Drawn,
+  deciding: ReadonlyMap<string, ReadonlySet<string>>,
+  ids: ReadonlyArray<string>,
+): ReadonlyArray<Row> => {
   const axes = new Set(ids.flatMap((id) => [...(deciding.get(id) ?? [])]));
   const variants = [...drawn.variants.values()].filter((variant) => axes.has(variant.name));
   const seen = new Set<string>();

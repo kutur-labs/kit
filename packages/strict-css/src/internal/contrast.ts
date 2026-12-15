@@ -210,16 +210,18 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
 
   const drawn = recipeIn(value)?.drawn;
 
-  return drawn === undefined
-    ? undefined
-    : {
-        module,
-        path,
-        rows: drawnRows(drawn, wanted),
-        rowsOf: (keep: (id: string) => boolean) => drawnRows(drawn, keep),
-        base: drawn.rules.find((rule) => rule.axes.length === 0)?.drawn({})?.slots,
-        value,
-      };
+  if (drawn === undefined) return undefined;
+
+  const rowsOf = drawnRows(drawn);
+
+  return {
+    module,
+    path,
+    rows: rowsOf(wanted),
+    rowsOf,
+    base: drawn.rules.find((rule) => rule.axes.length === 0)?.drawn({})?.slots,
+    value,
+  };
 };
 
 // The members of data the walk enters: a list's items and a plain record's fields.
@@ -501,30 +503,22 @@ export const withOverrides = (
 
         // A set read for some keys alone: one of its overrides that sets none of them changes
         // no row the set's others do not, and is read without it.
-        const rowsFor = (rows: ReadonlyArray<Row>, keep: (id: string) => boolean) =>
-          overs.every((over) => [...over.keys()].some(keep))
-            ? rows.map((row) =>
-                rowUnder(
-                  row,
-                  overs.map((over) => new Map([...over].filter(([id]) => keep(id)))),
-                ),
-              )
-            : [];
+        const rowsFor = (keep: (id: string) => boolean, joined = false) => {
+          const selected = overs.map((over) => new Map([...over].filter(([id]) => keep(id))));
+
+          if (!joined && selected.some((over) => over.size === 0)) return [];
+
+          return recipe.rowsOf(keep).map((row) => rowUnder(row, selected));
+        };
 
         return {
           module: first?.module ?? recipe.module,
           path: set.map((each) => each.path).join(" with "),
-          rows: rowsFor(recipe.rows, wanted),
-          rowsOf: (keep) => rowsFor(recipe.rowsOf(keep), keep),
+          rows: rowsFor(wanted),
+          rowsOf: rowsFor,
           over: recipe,
           overrides: set,
-          joinedRowsOf: (keep) =>
-            recipe.rowsOf(keep).map((row) =>
-              rowUnder(
-                row,
-                overs.map((over) => new Map([...over].filter(([id]) => keep(id)))),
-              ),
-            ),
+          joinedRowsOf: (keep) => rowsFor(keep, true),
         };
       }),
     ),
@@ -2483,6 +2477,8 @@ const pairedText: ReadonlyMap<string, string> = new Map([
   ["accentcolor", "accentcolortext"],
 ]);
 
+const forcedRatios = new Map<string, number>();
+
 // The palettes a ring of a system color over a fill of one is read in: Chromium's two for the
 // text of the fill's own pair, and every one for any other color.
 const palettesOf = (color: string, under: string) =>
@@ -2508,6 +2504,11 @@ const systemPainted = (
  * `Canvas` over `Highlight` would (2.94:1), which test/access.test.ts holds the reader to.
  */
 export const leastForced = (color: string, under: string): number | undefined => {
+  const key = JSON.stringify([color.toLowerCase(), under.toLowerCase()]);
+  const known = forcedRatios.get(key);
+
+  if (known !== undefined) return known;
+
   const ratios = palettesOf(color, under).flatMap((palette) => {
     const top = systemPainted(palette, color);
     const below = systemPainted(palette, under);
@@ -2521,7 +2522,13 @@ export const leastForced = (color: string, under: string): number | undefined =>
     return [worst(over(top, ground), ground)];
   });
 
-  return ratios.length === 0 ? undefined : Math.min(...ratios);
+  if (ratios.length === 0) return undefined;
+
+  const least = Math.min(...ratios);
+
+  forcedRatios.set(key, least);
+
+  return least;
 };
 
 // What a ring lies on under forced colors: the element's own fill of a system color for a ring
@@ -2970,10 +2977,11 @@ const compareRing = (
   gapless: boolean,
   colorScheme: string | undefined,
 ): void => {
-  for (const choice of choicesOf(ring.app, openGroups(ring.app, ring.read), cell, ring.read)) {
-    const scope: Scope = { ...base, env: (id) => choice.tokens.get(id) };
+  const choices = choicesOf(ring.app, openGroups(ring.app, ring.read), cell, ring.read);
+  const schemes = schemesOf(ring.app, colorScheme, ring.on, false).schemes;
 
-    for (const scheme of schemesOf(ring.app, colorScheme, ring.on, false).schemes) {
+  checkChoices(choices, base, ring.verdicts, (choice, scope) => {
+    for (const scheme of schemes) {
       readRingIn(ring, {
         cell,
         scope,
@@ -2984,7 +2992,9 @@ const compareRing = (
         gapless,
       });
     }
-  }
+
+    return true;
+  });
 };
 
 // The widths of an outline's keywords, in CSS pixels.
@@ -3062,7 +3072,7 @@ const ringUnders = (
     if (!drawn.includes(at.scheme)) return [];
 
     return surfaceCells(surface, at.cell).flatMap((cell) => {
-      const scope: Scope = { ...at.scope, env: surfaceEnv(surface, cell, at.choice) };
+      const scope: Scope = { ...at.scope, env: surfaceEnv(surface, cell, at.scope.env) };
 
       const fill = known(() =>
         painted(colorFrom(resolved(scope, pick(surface.fill, cell) ?? []), at.scheme)),
@@ -3944,22 +3954,61 @@ const readCell = (asked: RowRead, cell: Cell): void => {
     return;
   }
 
-  // A filter is refused once a cell, under the first theme that has one.
-  let filtered = false;
+  const choices = choicesOf(asked.app, asked.groups, cell, asked.read);
 
-  for (const choice of choicesOf(asked.app, asked.groups, cell, asked.read)) {
-    const scope: Scope = { ...at.base, env: (id) => choice.tokens.get(id) };
-
-    if (!filtered && isFiltered(asked, cell, scope)) filtered = true;
-
-    if (filtered) continue;
+  checkChoices(choices, at.base, at.verdicts, (choice, scope) => {
+    // A filter is refused once a cell, under the first theme that has one.
+    if (isFiltered(asked, cell, scope)) return false;
 
     readChoice(at, choice, scope);
 
     for (const state of held) {
       readChoice(heldAt(at, state), { ...choice, said: `${choice.said}${state.said}` }, scope);
     }
+
+    return true;
+  });
+};
+
+// Only inherited tokens consulted by a successful check can change its outcome.
+// Record misses too: another theme may supply a value where this one used a default.
+// Bound the search so distinct themes never turn it into a quadratic scan.
+const checkChoices = (
+  choices: ReadonlyArray<Choice>,
+  base: Scope,
+  verdicts: Verdicts,
+  checkOne: (choice: Choice, scope: Scope) => boolean,
+): void => {
+  const passed: Array<ReadonlyMap<string, Tree | undefined>> = [];
+
+  for (const choice of choices) {
+    if (passed.some((reads) => agrees(reads, choice))) continue;
+
+    const reads = new Map<string, Tree | undefined>();
+
+    const env: Tokens = (id) => {
+      const tree = choice.tokens.get(id);
+
+      reads.set(id, tree);
+
+      return tree;
+    };
+
+    const before = failures(verdicts);
+
+    if (!checkOne(choice, { ...base, env })) return;
+
+    if (failures(verdicts) === before && passed.length < 16) passed.push(reads);
   }
+};
+
+const failures = (verdicts: Verdicts): number =>
+  verdicts.low.length + verdicts.unknown.length + verdicts.unstated.length + verdicts.unseen.length;
+
+const agrees = (reads: ReadonlyMap<string, Tree | undefined>, choice: Choice): boolean => {
+  for (const [id, tree] of reads) if (choice.tokens.get(id) !== tree) return false;
+
+  return true;
 };
 
 const frameEnds = new Map([
@@ -5368,12 +5417,12 @@ const surfaceRefused = (
 
 // What a surface's own tokens are in a cell, beside a choice of themes.
 const surfaceEnv =
-  (surface: Surface, cell: Cell, choice: Choice): Tokens =>
+  (surface: Surface, cell: Cell, inheritedToken: Tokens): Tokens =>
   (id) =>
     pick(surface.themes.get(`--${id}`), cell) ??
     (id === `${surface.group}.fill` && surface.kind !== "ground"
       ? pick(surface.fill, cell)
-      : choice.tokens.get(id));
+      : inheritedToken(id));
 
 // The schemes a surface is drawn in: its own alone, where it holds one, or those the app draws.
 const surfaceSchemes = (app: App, surface: Surface): ReadonlyArray<Scheme> =>
@@ -5406,7 +5455,7 @@ const readSurface = (app: App, surface: Surface): Draft | undefined => {
         store: app.store,
         cell,
         own: new Map(),
-        env: surfaceEnv(surface, cell, choice),
+        env: surfaceEnv(surface, cell, (id) => choice.tokens.get(id)),
       };
 
       const refused = surfaceSchemes(app, surface).reduce<Draft | undefined>(
@@ -5844,6 +5893,8 @@ const firstUndrawn = (
   app: App,
   element: Drawable,
 ): { readonly row: Row; readonly field: Field; readonly issue: string } | undefined => {
+  if (app.schemes.length > 1) return undefined;
+
   const seen = new Set<Field>();
 
   for (const row of [...element.rowsOf(() => true), ...(element.themes ?? [])]) {

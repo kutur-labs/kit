@@ -247,9 +247,19 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
 
   const avoided = new Set(options.avoid);
 
+  const byKey = new Map<string, Map<string, number>>();
+
+  for (const [name, times] of uses.classes) {
+    const key = keyOf(name);
+    const group = byKey.get(key) ?? new Map<string, number>();
+
+    group.set(name, times);
+    byKey.set(key, group);
+  }
+
   const classes = [...keys.entries()].flatMap(([key, short]) =>
     named(
-      new Map([...uses.classes.entries()].filter(([className]) => keyOf(className) === key)),
+      byKey.get(key) ?? new Map(),
       (index) => nth(index, digits, digits + lower),
       (id) => avoided.has(`${short}${id}`) || avoided.has(`O${short}${id}`),
     ).map(
