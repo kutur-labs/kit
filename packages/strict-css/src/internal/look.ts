@@ -66,7 +66,6 @@ export interface Slot {
    * it may hide or move the element and its ring.
    */
   readonly shown?: true;
-  readonly decorative?: true;
 }
 
 /** A look as it was made. */

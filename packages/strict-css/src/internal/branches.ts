@@ -23,6 +23,7 @@ export interface Branched {
 export interface Branch {
   /** Sorted, so two branches of one condition are one text. */
   readonly lits: ReadonlyArray<string>;
+  readonly decorative?: true;
   readonly value: Tree;
 }
 

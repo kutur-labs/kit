@@ -27,6 +27,7 @@
 
 import type * as Css from "./Css.ts";
 import type { Because } from "./Forced.ts";
+import type { Field } from "./internal/branches.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Single } from "./internal/value.ts";
 import type { Wrong } from "./internal/wrong.ts";
@@ -35,8 +36,8 @@ import type * as Look from "./Look.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { fromFields, fromSlots, heldBy, lookOf } from "./internal/look.ts";
-import { markPaints } from "./internal/paint.ts";
+import { fromFields, fromSlots, heldBy, lookOf, placedAs } from "./internal/look.ts";
+import { paintOf } from "./internal/paint.ts";
 import {
   becauseOf,
   ContrastTypeId,
@@ -100,7 +101,7 @@ export const decorative = <L extends Look.Any, const B extends string>(
   const because = becauseOf(where, statement);
   const slots = [...heldBy(where, look).slots.values()];
 
-  if (!slots.some((slot) => markPaints.has(slot.id))) {
+  if (!slots.some((slot) => paintOf(slot.id) !== undefined)) {
     throw new InvalidValue({
       where,
       value: "a look without a border color, fill or stroke",
@@ -110,11 +111,29 @@ export const decorative = <L extends Look.Any, const B extends string>(
 
   putStatement({ by: where, because, stack: new Error("at").stack });
 
+  // Longhands from one shorthand must still share a field for the emitter to group them.
+  const fields = new Map<Field, Field>();
+
   return lookOf(
     fromSlots(
-      slots.map((slot) =>
-        markPaints.has(slot.id) ? { ...slot, decorative: true as const } : slot,
-      ),
+      slots.map((slot) => {
+        if (paintOf(slot.id) === undefined) return slot;
+
+        const held = fields.get(slot.field);
+
+        if (held !== undefined) return { ...slot, field: held };
+
+        // An override can replace only some branches of a decorative field.
+        const field = {
+          ...slot.field,
+          branches: slot.field.branches.map((branch) => ({ ...branch, decorative: true as const })),
+        };
+
+        fields.set(slot.field, field);
+        placedAs(field, slot.field);
+
+        return { ...slot, field };
+      }),
     ),
   );
 };

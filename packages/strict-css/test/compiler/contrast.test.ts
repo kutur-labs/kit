@@ -67,6 +67,85 @@ const page = () => ({
 });
 
 describe("visible edges and SVG paint", () => {
+  it.effect("reads a recipe's pseudo-element border on its element's surface", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/edge.css.ts": () => ({
+          edge: Recipe.make(Part.make("app/Edge", Part.noFacts), {
+            base: Look.make({
+              "::before": {
+                content: Css.content([Css.str("")], { alt: "" }),
+                borderStyle: "solid",
+                borderColor: "#eeeeee",
+              },
+            }),
+          }),
+        }),
+      });
+
+      expect(failures).toEqual([expect.stringContaining("::before borderBlockStartColor")]);
+    }),
+  );
+
+  it.effect("checks inherited SVG ink after applying its paint opacity", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/page.css.ts": page,
+        "/app/icon.css.ts": () => ({
+          faint: Look.make({ fill: "currentColor", fillOpacity: 0.2 }),
+          strong: Look.make({ stroke: "currentColor", strokeOpacity: 0.9 }),
+        }),
+      });
+
+      expect(failures).toEqual([expect.stringContaining("faint")]);
+      expect(failures[0]).toContain("needs 3:1");
+    }),
+  );
+
+  it.effect("fades SVG ink without fading the background behind it", () =>
+    Effect.gen(function* () {
+      const failures = yield* said({
+        "/app/icon.css.ts": () => ({
+          ground: Surface.ground("darkGround", { fill: "#000000", ink: "#ffffff" }),
+          icon: Look.merge(
+            Surface.own({ label: "panel", fill: "#ffffff", ink: "#000000" }),
+            Look.make({ stroke: "currentColor", strokeOpacity: 0.4 }),
+          ),
+        }),
+      });
+
+      expect(failures).toEqual([expect.stringContaining("stroke #000")]);
+      expect(failures[0]).toContain("#999999");
+    }),
+  );
+
+  it.effect("keeps a decorative exemption on the branch that paints it", () =>
+    Effect.gen(function* () {
+      const check = (faint: boolean) =>
+        said({
+          "/app/page.css.ts": page,
+          "/app/badge.css.ts": () => {
+            const part = Part.make("app/Badge", Part.noFacts);
+
+            const base = Contrast.decorative(Look.make({ stroke: "#eeeeee" }), {
+              because: "the caption identifies the badge",
+            });
+
+            return {
+              badge: Recipe.make(part, { base }),
+              active: faint
+                ? Part.override(part, Look.make({ stroke: { [Cond.hover]: "#aaaaaa" } }))
+                : Part.override(part, Look.make({ stroke: { [Cond.hover]: "#171717" } })),
+            };
+          },
+        });
+
+      expect(yield* check(false)).toEqual([]);
+      expect(yield* check(true)).toEqual([expect.stringContaining("under :hover")]);
+    }),
+  );
+
   it.effect("holds visible borders and icon paints to 3:1 independently of text", () =>
     Effect.gen(function* () {
       const failures = yield* said({

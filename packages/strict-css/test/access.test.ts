@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
+import * as Contrast from "../src/Contrast.ts";
 import * as Css from "../src/Css.ts";
 import * as CustomFunction from "../src/CustomFunction.ts";
 import * as Focus from "../src/Focus.ts";
@@ -499,6 +500,13 @@ describe("motion under reduced motion", () => {
       Motion.transitions(Motion.discrete(Css.props("display", "overlay"), "100ms")),
     ]).not.toThrow();
   });
+});
+
+it("keeps a decorative border in the same class as the original shorthand", () => {
+  const edge = Look.make({ borderColor: "#eeeeee", borderStyle: "solid" });
+  const separator = Contrast.decorative(edge, { because: "headings separate the sections" });
+
+  expect(Sheet.css(separator)).toBe(Sheet.css(edge));
 });
 
 describe("colors under forced colors", () => {
@@ -1437,6 +1445,7 @@ describe("round neon, when a style module runs", () => {
     expect(inline).toContain(
       "100%{mask-image:linear-gradient(to right,transparent 1px,#000 min(1.5rem,25%))}",
     );
+    expect(inline).toContain("1%,99%{mask-image:linear-gradient(to right,");
     expect(inline).toContain("mask-position:-1px 0");
     expect(inline).toContain("mask-size:calc(100% + 2px) 100%");
 

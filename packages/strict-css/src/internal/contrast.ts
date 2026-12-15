@@ -45,7 +45,7 @@ import {
 import { authorFrame } from "./frames.ts";
 import { shownToken } from "./group-id.ts";
 import { lookIn, overrideIn, placedAs, stackOf } from "./look.ts";
-import { markPaints } from "./paint.ts";
+import { markPaints, paintOf } from "./paint.ts";
 import { keyOfPart } from "./part.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
@@ -190,7 +190,10 @@ const isIdle = (id: (typeof effects)[number], text: string | undefined): boolean
   (text === idle[id] || (id === "filter" && text.replace(shadows, "").trim() === ""));
 
 const wanted = (id: string): boolean =>
-  keysRead.has(id) || id.startsWith("--") || id.startsWith(placeholder);
+  keysRead.has(id) ||
+  id.startsWith("--") ||
+  (id.startsWith("::") && keysRead.has(id.slice(id.lastIndexOf(".") + 1))) ||
+  id.startsWith(placeholder);
 
 // What a value is to the check: an element, or data to read on into.
 const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<Exported>) => {
@@ -677,13 +680,20 @@ export const cellsOf = (atoms: ReadonlyArray<string>): ReadonlyArray<Cell> => {
 };
 
 /** A field's value in a cell: of the branches that hold, the last, which says most. */
-export const pick = (field: Field | undefined, cell: Cell): Tree | undefined => {
-  let found: Tree | undefined;
+const pickedBranch = (field: Field | undefined, cell: Cell) => {
+  if (field === undefined) return undefined;
 
-  for (const branch of field?.branches ?? []) if (holds(branch.lits, cell)) found = branch.value;
+  for (let i = field.branches.length - 1; i >= 0; i--) {
+    const branch = field.branches[i];
 
-  return found;
+    if (branch !== undefined && holds(branch.lits, cell)) return branch;
+  }
+
+  return undefined;
 };
+
+export const pick = (field: Field | undefined, cell: Cell): Tree | undefined =>
+  pickedBranch(field, cell)?.value;
 
 // --- Values ------------------------------------------------------------------------------------
 
@@ -772,10 +782,17 @@ const pieceText = (scope: Scope, piece: Tree[number], depth: number): string => 
 export function resolved(scope: Scope, tree: Tree, depth = 0): string {
   if (tree === unresolvedTheme)
     return unresolvable("an inherited theme whose token references cannot be resolved");
-  const cache = resolvedIn.get(scope) ?? new Map<Tree, string | Unresolvable>();
-  const known = cache.get(tree);
 
-  resolvedIn.set(scope, cache);
+  if (tree.length === 1 && Predicate.isString(tree[0]) && depth <= 32) return tree[0];
+
+  let cache = resolvedIn.get(scope);
+
+  if (cache === undefined) {
+    cache = new Map();
+    resolvedIn.set(scope, cache);
+  }
+
+  const known = cache.get(tree);
 
   if (known instanceof Unresolvable) throw known;
 
@@ -784,7 +801,10 @@ export function resolved(scope: Scope, tree: Tree, depth = 0): string {
   try {
     if (depth > 32) unresolvable("tokens that read each other past 32 steps");
 
-    const text = tree.map((piece) => pieceText(scope, piece, depth)).join("");
+    const text =
+      tree.length === 1 && tree[0] !== undefined
+        ? pieceText(scope, tree[0], depth)
+        : tree.map((piece) => pieceText(scope, piece, depth)).join("");
 
     cache.set(tree, text);
 
@@ -1020,6 +1040,8 @@ const carried: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
 
 const surfaceAtoms = new WeakMap<Surface, ReadonlyArray<string>>();
 
+const cellsByElement = new WeakMap<Surface, WeakMap<Cell, ReadonlyArray<Cell>>>();
+
 const surfaceCellsCache = new WeakMap<Surface, Map<string, ReadonlyArray<Cell>>>();
 
 /**
@@ -1030,6 +1052,16 @@ const surfaceCellsCache = new WeakMap<Surface, Map<string, ReadonlyArray<Cell>>>
  * H2). What lies on it in a state the surface is in too holds only with that state.
  */
 export const surfaceCells = (surface: Surface, cell: Cell): ReadonlyArray<Cell> => {
+  let byCell = cellsByElement.get(surface);
+  const existing = byCell?.get(cell);
+
+  if (existing !== undefined) return existing;
+
+  if (byCell === undefined) {
+    byCell = new WeakMap();
+    cellsByElement.set(surface, byCell);
+  }
+
   const atoms =
     surfaceAtoms.get(surface) ??
     [
@@ -1056,7 +1088,11 @@ export const surfaceCells = (surface: Surface, cell: Cell): ReadonlyArray<Cell> 
 
   surfaceCellsCache.set(surface, cache);
 
-  if (known !== undefined) return known;
+  if (known !== undefined) {
+    byCell.set(cell, known);
+
+    return known;
+  }
 
   const made =
     atoms.length === 0
@@ -1066,6 +1102,7 @@ export const surfaceCells = (surface: Surface, cell: Cell): ReadonlyArray<Cell> 
           .map((own) => new Set([...page, ...own]));
 
   cache.set(key, made);
+  byCell.set(cell, made);
 
   return made;
 };
@@ -1556,6 +1593,7 @@ interface RowRead {
   readonly image: Field | undefined;
   readonly opacity: Field | undefined;
   readonly ownOpacity: Field | undefined;
+  readonly paintOpacity: Field | undefined;
   readonly own: ReadonlyMap<string, Field>;
   readonly on: ReadonlyArray<string> | undefined;
   /**
@@ -2073,7 +2111,10 @@ const readTimeline = (row: Row, verdicts: Verdicts): void => {
 
 const readMarks = (app: App, row: Row, verdicts: Verdicts): void => {
   for (const [id, slot] of row.slots) {
-    if (markPaints.has(id) && slot.decorative !== true) readRow(app, row, "", verdicts, id);
+    const mark = paintOf(id);
+
+    if (mark !== undefined && !slot.field.branches.every((branch) => branch.decorative))
+      readRow(app, row, id.slice(0, -mark.length), verdicts, mark);
   }
 };
 
@@ -3244,7 +3285,7 @@ const inkOf = (
   pseudo: string,
   mark?: string,
 ): Field | undefined => {
-  if (mark !== undefined) return fieldAt(mark);
+  if (mark !== undefined) return fieldAt(pseudo + mark);
 
   const own = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
 
@@ -3265,16 +3306,18 @@ const inkOf = (
 const markOpacity = (mark: string | undefined, fieldAt: (key: string) => Field | undefined) =>
   mark === "stroke" || mark === "fill" ? fieldAt(`${mark}Opacity`) : undefined;
 
-const markControls = (mark: string | undefined) =>
-  mark === undefined ? [] : [...(markPaints.get(mark) ?? []), "color"];
+const markColors = (ink: Field | undefined, pseudo: string, fieldAt: RowRead["fieldAt"]) => {
+  if (!ink?.branches.some((branch) => branch.value[0] === "currentColor")) return [];
+
+  return pseudo === "" ? [fieldAt("color")] : [fieldAt(pseudo + "color"), fieldAt("color")];
+};
 
 const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts, mark?: string): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const ink = inkOf(fieldAt, pseudo, mark);
 
   // A pseudo-element draws its text over its own fill, a Surface's, or else over its element's.
-  const paint =
-    (pseudo === "" ? undefined : fieldAt(`${pseudo}backgroundColor`)) ?? fieldAt("backgroundColor");
+  const paint = fieldAt(pseudo + "backgroundColor") ?? fieldAt("backgroundColor");
 
   // An element that is a region is read where the region is made, and its row held to it. An
   // own surface's element is read as any element is: over its fill, on what it lies on.
@@ -3297,11 +3340,13 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts, mark?: 
 
   // What the colors read: a theme of an opacity or a filter is a choice of the colors' as a
   // theme of a color is.
-  const paintOpacity = markOpacity(mark, fieldAt);
+  const local = (id: string) => fieldAt(pseudo + id);
+  const paintOpacity = markOpacity(mark, local);
 
   const colorFields = fieldsOf([
     ink,
     paintOpacity,
+    ...markColors(ink, pseudo, fieldAt),
     paint,
     fieldAt("backgroundImage"),
     fieldAt("opacity"),
@@ -3320,7 +3365,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts, mark?: 
   ]);
 
   const control = fieldsOf([
-    ...markControls(mark).map(fieldAt),
+    ...(markPaints.get(mark ?? "") ?? []).map(local),
     fieldAt("forcedColorAdjust"),
     fieldAt("colorScheme"),
     fieldAt("contrast"),
@@ -3380,7 +3425,8 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts, mark?: 
     paint,
     image: fieldAt("backgroundImage"),
     opacity: fieldAt("opacity"),
-    ownOpacity: pseudo === "" ? paintOpacity : fieldAt(`${pseudo}opacity`),
+    ownOpacity: pseudo === "" ? undefined : local("opacity"),
+    paintOpacity,
     own,
     on: positioned ? [unknownName] : on,
     positioned,
@@ -3639,7 +3685,7 @@ const visitedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined |
   const tree = visitedOf(asked.ink, cell, base);
 
   if (asked.mark !== undefined && tree?.[0] === "currentColor")
-    return pick(asked.fieldAt("color"), cell);
+    return pick(asked.fieldAt(asked.pseudo + "color"), cell) ?? pick(asked.fieldAt("color"), cell);
 
   if (tree === undefined || !cell.has(":visited")) return tree;
 
@@ -3775,15 +3821,25 @@ const statementOfCell = (
   const stated = asked.mark === undefined || statement === "inactive" ? statement : "mark";
 
   if (asked.mark !== undefined) {
+    const branch = pickedBranch(asked.ink, cell);
+
+    if (branch === undefined || branch.decorative) return undefined;
+
     const [width, style] = markPaints.get(asked.mark) ?? [];
 
-    if (style !== undefined && ["none", "hidden"].includes(say(asked.fieldAt(style)) ?? "none"))
+    if (
+      style !== undefined &&
+      ["none", "hidden"].includes(say(asked.fieldAt(asked.pseudo + style)) ?? "none")
+    )
       return undefined;
 
-    if (width !== undefined && /^0(?:[a-z%]+)?$/.test(say(asked.fieldAt(width)) ?? ""))
+    if (
+      width !== undefined &&
+      /^0(?:[a-z%]+)?$/.test(say(asked.fieldAt(asked.pseudo + width)) ?? "")
+    )
       return undefined;
 
-    if (pick(asked.ink, cell) === undefined || say(asked.ink) === "none") return undefined;
+    if (say(asked.ink) === "none") return undefined;
   }
 
   return stated;
@@ -4643,14 +4699,19 @@ const readOver = (at: ChoiceRead, scheme: "light" | "dark", ownOpaque: boolean):
     return;
   }
 
+  let common: ReturnType<typeof pairOf> | undefined;
+
   for (const backdrop of under) {
+    const scoped = at.readsGround || backdrop.themes;
+
     // What reads no token a surface sets is read once, as the element's own scope has it.
     compare(
       at,
       scheme,
-      at.readsGround || backdrop.themes ? backdrop.scope : at.scope,
+      scoped ? backdrop.scope : at.scope,
       ownOpaque ? undefined : backdrop.fill,
       backdrop.said,
+      scoped ? undefined : (common ??= pairOf(at, scheme, at.scope)),
     );
   }
 };
@@ -4667,6 +4728,8 @@ const isOwnOpaque = (at: ChoiceRead, scheme: "light" | "dark"): boolean => {
 // A cell that draws text it did not say the color of: over a fill or an image it paints, of a
 // placeholder the engine colors, or faded by its opacity, which is read with each surface's ink.
 const readUnstated = (at: ChoiceRead, scheme: "light" | "dark"): void => {
+  if (at.mark !== undefined) return readInherited(at, scheme);
+
   if (at.pseudo !== "" && at.pseudo !== placeholder) {
     at.verdicts.unknown.push({
       row: at.row,
@@ -4996,9 +5059,16 @@ const pairOf = (
   attempt(() => {
     const ink = colorFrom(resolved(scope, at.inkTree ?? []), scheme);
     const { paintTree, underTree } = at;
+    const alpha = pick(at.paintOpacity, at.cell);
+
+    // SVG fill and stroke opacity affect that paint alone. The background keeps its alpha.
+    const drawn: Rgba =
+      alpha === undefined
+        ? ink
+        : [ink[0], ink[1], ink[2], ink[3] * opacityOf(resolved(scope, alpha))];
 
     return [
-      ink,
+      drawn,
       paintTree === undefined ? [0, 0, 0, 0] : colorFrom(resolved(scope, paintTree), scheme, ink),
       underTree === undefined ? undefined : colorFrom(resolved(scope, underTree), scheme, ink),
     ] as const;
@@ -5045,9 +5115,8 @@ const compare = (
   scope: Scope,
   under: Painted | undefined,
   said: string,
+  colorsOf = pairOf(at, scheme, scope),
 ): void => {
-  const colorsOf = pairOf(at, scheme, scope);
-
   if (colorsOf instanceof Unresolvable) {
     if (isContrastColor(at) || isSystemPair(at, scope)) return;
 

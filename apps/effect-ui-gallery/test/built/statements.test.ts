@@ -36,16 +36,24 @@ describe("the statements' report", () => {
   it("names the line and the column of each statement's call in its source", () => {
     const report = reportOf();
 
-    // effect-ui's mark box, which states why it draws no text while it is off, the gallery's
-    // swatch, and a stacked avatar's cut. The tabs list fades its edges with Surface.scrollFade,
-    // which states nothing.
+    // Include each decorative exemption so a missing reason cannot pass the location check.
     expect(report.map(({ by, because }) => [by, because])).toEqual([
       ["Contrast.nothing", "unchecked, the box draws its edge alone"],
+      [
+        "Contrast.decorative",
+        "the header and its links identify the navigation without the separator",
+      ],
       ["Forced.keep", "a swatch shows the theme's own accent"],
+      ["Contrast.decorative", "the hairline separates items whose headings identify them"],
+      ["Contrast.decorative", "the track border extends the track fill beneath the thumb"],
+      ["Contrast.decorative", "the hairline separates rows that have their own text"],
       [
         "Surface.mask",
         "it cuts the edge of an avatar the next one lies over, and leaves its initials whole",
       ],
+      ["Contrast.decorative", "the hairline separates the tab list from the panel"],
+      ["Contrast.decorative", "the disabled zone accepts no files"],
+      ["Contrast.decorative", "each row names the member and role without the separator"],
     ]);
 
     for (const { by, at } of report) {

@@ -34,6 +34,7 @@ import {
   type Atom,
   type Block,
   type Declaration,
+  type Keyframes,
   type Listed,
   type NamedRule,
   type Rule,
@@ -311,6 +312,26 @@ const nested = (
   }
 
   return out;
+};
+
+// Merge adjacent stops only. A later stop at the same offset can override an earlier one.
+const stopsOf = (frames: Keyframes, text: (tree: Tree) => string): string => {
+  const groups: Array<{ offsets: Array<string>; body: string }> = [];
+
+  for (const stop of frames.stops) {
+    const offset = held("a stop", stopText, stop.stop);
+
+    const body = stop.declarations
+      .map((declaration) => declared(declaration.property, text(declaration.value)))
+      .join(";");
+
+    const last = groups.at(-1);
+
+    if (last?.body === body) last.offsets.push(offset);
+    else groups.push({ offsets: [offset], body });
+  }
+
+  return groups.map(({ offsets, body }) => `${offsets.join(",")}{${body}}`).join("");
 };
 
 /**
@@ -649,12 +670,7 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
     .flatMap((id) => store.keyframes.get(id) ?? [])
     .map(
       (frames) =>
-        `@keyframes ${held("keyframes", nameText, naming.keyframes(frames.id))}{${frames.stops
-          .map(
-            (stop) =>
-              `${held("a stop", stopText, stop.stop)}{${stop.declarations.map((declaration) => declared(declaration.property, text(declaration.value))).join(";")}}`,
-          )
-          .join("")}}`,
+        `@keyframes ${held("keyframes", nameText, naming.keyframes(frames.id))}{${stopsOf(frames, text)}}`,
     )
     .sort();
 
