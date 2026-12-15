@@ -720,6 +720,33 @@ const autoRingColors = (): ReadonlySet<string> => {
   return new Set(colors);
 };
 
+// A new outer shadow can draw a contrasting band in the gap even on a solid
+// backdrop. Count only pixels that changed from the shadow at rest.
+const addsHalo = (page: Page, member: Element, prior: string): boolean => {
+  const { outlineOffset, boxShadow } = style(member);
+
+  return (
+    Number.parseFloat(outlineOffset) > 0 &&
+    boxShadow !== prior &&
+    shadowRings(page, member).some((ring) => !ring.isInset)
+  );
+};
+
+const thinOutline = (page: Page, element: Focusable, outlineWidth: string) => {
+  const width = Number.parseFloat(outlineWidth);
+
+  return page.isStrict && width < 2
+    ? [
+        finding(
+          element,
+          ["2.4.13"],
+          FocusReason.cases.Thin.make({ width, required: 2 }),
+          `shows a ${outlineWidth} focus outline. The strict level asks for 2px, so the outline reads at a glance (WCAG 2.4.13). Set outline-width: 2px under :focus-visible.`,
+        ),
+      ]
+    : [];
+};
+
 const checkRing = (
   page: Page,
   element: Focusable,
@@ -789,34 +816,13 @@ const checkRing = (
   // A pseudo-element's ring is measured against its element's surfaces.
   const isInside = Number.parseFloat(outlineOffset) < 0;
   const surface = underlay(page, member) ?? backdrop(page, isInside ? member : holderOf(member));
-  const width = Number.parseFloat(outlineWidth);
-
-  const thin =
-    page.isStrict && width < 2
-      ? [
-          finding(
-            element,
-            ["2.4.13"],
-            FocusReason.cases.Thin.make({ width, required: 2 }),
-            `shows a ${outlineWidth} focus outline. The strict level asks for 2px, so the outline reads at a glance (WCAG 2.4.13). Set outline-width: 2px under :focus-visible.`,
-          ),
-        ]
-      : [];
+  const thin = thinOutline(page, element, outlineWidth);
+  const shadow = before.get(member)?.shadow ?? "none";
 
   if (surface instanceof Element) {
     return [
       pseudo === undefined
-        ? sampledOutline(
-            page,
-            element,
-            member,
-            heard,
-            surface,
-            thin.length > 0,
-            // The family's every member was read before focus.
-            before.get(member)?.shadow ?? "none",
-            isAuto,
-          )
+        ? sampledOutline(page, element, member, heard, surface, thin.length > 0, shadow, isAuto)
         : sampledFocus(page, element, changed, heard, surface, isWaived),
       ...thin,
     ];
@@ -825,23 +831,37 @@ const checkRing = (
   const ring = over(faded(page.rgba(outlineColor), alphaOf(member, pseudo)), surface);
   const contrast = ratio(ring, surface);
 
+  if (contrast >= 3) return thin;
+
+  if (pseudo === undefined && !isAuto && addsHalo(page, member, shadow)) {
+    return [
+      sampledOutline(
+        page,
+        element,
+        member,
+        heard,
+        holderOf(member),
+        thin.length > 0,
+        shadow,
+        false,
+      ),
+      ...thin,
+    ];
+  }
+
   return [
-    ...(contrast < 3
-      ? [
-          finding(
-            element,
-            ["1.4.11"],
-            FocusReason.cases.LowContrast.make({
-              by: "outline",
-              contrast,
-              required: 3,
-              ring: hex(ring),
-              surface: hex(surface),
-            }),
-            `shows a focus outline of ${shown(contrast)} against what is behind it (${hex(ring)} on ${hex(surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). ${towardAtStart(surface)} the outline, or offset it onto a surface it contrasts with.`,
-          ),
-        ]
-      : []),
+    finding(
+      element,
+      ["1.4.11"],
+      FocusReason.cases.LowContrast.make({
+        by: "outline",
+        contrast,
+        required: 3,
+        ring: hex(ring),
+        surface: hex(surface),
+      }),
+      `shows a focus outline of ${shown(contrast)} against what is behind it (${hex(ring)} on ${hex(surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). ${towardAtStart(surface)} the outline, or offset it onto a surface it contrasts with.`,
+    ),
     ...thin,
   ];
 };

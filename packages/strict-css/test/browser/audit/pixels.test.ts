@@ -708,8 +708,8 @@ layer(audited, { buildPerTest: true })("pixels, of a focus ring's area", (it) =>
 
   // A black outline 2px out on a black gradient, with a white halo its shadow draws in the gap on
   // focus (technique C40): the halo stands apart from the backdrop where the outline does not.
-  const haloed = (halo: string) =>
-    `<style>#go:focus-visible { outline: 2px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px ${halo}; }</style><div class="own-colors" style="padding: 20px; background: linear-gradient(#000, #000)"><button id="go" style="width: 100px; height: 44px; border: 2px solid #fff; border-radius: 0; background: #000; color: #fff">Go</button></div>`;
+  const haloed = (halo: string, background = "linear-gradient(#000, #000)") =>
+    `<style>#go:focus-visible { outline: 2px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px ${halo}; }</style><div class="own-colors" style="padding: 20px; background: ${background}"><button id="go" style="width: 100px; height: 44px; border: 2px solid #fff; border-radius: 0; background: #000; color: #fff">Go</button></div>`;
 
   it.effect(
     "pass a dark outline with a light halo on a dark backdrop, and report it without one",
@@ -724,6 +724,19 @@ layer(audited, { buildPerTest: true })("pixels, of a focus ring's area", (it) =>
 
         expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
       }),
+  );
+
+  it.effect("counts a halo on a solid backdrop only when focus adds it", () =>
+    Effect.gen(function* () {
+      const lit = render(haloed("#fff", "#000"));
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+
+      lit.remove();
+      render(`<style>#go { box-shadow: 0 0 0 2px #fff; }</style>${haloed("#fff", "#000")}`);
+
+      expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/LowContrast"]);
+    }),
   );
 
   // A 120 × 44 button rounded 8px, focused by a 1px black outline 1px out, on a light gradient.
