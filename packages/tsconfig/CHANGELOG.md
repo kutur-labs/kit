@@ -1,5 +1,11 @@
 # @kutur-kit/tsconfig
 
+## 0.1.0
+
+### Minor Changes
+
+- First stable release of `@kutur-kit/tsconfig/base.json` and `@kutur-kit/tsconfig/effect.json`. Both presets keep the compiler settings from `0.1.0-alpha.3`. Use `effect.json` to enable Effect diagnostics.
+
 ## 0.1.0-alpha.3
 
 ### Minor Changes

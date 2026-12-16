@@ -1,5 +1,13 @@
 # @kutur-kit/oxc
 
+## 0.1.0
+
+### Minor Changes
+
+- **Breaking change for alpha users.** Remove `@kutur-kit/oxc/effect-ui-stylex` from your Oxlint config. Use `@kutur-kit/oxc/effect-ui` for Effect UI components and `@kutur-kit/oxc/strict-css` for typed styles. Apps that use both can extend both presets.
+- The Effect UI preset checks component usage, hover conditions, internal imports and duplicate class assignments. The strict-css preset checks condition keys, spreads in constructor arguments, direct writes to styled elements and forged symbol keys.
+- `anti-slop/no-shape-in-symbol-names` now allows an exported binding named `shape`. The strict-css condition rule also checks branches passed to `Css.when`.
+
 ## 0.1.0-alpha.9
 
 ### Minor Changes
