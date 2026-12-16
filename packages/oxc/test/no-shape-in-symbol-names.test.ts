@@ -21,6 +21,19 @@ export type BeatenBy = Readonly<{ cornerShape: "cornerTopLeftShape"; shapeMargin
     errors: [],
   },
   {
+    name: "css-function.ts",
+    code: `
+export const shape = (from: string) => \`shape(from \${from})\`;
+export function shapeOf() {}
+export const shapes = 1;
+export const outline = () => {
+  const shape = 1;
+  return 1;
+};
+`,
+    errors: ["shapeOf", "shapes", "shape"],
+  },
+  {
     name: "own-names.ts",
     code: `
 export const userShape = 1;
@@ -32,7 +45,7 @@ export const shapeOutside = "circle()";
   },
 ];
 
-await test("anti-slop rejects shape in names of ours but not in CSS property names", (context) => {
+await test("anti-slop rejects shape in names of ours but not in CSS property and function names", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "kit-shape-"));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
 

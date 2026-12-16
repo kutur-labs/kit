@@ -23,7 +23,7 @@ const firstInView = (list: Locator) =>
     );
   });
 
-describe.each(schemes)("VirtualList in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("VirtualList in the $name scheme", (scheme) => {
   it("draws the rows in view of ten thousand, in a list as tall as all of them", async () => {
     const { page, errors } = await open("/virtual-list", scheme);
     const list = viewport(page);

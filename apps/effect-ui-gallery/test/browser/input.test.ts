@@ -6,7 +6,7 @@ import { computed, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("Input in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Input in the $name scheme", (scheme) => {
   it("keeps the field and the button beside it still as its clear button comes and goes", async () => {
     const { page, errors } = await open("/input", scheme);
     const field = page.locator("#still").getByRole("textbox", { name: "Filter members" });

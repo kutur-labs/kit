@@ -1,0 +1,20 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:browser": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "test:packed": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/strict-css/src/**",
+        "$TURBO_ROOT$/packages/strict-css/package.json"
+      ],
+      "outputs": []
+    }
+  }
+}

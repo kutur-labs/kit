@@ -18,6 +18,7 @@ export default Alchemy.Stack(
         include: [
           "**/*",
           "../../packages/*/README.md",
+          "../../packages/strict-css/reference.md",
           "../../packages/*/package.json",
           "../../packages/*/src/**",
         ],

@@ -1,7 +1,7 @@
 // Pins what the effect-ui canary workflow tests, in the pnpm-workspace.yaml of the working
-// directory: the newest effect and the newest StyleX within the peer ranges of
-// @kutur-kit/effect-ui-stylex. effect/ui is `@stability unstable`, so a release inside the range
-// may change what the package draws. The packages Effect releases at effect's version move with
+// directory: the newest effect within the peer range of @kutur-kit/effect-ui and
+// @kutur-kit/strict-css. effect/ui is `@stability unstable`, so a release inside the range may
+// change what the packages draw. The packages Effect releases at effect's version move with
 // it. pnpm adds an exact minimumReleaseAgeExclude entry for each
 // release younger than its minimum age that it installs, so a pin from today installs too. Kit's
 // own pins are the ones it is released with, so the workflow runs this in its checkout only. With
@@ -90,17 +90,10 @@ const effectRange = peerRange("effect");
 
 const effect = view("effect", effectRange, "version");
 
-const stylexRange = peerRange("@stylexjs/stylex");
-
 // Effect releases effect and the @effect packages of its repository together at one version, so
 // the entries that share effect's pin move with it. @effect/tsgo does not.
-const pinOf = ({ name, value }: { readonly name: string; readonly value: string }) => {
-  if (name.startsWith("@stylexjs/")) return view(name, stylexRange, "version");
-
-  return (name === "effect" || name.startsWith("@effect/")) && value === pinnedEffect
-    ? effect
-    : value;
-};
+const pinOf = ({ name, value }: { readonly name: string; readonly value: string }) =>
+  (name === "effect" || name.startsWith("@effect/")) && value === pinnedEffect ? effect : value;
 
 const bumps = pinned.flatMap((entry) => {
   const pin = pinOf(entry);

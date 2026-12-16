@@ -20,7 +20,7 @@ const pickedIn = async (group: Locator, names: ReadonlyArray<string>) => {
   return names.filter((_, index) => states[index] === "true");
 };
 
-describe.each(schemes)("RadioGroup in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("RadioGroup in the $name scheme", (scheme) => {
   it("picks one plan at a time, with a click on a radio or on its label", async () => {
     const { page } = await open("/radio-group", scheme);
     const plan = page.locator("#demo").getByRole("radiogroup", { name: "Plan" });

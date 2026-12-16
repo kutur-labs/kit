@@ -14,7 +14,7 @@ function isBorrowedMemberName(node: ESTree.Node): boolean {
   return parent.property === node && parent.computed === false;
 }
 
-// CSS and SVG properties whose names contain "shape", as StyleX, React and SVG write them.
+// CSS and SVG properties whose names contain "shape", as a style object, React and SVG write them.
 const CSS_PROPERTY = /^(?:shape(?:Outside|Margin|ImageThreshold|Rendering)|corner(?:Top|Right|Bottom|Left|Start|End|Block|Inline)*Shape)$/;
 
 /** Return whether an identifier is a key or attribute that names a CSS or SVG property. */
@@ -26,6 +26,29 @@ function isCssPropertyName(node: ESTree.Node & { name: string }): boolean {
     (parent.type === "Property" || parent.type === "TSPropertySignature") &&
     parent.key === node &&
     parent.computed === false
+  );
+}
+
+// CSS functions whose names contain "shape". A module that writes CSS exports a constructor of one
+// under the function's own name, as `Css.shape` writes `shape()`.
+const CSS_FUNCTION = /^shape$/;
+
+/** Return whether an identifier is the exported binding of a constructor named for a CSS function. */
+function isCssFunctionName(node: ESTree.Node & { name: string }): boolean {
+  const parent = node.parent;
+  if (parent === null || !CSS_FUNCTION.test(node.name)) return false;
+  if (parent.type === "VariableDeclarator") {
+    const declaration = parent.parent;
+    return (
+      parent.id === node &&
+      declaration?.type === "VariableDeclaration" &&
+      declaration.parent?.type === "ExportNamedDeclaration"
+    );
+  }
+  return (
+    parent.type === "FunctionDeclaration" &&
+    parent.id === node &&
+    parent.parent?.type === "ExportNamedDeclaration"
   );
 }
 
@@ -47,7 +70,8 @@ export const noForbiddenTermInSymbolNamesRule = defineRule({
       if (
         !containsForbiddenSymbolName(node.name) ||
         isBorrowedMemberName(node) ||
-        isCssPropertyName(node)
+        isCssPropertyName(node) ||
+        isCssFunctionName(node)
       ) {
         return;
       }

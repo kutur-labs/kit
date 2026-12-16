@@ -6,7 +6,7 @@ import { computed, isFocused, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("the form components in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("the form components in the $name scheme", (scheme) => {
   it("keeps a Combobox's field and trigger still as its clear button comes, and picks by keyboard", async () => {
     const { page, errors } = await open("/combobox", scheme);
     const demo = page.locator("#demo");
@@ -39,13 +39,13 @@ describe.each(schemes)("the form components in the $colorScheme scheme", (scheme
     const several = page.locator("#several");
     const chips = () => several.locator("[data-combobox-chip]").allTextContents();
 
-    expect(await chips()).toEqual(["Effect", "StyleX"]);
+    expect(await chips()).toEqual(["Effect", "strict-css"]);
     await several.getByRole("combobox", { name: "Stack" }).click();
     await several.getByRole("option", { name: "Vite", exact: true }).click();
-    await expect.poll(chips).toEqual(["Effect", "StyleX", "Vite"]);
+    await expect.poll(chips).toEqual(["Effect", "strict-css", "Vite"]);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Backspace");
-    await expect.poll(chips).toEqual(["Effect", "StyleX"]);
+    await expect.poll(chips).toEqual(["Effect", "strict-css"]);
     expect(errors).toEqual([]);
   });
 

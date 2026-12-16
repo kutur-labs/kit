@@ -1,0 +1,51 @@
+{
+  "extends": "@kutur-kit/tsconfig/effect.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "includeSuggestionsInTsc": false,
+        // Every export of effect/ui is `@stability unstable`. The seal reads four fields of its
+        // builder, so a release that changes one fails the typecheck on the line that reads it.
+        // The command line is built on effect/cli, which takes its files, paths and process
+        // from effect's platform modules: unstable too, and used by src/internal/cli.ts and
+        // src/bin.ts alone. A test reads what the command line printed from effect/testing. The
+        // audit reads a build's statements through effect/FileSystem (Audit.layerStatementsFile).
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/ui",
+          "effect/cli",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/testing",
+          "@effect/platform-node"
+        ],
+        "overrides": [
+          {
+            "include": ["src/**/*.ts"],
+            "options": {
+              "namespaceImportPackages": ["effect"],
+              "topLevelNamedReexports": "follow"
+            }
+          }
+        ]
+      }
+    ],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "bench/**/*.ts",
+    "scripts/**/*.ts",
+    "*.config.ts",
+    "client.d.ts"
+  ],
+  // test/messages/errs.ts is refused statement by statement: test/messages.test.ts compiles it
+  // with a project of its own and holds each error to its sentence. test/seam/cases.ts is
+  // compiled the same way by test/seam.test.ts, which holds the refusals to the run's.
+  "exclude": ["test/messages/errs.ts", "test/seam/cases.ts"]
+}

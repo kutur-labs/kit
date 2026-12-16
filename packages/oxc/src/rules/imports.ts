@@ -2,8 +2,8 @@ import type { ESTree } from "@oxlint/plugins";
 
 /**
  * What a name refers to through an import: the module and the export path inside it. After
- * `import { DialogStyle } from "@kutur-kit/effect-ui-stylex"`, `DialogStyle.styled` is
- * `@kutur-kit/effect-ui-stylex` with `DialogStyle.styled`.
+ * `import { Look } from "@kutur-kit/strict-css"`, `Look.make` is `@kutur-kit/strict-css` with
+ * `Look.make`.
  */
 export type Imported = Readonly<{ source: string; path: string }>;
 
@@ -21,29 +21,19 @@ export const importsOf = (program: ESTree.Program): Imports =>
             specifier.local.name,
             {
               source: statement.source.value,
-              path: pathOf(specifier, statement.source.value),
+              path: pathOf(specifier),
             },
           ])
         : [],
     ),
   );
 
-// Modules whose default export holds what their namespace does. StyleX's compiler takes
-// `import stylex from "@stylexjs/stylex"` as it takes `import * as stylex`, so `stylex.create`
-// is the same export either way.
-const namespaceAsDefault: ReadonlySet<string> = new Set(["@stylexjs/stylex"]);
-
-const pathOf = (specifier: ESTree.ImportDeclarationSpecifier, source: string) => {
+const pathOf = (specifier: ESTree.ImportDeclarationSpecifier) => {
   if (specifier.type === "ImportNamespaceSpecifier") return "";
 
-  const name =
-    specifier.type === "ImportDefaultSpecifier"
-      ? "default"
-      : specifier.imported.type === "Literal"
-        ? specifier.imported.value
-        : specifier.imported.name;
+  if (specifier.type === "ImportDefaultSpecifier") return "default";
 
-  return name === "default" && namespaceAsDefault.has(source) ? "" : name;
+  return specifier.imported.type === "Literal" ? specifier.imported.value : specifier.imported.name;
 };
 
 const join = (path: string, name: string) => (path === "" ? name : `${path}.${name}`);
@@ -69,7 +59,7 @@ export const resolve = (node: ESTree.Node, imports: Imports): Imported | undefin
   return resolved && { source: resolved.source, path: join(resolved.path, property.name) };
 };
 
-/** The export path `node` names in `source`, such as `create` for `stylex.create`. */
+/** The export path `node` names in `source`, such as `make` for `Look.make`. */
 export const exportOf = (node: ESTree.Node, imports: Imports, source: string) => {
   const resolved = resolve(node, imports);
 

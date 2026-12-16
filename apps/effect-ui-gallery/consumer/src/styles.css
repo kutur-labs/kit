@@ -1,6 +1,0 @@
-/* StyleX appends its rules to this file, which index.html links. */
-@import "@kutur-kit/effect-ui-stylex/reset.css";
-
-body {
-  font-family: system-ui, sans-serif;
-}

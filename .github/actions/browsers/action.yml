@@ -1,0 +1,25 @@
+name: Browsers
+description: Installs the Chromium headless shell, Firefox and WebKit that the browser suites drive with Playwright, with their system libraries. Run it after the setup action.
+
+runs:
+  using: composite
+  steps:
+    # Each Playwright version drives its own browser builds, so the version keys the cache.
+    - id: playwright
+      shell: bash
+      run: |
+        version=$(pnpm --filter @kutur-kit/effect-ui-gallery exec playwright --version | cut -d ' ' -f 2)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    # The gallery's suite drives Chromium alone. The packages' suites run in the three engines:
+    # @kutur-kit/strict-css draws its looks in each, and @kutur-kit/effect-ui its components.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install --only-shell chromium firefox webkit
+    # The cache holds the browsers only; apt installs their libraries on every run.
+    - shell: bash
+      run: pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install-deps chromium firefox webkit

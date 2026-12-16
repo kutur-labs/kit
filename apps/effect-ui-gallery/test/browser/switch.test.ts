@@ -6,7 +6,7 @@ import { isFocused, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("Switch in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Switch in the $name scheme", (scheme) => {
   it("turns a setting on and off with a click, its label and Space", async () => {
     const { page } = await open("/switch", scheme);
     // Named by the label beside it, through aria-labelledby.

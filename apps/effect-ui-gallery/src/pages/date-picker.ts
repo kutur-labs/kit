@@ -1,24 +1,22 @@
 // The DatePicker page: a date typed or picked from a calendar the trigger in the field's end cap
 // opens, beside a select and a button of the same height.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   DatePicker,
   DatePickerContent,
   DatePickerInput,
   DatePickerTrigger,
-} from "@kutur-kit/effect-ui-stylex/date-picker";
-import { field as look, sizes, text } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/date-picker";
+import { field as look, text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { day, isWeekend, long, november, today } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { dates, pickerField } from "./dates.css.ts";
 
 const Which = Schema.Literals(["due", "sm", "md", "lg", "shipped"]);
 
@@ -39,21 +37,9 @@ const DatePickerPageMessage = UiSchema.TaggedEnum({
   Turned: { picker: Which, month: Schema.DateTimeUtc },
 });
 
-const s = stylex.create({
-  column: { display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "18rem" },
-  // A picker beside a button, the two one height.
-  bar: {
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) auto",
-    gap: space.x2,
-    alignItems: "end",
-    inlineSize: "100%",
-    maxInlineSize: "24rem",
-  },
-  sizes: { display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "18rem" },
-});
-
 const held = (date: DateTime.Utc | null): Held => ({ date, month: november, open: false });
+
+type Size = "sm" | "md" | "lg";
 
 const names = { sm: "Small", md: "Medium", lg: "Large" } as const satisfies Record<Size, string>;
 
@@ -125,27 +111,23 @@ export const DatePickerPage = Html.component({
           RequestedMonth: ({ month }) => DatePickerPageMessage.Turned({ picker: which, month }),
         },
         view: (parts) =>
-          h.div
-            .attrs(stylex.attrs(look.root, options.size !== undefined && sizes[options.size]))
-            .children(
-              h.label
-                .attrs({ for: `${which}-date`, ...stylex.attrs(look.label) })
-                .children(options.label),
-              DatePickerInput(h, parts, {
-                trailing: DatePickerTrigger(h, parts, {
-                  label: `Choose the ${options.label.toLowerCase()}`,
-                }),
-              }).attr("id", `${which}-date`),
-              DatePickerContent(h, parts, {
-                label: options.label,
-                unavailable: options.unavailable,
+          Style.on(h, "div", pickerField, { props: { size: options.size } }).children(
+            Style.on(h, "label", look.label).attr("for", `${which}-date`).children(options.label),
+            DatePickerInput(h, parts, {
+              trailing: DatePickerTrigger(h, parts, {
+                label: `Choose the ${options.label.toLowerCase()}`,
               }),
-            ),
+            }).attr("id", `${which}-date`),
+            DatePickerContent(h, parts, {
+              label: options.label,
+              unavailable: options.unavailable,
+            }),
+          ),
       });
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/date-picker",
+        eyebrow: "@kutur-kit/effect-ui/date-picker",
         title: "DatePicker",
         lead: "effect/ui/kit's DatePicker, drawn: a date field whose end cap holds a button that opens Calendar in a raised popup.",
       }),
@@ -159,19 +141,15 @@ export const DatePickerPage = Html.component({
             "The trigger fills the field's end cap, so its glyph is concentric with the corner. The popup's padding makes the days' corners concentric with its own. Weekends are closed and days before today disabled.",
           code: "DatePickerInput(h, picker, { trailing: DatePickerTrigger(h, picker, { label }) }), DatePickerContent(h, picker, { label, unavailable: isWeekend })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            h.div
-              .attrs(stylex.attrs(s.bar))
-              .children(
-                picker("due", { label: "Due date", min: today, unavailable: isWeekend }),
-                Button(h, { variant: "solid" }).children("Save"),
-              ),
-            h.p
-              .attrs(stylex.attrs(text.muted))
-              .children(model.due.date === null ? "No due date." : `Due ${long(model.due.date)}.`),
+        Style.on(h, "div", dates.picked).children(
+          Style.on(h, "div", dates.bar).children(
+            picker("due", { label: "Due date", min: today, unavailable: isWeekend }),
+            Button(h, { variant: "solid" }).children("Save"),
           ),
+          Style.on(h, "p", text.muted).children(
+            model.due.date === null ? "No due date." : `Due ${long(model.due.date)}.`,
+          ),
+        ),
       ),
 
       section(
@@ -180,15 +158,13 @@ export const DatePickerPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption: "The field, its trigger and the calendar's days take the size around them.",
-          code: "h.div.attrs(stylex.attrs(sizes.lg)).children(DatePickerInput(h, picker, { trailing }), DatePickerContent(h, picker, { label }))",
+          code: 'Style.on(h, "div", sizes.lg).children(DatePickerInput(h, picker, { trailing }), DatePickerContent(h, picker, { label }))',
         },
-        h.div
-          .attrs(stylex.attrs(s.sizes))
-          .children(
-            (["sm", "md", "lg"] as const).map((size) =>
-              picker(size, { label: `${names[size]} date`, size }),
-            ),
+        Style.on(h, "div", dates.column).children(
+          (["sm", "md", "lg"] as const).map((size) =>
+            picker(size, { label: `${names[size]} date`, size }),
           ),
+        ),
       ),
 
       section(
@@ -199,9 +175,9 @@ export const DatePickerPage = Html.component({
           caption: "A disabled picker dims its field and its trigger, and opens nothing.",
           code: "DatePicker(h, { props: { disabled: true, … }, onEmit, view })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(picker("shipped", { label: "Shipped", disabled: true })),
+        Style.on(h, "div", dates.picked).children(
+          picker("shipped", { label: "Shipped", disabled: true }),
+        ),
       ),
     );
   },

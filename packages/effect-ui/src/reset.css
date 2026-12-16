@@ -1,0 +1,11 @@
+/* The two rules the components need that a look cannot express: a class that sets `display` beats
+   the user agent's rule for both, so a hidden element or a closed popover would show. Important,
+   so no class does. `hidden="until-found"` keeps the browser's own rule, which find-in-page
+   reveals. A <dialog> shown with showModal() is open without :popover-open. */
+[hidden]:where(:not([hidden="until-found"])) {
+  display: none !important;
+}
+
+[popover]:not(:popover-open):not(dialog[open]) {
+  display: none !important;
+}

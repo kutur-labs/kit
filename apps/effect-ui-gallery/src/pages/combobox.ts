@@ -1,7 +1,7 @@
 // The Combobox page: a field that filters a list as you type, picks one value or several as
 // chips, its sizes, and its states inside a Field.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
+import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import {
   Combobox,
@@ -20,7 +20,7 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
   type ComboboxParts,
-} from "@kutur-kit/effect-ui-stylex/combobox";
+} from "@kutur-kit/effect-ui/combobox";
 import {
   Field,
   FieldDescription,
@@ -28,15 +28,17 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { comboField, combos } from "./forms.css.ts";
+
+type Size = NonNullable<Recipe.Props<typeof comboField>["size"]>;
 
 type City = Readonly<{ value: string; label: string; group: string; disabled?: boolean }>;
 
@@ -53,7 +55,7 @@ const cities: ReadonlyArray<City> = [
 
 const frameworks = [
   { value: "effect", label: "Effect" },
-  { value: "stylex", label: "StyleX" },
+  { value: "strict-css", label: "strict-css" },
   { value: "vite", label: "Vite" },
   { value: "vitest", label: "Vitest" },
   { value: "playwright", label: "Playwright" },
@@ -69,33 +71,6 @@ const sizes = [
 const Name = Schema.Literals(["city", "stack", "sm", "md", "lg", "office", "plan"]);
 
 type Name = typeof Name.Type;
-
-const s = stylex.create({
-  field: { display: "grid", gap: space.gap, inlineSize: "100%", maxInlineSize: "20rem" },
-  wide: { inlineSize: "100%", maxInlineSize: "24rem" },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-    // Controls of three heights stand on one line, each label right over its own.
-    alignItems: "end",
-    inlineSize: "100%",
-  },
-  pair: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(2, minmax(0, 1fr))",
-      "@media (max-width: 40rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x5,
-    alignItems: "start",
-    inlineSize: "100%",
-    maxInlineSize: "36rem",
-  },
-});
 
 const Chosen = Schema.Struct({
   open: Schema.Boolean,
@@ -164,11 +139,11 @@ const combobox = (h: Html.H<Message>, options: Options) => {
     },
     view: (parts) => {
       const around = options.frame(parts);
-      const element = h.input.attr("placeholder", options.placeholder);
 
-      const input = ComboboxInput(h, parts, {
-        element: options.field === undefined ? element : options.field.control(element),
-      });
+      const input = ComboboxInput(h, parts, { part: options.field?.control }).attr(
+        "placeholder",
+        options.placeholder,
+      );
 
       return around(
         ComboboxInputGroup(h, parts, { size: options.size, invalid: options.invalid }).children(
@@ -215,7 +190,7 @@ export const ComboboxPage = Html.component({
 }).make({
   init: () => ({
     city: none,
-    stack: { open: false, values: ["effect", "stylex"], text: "" },
+    stack: { open: false, values: ["effect", "strict-css"], text: "" },
     sm: { open: false, values: ["poznan"], text: "Poznań" },
     md: { open: false, values: ["poznan"], text: "Poznań" },
     lg: { open: false, values: ["poznan"], text: "Poznań" },
@@ -236,18 +211,16 @@ export const ComboboxPage = Html.component({
       const named = ComboboxLabel(h, parts).children(label);
 
       return (...inner: ReadonlyArray<View.Content<Message, never>>) =>
-        h.div
-          .attrs(stylex.attrs(s.field, size !== undefined && sizeLooks[size]))
-          .children(
-            named,
-            inner,
-            caption !== undefined && h.p.attrs(stylex.attrs(fieldLook.caption)).children(caption),
-          );
+        Style.on(h, "div", comboField, { props: { size } }).children(
+          named,
+          inner,
+          caption !== undefined && Style.on(h, "p", fieldLook.caption).children(caption),
+        );
     };
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/combobox",
+        eyebrow: "@kutur-kit/effect-ui/combobox",
         title: "Combobox",
         lead: "The elements of effect/ui/kit's Combobox, drawn: a field that filters a list as you type and picks one value, or several as chips. The clear button and the trigger lie in the field's end cap, and the list hangs out of its sides, so each item's text lies under the input's.",
       }),
@@ -285,7 +258,7 @@ export const ComboboxPage = Html.component({
             "With multiple, each value is a chip before the input, 4px off the field's edge and concentric with its corner. The field grows a line as the chips wrap. Backspace removes the last one, and the arrow keys move between them.",
           code: "ComboboxChips(h, combobox).children(combobox.selectedItems.map((item) => ComboboxChip(h, combobox, item)), ComboboxInput(h, combobox))",
         },
-        h.div.attrs(stylex.attrs(s.wide)).children(
+        Style.on(h, "div", combos.wide).children(
           combobox(h, {
             name: "stack",
             items: frameworks,
@@ -306,7 +279,7 @@ export const ComboboxPage = Html.component({
             "The field, its buttons and the list's items follow the size around them: the label's indent, the cap and the chevron's place with them.",
           code: 'ComboboxInputGroup(h, combobox, { size: "lg" })',
         },
-        h.div.attrs(stylex.attrs(s.columns)).children(
+        Style.on(h, "div", combos.columns).children(
           sizes.map(({ size, label }) =>
             combobox(h, {
               name: size,
@@ -327,9 +300,9 @@ export const ComboboxPage = Html.component({
           heading: "In a Field",
           caption:
             "A Field names the input with its label, and describes it. Invalid, the field's edge and ring take the danger color; disabled, the field dims and opens nothing.",
-          code: "ComboboxInput(h, combobox, { element: field.control(h.input) })",
+          code: "ComboboxInput(h, combobox, { part: field.control })",
         },
-        h.div.attrs(stylex.attrs(s.pair)).children(
+        Style.on(h, "div", combos.pair).children(
           Field(h, {
             key: "office",
             props: { invalid: model.office.values.length === 0, described: true },

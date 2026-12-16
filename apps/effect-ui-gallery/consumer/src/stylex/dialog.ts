@@ -1,1 +1,0 @@
-../../../../../packages/effect-ui-stylex/test/app/dialog.ts

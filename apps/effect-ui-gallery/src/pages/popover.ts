@@ -1,9 +1,8 @@
 // The Popover page: a panel of its own beside its trigger, with an arrow, on each side, and one
 // that opens on hover.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Input } from "@kutur-kit/effect-ui-stylex/input";
-import { sizes } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Input } from "@kutur-kit/effect-ui/input";
 import {
   Popover,
   PopoverArrow,
@@ -11,14 +10,14 @@ import {
   PopoverDescription,
   PopoverTitle,
   type PopoverParts,
-} from "@kutur-kit/effect-ui-stylex/popover";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/popover";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Globe, pageHeader, row, section, stack } from "../kit.ts";
+import { popovers } from "./pages.css.ts";
 
 const Name = Schema.Literals(["share", "top", "bottom", "inline-start", "inline-end", "hover"]);
 
@@ -30,13 +29,6 @@ const sides = [
   { name: "inline-start", label: "Start" },
   { name: "inline-end", label: "End" },
 ] as const;
-
-const s = stylex.create({
-  // A link and its button on one line, the button as tall as the field.
-  copy: { display: "flex", gap: space.x2, inlineSize: "min(18rem, 100vw - 5rem)" },
-  grow: { flexGrow: 1, minInlineSize: 0 },
-  end: { display: "flex", justifyContent: "flex-end", gap: space.x2 },
-});
 
 const PopoverPageMessage = UiSchema.TaggedEnum({ Opened: { name: Name }, Closed: { name: Name } });
 
@@ -69,7 +61,7 @@ export const PopoverPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/popover",
+        eyebrow: "@kutur-kit/effect-ui/popover",
         title: "Popover",
         lead: "A raised panel beside its trigger, for content the user asks for and can act on. It has the surface, the corner and the motion of every popup of the library.",
       }),
@@ -98,8 +90,8 @@ export const PopoverPage = Html.component({
                     "Anyone with the link can read it. No one can change it.",
                   ),
                 ),
-                h.div.attrs(stylex.attrs(sizes.sm, s.copy)).children(
-                  h.div.attrs(stylex.attrs(s.grow)).children(
+                Style.on(h, "div", popovers.copy).children(
+                  Style.on(h, "div", popovers.grow).children(
                     Input(h, {
                       props: { value: "kutur.dev/d/spring-notes" },
                       leading: Globe(h),
@@ -170,9 +162,9 @@ export const PopoverPage = Html.component({
                 PopoverDescription(h, popover).children(
                   "Built in 42 seconds from main, and serving traffic in three regions.",
                 ),
-                h.div
-                  .attrs(stylex.attrs(s.end))
-                  .children(popover.close(Button(h, { size: "sm" })).children("Dismiss")),
+                Style.on(h, "div", popovers.end).children(
+                  popover.close(Button(h, { size: "sm" })).children("Dismiss"),
+                ),
               ),
             ),
         }),

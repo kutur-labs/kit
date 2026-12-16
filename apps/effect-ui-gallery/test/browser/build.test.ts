@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import * as Audit from "@kutur-kit/strict-css/Audit";
 import { chromium, request } from "playwright";
 import { describe, expect, inject, it, onTestFinished } from "vitest";
 
-import { uncompiledStylex } from "../run.ts";
+import { authoring } from "../run.ts";
 import { loadServerEntry } from "../serve.ts";
-import { computed, useGallery, variationNamed } from "./gallery.ts";
+import { computed, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
@@ -38,33 +39,38 @@ const stylesheetsOf = (html: string) =>
   );
 
 describe("the production build", () => {
-  it("links one stylesheet, ahead of the script, with the app's CSS and StyleX's in it", async () => {
+  it("links the app's stylesheet and the looks', ahead of the script", async () => {
     const html = await documentAt("/button");
     const stylesheets = stylesheetsOf(html);
 
-    expect(stylesheets).toHaveLength(1);
-    expect(html.indexOf('<link rel="stylesheet"')).toBeLessThan(
+    expect(stylesheets).toHaveLength(2);
+    expect(html.lastIndexOf('<link rel="stylesheet"')).toBeLessThan(
       html.indexOf('<script type="module"'),
     );
 
-    // StyleX appends its rules unminified, so the assertions compare CSS without whitespace.
-    const css = read(join("client", stylesheets[0] ?? "")).replaceAll(/\s/g, "");
+    const [app = "", looks = ""] = stylesheets.map((href) => read(join("client", href)));
 
-    // src/styles.css with the reset it imports, then StyleX's rules: the page's scheme, and the
-    // tokens with the pair of each scheme kept. Lightningcss would rewrite light-dark() into
-    // variables only a color-scheme of StyleX's own sets.
-    expect(css).toContain("[hidden]:where(:not([hidden=until-found])){display:none!important");
-    expect(css).toContain("color-scheme:lightdark");
-    expect(css).toMatch(/\{--\w+:light-dark\(#/);
-    expect(css).not.toContain("var(--lightningcss");
+    // src/styles.css with the reset it imports.
+    expect(app.replaceAll(/\s/g, "")).toContain(
+      "[hidden]:where(:not([hidden=until-found])){display:none!important",
+    );
+    // The looks' own stylesheet, which @kutur-kit/strict-css writes: its two layers, the page's
+    // scheme, and the tokens with the pair of each scheme kept.
+    expect(looks).toMatch(/^@layer sc,so;/);
+    expect(looks).toContain("color-scheme:light dark");
+    expect(looks).toMatch(/--\w+:light-dark\(#/);
+    expect(app).not.toContain("@layer sc");
   });
 
-  // test/packed/build.test.ts holds the text to a bundle that no plugin compiled.
-  it("compiles every StyleX call out of both bundles", () => {
+  // What a style module is made with stays out of what ships: a bundle holds a look as its
+  // classes, and neither the stylesheet's writer nor an error a style module throws.
+  it("compiles every style module out of both bundles", () => {
     const bundles = [...filesIn("client/**/*.js"), ...filesIn("server/**/*.js")];
 
     expect(bundles.length).toBeGreaterThanOrEqual(2);
-    expect(bundles.filter((file) => read(file).includes(uncompiledStylex))).toEqual([]);
+    expect(bundles.filter((file) => authoring.some((text) => read(file).includes(text)))).toEqual(
+      [],
+    );
   });
 
   // A host runs the entry without the workspace's node_modules.
@@ -90,7 +96,7 @@ describe("the production build", () => {
     await page.route(/\.js$/, (route) => route.abort());
     await page.goto(new URL("/button", inject("galleryUrl")).href);
 
-    const { page: hydrated } = await open("/button", variationNamed("light"));
+    const { page: hydrated } = await open("/button", Audit.variation("light"));
     const button = (name: string) => `#demo button:text-is("${name}")`;
 
     expect(await page.locator("#root").getAttribute("data-hydrated")).toBeNull();

@@ -1,0 +1,540 @@
+{
+  "name": "@kutur-kit/effect-ui",
+  "version": "0.0.0",
+  "description": "effect/ui/kit's components drawn with @kutur-kit/strict-css: typed view functions, the tokens and looks they are made of, each element's contract for a caller's override, a Vite preset, a reset stylesheet and the options of @kutur-kit/strict-css's audit for its pages.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/effect-ui"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./src/reset.css",
+    "./dist/strict.css"
+  ],
+  "exports": {
+    "./accordion": "./src/components/accordion.ts",
+    "./accordion.css": "./src/components/accordion.css.ts",
+    "./alert-dialog": "./src/components/alert-dialog.ts",
+    "./alert-dialog.css": "./src/components/alert-dialog.css.ts",
+    "./audit": "./src/audit.ts",
+    "./autocomplete": "./src/components/autocomplete.ts",
+    "./autocomplete.css": "./src/components/autocomplete.css.ts",
+    "./avatar": "./src/components/avatar.ts",
+    "./avatar.css": "./src/components/avatar.css.ts",
+    "./button": "./src/components/button.ts",
+    "./button.css": "./src/components/button.css.ts",
+    "./calendar": "./src/components/calendar.ts",
+    "./calendar.css": "./src/components/calendar.css.ts",
+    "./checkbox": "./src/components/checkbox.ts",
+    "./checkbox-group": "./src/components/checkbox-group.ts",
+    "./checkbox-group.css": "./src/components/checkbox-group.css.ts",
+    "./checkbox.css": "./src/components/checkbox.css.ts",
+    "./collapsible": "./src/components/collapsible.ts",
+    "./collapsible.css": "./src/components/collapsible.css.ts",
+    "./combobox": "./src/components/combobox.ts",
+    "./combobox.css": "./src/components/combobox.css.ts",
+    "./conds": "./src/design/conds.css.ts",
+    "./date-field": "./src/components/date-field.ts",
+    "./date-field.css": "./src/components/date-field.css.ts",
+    "./date-picker": "./src/components/date-picker.ts",
+    "./date-picker.css": "./src/components/date-picker.css.ts",
+    "./dialog": "./src/components/dialog.ts",
+    "./dialog.css": "./src/components/dialog.css.ts",
+    "./drawer": "./src/components/drawer.ts",
+    "./drawer-provider": "./src/components/drawer-provider.ts",
+    "./drawer-provider.css": "./src/components/drawer-provider.css.ts",
+    "./drawer.css": "./src/components/drawer.css.ts",
+    "./facts": "./src/design/facts.css.ts",
+    "./field": "./src/components/field.ts",
+    "./field.css": "./src/components/field.css.ts",
+    "./fieldset": "./src/components/fieldset.ts",
+    "./fieldset.css": "./src/components/fieldset.css.ts",
+    "./file-drop": "./src/components/file-drop.ts",
+    "./file-drop.css": "./src/components/file-drop.css.ts",
+    "./form": "./src/components/form.ts",
+    "./form.css": "./src/components/form.css.ts",
+    "./icons": "./src/design/icons.ts",
+    "./input": "./src/components/input.ts",
+    "./input.css": "./src/components/input.css.ts",
+    "./looks": "./src/design/looks.css.ts",
+    "./menu": "./src/components/menu.ts",
+    "./menu.css": "./src/components/menu.css.ts",
+    "./menubar": "./src/components/menubar.ts",
+    "./menubar.css": "./src/components/menubar.css.ts",
+    "./meter": "./src/components/meter.ts",
+    "./meter.css": "./src/components/meter.css.ts",
+    "./navigation-menu": "./src/components/navigation-menu.ts",
+    "./navigation-menu.css": "./src/components/navigation-menu.css.ts",
+    "./number-field": "./src/components/number-field.ts",
+    "./number-field.css": "./src/components/number-field.css.ts",
+    "./otp-field": "./src/components/otp-field.ts",
+    "./otp-field.css": "./src/components/otp-field.css.ts",
+    "./popover": "./src/components/popover.ts",
+    "./popover.css": "./src/components/popover.css.ts",
+    "./preview-card": "./src/components/preview-card.ts",
+    "./preview-card.css": "./src/components/preview-card.css.ts",
+    "./progress": "./src/components/progress.ts",
+    "./progress.css": "./src/components/progress.css.ts",
+    "./radio-group": "./src/components/radio-group.ts",
+    "./radio-group.css": "./src/components/radio-group.css.ts",
+    "./range-calendar": "./src/components/range-calendar.ts",
+    "./range-calendar.css": "./src/components/range-calendar.css.ts",
+    "./reset.css": "./src/reset.css",
+    "./scroll-area": "./src/components/scroll-area.ts",
+    "./scroll-area.css": "./src/components/scroll-area.css.ts",
+    "./select": "./src/components/select.ts",
+    "./select.css": "./src/components/select.css.ts",
+    "./separator": "./src/components/separator.ts",
+    "./separator.css": "./src/components/separator.css.ts",
+    "./slider": "./src/components/slider.ts",
+    "./slider.css": "./src/components/slider.css.ts",
+    "./strict.css": "./dist/strict.css",
+    "./switch": "./src/components/switch.ts",
+    "./switch.css": "./src/components/switch.css.ts",
+    "./tabs": "./src/components/tabs.ts",
+    "./tabs.css": "./src/components/tabs.css.ts",
+    "./time-field": "./src/components/time-field.ts",
+    "./time-field.css": "./src/components/time-field.css.ts",
+    "./toast": "./src/components/toast.ts",
+    "./toast.css": "./src/components/toast.css.ts",
+    "./toggle": "./src/components/toggle.ts",
+    "./toggle-group": "./src/components/toggle-group.ts",
+    "./toggle-group.css": "./src/components/toggle-group.css.ts",
+    "./toggle.css": "./src/components/toggle.css.ts",
+    "./tokens": "./src/design/tokens.css.ts",
+    "./toolbar": "./src/components/toolbar.ts",
+    "./toolbar.css": "./src/components/toolbar.css.ts",
+    "./tooltip": "./src/components/tooltip.ts",
+    "./tooltip.css": "./src/components/tooltip.css.ts",
+    "./virtual-list": "./src/components/virtual-list.ts",
+    "./virtual-list.css": "./src/components/virtual-list.css.ts",
+    "./vite": "./src/vite.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./accordion": {
+        "types": "./dist/components/accordion.d.ts",
+        "default": "./dist/components/accordion.js"
+      },
+      "./accordion.css": {
+        "types": "./dist/components/accordion.css.d.ts",
+        "default": "./dist/components/accordion.css.js"
+      },
+      "./alert-dialog": {
+        "types": "./dist/components/alert-dialog.d.ts",
+        "default": "./dist/components/alert-dialog.js"
+      },
+      "./alert-dialog.css": {
+        "types": "./dist/components/alert-dialog.css.d.ts",
+        "default": "./dist/components/alert-dialog.css.js"
+      },
+      "./audit": {
+        "types": "./dist/audit.d.ts",
+        "default": "./dist/audit.js"
+      },
+      "./autocomplete": {
+        "types": "./dist/components/autocomplete.d.ts",
+        "default": "./dist/components/autocomplete.js"
+      },
+      "./autocomplete.css": {
+        "types": "./dist/components/autocomplete.css.d.ts",
+        "default": "./dist/components/autocomplete.css.js"
+      },
+      "./avatar": {
+        "types": "./dist/components/avatar.d.ts",
+        "default": "./dist/components/avatar.js"
+      },
+      "./avatar.css": {
+        "types": "./dist/components/avatar.css.d.ts",
+        "default": "./dist/components/avatar.css.js"
+      },
+      "./button": {
+        "types": "./dist/components/button.d.ts",
+        "default": "./dist/components/button.js"
+      },
+      "./button.css": {
+        "types": "./dist/components/button.css.d.ts",
+        "default": "./dist/components/button.css.js"
+      },
+      "./calendar": {
+        "types": "./dist/components/calendar.d.ts",
+        "default": "./dist/components/calendar.js"
+      },
+      "./calendar.css": {
+        "types": "./dist/components/calendar.css.d.ts",
+        "default": "./dist/components/calendar.css.js"
+      },
+      "./checkbox": {
+        "types": "./dist/components/checkbox.d.ts",
+        "default": "./dist/components/checkbox.js"
+      },
+      "./checkbox-group": {
+        "types": "./dist/components/checkbox-group.d.ts",
+        "default": "./dist/components/checkbox-group.js"
+      },
+      "./checkbox-group.css": {
+        "types": "./dist/components/checkbox-group.css.d.ts",
+        "default": "./dist/components/checkbox-group.css.js"
+      },
+      "./checkbox.css": {
+        "types": "./dist/components/checkbox.css.d.ts",
+        "default": "./dist/components/checkbox.css.js"
+      },
+      "./collapsible": {
+        "types": "./dist/components/collapsible.d.ts",
+        "default": "./dist/components/collapsible.js"
+      },
+      "./collapsible.css": {
+        "types": "./dist/components/collapsible.css.d.ts",
+        "default": "./dist/components/collapsible.css.js"
+      },
+      "./combobox": {
+        "types": "./dist/components/combobox.d.ts",
+        "default": "./dist/components/combobox.js"
+      },
+      "./combobox.css": {
+        "types": "./dist/components/combobox.css.d.ts",
+        "default": "./dist/components/combobox.css.js"
+      },
+      "./conds": {
+        "types": "./dist/design/conds.css.d.ts",
+        "default": "./dist/design/conds.css.js"
+      },
+      "./date-field": {
+        "types": "./dist/components/date-field.d.ts",
+        "default": "./dist/components/date-field.js"
+      },
+      "./date-field.css": {
+        "types": "./dist/components/date-field.css.d.ts",
+        "default": "./dist/components/date-field.css.js"
+      },
+      "./date-picker": {
+        "types": "./dist/components/date-picker.d.ts",
+        "default": "./dist/components/date-picker.js"
+      },
+      "./date-picker.css": {
+        "types": "./dist/components/date-picker.css.d.ts",
+        "default": "./dist/components/date-picker.css.js"
+      },
+      "./dialog": {
+        "types": "./dist/components/dialog.d.ts",
+        "default": "./dist/components/dialog.js"
+      },
+      "./dialog.css": {
+        "types": "./dist/components/dialog.css.d.ts",
+        "default": "./dist/components/dialog.css.js"
+      },
+      "./drawer": {
+        "types": "./dist/components/drawer.d.ts",
+        "default": "./dist/components/drawer.js"
+      },
+      "./drawer-provider": {
+        "types": "./dist/components/drawer-provider.d.ts",
+        "default": "./dist/components/drawer-provider.js"
+      },
+      "./drawer-provider.css": {
+        "types": "./dist/components/drawer-provider.css.d.ts",
+        "default": "./dist/components/drawer-provider.css.js"
+      },
+      "./drawer.css": {
+        "types": "./dist/components/drawer.css.d.ts",
+        "default": "./dist/components/drawer.css.js"
+      },
+      "./facts": {
+        "types": "./dist/design/facts.css.d.ts",
+        "default": "./dist/design/facts.css.js"
+      },
+      "./field": {
+        "types": "./dist/components/field.d.ts",
+        "default": "./dist/components/field.js"
+      },
+      "./field.css": {
+        "types": "./dist/components/field.css.d.ts",
+        "default": "./dist/components/field.css.js"
+      },
+      "./fieldset": {
+        "types": "./dist/components/fieldset.d.ts",
+        "default": "./dist/components/fieldset.js"
+      },
+      "./fieldset.css": {
+        "types": "./dist/components/fieldset.css.d.ts",
+        "default": "./dist/components/fieldset.css.js"
+      },
+      "./file-drop": {
+        "types": "./dist/components/file-drop.d.ts",
+        "default": "./dist/components/file-drop.js"
+      },
+      "./file-drop.css": {
+        "types": "./dist/components/file-drop.css.d.ts",
+        "default": "./dist/components/file-drop.css.js"
+      },
+      "./form": {
+        "types": "./dist/components/form.d.ts",
+        "default": "./dist/components/form.js"
+      },
+      "./form.css": {
+        "types": "./dist/components/form.css.d.ts",
+        "default": "./dist/components/form.css.js"
+      },
+      "./icons": {
+        "types": "./dist/design/icons.d.ts",
+        "default": "./dist/design/icons.js"
+      },
+      "./input": {
+        "types": "./dist/components/input.d.ts",
+        "default": "./dist/components/input.js"
+      },
+      "./input.css": {
+        "types": "./dist/components/input.css.d.ts",
+        "default": "./dist/components/input.css.js"
+      },
+      "./looks": {
+        "types": "./dist/design/looks.css.d.ts",
+        "default": "./dist/design/looks.css.js"
+      },
+      "./menu": {
+        "types": "./dist/components/menu.d.ts",
+        "default": "./dist/components/menu.js"
+      },
+      "./menu.css": {
+        "types": "./dist/components/menu.css.d.ts",
+        "default": "./dist/components/menu.css.js"
+      },
+      "./menubar": {
+        "types": "./dist/components/menubar.d.ts",
+        "default": "./dist/components/menubar.js"
+      },
+      "./menubar.css": {
+        "types": "./dist/components/menubar.css.d.ts",
+        "default": "./dist/components/menubar.css.js"
+      },
+      "./meter": {
+        "types": "./dist/components/meter.d.ts",
+        "default": "./dist/components/meter.js"
+      },
+      "./meter.css": {
+        "types": "./dist/components/meter.css.d.ts",
+        "default": "./dist/components/meter.css.js"
+      },
+      "./navigation-menu": {
+        "types": "./dist/components/navigation-menu.d.ts",
+        "default": "./dist/components/navigation-menu.js"
+      },
+      "./navigation-menu.css": {
+        "types": "./dist/components/navigation-menu.css.d.ts",
+        "default": "./dist/components/navigation-menu.css.js"
+      },
+      "./number-field": {
+        "types": "./dist/components/number-field.d.ts",
+        "default": "./dist/components/number-field.js"
+      },
+      "./number-field.css": {
+        "types": "./dist/components/number-field.css.d.ts",
+        "default": "./dist/components/number-field.css.js"
+      },
+      "./otp-field": {
+        "types": "./dist/components/otp-field.d.ts",
+        "default": "./dist/components/otp-field.js"
+      },
+      "./otp-field.css": {
+        "types": "./dist/components/otp-field.css.d.ts",
+        "default": "./dist/components/otp-field.css.js"
+      },
+      "./popover": {
+        "types": "./dist/components/popover.d.ts",
+        "default": "./dist/components/popover.js"
+      },
+      "./popover.css": {
+        "types": "./dist/components/popover.css.d.ts",
+        "default": "./dist/components/popover.css.js"
+      },
+      "./preview-card": {
+        "types": "./dist/components/preview-card.d.ts",
+        "default": "./dist/components/preview-card.js"
+      },
+      "./preview-card.css": {
+        "types": "./dist/components/preview-card.css.d.ts",
+        "default": "./dist/components/preview-card.css.js"
+      },
+      "./progress": {
+        "types": "./dist/components/progress.d.ts",
+        "default": "./dist/components/progress.js"
+      },
+      "./progress.css": {
+        "types": "./dist/components/progress.css.d.ts",
+        "default": "./dist/components/progress.css.js"
+      },
+      "./radio-group": {
+        "types": "./dist/components/radio-group.d.ts",
+        "default": "./dist/components/radio-group.js"
+      },
+      "./radio-group.css": {
+        "types": "./dist/components/radio-group.css.d.ts",
+        "default": "./dist/components/radio-group.css.js"
+      },
+      "./range-calendar": {
+        "types": "./dist/components/range-calendar.d.ts",
+        "default": "./dist/components/range-calendar.js"
+      },
+      "./range-calendar.css": {
+        "types": "./dist/components/range-calendar.css.d.ts",
+        "default": "./dist/components/range-calendar.css.js"
+      },
+      "./reset.css": "./src/reset.css",
+      "./scroll-area": {
+        "types": "./dist/components/scroll-area.d.ts",
+        "default": "./dist/components/scroll-area.js"
+      },
+      "./scroll-area.css": {
+        "types": "./dist/components/scroll-area.css.d.ts",
+        "default": "./dist/components/scroll-area.css.js"
+      },
+      "./select": {
+        "types": "./dist/components/select.d.ts",
+        "default": "./dist/components/select.js"
+      },
+      "./select.css": {
+        "types": "./dist/components/select.css.d.ts",
+        "default": "./dist/components/select.css.js"
+      },
+      "./separator": {
+        "types": "./dist/components/separator.d.ts",
+        "default": "./dist/components/separator.js"
+      },
+      "./separator.css": {
+        "types": "./dist/components/separator.css.d.ts",
+        "default": "./dist/components/separator.css.js"
+      },
+      "./slider": {
+        "types": "./dist/components/slider.d.ts",
+        "default": "./dist/components/slider.js"
+      },
+      "./slider.css": {
+        "types": "./dist/components/slider.css.d.ts",
+        "default": "./dist/components/slider.css.js"
+      },
+      "./strict.css": "./dist/strict.css",
+      "./switch": {
+        "types": "./dist/components/switch.d.ts",
+        "default": "./dist/components/switch.js"
+      },
+      "./switch.css": {
+        "types": "./dist/components/switch.css.d.ts",
+        "default": "./dist/components/switch.css.js"
+      },
+      "./tabs": {
+        "types": "./dist/components/tabs.d.ts",
+        "default": "./dist/components/tabs.js"
+      },
+      "./tabs.css": {
+        "types": "./dist/components/tabs.css.d.ts",
+        "default": "./dist/components/tabs.css.js"
+      },
+      "./time-field": {
+        "types": "./dist/components/time-field.d.ts",
+        "default": "./dist/components/time-field.js"
+      },
+      "./time-field.css": {
+        "types": "./dist/components/time-field.css.d.ts",
+        "default": "./dist/components/time-field.css.js"
+      },
+      "./toast": {
+        "types": "./dist/components/toast.d.ts",
+        "default": "./dist/components/toast.js"
+      },
+      "./toast.css": {
+        "types": "./dist/components/toast.css.d.ts",
+        "default": "./dist/components/toast.css.js"
+      },
+      "./toggle": {
+        "types": "./dist/components/toggle.d.ts",
+        "default": "./dist/components/toggle.js"
+      },
+      "./toggle-group": {
+        "types": "./dist/components/toggle-group.d.ts",
+        "default": "./dist/components/toggle-group.js"
+      },
+      "./toggle-group.css": {
+        "types": "./dist/components/toggle-group.css.d.ts",
+        "default": "./dist/components/toggle-group.css.js"
+      },
+      "./toggle.css": {
+        "types": "./dist/components/toggle.css.d.ts",
+        "default": "./dist/components/toggle.css.js"
+      },
+      "./tokens": {
+        "types": "./dist/design/tokens.css.d.ts",
+        "default": "./dist/design/tokens.css.js"
+      },
+      "./toolbar": {
+        "types": "./dist/components/toolbar.d.ts",
+        "default": "./dist/components/toolbar.js"
+      },
+      "./toolbar.css": {
+        "types": "./dist/components/toolbar.css.d.ts",
+        "default": "./dist/components/toolbar.css.js"
+      },
+      "./tooltip": {
+        "types": "./dist/components/tooltip.d.ts",
+        "default": "./dist/components/tooltip.js"
+      },
+      "./tooltip.css": {
+        "types": "./dist/components/tooltip.css.d.ts",
+        "default": "./dist/components/tooltip.css.js"
+      },
+      "./virtual-list": {
+        "types": "./dist/components/virtual-list.d.ts",
+        "default": "./dist/components/virtual-list.js"
+      },
+      "./virtual-list.css": {
+        "types": "./dist/components/virtual-list.css.d.ts",
+        "default": "./dist/components/virtual-list.css.js"
+      },
+      "./vite": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.ts strict-css build {out}",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:packed": "vitest run --config vitest.packed.config.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:runtime",
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/strict-css": "workspace:*",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
+    "effect": "catalog:runtime",
+    "playwright": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@kutur-kit/strict-css": "workspace:^",
+    "effect": "catalog:peers",
+    "vite": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}

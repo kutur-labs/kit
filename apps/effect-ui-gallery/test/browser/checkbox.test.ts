@@ -18,7 +18,7 @@ const ticks = (canvas: Locator, names: ReadonlyArray<string>) =>
     ),
   );
 
-describe.each(schemes)("Checkbox in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Checkbox in the $name scheme", (scheme) => {
   it("ticks and unticks with a click, its label and Space, and not with Enter", async () => {
     const { page } = await open("/checkbox", scheme);
     const demo = page.locator("#demo");

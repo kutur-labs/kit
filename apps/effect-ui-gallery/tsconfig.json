@@ -11,11 +11,16 @@
         // Every export of effect/ui is `@stability unstable`, and the gallery is the app that
         // shows effect/ui/kit styled.
         // HtmlServerHttp serves through effect/http's router, as upstream's server rendering does.
-        "allowedUnstableApis": ["@effect/vitest", "effect/http", "effect/ui"]
+        // The audit reads the build's statements with @effect/platform-node's file system.
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/http",
+          "effect/ui",
+          "@effect/platform-node"
+        ]
       }
     ],
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client", "@kutur-kit/strict-css/client"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vite/**/*.ts", "*.config.ts"],
-  "exclude": ["consumer/**"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "vite/**/*.ts", "*.config.ts"]
 }

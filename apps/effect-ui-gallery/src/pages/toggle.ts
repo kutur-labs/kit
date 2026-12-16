@@ -1,42 +1,19 @@
 // The Toggle page: buttons that stay pressed, their looks and states, and one restyled into a
 // pill.
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
-import { Toggle } from "@kutur-kit/effect-ui-stylex/toggle";
-import { color, font, radius, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
+import { Toggle } from "@kutur-kit/effect-ui/toggle";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
+import { sample, toggles as look } from "./rest.css.ts";
 
 const Name = Schema.Literals(["bold", "italic", "unread", "star", "pin", "mute"]);
 
 type Name = typeof Name.Type;
-
-const s = stylex.create({
-  column: { display: "grid", justifyItems: "center", gap: space.x4 },
-  sample: {
-    margin: 0,
-    maxInlineSize: "24rem",
-    color: color.fg,
-    fontSize: font.lg,
-    fontWeight: font.regular,
-    lineHeight: font.lineLg,
-    textAlign: "center",
-  },
-  bold: { fontWeight: font.semibold },
-  italic: { fontStyle: "italic" },
-  // A restyle of the app's own: round all the way.
-  pill: {
-    borderRadius: {
-      default: radius.full,
-      "@supports (corner-shape: squircle)": radius.full,
-    },
-    cornerShape: "round",
-  },
-});
 
 const Star = <Msg>(h: Draws<Msg>) =>
   Icon(h, "m8 2.5 1.7 3.45 3.8.55-2.75 2.7.65 3.8L8 11.2 4.6 13l.65-3.8L2.5 6.5l3.8-.55Z");
@@ -76,7 +53,7 @@ export const TogglePage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/toggle",
+        eyebrow: "@kutur-kit/effect-ui/toggle",
         title: "Toggle",
         lead: "effect/ui/kit's Toggle, drawn: a Button of the same variant, tone and size, which keeps a deeper tint while it is pressed.",
       }),
@@ -90,23 +67,18 @@ export const TogglePage = Html.component({
             "A press, Enter or Space presses it and the next releases it. Its name stays the same: aria-pressed says which state it is in.",
           code: 'Toggle(h, { props: { pressed }, onToggle }).children("Bold")',
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            row(h).children(
-              Toggle(h, held("bold")).children("Bold"),
-              Toggle(h, held("italic")).children("Italic"),
-            ),
-            h.p
-              .attrs(
-                stylex.attrs(
-                  s.sample,
-                  model.pressed.includes("bold") && s.bold,
-                  model.pressed.includes("italic") && s.italic,
-                ),
-              )
-              .children("The quick brown fox jumps over the lazy dog."),
+        Style.on(h, "div", look.column).children(
+          row(h).children(
+            Toggle(h, held("bold")).children("Bold"),
+            Toggle(h, held("italic")).children("Italic"),
           ),
+          Style.on(h, "p", sample, {
+            props: {
+              bold: model.pressed.includes("bold"),
+              italic: model.pressed.includes("italic"),
+            },
+          }).children("The quick brown fox jumps over the lazy dog."),
+        ),
       ),
 
       section(
@@ -149,10 +121,10 @@ export const TogglePage = Html.component({
         {
           id: "pill",
           heading: "Restyled",
-          caption: "style is applied last: this one is round all the way.",
-          code: "Toggle(h, { props, onToggle, style: s.pill })",
+          caption: "An override is drawn over the recipe: this one is round all the way.",
+          code: "Toggle(h, { props, onToggle, style: pill })",
         },
-        Toggle(h, { ...held("unread"), style: s.pill }).children("Unread only"),
+        Toggle(h, { ...held("unread"), style: look.pill }).children("Unread only"),
       ),
     );
   },

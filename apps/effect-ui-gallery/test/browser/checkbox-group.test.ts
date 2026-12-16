@@ -14,7 +14,7 @@ const states = (canvas: Locator) =>
     .getByRole("checkbox")
     .evaluateAll((boxes) => boxes.map((box) => box.getAttribute("aria-checked")));
 
-describe.each(schemes)("CheckboxGroup in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("CheckboxGroup in the $name scheme", (scheme) => {
   it("names the group by its legend and each checkbox by its label", async () => {
     const { page } = await open("/checkbox-group", scheme);
     const group = page.locator("#demo").getByRole("group", { name: "Email me about" });

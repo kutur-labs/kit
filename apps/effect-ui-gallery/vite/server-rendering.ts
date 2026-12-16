@@ -129,7 +129,7 @@ const isDocument = (answer: Response) =>
 // Runs after Vite's own middlewares, so a module, a stylesheet or a file in public/ never reaches
 // it. The entry loads through the server environment's module runner on every request, which
 // returns the module it has until a file it imports changes. The document passes through
-// `transformIndexHtml`, where Vite adds its client and effectUiStylex() the stylesheet links.
+// `transformIndexHtml`, where Vite adds its client and effectUi() the stylesheet links.
 const devMiddleware =
   (server: ViteDevServer, serverEntry: string): Connect.NextHandleFunction =>
   (request, response, next) => {

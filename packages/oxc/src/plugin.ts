@@ -1,15 +1,10 @@
 import { definePlugin } from "@oxlint/plugins";
 
-import { classRule } from "./effect-ui-stylex/class.ts";
-import { conditionKey } from "./effect-ui-stylex/condition-key.ts";
-import { hoverGate } from "./effect-ui-stylex/hover-gate.ts";
-import { internalImport } from "./effect-ui-stylex/internal-import.ts";
-import { layers } from "./effect-ui-stylex/layers.ts";
-import { lookLevel } from "./effect-ui-stylex/look-level.ts";
-import { rawPart } from "./effect-ui-stylex/raw-part.ts";
-import { stateKey } from "./effect-ui-stylex/state-key.ts";
-import { subpath } from "./effect-ui-stylex/subpath.ts";
+import { elementClass } from "./effect-ui/class.ts";
+import { hoverGate } from "./effect-ui/hover-gate.ts";
+import { rawPart } from "./effect-ui/raw-part.ts";
 import { commentProse } from "./rules/comment-prose.ts";
+import { internalImport } from "./rules/effect-ui-internal-import.ts";
 import { noManualEffectRuntimeInTests } from "./rules/no-manual-effect-runtime-in-tests.ts";
 import { noPlaceholderCode } from "./rules/no-placeholder-code.ts";
 import { noSilentCatch } from "./rules/no-silent-catch.ts";
@@ -19,20 +14,19 @@ import { noUnboundedConcurrency } from "./rules/no-unbounded-concurrency.ts";
 import { noUnsafeHtml } from "./rules/no-unsafe-html.ts";
 import { noYieldInIf } from "./rules/no-yield-in-if.ts";
 import { selfContainedFunction } from "./rules/self-contained-function.ts";
+import { conditionKey as strictCssConditionKey } from "./strict-css/condition-key.ts";
+import { inPlace as strictCssInPlace } from "./strict-css/in-place.ts";
+import { noSpread as strictCssNoSpread } from "./strict-css/no-spread.ts";
+import { realmKey as strictCssRealmKey } from "./strict-css/realm-key.ts";
 
 export default definePlugin({
   meta: { name: "@kutur-kit/oxc" },
   rules: {
     "comment-prose": commentProse,
-    "effect-ui-class": classRule,
+    "effect-ui-class": elementClass,
+    "effect-ui-hover-gate": hoverGate,
     "effect-ui-internal-import": internalImport,
-    "effect-ui-look-level": lookLevel,
     "effect-ui-raw-part": rawPart,
-    "effect-ui-state-key": stateKey,
-    "effect-ui-stylex-condition-key": conditionKey,
-    "effect-ui-stylex-hover-gate": hoverGate,
-    "effect-ui-stylex-layers": layers,
-    "effect-ui-stylex-subpath": subpath,
     "no-manual-effect-runtime-in-tests": noManualEffectRuntimeInTests,
     "no-placeholder-code": noPlaceholderCode,
     "no-silent-catch": noSilentCatch,
@@ -42,5 +36,9 @@ export default definePlugin({
     "no-unsafe-html": noUnsafeHtml,
     "no-yield-in-if": noYieldInIf,
     "self-contained-function": selfContainedFunction,
+    "strict-css-condition-key": strictCssConditionKey,
+    "strict-css-in-place": strictCssInPlace,
+    "strict-css-realm-key": strictCssRealmKey,
+    "strict-css-no-spread": strictCssNoSpread,
   },
 });

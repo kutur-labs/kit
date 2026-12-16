@@ -6,7 +6,7 @@ import { computed, isFocused, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("Toggle in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Toggle in the $name scheme", (scheme) => {
   it("presses and releases with a click, Enter and Space, and formats the sample", async () => {
     const { page } = await open("/toggle", scheme);
     const demo = page.locator("#demo");

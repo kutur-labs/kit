@@ -1,7 +1,8 @@
 // The NumberField page: a number between a minus and a plus in the field's caps, a drag across
 // the label, a format and a step, its sizes, and its states.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
+import type { sized } from "./pages.css.ts";
+import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import {
   Field,
@@ -9,7 +10,7 @@ import {
   FieldError,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui-stylex/field";
+} from "@kutur-kit/effect-ui/field";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -19,14 +20,16 @@ import {
   NumberFieldRoot,
   NumberFieldScrubArea,
   NumberFieldScrubAreaCursor,
-} from "@kutur-kit/effect-ui-stylex/number-field";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/number-field";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { numbers } from "./forms.css.ts";
+
+type Size = NonNullable<Recipe.Props<typeof sized>["size"]>;
 
 const sizes = [
   { size: "sm", label: "Small" },
@@ -46,32 +49,6 @@ const Name = Schema.Literals([
 ]);
 
 type Name = typeof Name.Type;
-
-const s = stylex.create({
-  narrow: { inlineSize: "100%", maxInlineSize: "12rem" },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-    // Controls of three heights stand on one line, each label right over its own.
-    alignItems: "end",
-    inlineSize: "100%",
-    maxInlineSize: "36rem",
-  },
-  states: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x5,
-    alignItems: "start",
-    inlineSize: "100%",
-  },
-});
 
 const Message = UiSchema.TaggedEnum({
   Updated: { name: Name, value: Schema.NullOr(Schema.Finite) },
@@ -154,7 +131,7 @@ export const NumberFieldPage = Html.component({
                   NumberFieldGroup(h, parts).children(
                     NumberFieldDecrement(h, parts),
                     NumberFieldInput(h, parts, {
-                      element: field.control(h.input),
+                      part: field.control,
                       invalid: field.invalid && !field.disabled,
                     }),
                     NumberFieldIncrement(h, parts),
@@ -170,7 +147,7 @@ export const NumberFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/number-field",
+        eyebrow: "@kutur-kit/effect-ui/number-field",
         title: "NumberField",
         lead: "The elements of effect/ui/kit's NumberField, drawn: a field for a number with a minus in its start cap and a plus in its end cap, stepped with the buttons, the arrow keys or a drag across its label.",
       }),
@@ -184,7 +161,7 @@ export const NumberFieldPage = Html.component({
             "The buttons fill the caps, so their marks are where icons would be. At a bound the button gives out, and nothing moves. Drag across the label to change the number.",
           code: "NumberFieldGroup(h, numberField).children(NumberFieldDecrement(h, numberField), NumberFieldInput(h, numberField), NumberFieldIncrement(h, numberField))",
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", numbers.narrow).children(
           numberField({
             name: "seats",
             label: "Seats",
@@ -204,7 +181,7 @@ export const NumberFieldPage = Html.component({
             "The field writes and reads the number as its locale writes a price, and each press adds or takes half a euro. The digits are of one width, so the number holds still as it steps.",
           code: 'NumberField(h, { props: { value, step: 0.5, format: { style: "currency", currency: "EUR" } }, onEmit, view })',
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", numbers.narrow).children(
           numberField({
             name: "price",
             label: "Price a copy",
@@ -228,13 +205,11 @@ export const NumberFieldPage = Html.component({
             "The Field's size sets the label, the field and its buttons: each button stays as wide as the field is tall.",
           code: 'FieldRoot(h, field, { size: "lg" })',
         },
-        h.div
-          .attrs(stylex.attrs(s.columns))
-          .children(
-            sizes.map(({ size, label }) =>
-              numberField({ name: size, label, size, props: { value: model[size], min: 0 } }),
-            ),
+        Style.on(h, "div", numbers.columns).children(
+          sizes.map(({ size, label }) =>
+            numberField({ name: size, label, size, props: { value: model[size], min: 0 } }),
           ),
+        ),
       ),
 
       section(
@@ -246,7 +221,7 @@ export const NumberFieldPage = Html.component({
             "An invalid field takes the danger edge and says why. A read-only one keeps focus and the arrow keys and steps nothing; a disabled one dims and leaves the tab order.",
           code: "NumberField(h, { props: { value, readOnly: true }, view })",
         },
-        h.div.attrs(stylex.attrs(s.states)).children(
+        Style.on(h, "div", numbers.states).children(
           numberField({
             name: "replicas",
             label: "Replicas",

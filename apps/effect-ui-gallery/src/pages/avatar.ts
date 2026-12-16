@@ -1,16 +1,14 @@
 // The Avatar page: a picture or initials in a circle as tall as a control, a team beside their
 // names, a stack and the three sizes beside buttons of the same size.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-
-import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui-stylex/avatar";
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
+import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
 import { Plus, User, pageHeader, row, section, stack } from "../kit.ts";
+import { avatars as look } from "./rest.css.ts";
 
 // A drawn portrait, inline, so the page needs no server for its pictures: a head and shoulders
 // on a tint.
@@ -44,29 +42,9 @@ const team = [
 
 type Person = (typeof team)[number];
 
-const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
+const sizes = ["sm", "md", "lg"] as const;
 
-const s = stylex.create({
-  list: {
-    display: "grid",
-    gap: space.x4,
-    inlineSize: "100%",
-    maxInlineSize: "20rem",
-    margin: 0,
-    paddingInline: 0,
-    listStyleType: "none",
-  },
-  person: { display: "flex", alignItems: "center", gap: space.x3 },
-  who: { display: "grid", minInlineSize: 0 },
-  name: { fontSize: font.md, fontWeight: font.medium, lineHeight: font.lineMd },
-  role: {
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-  },
-  sizes: { display: "grid", gap: space.x3, justifyItems: "start" },
-});
+type Size = (typeof sizes)[number];
 
 /** Avatar's page. */
 export const AvatarPage = Html.component({
@@ -81,7 +59,7 @@ export const AvatarPage = Html.component({
     const avatar = (
       person: Person,
       key: string,
-      options: Readonly<{ label?: string; size?: Size; stacked?: boolean }> = {},
+      options: Readonly<{ label?: string; size?: Size }> = {},
     ) =>
       Avatar(h, {
         key,
@@ -90,14 +68,13 @@ export const AvatarPage = Html.component({
           AvatarContent(h, parts, {
             label: options.label,
             size: options.size,
-            stacked: options.stacked,
             fallback: person.initials,
           }),
       });
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/avatar",
+        eyebrow: "@kutur-kit/effect-ui/avatar",
         title: "Avatar",
         lead: "effect/ui/kit's Avatar, drawn: a picture in a circle as tall as a control, with initials until it loads or where there is none.",
       }),
@@ -111,23 +88,17 @@ export const AvatarPage = Html.component({
             "The name beside the avatar says who it is, so the avatar says nothing to a screen reader. Alan has no picture: his initials stay.",
           code: 'Avatar(h, { props: { src }, view: (avatar) => AvatarContent(h, avatar, { fallback: "AL" }) })',
         },
-        h.ul
-          .attrs(stylex.attrs(s.list))
-          .children(
-            team.map((person) =>
-              h.li
-                .attrs(stylex.attrs(s.person))
-                .children(
-                  avatar(person, `list-${person.initials}`),
-                  h.span
-                    .attrs(stylex.attrs(s.who))
-                    .children(
-                      h.span.attrs(stylex.attrs(s.name)).children(person.name),
-                      h.span.attrs(stylex.attrs(s.role)).children(person.role),
-                    ),
-                ),
+        Style.on(h, "ul", look.list).children(
+          team.map((person) =>
+            Style.on(h, "li", look.person).children(
+              avatar(person, `list-${person.initials}`),
+              Style.on(h, "span", look.who).children(
+                Style.on(h, "span", look.name).children(person.name),
+                Style.on(h, "span", look.role).children(person.role),
+              ),
             ),
           ),
+        ),
       ),
 
       section(
@@ -137,14 +108,14 @@ export const AvatarPage = Html.component({
           heading: "A stack",
           caption:
             "Each avatar overlaps the one before it by a quarter, and a mask cuts the gap, so the card shows through it in both schemes, with no ring of a color to match.",
-          code: "AvatarGroup(h, { stacked: true }).children(AvatarContent(h, avatar, { label, stacked: true, fallback }))",
+          code: "AvatarGroup(h, { stacked: true }).children(people.map((person) => AvatarContent(h, avatar, person)))",
         },
         row(h).children(
           AvatarGroup(h, { stacked: true })
             .attrs({ role: "group", "aria-label": "Editors" })
             .children(
               team.map((person) =>
-                avatar(person, `stack-${person.initials}`, { label: person.name, stacked: true }),
+                avatar(person, `stack-${person.initials}`, { label: person.name }),
               ),
             ),
           Button(h, { icon: "only" }).attr("aria-label", "Invite an editor").children(Plus(h)),
@@ -160,17 +131,15 @@ export const AvatarPage = Html.component({
             "The heights of the controls, so an avatar lines up with the buttons in its row. Its initials take the controls' text size. Under a finger it keeps its size: it takes no press.",
           code: 'AvatarContent(h, avatar, { size: "lg", label, fallback })',
         },
-        h.div
-          .attrs(stylex.attrs(s.sizes))
-          .children(
-            sizes.map((size) =>
-              row(h).children(
-                avatar(team[0], `size-${size}`, { label: `Ada Lovelace, ${size}`, size }),
-                avatar(team[2], `initials-${size}`, { label: `Alan Turing, ${size}`, size }),
-                Button(h, { size, icon: "start" }).children(User(h), "Follow"),
-              ),
+        Style.on(h, "div", look.sizes).children(
+          sizes.map((size) =>
+            row(h).children(
+              avatar(team[0], `size-${size}`, { label: `Ada Lovelace, ${size}`, size }),
+              avatar(team[2], `initials-${size}`, { label: `Alan Turing, ${size}`, size }),
+              Button(h, { size, icon: "start" }).children(User(h), "Follow"),
             ),
           ),
+        ),
       ),
     );
   },

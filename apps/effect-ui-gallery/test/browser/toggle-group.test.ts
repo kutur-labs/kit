@@ -11,7 +11,7 @@ const { open } = useGallery();
 const pressed = (canvas: Locator) =>
   canvas.getByRole("button", { pressed: true }).allTextContents();
 
-describe.each(schemes)("ToggleGroup in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("ToggleGroup in the $name scheme", (scheme) => {
   it("releases the others when one is pressed, and all when that one is pressed again", async () => {
     const { page } = await open("/toggle-group", scheme);
     const demo = page.locator("#demo");

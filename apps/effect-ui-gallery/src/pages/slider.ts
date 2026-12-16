@@ -1,22 +1,20 @@
 // The Slider page: a value on a track, a range between two thumbs, a vertical slider, a disabled
 // one and every size.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-
 import {
   Slider,
   SliderContent,
   SliderLabel,
   SliderRoot,
   SliderValue,
-} from "@kutur-kit/effect-ui-stylex/slider";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/slider";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { sliders } from "./rest.css.ts";
 
 const Name = Schema.Literals(["volume", "price", "brightness", "balance", "sm", "md", "lg"]);
 
@@ -26,12 +24,9 @@ const sizes = [
   { size: "sm", label: "Small" },
   { size: "md", label: "Medium" },
   { size: "lg", label: "Large" },
-] as const satisfies ReadonlyArray<Readonly<{ size: Size; label: string }>>;
+] as const;
 
-const s = stylex.create({
-  column: { display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "22rem" },
-  tall: { blockSize: "12rem" },
-});
+type Size = (typeof sizes)[number]["size"];
 
 const SliderPageMessage = UiSchema.TaggedEnum({
   Moved: { name: Name, value: Schema.Array(Schema.Finite) },
@@ -98,7 +93,7 @@ export const SliderPage = Html.component({
         view: (parts) =>
           SliderRoot(h, parts, {
             size: look.size,
-            style: look.orientation === "vertical" && s.tall,
+            style: look.orientation === "vertical" ? sliders.tall : undefined,
           })
             .attr("aria-labelledby", id)
             .children(
@@ -121,7 +116,7 @@ export const SliderPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/slider",
+        eyebrow: "@kutur-kit/effect-ui/slider",
         title: "Slider",
         lead: "effect/ui/kit's Slider, drawn: a track in a control's height, a thumb the size of the line that lies in the cap at either end, and the label and value over it.",
       }),
@@ -135,7 +130,7 @@ export const SliderPage = Html.component({
             "Drag the thumb or press the track. An arrow moves a step, Page Up and Page Down ten, Home and End to the ends. The label starts where the thumb does at the least value.",
           code: "SliderRoot(h, slider).children(SliderLabel(h), SliderValue(h, slider), SliderContent(h, slider, [h.input]))",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(slider("volume", "Volume", percent)),
+        Style.on(h, "div", sliders.column).children(slider("volume", "Volume", percent)),
       ),
 
       section(
@@ -147,7 +142,7 @@ export const SliderPage = Html.component({
             "One thumb for each value. Each moves on its own, and no further than the other.",
           code: 'SliderContent(h, slider, [h.input.attr("aria-label", "Lowest price"), h.input.attr("aria-label", "Highest price")])',
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", sliders.column).children(
           slider("price", "Price", (values) => `€${values[0] ?? 0} to €${values[1] ?? 0}`, {
             names: ["Lowest price", "Highest price"],
           }),
@@ -173,9 +168,9 @@ export const SliderPage = Html.component({
           caption: "Dimmed as a whole, and its thumb takes no focus.",
           code: "Slider(h, { props: { value, disabled: true }, view })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(slider("balance", "Balance", percent, { disabled: true })),
+        Style.on(h, "div", sliders.column).children(
+          slider("balance", "Balance", percent, { disabled: true }),
+        ),
       ),
 
       section(
@@ -187,9 +182,9 @@ export const SliderPage = Html.component({
             "The control is as tall as a control of its size and the thumb is its line, so a slider stands in a row of fields at their height.",
           code: 'SliderRoot(h, slider, { size: "lg" })',
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(sizes.map(({ size, label }) => slider(size, label, percent, { size }))),
+        Style.on(h, "div", sliders.column).children(
+          sizes.map(({ size, label }) => slider(size, label, percent, { size })),
+        ),
       ),
     );
   },

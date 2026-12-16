@@ -7,29 +7,26 @@
     "dev": "vite dev",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts",
-    "test:packed": "vitest run --config vitest.packed.config.ts",
+    "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/geist": "catalog:runtime",
     "@fontsource-variable/geist-mono": "catalog:runtime",
-    "@kutur-kit/effect-ui-stylex": "workspace:*",
-    "@stylexjs/stylex": "catalog:runtime",
+    "@kutur-kit/effect-ui": "workspace:*",
+    "@kutur-kit/strict-css": "workspace:*",
     "effect": "catalog:runtime"
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:testing",
+    "@effect/platform-node": "catalog:runtime",
     "@effect/tsgo": "catalog:tooling",
     "@effect/vitest": "catalog:testing",
     "@kutur-kit/tsconfig": "workspace:*",
-    "@stylexjs/unplugin": "catalog:tooling",
     "@types/node": "catalog:tooling",
     "@vitest/browser-playwright": "catalog:testing",
     "playwright": "catalog:testing",
-    "playwright-core": "catalog:testing",
     "tsrs": "catalog:tooling",
-    "unplugin": "catalog:tooling",
     "vite": "catalog:tooling",
     "vitest": "catalog:testing"
   }

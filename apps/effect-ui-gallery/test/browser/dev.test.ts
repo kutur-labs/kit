@@ -1,5 +1,5 @@
 // `vite dev`, started here on a free port: vite/server-rendering.ts renders each page through the
-// server entry, and effectUiStylex() links the stylesheets in the document it passes through
+// server entry, and effectUi() links the stylesheets in the document it passes through
 // Vite, so a page in dev paints styled before its scripts run, as the build's does.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +49,7 @@ const started = () => {
 };
 
 describe("vite dev", () => {
-  it("links the entry's stylesheet ahead of StyleX's in the document the server rendered", async () => {
+  it("links the looks' stylesheet and the entry's in the document the server rendered", async () => {
     const answer = await started().get("/select");
     const html = await answer.text();
     const head = html.split("</head>")[0] ?? "";
@@ -58,7 +58,7 @@ describe("vite dev", () => {
     expect(html).toContain('role="combobox"');
     expect(
       Array.from(head.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-    ).toEqual(["/src/styles.css", "/virtual:stylex.css"]);
+    ).toEqual(["/@strict-css/sheet.css", "/src/styles.css"]);
   });
 
   it("paints a page styled before its scripts run", async () => {
@@ -66,9 +66,13 @@ describe("vite dev", () => {
     const page = await browser.newPage();
     onTestFinished(() => page.close());
 
-    // Every module, Vite's client included; the two stylesheets are no scripts.
+    // Every module, Vite's client included; the two stylesheets are no scripts, and the fonts
+    // the entry's stylesheet imports are none either.
     await page.route(
-      (requested) => /\.ts$|^\/@|\/node_modules\//.test(requested.pathname),
+      (requested) =>
+        /\.ts$|^\/@(?!strict-css\/)|\/node_modules\/(?!.*\.(?:css|woff2)(?:$|\?))/.test(
+          `${requested.pathname}${requested.search}`,
+        ),
       (route) => route.abort(),
     );
     await page.goto(new URL("/button", url).href);
@@ -84,7 +88,7 @@ describe("vite dev", () => {
     expect(await page.locator("#root").getAttribute("data-hydrated")).toBeNull();
     // src/styles.css, which the entry imports.
     expect(await style("html", "font-family")).toContain("Geist Variable");
-    // StyleX's rules: the solid button's fill is its variant's, not a button's default.
+    // The looks' rules: the solid button's fill is its variant's, not a button's default.
     expect(await style('#demo button:text-is("Add one")', "background-color")).not.toBe(
       await style('#demo button:text-is("Ghost")', "background-color"),
     );

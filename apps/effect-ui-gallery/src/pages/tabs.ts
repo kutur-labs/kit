@@ -1,26 +1,18 @@
 // The Tabs page: the segmented look with its sliding indicator, the line look, a vertical list
 // beside its panels, and tabs with icons beside a button of the same size.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Icon } from "@kutur-kit/effect-ui-stylex/icons";
-import { Input } from "@kutur-kit/effect-ui-stylex/input";
-import { corner, surface, text } from "@kutur-kit/effect-ui-stylex/looks";
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsPanel,
-  TabsRoot,
-  TabsTab,
-  type TabsVariant,
-} from "@kutur-kit/effect-ui-stylex/tabs";
-import { font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Icon } from "@kutur-kit/effect-ui/icons";
+import { Input } from "@kutur-kit/effect-ui/input";
+import { text } from "@kutur-kit/effect-ui/looks";
+import { Tabs, TabsElements, type TabsVariant } from "@kutur-kit/effect-ui/tabs";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Search, pageHeader, section, stack } from "../kit.ts";
+import { tabs as looks } from "./pages.css.ts";
 
 const List = Schema.Literals(["demo", "line", "vertical", "icons"]);
 
@@ -55,19 +47,6 @@ const views = [
   { value: "list", label: "List" },
 ];
 
-const s = stylex.create({
-  root: { inlineSize: "100%", maxInlineSize: "30rem" },
-  panel: {
-    display: "grid",
-    gap: space.x1,
-    paddingBlock: space.x4,
-    paddingInline: space.x5,
-  },
-  title: { margin: 0, fontSize: font.lg, fontWeight: font.semibold, lineHeight: font.lineLg },
-  bar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-  grow: { flexGrow: 1, flexBasis: "10rem" },
-});
-
 const Grid = <Msg>(h: Html.H<Msg>) =>
   Icon(h, "M3 3h4v4H3z", "M9 3h4v4H9z", "M3 9h4v4H3z", "M9 9h4v4H9z");
 
@@ -94,27 +73,29 @@ const tabsOf = (
       tabs: sections.map(({ value, disabled }) => ({ value, disabled })),
     },
     onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list, value }) },
-    view: (tabs) =>
-      TabsRoot(h, tabs, { style: s.root }).children(
-        TabsList(h, tabs, { variant: options.variant })
+    view: (tabs) => {
+      const ui = TabsElements(h, tabs, { variant: options.variant });
+
+      return ui.root({ style: looks.root }).children(
+        ui
+          .list()
           .attr("aria-label", "Project")
           .children(
-            sections.map((tab) =>
-              TabsTab(h, tabs, tab, { variant: options.variant }).children(tab.label),
-            ),
-            TabsIndicator(h, tabs, { variant: options.variant }),
+            sections.map((tab) => ui.tab(tab).children(tab.label)),
+            ui.indicator(),
           ),
         sections.map((section) =>
-          TabsPanel(h, tabs, section.value, { style: corner.card })?.children(
-            h.div
-              .attrs(stylex.attrs(surface.card, s.panel))
-              .children(
-                h.h3.attrs(stylex.attrs(s.title)).children(section.title),
-                h.p.attrs(stylex.attrs(text.muted)).children(section.text),
+          ui
+            .panel(section.value, { style: looks.card })
+            ?.children(
+              Style.on(h, "div", looks.panel).children(
+                Style.on(h, "h3", looks.title).children(section.title),
+                Style.on(h, "p", text.muted).children(section.text),
               ),
-          ),
+            ),
         ),
-      ),
+      );
+    },
   });
 
 /** Tabs' page. */
@@ -145,7 +126,7 @@ export const TabsPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/tabs",
+        eyebrow: "@kutur-kit/effect-ui/tabs",
         title: "Tabs",
         lead: "The elements of effect/ui/kit's Tabs, drawn in two looks: a segmented well as tall as a button, and quiet labels over a hairline. The indicator slides from tab to tab once the browser has measured them; until then the active tab marks itself.",
       }),
@@ -157,7 +138,7 @@ export const TabsPage = Html.component({
           heading: "Segmented",
           caption:
             "The active tab is raised out of the well, as a pressed ToggleGroup item is. The arrow keys move focus, and Enter or Space activates.",
-          code: "TabsList(h, tabs).children(tabs.map(TabsTab), TabsIndicator(h, tabs))",
+          code: "ui.list().children(tabs.map((tab) => ui.tab(tab)), ui.indicator())",
         },
         tabsOf(h, "demo", model.demo, { variant: "segment" }),
       ),
@@ -169,7 +150,7 @@ export const TabsPage = Html.component({
           heading: "Line",
           caption:
             "Quiet labels over a hairline, the active one in the text's color over a bar that slides.",
-          code: 'TabsList(h, tabs, { variant: "line" })',
+          code: 'TabsElements(h, tabs, { variant: "line" })',
         },
         tabsOf(h, "line", model.line, { variant: "line" }),
       ),
@@ -192,50 +173,53 @@ export const TabsPage = Html.component({
           heading: "Beside other controls",
           caption:
             "The well is as tall as a button and an input, and an icon in a tab's cap is concentric with the well's corner.",
-          code: 'TabsTab(h, tabs, tab, { icon: "only" }).attr("aria-label", "Grid").children(Grid(h))',
+          code: 'ui.tab(tab, { icon: "only" }).attr("aria-label", "Grid").children(Grid(h))',
         },
         Tabs(h, {
           key: "icons",
           props: { value: model.icons, tabs: views.map(({ value }) => ({ value })) },
           onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list: "icons", value }) },
-          view: (tabs) =>
-            TabsRoot(h, tabs, { style: s.root }).children(
-              h.div.attrs(stylex.attrs(s.bar)).children(
-                h.div.attrs(stylex.attrs(s.grow)).children(
+          view: (tabs) => {
+            const ui = TabsElements(h, tabs);
+
+            return ui.root({ style: looks.root }).children(
+              Style.on(h, "div", looks.bar).children(
+                Style.on(h, "div", looks.grow).children(
                   Input(h, {
                     props: { value: model.query },
                     onUpdate: ({ value }) => TabsPageMessage.Typed({ query: value }),
                     leading: Search(h),
                   }).attrs({ "aria-label": "Search projects", placeholder: "Search projects" }),
                 ),
-                TabsList(h, tabs)
+                ui
+                  .list()
                   .attr("aria-label", "View")
                   .children(
                     views.map((view) =>
-                      TabsTab(h, tabs, view, { icon: "only" })
+                      ui
+                        .tab(view, { icon: "only" })
                         .attr("aria-label", view.label)
                         .children(view.value === "grid" ? Grid(h) : Rows(h)),
                     ),
-                    TabsIndicator(h, tabs),
+                    ui.indicator(),
                   ),
                 Button(h, { variant: "solid" }).children("New project"),
               ),
               views.map((view) =>
-                TabsPanel(h, tabs, view.value, { style: corner.card })?.children(
-                  h.div
-                    .attrs(stylex.attrs(surface.card, s.panel))
-                    .children(
-                      h.p
-                        .attrs(stylex.attrs(text.muted))
-                        .children(
-                          model.query === ""
-                            ? `Every project, as a ${view.label.toLowerCase()}.`
-                            : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
-                        ),
+                ui
+                  .panel(view.value, { style: looks.card })
+                  ?.children(
+                    Style.on(h, "div", looks.panel).children(
+                      Style.on(h, "p", text.muted).children(
+                        model.query === ""
+                          ? `Every project, as a ${view.label.toLowerCase()}.`
+                          : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
+                      ),
                     ),
-                ),
+                  ),
               ),
-            ),
+            );
+          },
         }),
       ),
     ),

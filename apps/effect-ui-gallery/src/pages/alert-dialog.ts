@@ -8,10 +8,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@kutur-kit/effect-ui-stylex/alert-dialog";
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { text } from "@kutur-kit/effect-ui-stylex/looks";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/alert-dialog";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -60,7 +60,7 @@ export const AlertDialogPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/alert-dialog",
+        eyebrow: "@kutur-kit/effect-ui/alert-dialog",
         title: "AlertDialog",
         lead: "A question that interrupts, and stays until it is answered: a press outside leaves it open. It is a Dialog with a role and two props fixed, drawn with the Dialog's looks.",
       }),
@@ -83,13 +83,11 @@ export const AlertDialogPage = Html.component({
               alertDialog
                 .trigger(Button(h, { active: alertDialog.open }))
                 .children("Discard draft…"),
-              h.output
-                .attrs(stylex.attrs(text.muted))
-                .children(
-                  model.discarded === 0
-                    ? "The draft is safe."
-                    : `Discarded ${model.discarded} ${model.discarded === 1 ? "draft" : "drafts"}.`,
-                ),
+              Style.on(h, "output", text.muted).children(
+                model.discarded === 0
+                  ? "The draft is safe."
+                  : `Discarded ${model.discarded} ${model.discarded === 1 ? "draft" : "drafts"}.`,
+              ),
               AlertDialogContent(h, alertDialog)?.children(
                 AlertDialogHeader(h).children(
                   AlertDialogTitle(h, alertDialog).children("Discard this draft?"),
@@ -127,9 +125,9 @@ export const AlertDialogPage = Html.component({
               alertDialog
                 .trigger(Button(h, { tone: "danger", icon: "start", active: alertDialog.open }))
                 .children(Trash(h), "Delete account…"),
-              h.output
-                .attrs(stylex.attrs(text.muted))
-                .children(model.deleted ? "Account deleted." : "Account active."),
+              Style.on(h, "output", text.muted).children(
+                model.deleted ? "Account deleted." : "Account active.",
+              ),
               AlertDialogContent(h, alertDialog)?.children(
                 AlertDialogHeader(h).children(
                   AlertDialogTitle(h, alertDialog).children("Delete your account?"),

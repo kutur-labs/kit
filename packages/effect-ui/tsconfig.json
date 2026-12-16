@@ -1,0 +1,30 @@
+{
+  "extends": "@kutur-kit/tsconfig/effect.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "includeSuggestionsInTsc": false,
+        // Every export of effect/ui is `@stability unstable`, and the components draw
+        // effect/ui/kit. A release that changes a part fails the typecheck on the line that uses
+        // it. The README's Playwright example reads the build's statements for the audit with
+        // @effect/platform-node's file system.
+        "allowedUnstableApis": ["@effect/vitest", "effect/ui", "@effect/platform-node"],
+        "overrides": [
+          {
+            "include": ["src/**/*.ts"],
+            "options": {
+              "namespaceImportPackages": ["effect", "@kutur-kit/strict-css"],
+              "topLevelNamedReexports": "follow"
+            }
+          }
+        ]
+      }
+    ],
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"]
+}
