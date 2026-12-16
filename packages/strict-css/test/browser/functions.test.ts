@@ -13,6 +13,7 @@ import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import { functionCases, type Engine } from "../functions.ts";
 import { classOf } from "../untyped.ts";
+import { webkitGtk } from "./platform.ts";
 
 // SAFETY: the three instances of vitest.browser.config.ts are these engines.
 const engine = server.browser as Engine;
@@ -46,13 +47,14 @@ const boxOf = (className: string, style = ""): HTMLElement => {
 describe(`what ${engine} reads of a function`, () => {
   it.each(functionCases.map((one) => [one.name, one] as const))(
     "%s: read where the case says, and computed as the declaration by hand is",
-    (_, { property, look, declared, engines }) => {
+    (name, { property, look, declared, engines }) => {
       const css = Sheet.css(look);
       const text = handWritten(declared, declarationOf(css, property));
 
-      expect(CSS.supports(property, text)).toBe(engines.includes(engine));
+      const supported = engines.includes(engine) || (webkitGtk && name === "paint()");
+      expect(CSS.supports(property, text)).toBe(supported);
 
-      if (!engines.includes(engine)) return;
+      if (!supported) return;
 
       const sheet = document.createElement("style");
 

@@ -5,9 +5,13 @@ import { readFile, writeFile } from "node:fs/promises";
 
 import { afterAll, describe, expect, it } from "@effect/vitest";
 import { build } from "vite";
+import { vi } from "vitest";
 
 import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied, page, refused, sheet } from "./app.ts";
+
+// Building fixture apps can take longer than five seconds alongside the other CI jobs.
+vi.setConfig({ testTimeout: 60_000 });
 
 afterAll(cleared);
 

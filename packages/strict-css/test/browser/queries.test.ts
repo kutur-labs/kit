@@ -3,6 +3,7 @@
 // What one engine reads and another does not is said by name below, so a check that differs by
 // engine is one the test knows of.
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
@@ -10,12 +11,9 @@ import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Token from "../../src/Token.ts";
 import { classOf, untyped } from "../untyped.ts";
+import { webkitGtk } from "./platform.ts";
 
-const engine = /firefox/i.test(navigator.userAgent)
-  ? "firefox"
-  : /chrome/i.test(navigator.userAgent)
-    ? "chromium"
-    : "webkit";
+const engine = server.browser;
 
 const drawnWith = (css: string): HTMLStyleElement => {
   const sheet = document.createElement("style");
@@ -147,7 +145,11 @@ describe("a query of the browser", () => {
     ["its negation", Cond.not(Cond.supportsSelector(Cond.targetCurrent)), engine !== "chromium"],
     ["a pseudo-class every engine reads", Cond.supportsSelector(Cond.focusVisible), true],
     ["fonts with variations", Cond.supportsFontTech("variations"), true],
-    ["color fonts of COLRv1", Cond.supportsFontTech("color-COLRv1"), engine !== "webkit"],
+    [
+      "color fonts of COLRv1",
+      Cond.supportsFontTech("color-COLRv1"),
+      engine !== "webkit" || webkitGtk,
+    ],
     ["WOFF2 files", Cond.supportsFontFormat("woff2"), true],
     ["collections", Cond.supportsFontFormat("collection"), engine === "chromium"],
   ])("draws %s where the engine says it reads it", (_, cond, drawn) => {

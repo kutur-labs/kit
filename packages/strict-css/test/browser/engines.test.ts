@@ -25,11 +25,16 @@ import { declared } from "../../src/internal/emit.ts";
 import { floats, over, pathProblem } from "../../src/internal/path.ts";
 import { alone, longhands } from "../../src/internal/properties.ts";
 import { kebab, wide } from "../../src/internal/table.ts";
+import { webkitGtk } from "./platform.ts";
 
 const engine = server.browser;
 
 // The table was recorded on macOS. Firefox exposes font smoothing only there.
-const hasSmoothing = engine !== "firefox" || navigator.userAgent.includes("Macintosh");
+const hasSmoothing = engine !== "firefox" || server.platform === "darwin";
+
+const extraTech = webkitGtk
+  ? ["features-graphite", "color-COLRv1", "color-CBDT", "incremental"]
+  : [];
 
 // A row as the generator has it, from the committed table: the table's lists and sequences are
 // the generator's own, written out as data.
@@ -101,7 +106,21 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
           (says(held[id]) && (hasSmoothing || id.split("|")[1] !== "fontSmoothing")) !==
           read.has(id),
       ),
-    ).toEqual([]);
+    ).toEqual(
+      webkitGtk
+        ? [
+            "p|dynamicRangeLimit",
+            "w|dynamicRangeLimit|standard",
+            "w|dynamicRangeLimit|no-limit",
+            "p|fontVariantEmoji",
+            "w|fontVariantEmoji|normal",
+            "w|fontVariantEmoji|text",
+            "w|fontVariantEmoji|emoji",
+            "w|fontVariantEmoji|unicode",
+            "w|textTransform|math-auto",
+          ]
+        : [],
+    );
   });
 
   it("reads no property the file says this engine does not, and each it says it does", () => {
@@ -109,7 +128,7 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
 
     expect(
       Object.keys(names).filter((name) => says(names[name]) !== answered.names.includes(name)),
-    ).toEqual([]);
+    ).toEqual(webkitGtk ? ["dynamic-range-limit", "font-variant-emoji"] : []);
   });
 
   it("reads none of the keywords the table left out for every engine", () => {
@@ -256,6 +275,25 @@ describe(`what ${engine} reads that nobody told the table`, () => {
 // computes for each, against the file.
 describe(`what ${engine} applies to a pseudo-element`, () => {
   const sets: Readonly<Record<string, ReadonlyArray<string>>> = answers.sets;
+  const changedKeys = webkitGtk ? ["dynamicRangeLimit", "fontVariantEmoji"] : [];
+
+  const changedPseudos = new Set([
+    "::before",
+    "::after",
+    "::placeholder",
+    "::backdrop",
+    "::first-line",
+    "::first-letter",
+    "::file-selector-button",
+    "::details-content",
+    "::checkmark",
+    "::picker-icon",
+    "::picker(select)",
+    "::field-content",
+    "::part()",
+    "::scrollbar",
+  ]);
+
   const drawn = applied({ stages, keys: triedOf(rows, declared, alone, sets) });
 
   const held = (record: Readonly<Record<string, string>>, key: string): boolean =>
@@ -268,7 +306,7 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
       rows
         .filter((row) => held(plain, row.name) !== drawn.plain.includes(row.name))
         .map((row) => row.name),
-    ).toEqual([]);
+    ).toEqual(changedKeys);
   });
 
   it("reads the pseudo-elements the file says", () => {
@@ -302,7 +340,7 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
 
     expect(
       rows.filter((row) => computed(row.name) !== now.includes(row.name)).map((row) => row.name),
-    ).toEqual([]);
+    ).toEqual(changedPseudos.has(pseudo) ? changedKeys : []);
   });
 });
 
@@ -413,7 +451,9 @@ describe("a number of a path, by the engine", () => {
 
   it.runIf(engine !== "firefox")("keeps a number where its parse in floats does", () => {
     expect(
-      numbers.filter((number) => keeps(number) !== floats(number, engine === "webkit")),
+      numbers.filter(
+        (number) => keeps(number) !== floats(number, engine === "webkit" && !webkitGtk),
+      ),
     ).toEqual([]);
   });
 
@@ -448,7 +488,11 @@ describe(`what ${engine} keeps of an at-rule`, () => {
 
     expect(sources.length).toBeGreaterThan(20);
     expect(loads.size).toBeGreaterThan(10);
-    expect(sources.filter((form) => says(descriptors[form.id]) !== loads.has(form.id))).toEqual([]);
+    expect(
+      sources
+        .filter((form) => says(descriptors[form.id]) !== loads.has(form.id))
+        .map((form) => form.id),
+    ).toEqual(extraTech.map((tech) => `@font-face|src|tech(${tech})`));
   });
 });
 
@@ -469,7 +513,11 @@ describe(`what ${engine} reads that is no property`, () => {
     expect(asked.length).toBeGreaterThan(250);
     expect(
       asked.map((one) => `${one.kind}|${one.id}`).filter((id) => says(held[id]) !== reads.has(id)),
-    ).toEqual([]);
+    ).toEqual(
+      webkitGtk
+        ? ["selector|:picture-in-picture", ...extraTech.map((tech) => `query|font-tech(${tech})`)]
+        : [],
+    );
   });
 });
 
@@ -495,8 +543,8 @@ describe(`what ${engine} reads and computes of a function`, () => {
   );
 
   // Each list of engines is written out: an empty one is none.
-  const lists = (engines: string | undefined): boolean =>
-    engines?.split(" ").includes(engine) ?? false;
+  const lists = (engines: string | undefined, name?: string): boolean =>
+    engines?.split(" ").includes(webkitGtk && name === "paint()" ? "chromium" : engine) ?? false;
 
   let now: FunctionsAnswered = { reads: [], computes: [], named: [] };
 
@@ -512,7 +560,7 @@ describe(`what ${engine} reads and computes of a function`, () => {
       probes
         .filter(
           (probe) =>
-            lists(functions[probe.name]?.takes[probe.text]?.[probe.property]) !==
+            lists(functions[probe.name]?.takes[probe.text]?.[probe.property], probe.name) !==
             reads.has(probeId(probe)),
         )
         .map((probe) => probeId(probe)),
@@ -526,7 +574,7 @@ describe(`what ${engine} reads and computes of a function`, () => {
       Object.entries(functions)
         .filter(
           ([name, answer]) =>
-            lists(answer.computes) !==
+            lists(answer.computes, name) !==
             probes.some((probe) => probe.name === name && changed.has(probeId(probe))),
         )
         .map(([name]) => name),

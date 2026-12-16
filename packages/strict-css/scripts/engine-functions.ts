@@ -161,6 +161,8 @@ export const samples: Samples = {
   "control-value()": [
     {
       text: "control-value(<length>)",
+      // Align both inputs so rounding at different inline positions cannot change their widths.
+      rules: "#t,#c{display:block}",
       properties: lengths,
       markup: [
         made("input", { id: "t", value: "7px" }, ""),
