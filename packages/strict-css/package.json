@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/strict-css",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Typed, compile-first styles for effect/ui: looks whose type is their fields, recipes, values by condition written in the property, part contracts, a sealed class attribute, and a Vite plugin that compiles style modules to literals and writes the stylesheet.",
   "license": "MIT",
   "repository": {
