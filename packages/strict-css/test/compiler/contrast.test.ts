@@ -1174,6 +1174,9 @@ describe("a surface's id, from its definition", () => {
 
           const [made] = [...store.definitions.values()].flat();
 
+          // Only the synthetic sites belong in this comparison.
+          store.definitions.clear();
+
           for (const query of ["", "?t=1702", "?v=4f2a"]) {
             if (made !== undefined) {
               putSurface({ ...made, stack: `Error: at\n    at /app/a.css.ts${query}:4:9` });
@@ -1184,10 +1187,7 @@ describe("a surface's id, from its definition", () => {
         }),
       );
 
-      expect(sites).toEqual([
-        expect.stringMatching(/contrast\.test\.ts:\d+:\d+$/),
-        "/app/a.css.ts:4:9",
-      ]);
+      expect(sites).toEqual(["/app/a.css.ts:4:9"]);
     }),
   );
 
@@ -1286,6 +1286,9 @@ describe("a surface's id, from its definition", () => {
 
           const [made] = [...store.definitions.values()].flat();
 
+          // Only the synthetic sites belong in this comparison.
+          store.definitions.clear();
+
           for (const line of [10, 9]) {
             if (made !== undefined) {
               putSurface({ ...made, stack: `Error: at\n    at /app/a.css.ts:${line}:3` });
@@ -1296,7 +1299,7 @@ describe("a surface's id, from its definition", () => {
             surfaceLists(store),
             () => undefined,
             () => true,
-          ).filter(({ first }) => first.site?.startsWith("/app/") === true);
+          );
         }),
       );
 

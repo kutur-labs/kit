@@ -347,7 +347,10 @@ layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
     },
   ])("carries Unseen for a focused button $case", ({ html }) =>
     Effect.gen(function* () {
-      render(`<div class="own-colors">${html}</div>`);
+      // Integer dimensions keep offsetWidth and the rendered width equal across fonts.
+      render(
+        `<style>#save { width: 80px; height: 44px; }</style><div class="own-colors">${html}</div>`,
+      );
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([
         { rule: "Focus", reason: Unseen.make({ by: "opacity", opacity: 0, factor: 1 }) },

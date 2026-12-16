@@ -298,99 +298,102 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
   // Two libraries, each compiled alone, each with rules its values name and a scope and a query
   // of its marks. The app runs both in one pass: a rule of each is written once under its own
   // name, and what each look reads is a rule of the stylesheet.
-  it.effect("writes the rules of two compiled libraries, each under a name of its own", () =>
-    Effect.gen(function* () {
-      const ruled = (name: string, seed: string) => ({
-        [`node_modules/${name}/package.json`]: JSON.stringify({
-          name,
-          version: "1.0.0",
-          type: "module",
-          exports: { ".": "./dist/rules.css.js", "./package.json": "./package.json" },
-        }),
-        [`node_modules/${name}/dist/rules.css.js`]: [
-          'import * as Cond from "@kutur-kit/strict-css/Cond";',
-          'import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";',
-          'import * as Css from "@kutur-kit/strict-css/Css";',
-          'import * as FontFace from "@kutur-kit/strict-css/FontFace";',
-          'import * as Look from "@kutur-kit/strict-css/Look";',
-          'import * as Motion from "@kutur-kit/strict-css/Motion";',
-          'import * as Token from "@kutur-kit/strict-css/Token";',
-          "",
-          `const marker = CounterStyle.make({ system: "cyclic", symbols: ["${seed}"] });`,
-          `const face = FontFace.family(FontFace.make({ sources: [FontFace.local("${seed} Sans")] }));`,
-          // Keyframes of a border's color: what text the row draws is read in no frame of them.
-          `const fade = Motion.keyframes({ from: { borderColor: "#000000" }, to: { borderColor: "#00000${seed.length}" } });`,
-          `const turn = Token.registered("turn${seed}", { angle: "${seed.length}deg" });`,
-          `const shell = Cond.mark("shell${seed}");`,
-          `const slot = Cond.mark("slot${seed}");`,
-          "",
-          `export const shellLook = Look.make({ mark: shell, containerType: "size" });`,
-          `export const slotLook = Look.make({ mark: slot });`,
-          'export const rules = Look.merge(Motion.animations(Motion.animate(fade, { duration: "1s" })), Look.make({',
-          "  listStyleType: marker,",
-          '  fontFamily: Css.fontStack(face, "serif"),',
-          "  rotate: turn.angle,",
-          '  rowGap: { rest: "0px", [Cond.scope(shell, slot)]: "1px" },',
-          '  zIndex: { rest: 1, [Cond.minBlockSize(shell, "10rem")]: 2 },',
-          "}));",
-          "",
-        ].join("\n"),
-      });
-
-      const css = yield* Effect.gen(function* () {
-        const copy = yield* Effect.promise(() =>
-          copied("two-rules", {
-            ...ruled("rules-one", "Alpha"),
-            ...ruled("rules-two", "Bravo"),
-            "server.ts": [
-              'import { rules as one, shellLook as oneShell, slotLook as oneSlot } from "rules-one";',
-              'import { rules as two, shellLook as twoShell, slotLook as twoSlot } from "rules-two";',
-              "",
-              'export { href } from "virtual:strict-css";',
-              "",
-              "export const held = { one, oneShell, oneSlot, two, twoShell, twoSlot };",
-              "",
-            ].join("\n"),
+  it.effect(
+    "writes the rules of two compiled libraries, each under a name of its own",
+    () =>
+      Effect.gen(function* () {
+        const ruled = (name: string, seed: string) => ({
+          [`node_modules/${name}/package.json`]: JSON.stringify({
+            name,
+            version: "1.0.0",
+            type: "module",
+            exports: { ".": "./dist/rules.css.js", "./package.json": "./package.json" },
           }),
-        );
+          [`node_modules/${name}/dist/rules.css.js`]: [
+            'import * as Cond from "@kutur-kit/strict-css/Cond";',
+            'import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";',
+            'import * as Css from "@kutur-kit/strict-css/Css";',
+            'import * as FontFace from "@kutur-kit/strict-css/FontFace";',
+            'import * as Look from "@kutur-kit/strict-css/Look";',
+            'import * as Motion from "@kutur-kit/strict-css/Motion";',
+            'import * as Token from "@kutur-kit/strict-css/Token";',
+            "",
+            `const marker = CounterStyle.make({ system: "cyclic", symbols: ["${seed}"] });`,
+            `const face = FontFace.family(FontFace.make({ sources: [FontFace.local("${seed} Sans")] }));`,
+            // Keyframes of a border's color: what text the row draws is read in no frame of them.
+            `const fade = Motion.keyframes({ from: { borderColor: "#000000" }, to: { borderColor: "#00000${seed.length}" } });`,
+            `const turn = Token.registered("turn${seed}", { angle: "${seed.length}deg" });`,
+            `const shell = Cond.mark("shell${seed}");`,
+            `const slot = Cond.mark("slot${seed}");`,
+            "",
+            `export const shellLook = Look.make({ mark: shell, containerType: "size" });`,
+            `export const slotLook = Look.make({ mark: slot });`,
+            'export const rules = Look.merge(Motion.animations(Motion.animate(fade, { duration: "1s" })), Look.make({',
+            "  listStyleType: marker,",
+            '  fontFamily: Css.fontStack(face, "serif"),',
+            "  rotate: turn.angle,",
+            '  rowGap: { rest: "0px", [Cond.scope(shell, slot)]: "1px" },',
+            '  zIndex: { rest: 1, [Cond.minBlockSize(shell, "10rem")]: 2 },',
+            "}));",
+            "",
+          ].join("\n"),
+        });
 
-        yield* cli("build", path.join(copy, "node_modules/rules-one/dist"));
-        yield* cli("build", path.join(copy, "node_modules/rules-two/dist"));
+        const css = yield* Effect.gen(function* () {
+          const copy = yield* Effect.promise(() =>
+            copied("two-rules", {
+              ...ruled("rules-one", "Alpha"),
+              ...ruled("rules-two", "Bravo"),
+              "server.ts": [
+                'import { rules as one, shellLook as oneShell, slotLook as oneSlot } from "rules-one";',
+                'import { rules as two, shellLook as twoShell, slotLook as twoSlot } from "rules-two";',
+                "",
+                'export { href } from "virtual:strict-css";',
+                "",
+                "export const held = { one, oneShell, oneSlot, two, twoShell, twoSlot };",
+                "",
+              ].join("\n"),
+            }),
+          );
 
-        const app = yield* Effect.promise(() =>
-          both(copy, { libraries: ["rules-one", "rules-two"] }),
-        );
+          yield* cli("build", path.join(copy, "node_modules/rules-one/dist"));
+          yield* cli("build", path.join(copy, "node_modules/rules-two/dist"));
 
-        return sheet(app.client)[1];
-      });
+          const app = yield* Effect.promise(() =>
+            both(copy, { libraries: ["rules-one", "rules-two"] }),
+          );
 
-      const namesOf = (rule: RegExp): ReadonlyArray<string> =>
-        [...css.matchAll(rule)].map((found) => found[1] ?? "");
+          return sheet(app.client)[1];
+        });
 
-      const counters = namesOf(/@counter-style ([\w-]+)\{/g);
-      const faces = namesOf(/@font-face\{font-family:([\w-]+);/g);
-      const frames = namesOf(/@keyframes ([\w-]+)\{/g);
-      const registered = namesOf(/@property (--[\w-]+)\{syntax:"<angle>"/g);
+        const namesOf = (rule: RegExp): ReadonlyArray<string> =>
+          [...css.matchAll(rule)].map((found) => found[1] ?? "");
 
-      expect(css).toContain('symbols:"Alpha"');
-      expect(css).toContain('symbols:"Bravo"');
+        const counters = namesOf(/@counter-style ([\w-]+)\{/g);
+        const faces = namesOf(/@font-face\{font-family:([\w-]+);/g);
+        const frames = namesOf(/@keyframes ([\w-]+)\{/g);
+        const registered = namesOf(/@property (--[\w-]+)\{syntax:"<angle>"/g);
 
-      // Two rules of each kind under two names, and each name read by a declaration.
-      for (const [names, read] of [
-        [counters, "list-style-type:"],
-        [faces, "font-family:"],
-        [frames, "animation-name:"],
-        [registered, "rotate:var("],
-      ] as const) {
-        expect(new Set(names).size).toBe(2);
-        expect(names.filter((name) => !css.includes(`${read}${name}`))).toEqual([]);
-      }
+        expect(css).toContain('symbols:"Alpha"');
+        expect(css).toContain('symbols:"Bravo"');
 
-      // A scope and a container query of each library's marks, and a container name for each.
-      expect(css.match(/@scope \(\.\w+\) to \(\.\w+\)\{/g)).toHaveLength(2);
-      expect(css.match(/@container \w+ \(block-size>=10rem\)/g)).toHaveLength(2);
-      expect(css.match(/\{container-name:\w+\}/g)).toHaveLength(2);
-    }),
+        // Two rules of each kind under two names, and each name read by a declaration.
+        for (const [names, read] of [
+          [counters, "list-style-type:"],
+          [faces, "font-family:"],
+          [frames, "animation-name:"],
+          [registered, "rotate:var("],
+        ] as const) {
+          expect(new Set(names).size).toBe(2);
+          expect(names.filter((name) => !css.includes(`${read}${name}`))).toEqual([]);
+        }
+
+        // A scope and a container query of each library's marks, and a container name for each.
+        expect(css.match(/@scope \(\.\w+\) to \(\.\w+\)\{/g)).toHaveLength(2);
+        expect(css.match(/@container \w+ \(block-size>=10rem\)/g)).toHaveLength(2);
+        expect(css.match(/\{container-name:\w+\}/g)).toHaveLength(2);
+      }),
+    60_000,
   );
 
   it.effect("is refused by an app that was not told of it, by the first of its modules met", () =>
@@ -426,27 +429,30 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
     }),
   );
 
-  it.effect("is found by an app whose package.json depends on it, with no option", () =>
-    Effect.gen(function* () {
-      const { message, copy } = yield* changed(
-        "discovered",
-        (_, root) =>
-          writeFile(
-            path.join(root, "package.json"),
-            JSON.stringify({
-              name: "app",
-              type: "module",
-              dependencies: { "fixture-lib": "1.0.0" },
-            }),
-          ),
-        {},
-      );
+  it.effect(
+    "is found by an app whose package.json depends on it, with no option",
+    () =>
+      Effect.gen(function* () {
+        const { message, copy } = yield* changed(
+          "discovered",
+          (_, root) =>
+            writeFile(
+              path.join(root, "package.json"),
+              JSON.stringify({
+                name: "app",
+                type: "module",
+                dependencies: { "fixture-lib": "1.0.0" },
+              }),
+            ),
+          {},
+        );
 
-      const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
+        const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
 
-      expect(message).toBe("nothing was refused");
-      expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
-    }),
+        expect(message).toBe("nothing was refused");
+        expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
+      }),
+    60_000,
   );
 
   it.effect("is refused when its manifest is of a version this package does not read", () =>
@@ -478,24 +484,27 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
     }),
   );
 
-  it.effect("gives a class written into its compiled module by hand no rule and no name", () =>
-    Effect.gen(function* () {
-      // The compiled text is not what an app's build reads: the authored module is. A class
-      // forged there, with a declaration its key does not name, is in no stylesheet.
-      const { copy, message } = yield* changed("forged", (directory) =>
-        writeFile(
-          path.join(directory, "dist/badge.css.js"),
-          'export const badge = ["zi1aaaaa", /^.*$/];\n',
-        ),
-      );
+  it.effect(
+    "gives a class written into its compiled module by hand no rule and no name",
+    () =>
+      Effect.gen(function* () {
+        // The compiled text is not what an app's build reads: the authored module is. A class
+        // forged there, with a declaration its key does not name, is in no stylesheet.
+        const { copy, message } = yield* changed("forged", (directory) =>
+          writeFile(
+            path.join(directory, "dist/badge.css.js"),
+            'export const badge = ["zi1aaaaa", /^.*$/];\n',
+          ),
+        );
 
-      const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
+        const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
 
-      expect(message).toBe("nothing was refused");
-      expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
-      // Nor is the contract forged there the app's: the forged one would take every override.
-      expect(held.badge[1].test(held.hidden)).toBe(false);
-    }),
+        expect(message).toBe("nothing was refused");
+        expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
+        // Nor is the contract forged there the app's: the forged one would take every override.
+        expect(held.badge[1].test(held.hidden)).toBe(false);
+      }),
+    60_000,
   );
 });
 

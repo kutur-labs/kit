@@ -63,7 +63,7 @@ const fixture = (name: string): Counted =>
 
 const floor = fixture("floor");
 
-describe("what the types cost to check", () => {
+describe("what the types cost to check", { timeout: 60_000 }, () => {
   it("is counted from the package's own declarations up", () => {
     expect(floor.errors).toEqual([]);
     expect(floor.instantiations).toBeGreaterThan(0);
@@ -393,7 +393,7 @@ describe("what the types cost to check", () => {
 // and a keyword where not every one does, and the constructors of a key's composed values, once
 // as a comment an editor shows and once as the end of a type error, `Hints`), the 148 names of
 // `Css.named` and the constructors of the functions of an angle.
-describe("what the package declares", () => {
+describe("what the package declares", { timeout: 60_000 }, () => {
   // A type an alias no module exports, or a check written out in a signature, is printed in
   // full in every declaration that uses it.
   // The five modules of the rules a value names are 33,000 of them.

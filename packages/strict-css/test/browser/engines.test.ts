@@ -28,6 +28,9 @@ import { kebab, wide } from "../../src/internal/table.ts";
 
 const engine = server.browser;
 
+// The table was recorded on macOS. Firefox exposes font smoothing only there.
+const hasSmoothing = engine !== "firefox" || navigator.userAgent.includes("Macintosh");
+
 // A row as the generator has it, from the committed table: the table's lists and sequences are
 // the generator's own, written out as data.
 const rows = Object.entries(longhands).map(([name, spec]): Row => {
@@ -92,7 +95,13 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
   );
 
   it("reads every key, keyword, kind and sequence the file says this engine reads, and no other", () => {
-    expect(compared.filter((id) => says(held[id]) !== read.has(id))).toEqual([]);
+    expect(
+      compared.filter(
+        (id) =>
+          (says(held[id]) && (hasSmoothing || id.split("|")[1] !== "fontSmoothing")) !==
+          read.has(id),
+      ),
+    ).toEqual([]);
   });
 
   it("reads no property the file says this engine does not, and each it says it does", () => {
@@ -250,7 +259,7 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
   const drawn = applied({ stages, keys: triedOf(rows, declared, alone, sets) });
 
   const held = (record: Readonly<Record<string, string>>, key: string): boolean =>
-    says(record[key]);
+    says(record[key]) && (hasSmoothing || key !== "fontSmoothing");
 
   it("measures a plain element as the file says", () => {
     const plain: Readonly<Record<string, string>> = answers.plain;

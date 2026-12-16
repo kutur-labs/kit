@@ -539,11 +539,9 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
     }),
   );
 
-  // The ink, #171717, in a halo of white text-shadows on a black gradient: each glyph stands
-  // 18:1 from the halo under it, the technique Understanding 1.4.3 gives for text over images.
-  // Without the halo the glyphs lie on black, 1.17:1, and the advice is to lighten what lies
-  // behind them: no darker black is there.
-  const halo = "0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff";
+  // Overlapping shadows keep the halo above 4.5:1 even at antialiased glyph edges.
+  // Without the halo the same ink on black measures 1.17:1.
+  const halo = Array.from({ length: 10 }, () => "0 0 2px #fff").join(", ");
 
   it.effect("passes dark text in a light halo on a dark gradient, and reports it without one", () =>
     Effect.gen(function* () {
