@@ -1,5 +1,11 @@
 # @kutur-kit/strict-css
 
+## 0.1.1
+
+### Patch Changes
+
+- Check focus ring contrast against Chromium's Linux selection colors as well as its macOS colors under forced colors.
+
 ## 0.1.0
 
 ### Minor Changes
