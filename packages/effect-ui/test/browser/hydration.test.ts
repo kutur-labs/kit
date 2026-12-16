@@ -76,10 +76,10 @@ it.live("adopts an open Dialog as the server drew it, and its buttons then answe
       () => root.querySelector("[data-dialog-portal]")?.matches(":popover-open, [open]"),
       true,
     );
-    yield* eventually(
-      () =>
-        getComputedStyle(root.querySelector("[data-dialog-portal] [id$=-popup]") ?? root).opacity,
-      "1",
+    const popup = root.querySelector("[data-dialog-portal] [id$=-popup]");
+    expect.assert(popup);
+    yield* Effect.promise(() =>
+      expect.poll(() => getComputedStyle(popup).opacity, { timeout: 10_000 }).toBe("1"),
     );
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Delete", exact: true }).click());
