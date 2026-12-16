@@ -2397,7 +2397,9 @@ const ringSurfaces = (ring: RingRead): ReadonlyArray<Surface> =>
  * of a system color over a fill of one is read in each: Firefox draws Highlight at 2.94:1 on
  * Canvas (round neon M2), where Chromium's is far apart from it.
  */
-export const forcedPalettes: ReadonlyArray<Readonly<Record<string, Rgba>>> = [
+type ForcedPalette = Readonly<Record<string, Rgba>>;
+
+export const macChromium: ReadonlyArray<ForcedPalette> = [
   {
     canvas: [255, 255, 255, 1],
     canvastext: [0, 0, 0, 1],
@@ -2440,28 +2442,42 @@ export const forcedPalettes: ReadonlyArray<Readonly<Record<string, Rgba>>> = [
     activetext: [255, 255, 0, 1],
     graytext: [63, 242, 63, 1],
   },
-  {
-    canvas: [255, 255, 255, 1],
-    canvastext: [0, 0, 0, 1],
-    field: [255, 255, 255, 1],
-    fieldtext: [0, 0, 0, 1],
-    buttonface: [233, 233, 237, 1],
-    buttontext: [0, 0, 0, 1],
-    buttonborder: [129, 127, 132, 1],
-    highlight: [51, 153, 255, 1],
-    highlighttext: [255, 255, 255, 1],
-    selecteditem: [51, 153, 255, 1],
-    selecteditemtext: [255, 255, 255, 1],
-    mark: [255, 255, 0, 1],
-    marktext: [0, 0, 0, 1],
-    accentcolor: [0, 96, 223, 1],
-    accentcolortext: [255, 255, 255, 1],
-    linktext: [0, 0, 238, 1],
-    visitedtext: [85, 26, 139, 1],
-    activetext: [238, 0, 0, 1],
-    graytext: [109, 109, 109, 1],
-  },
 ];
+
+export const linuxChromium = macChromium.map(
+  (palette) =>
+    ({
+      ...palette,
+      selecteditem: [25, 103, 210, 1],
+      selecteditemtext: [255, 255, 255, 1],
+    }) satisfies ForcedPalette,
+);
+
+export const firefoxPalette = {
+  canvas: [255, 255, 255, 1],
+  canvastext: [0, 0, 0, 1],
+  field: [255, 255, 255, 1],
+  fieldtext: [0, 0, 0, 1],
+  buttonface: [233, 233, 237, 1],
+  buttontext: [0, 0, 0, 1],
+  buttonborder: [129, 127, 132, 1],
+  highlight: [51, 153, 255, 1],
+  highlighttext: [255, 255, 255, 1],
+  selecteditem: [51, 153, 255, 1],
+  selecteditemtext: [255, 255, 255, 1],
+  mark: [255, 255, 0, 1],
+  marktext: [0, 0, 0, 1],
+  accentcolor: [0, 96, 223, 1],
+  accentcolortext: [255, 255, 255, 1],
+  linktext: [0, 0, 238, 1],
+  visitedtext: [85, 26, 139, 1],
+  activetext: [238, 0, 0, 1],
+  graytext: [109, 109, 109, 1],
+} satisfies ForcedPalette;
+
+const chromiumPalettes = [...macChromium, ...linuxChromium];
+
+export const forcedPalettes: ReadonlyArray<ForcedPalette> = [...chromiumPalettes, firefoxPalette];
 
 // The text of each pair of the user's palette, by its fill: text over its own fill is the
 // palette's to keep apart, as the engine's own text there is. Firefox's HighlightText on its
@@ -2479,12 +2495,10 @@ const pairedText: ReadonlyMap<string, string> = new Map([
 
 const forcedRatios = new Map<string, number>();
 
-// The palettes a ring of a system color over a fill of one is read in: Chromium's two for the
+// The palettes a ring of a system color over a fill of one is read in: Chromium's for the
 // text of the fill's own pair, and every one for any other color.
 const palettesOf = (color: string, under: string) =>
-  pairedText.get(under.toLowerCase()) === color.toLowerCase()
-    ? forcedPalettes.slice(0, 2)
-    : forcedPalettes;
+  pairedText.get(under.toLowerCase()) === color.toLowerCase() ? chromiumPalettes : forcedPalettes;
 
 // A system color of a palette as painted: its channels from 0 to 1.
 const systemPainted = (

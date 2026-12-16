@@ -1674,9 +1674,13 @@ describe("an edge under forced colors", () => {
     );
   });
 
+  it("checks selection text against Chromium's darker Linux selection background", () => {
+    expect(leastForced("SelectedItemText", "SelectedItem")).toBeCloseTo(5.37, 2);
+  });
+
   // Round gemini1: reading Chromium's palettes alone failed no test, as no ring a constructor
   // draws is below 3:1 in Firefox's alone. The reader is held here: Canvas over Highlight is
-  // 8.7:1 and more in Chromium's two, and 2.94:1 in Firefox's.
+  // 8.7:1 and more in Chromium, and 2.94:1 in Firefox's.
   it("reads a ring over another pair's fill in Firefox's palette, and a pair's own in Chromium's", () => {
     expect(leastForced("Canvas", "Highlight")).toBeCloseTo(2.94, 2);
     expect(leastForced("HighlightText", "Highlight")).toBeGreaterThan(8);

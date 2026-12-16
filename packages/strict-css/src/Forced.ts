@@ -169,7 +169,7 @@ export const pair = <const R extends Role>(role: R): Pair<R> => {
 
 /**
  * The system colors an edge is drawn in: each 3:1 or more from Canvas, Field and ButtonFace, what
- * forced colors draw an author's fill as, in Chromium's two palettes and Firefox's
+ * forced colors draw an author's fill as, in Chromium's light and dark palettes and Firefox's
  * (`forcedPalettes` of internal/contrast.ts; round neon M2: Firefox draws Highlight at 2.94:1 on
  * Canvas). test/access.test.ts reads the list off the palettes.
  *

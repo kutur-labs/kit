@@ -10,7 +10,7 @@ import type { Rgba } from "../../src/internal/color.ts";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { chromium, firefox, type Browser, type BrowserType } from "playwright";
 
-import { forcedPalettes } from "../../src/internal/contrast.ts";
+import { firefoxPalette, linuxChromium, macChromium } from "../../src/internal/contrast.ts";
 import { forcedSystemColors, systemColors } from "../../src/internal/value.ts";
 
 let browser: Browser | undefined;
@@ -60,7 +60,7 @@ describe("the system colors of the user's palette", () => {
   // The build's check reads a ring of a system color over a fill of one in these palettes
   // (internal/contrast.ts `forcedPalettes`): what it reads is what Chromium and Firefox draw.
   it("are the palettes the build's check of a ring reads", async () => {
-    const [light = {}, dark = {}] = forcedPalettes;
+    const [light = {}, dark = {}] = process.platform === "linux" ? linuxChromium : macChromium;
 
     const css = (palette: Readonly<Record<string, Rgba>>) =>
       Object.fromEntries(
@@ -83,19 +83,18 @@ describe("the system colors of the user's palette", () => {
 
   // Firefox draws one palette under both schemes, which the build reads too: its Highlight is
   // 2.94:1 on its Canvas (round neon M2).
-  it("are Firefox's one palette, the third the build's check of a ring reads", async () => {
-    const [, , third = {}] = forcedPalettes;
+  it("match Firefox's palette in both schemes", async () => {
     const launched = await firefox.launch();
 
     try {
       const css = Object.fromEntries(
-        Object.entries(third).map(([name, [r, g, b]]) => [name, `rgb(${r}, ${g}, ${b})`]),
+        Object.entries(firefoxPalette).map(([name, [r, g, b]]) => [name, `rgb(${r}, ${g}, ${b})`]),
       );
 
       const lower = (seen: Readonly<Record<string, string>>) =>
         Object.fromEntries(
           Object.entries(seen).flatMap(([name, color]) =>
-            name.toLowerCase() in third ? [[name.toLowerCase(), color]] : [],
+            name.toLowerCase() in firefoxPalette ? [[name.toLowerCase(), color]] : [],
           ),
         );
 
