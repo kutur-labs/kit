@@ -11,7 +11,7 @@ Write typed styles in `*.css.ts` modules. The Vite plugin compiles them to stati
 - For the plugin, Vite 8.3.6 or a later 8.x release. For the `strict-css` command, `@effect/platform-node` and Node 22.15 or later. Both are optional peers: the other modules need neither.
 
 ```sh
-pnpm add @kutur-kit/strict-css@alpha 'effect@^4.2.0'
+pnpm add @kutur-kit/strict-css@^0.1.0 'effect@^4.2.0'
 ```
 
 ## Your first look

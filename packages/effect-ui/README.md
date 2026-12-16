@@ -12,7 +12,7 @@ It draws 43 components in 44 modules, from Button to VirtualList. Each is listed
 - For `/audit`, the audit of `@kutur-kit/strict-css/Audit` and what it asks for: Vitest browser mode, or Playwright 1.65 or later.
 
 ```sh
-pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@alpha 'effect@^4.2.0'
+pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@^0.1.0 'effect@^4.2.0'
 ```
 
 ## Usage
