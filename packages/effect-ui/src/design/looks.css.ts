@@ -727,9 +727,9 @@ export const choice = {
 
 const well = device.segment;
 
-const segmentCorner = Css.max("0px", Css.minus(radius.control, well));
+const segmentCorner = Css.innerRadius(radius.control, well);
 
-const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, well));
+const segmentCornerSmooth = Css.innerRadius(radius.controlSmooth, well);
 
 // A well's own fill: its segments, and a tab list's indicator, lie on it.
 const wellFill = Surface.own({
@@ -768,6 +768,7 @@ export const segments = {
     rounded(segmentCorner, segmentCornerSmooth),
     Focus.shown({ scale: "none" }),
     Look.make({
+      lineHeight: "1.2em",
       minInlineSize: Css.minus(size.height, Css.times(well, 2)),
       minBlockSize: Css.minus(size.height, Css.times(well, 2)),
       paddingInline: Css.minus(size.pad, well),

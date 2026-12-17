@@ -49,3 +49,21 @@ export const preset: Audit.Options = {
     },
   },
 };
+
+/** Override root when the page contains more than one segmented control of this kind. */
+export const toggleGroup = {
+  root: "[role=group]:has(> button[aria-pressed])",
+  items: "button[aria-pressed]",
+  axis: "row",
+  gap: 2,
+  corners: "concentric",
+  states: "all",
+  paint: "pixels",
+} as const satisfies Audit.GroupOptions;
+
+/** For segmented tabs. Line tabs have no surrounding well. */
+export const segmentedTabs = {
+  ...toggleGroup,
+  root: "[role=tablist]",
+  items: "[role=tab]",
+} as const satisfies Audit.GroupOptions;
