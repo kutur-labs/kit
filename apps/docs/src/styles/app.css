@@ -144,3 +144,44 @@ a[href="#nd-page"]:focus {
 select {
   border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
 }
+
+.kit-preview {
+  container-type: inline-size;
+  --preview-height: 23rem;
+}
+.kit-preview[data-size="regular"] {
+  --preview-height: 26rem;
+}
+.kit-preview[data-size="medium"] {
+  --preview-height: 31rem;
+}
+.kit-preview[data-size="toolbar"] {
+  --preview-height: 27rem;
+}
+.kit-preview[data-size="large"] {
+  --preview-height: 38rem;
+}
+.kit-preview iframe {
+  min-block-size: var(--preview-height);
+}
+@container (width < 36rem) {
+  .kit-preview iframe {
+    min-block-size: calc(var(--preview-height) + 4rem);
+  }
+}
+@container (width < 25rem) {
+  .kit-preview iframe {
+    min-block-size: calc(var(--preview-height) + 9rem);
+  }
+  .kit-preview[data-size="toolbar"] iframe {
+    min-block-size: 41rem;
+  }
+}
+@container (width < 21rem) {
+  .kit-preview iframe {
+    min-block-size: calc(var(--preview-height) + 18rem);
+  }
+  .kit-preview[data-size="toolbar"] iframe {
+    min-block-size: 54rem;
+  }
+}

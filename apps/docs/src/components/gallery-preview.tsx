@@ -5,8 +5,9 @@ function observeExample(frame: HTMLIFrameElement | null) {
   if (!frame) return;
 
   const observer = new ResizeObserver(([entry]) => {
-    if (entry)
-      frame.height = String(Math.max(320, Math.ceil(entry.target.getBoundingClientRect().height)));
+    if (entry?.target.querySelector("#examples:not([hidden])")) {
+      frame.height = String(Math.ceil(entry.target.getBoundingClientRect().height));
+    }
   });
 
   // The reader can override the system theme without reloading the example or losing its state.
@@ -41,15 +42,49 @@ function observeExample(frame: HTMLIFrameElement | null) {
   };
 }
 
+// Reserve the initial example before its lazy document loads. Longer examples can still grow.
+const sizeOf = (page: string) => {
+  switch (page) {
+    case "calendar":
+    case "range-calendar":
+    case "virtual-list":
+      return "large";
+    case "toolbar":
+      return "toolbar";
+    case "form":
+    case "fieldset":
+    case "checkbox-group":
+    case "radio-group":
+    case "scroll-area":
+    case "avatar":
+    case "accordion":
+    case "file-drop":
+      return "medium";
+    case "date-field":
+    case "time-field":
+    case "date-picker":
+    case "combobox":
+    case "autocomplete":
+    case "tabs":
+    case "separator":
+    case "progress":
+    case "collapsible":
+      return "regular";
+    default:
+      return "compact";
+  }
+};
+
 export function GalleryPreview({ page, title }: { page: string; title: string }) {
   return (
-    <iframe
-      className={`not-prose my-5 block w-full ${ui.card}`}
-      title={`${title} examples`}
-      src={`/examples/?page=${page}`}
-      loading="lazy"
-      height={360}
-      ref={observeExample}
-    />
+    <div className="kit-preview not-prose my-5" data-size={sizeOf(page)}>
+      <iframe
+        className={`block w-full ${ui.card}`}
+        title={`${title} examples`}
+        src={`/examples/?page=${page}`}
+        loading="lazy"
+        ref={observeExample}
+      />
+    </div>
   );
 }

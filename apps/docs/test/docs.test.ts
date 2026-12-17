@@ -9,7 +9,7 @@ import { Effect, Layer, Schema } from "effect";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll } from "vitest";
 
-import { entries } from "../../effect-ui-gallery/src/catalog.ts";
+import { entries, families, anchorOf } from "../../effect-ui-gallery/src/catalog.ts";
 
 let browser: Browser;
 
@@ -63,9 +63,9 @@ const open = (
     const errors: string[] = [];
 
     page.on("pageerror", (error) => errors.push(error.message));
-    yield* Effect.promise(async () => {
-      const gate = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
 
+    yield* Effect.promise(async () => {
       await page.route("https://docs.test/**", async (route) => {
         if (scripts === "after-paint" && route.request().resourceType() === "script")
           await gate.promise;
@@ -88,22 +88,30 @@ const open = (
       page.setDefaultTimeout(10_000);
 
       if (scripts === "after-paint") {
-        try {
-          await page.goto("https://docs.test" + path, { waitUntil: "commit" });
-          await page.waitForFunction(
-            () => performance.getEntriesByName("first-contentful-paint").length > 0,
-          );
-        } finally {
-          gate.resolve();
-        }
-
-        await page.waitForLoadState("networkidle");
+        await page.goto("https://docs.test" + path, { waitUntil: "commit" });
+        await page.waitForFunction(
+          () => performance.getEntriesByName("first-contentful-paint").length > 0,
+        );
       } else {
         await page.goto("https://docs.test" + path);
       }
+    });
 
+    const hydrate = Effect.promise(async () => {
+      gate.resolve();
+      await page.waitForLoadState("networkidle");
       await page.evaluate(() => document.fonts.ready);
     });
+
+    yield* scripts === "after-paint"
+      ? Audit.checkStability(
+          {
+            root: "body",
+            items: "h1, h2, .kit-home header, iframe, .kit-preview + *",
+          },
+          hydrate,
+        ).pipe(Effect.provide(host), Effect.ensuring(Effect.sync(() => gate.resolve())))
+      : Effect.promise(() => page.evaluate(() => document.fonts.ready));
 
     const check = (root = "body") =>
       Effect.gen(function* () {
@@ -113,7 +121,7 @@ const open = (
         expect(errors).toEqual([]);
       });
 
-    return { page, check, errors, layout: Audit.layout.pipe(Effect.provide(host)) };
+    return { page, check, errors, host, layout: Audit.layout.pipe(Effect.provide(host)) };
   });
 
 it.effect("disables the playground before JavaScript loads", () =>
@@ -227,4 +235,100 @@ describe.each(Audit.variations.filter(({ name }) => name === "light" || name ===
       }),
     );
   },
+);
+
+it.effect("separates the hovered and selected segments in the ToggleGroup example", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("dark"), "/examples/?page=toggle-group");
+    yield* Effect.promise(() =>
+      page.getByRole("button", { name: "Centre", exact: true }).waitFor(),
+    );
+
+    const issues = yield* Audit.interactions(page, {
+      root: "#demo [role=group]",
+      items: "button",
+      axis: "row",
+      concentric: true,
+      inset: 4,
+      gap: 2,
+    }).pipe(Effect.provide(host));
+
+    expect(issues).toEqual([]);
+  }),
+);
+
+const controls =
+  "button, input:not([type=hidden], [aria-hidden=true]), select, a[href], textarea, [role=slider], [role=tab], [role=menuitem]";
+
+it.effect.each(entries)("checks the geometry of the $title example", ({ page: slug }) =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=" + slug);
+    yield* Effect.promise(() => page.locator("section:visible figcaption code").waitFor());
+    const passive = slug === "avatar" || slug === "separator" || slug === "scroll-area";
+    const field = slug === "date-picker" || slug === "number-field";
+
+    yield* Audit.checkGeometry({
+      root: "#root",
+      items: passive ? "section:not([hidden]) > *" : controls,
+      allowOverlap: field
+        ? {
+            selector: "input",
+            because: "The field reserves its input caps for the stepper or calendar button.",
+          }
+        : undefined,
+    }).pipe(Effect.provide(host));
+  }),
+);
+
+const tall = {
+  ...Audit.variation("dark"),
+  context: { ...Audit.variation("dark").context, viewport: { width: 1463, height: 1040 } },
+};
+
+describe.each([tall, Audit.variation("touch")])("lazy previews in $name", (variation) => {
+  it.effect.each(families)("keeps $name previews in place while scrolling", (family) =>
+    Effect.gen(function* () {
+      const { page, host } = yield* open(
+        variation,
+        "/docs/effect-ui/components/" + anchorOf(family),
+        "after-paint",
+      );
+
+      yield* Audit.checkStability(
+        { root: "main", items: "iframe, .kit-preview + *, h2" },
+        Effect.promise(async () => {
+          const frames = await page.locator("main iframe").all();
+          expect(frames).toHaveLength(family.pages.length);
+
+          for (const frame of frames) {
+            await frame.scrollIntoViewIfNeeded();
+            await frame
+              .contentFrame()
+              .locator("#example option")
+              .first()
+              .waitFor({ state: "attached" });
+          }
+        }),
+      ).pipe(Effect.provide(host));
+    }),
+  );
+});
+
+it.effect("restores the ToggleGroup reading position on reload", () =>
+  Effect.gen(function* () {
+    const { page } = yield* open(tall, "/docs/effect-ui/components/actions", "after-paint");
+
+    yield* Effect.promise(async () => {
+      const title = page.locator("#togglegroup");
+      await title.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      const before = await title.boundingBox();
+      await page.reload({ waitUntil: "networkidle" });
+      await page
+        .frameLocator('iframe[title="ToggleGroup examples"]')
+        .getByRole("button", { name: "Centre", exact: true })
+        .waitFor();
+      const after = await title.boundingBox();
+      expect(after?.y).toBe(before?.y);
+    });
+  }),
 );
