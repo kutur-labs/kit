@@ -104,7 +104,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/browsers
-      - run: pnpm exec turbo run test:browser test:packed ${{ matrix.filter }}
+      - run: pnpm exec turbo run test:browser test:packed --concurrency=1 ${{ matrix.filter }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on

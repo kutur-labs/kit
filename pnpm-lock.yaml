@@ -283,9 +283,21 @@ catalogs:
       specifier: 5.1.0
       version: 5.1.0
   tooling:
+    '@changesets/apply-release-plan':
+      specifier: 8.1.1
+      version: 8.1.1
+    '@changesets/assemble-release-plan':
+      specifier: 7.0.0
+      version: 7.0.0
     '@changesets/cli':
       specifier: 3.0.3
       version: 3.0.3
+    '@changesets/config':
+      specifier: 4.0.1
+      version: 4.0.1
+    '@changesets/read':
+      specifier: 1.0.1
+      version: 1.0.1
     '@commitlint/cli':
       specifier: 21.2.4
       version: 21.2.4
@@ -298,6 +310,9 @@ catalogs:
     '@effect/tsgo':
       specifier: 0.70.0
       version: 0.70.0
+    '@manypkg/get-packages':
+      specifier: 3.1.0
+      version: 3.1.0
     '@tailwindcss/vite':
       specifier: 4.3.5
       version: 4.3.5
@@ -365,9 +380,21 @@ importers:
 
   .:
     devDependencies:
+      '@changesets/apply-release-plan':
+        specifier: catalog:tooling
+        version: 8.1.1
+      '@changesets/assemble-release-plan':
+        specifier: catalog:tooling
+        version: 7.0.0
       '@changesets/cli':
         specifier: catalog:tooling
         version: 3.0.3
+      '@changesets/config':
+        specifier: catalog:tooling
+        version: 4.0.1
+      '@changesets/read':
+        specifier: catalog:tooling
+        version: 1.0.1
       '@commitlint/cli':
         specifier: catalog:tooling
         version: 21.2.4(conventional-commits-parser@7.1.3)(typescript@7.0.2)
@@ -386,9 +413,15 @@ importers:
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:packages/tsconfig
+      '@manypkg/get-packages':
+        specifier: catalog:tooling
+        version: 3.1.0
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.6
+      effect:
+        specifier: catalog:runtime
+        version: 4.2.0
       husky:
         specifier: catalog:tooling
         version: 9.1.7
