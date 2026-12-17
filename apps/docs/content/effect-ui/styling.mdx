@@ -1,47 +1,49 @@
 ---
-title: Styling your own
-description: The style option and its contract, a tone or a variant of your own, and elements you draw with the same looks.
+title: Custom styles
+description: Override a component, change its colors or define a recipe for a custom element.
 ---
 
 ## The `style` option
 
-Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/ui/<name>.css`, and its `parts` are the contracts of its elements, one each, named as their recipes: `parts.button` of `/button.css`, `parts.trigger` of `/select.css`. Each contract has a key, `@kutur-kit/ui/Select.trigger`, and an override made for it is that element's alone: another element's `style` refuses it, and the build reads it over every row of that element's recipe. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
+Use the `style` option to override one element. In a `*.css.ts` file, import `parts` from the component’s style module and call `Part.override` with the matching contract. For example, use `parts.button` from `@kutur-kit/ui/button.css` for a button or `parts.trigger` from `@kutur-kit/ui/select.css` for a select trigger.
+
+TypeScript rejects an override for a different element. The compiler checks the override against every combination of the target recipe’s variants.
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
 <!-- demo: packages/effect-ui/test/guide/restyle.ts -->
 
-| Need                        | Write                                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| A one-off                   | `style: wide` on the function that draws the element                                                                       |
-| A theme for one element     | `Part.override(contract, Token.theme(group, values))`                                                                      |
-| A variant of your own       | A function that calls the library's with `Override.compose(own, style)`, its `style` made for `Part.narrow(contract, own)` |
-| The look on another element | `Style.on(h, "a", button, { props })`, with every prop of the recipe                                                       |
-| A number the page computes  | A recipe of your own that lists it under `dynamic`, and gives it a prop                                                    |
+| Need                          | Write                                                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| A one-off                     | `style: wide` on the function that draws the element                                                                    |
+| A theme for one element       | `Part.override(contract, Token.theme(group, values))`                                                                   |
+| A new variant                 | Narrow the contract with `Part.narrow(contract, own)` and pass `Override.compose(own, style)` to the wrapped component. |
+| The look on another element   | `Style.on(h, "a", button, { props })`, with every prop of the recipe                                                    |
+| A value calculated at runtime | Declare the number under `dynamic` in your recipe and pass it as a prop.                                                |
 
-The types refuse what would not apply, where the override is written:
+If TypeScript rejects an override, check for these common causes.
 
-- A shorthand of several properties, such as `padding`, `margin`, `inset`, `border` and `background`. A key is a longhand or a group of them: `paddingInline`, `paddingBlock`, `borderColor`. The error names the keys to write.
-- A property effect/ui/kit writes inline on that element, such as an inset on a positioner and `overflow` on a popup that scrolls. A class cannot change an inline declaration.
-- `boxShadow` on a focusable control, whose shadow holds the focus ring. Theme `layers.edge` for a shadow of your own at rest.
+- Replace shorthands such as `padding`, `margin` or `border` with the longhands or groups named in the error. For padding, use `paddingInline` and `paddingBlock`.
+- Check whether the component sets the property inline. For example, a positioner sets its offsets and a scrollable popup sets `overflow`.
+- Focusable controls reserve `boxShadow` for the focus ring. Theme `layers.edge` to change the resting shadow.
 
-An override replaces a key with all its branches: a `Surface.own` with a plain fill on a solid button removes its hover. Set a tone to change a control's colors. A fill is written by a `Surface` constructor alone: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it.
+An override replaces every branch of a property. A plain fill from `Surface.own` removes the button’s hover fill too. To keep the hover behavior, change the tone. Define fills with `Surface` so the build can check contrast.
 
-A drawn element's class and style are its recipe's: `.class(...)`, a `style` attribute and a state of its part chained on one are type errors, and refused in every build.
+The recipe owns the class, inline styles and state attributes. Adding them after render through the element builder causes an error.
 
 ## A tone of your own
 
-A tone is two tokens. Every variant draws with them, hover included: `violet` in the style module above is one, given to a `Button` as its `style`.
+A tone sets two color tokens. All variants use them, including on hover. In the example above, pass `violet` as the button’s `style`.
 
 ## An element of your own
 
-Draw your own elements as the package draws its own: one recipe an element, made of the shared looks, with a contract of its own key that says what a caller may set. A state is a variant of the recipe, and the view gives it as a prop.
+Define a recipe for each element. Give its contract a unique key and list the properties callers can override. Model states as variants and pass the current state from the view.
 
 <!-- demo: packages/effect-ui/test/guide/card.css.ts -->
 
 <!-- demo: packages/effect-ui/test/guide/card.ts -->
 
-`@kutur-kit/strict-css` has the types a view reads of a recipe:
+Use these types from Strict CSS when defining a component’s public API.
 
 | Type                     | For                                                                         |
 | ------------------------ | --------------------------------------------------------------------------- |
@@ -53,9 +55,9 @@ Draw your own elements as the package draws its own: one recipe an element, made
 
 ## Lint
 
-The `/effect-ui` preset of [`@kutur-kit/oxc`](/docs/packages/oxc) reports what the types cannot see:
+Enable [`@kutur-kit/oxc/effect-ui`](/docs/packages/oxc) to catch these patterns.
 
-- a part on a bare element where a drawn function exists, such as `dialog.popup(h.div)`;
-- a `trigger` or a `close` on a bare element in place of a `Button`;
-- a hover condition that holds on a device with no pointer to hover with, which a touch browser keeps on the last element tapped;
-- an import of effect/ui's internals.
+- Applying a part directly, such as `dialog.popup(h.div)`, when Kutur UI provides a styled component.
+- Using a bare element as a trigger or close button.
+- Applying hover styles without checking whether the device supports hover. Touch browsers can leave the last tapped element highlighted.
+- Importing Effect UI internals.

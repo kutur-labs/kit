@@ -1,15 +1,17 @@
 # @kutur-kit/ui
 
-Kutur UI provides 43 components for Effect UI, from Button to VirtualList. [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit) handles state, keyboard interaction and accessibility. Kutur UI draws each part with a typed [strict-css](https://github.com/kutur-labs/kit/tree/main/packages/strict-css) recipe. Use the shared tokens to theme the app or override a single part through its style contract.
+Kutur UI provides 43 components for Effect UI, including buttons, dialogs and virtual lists. [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit) manages state, keyboard interaction and focus. Kutur UI styles each element with a typed recipe. Use tokens to theme the app or override one part of a component.
+
+For typed styles in another HTML renderer, use [Strict CSS](https://kit.kuturlabs.com/docs/packages/strict-css) directly.
 
 See [the component list](#a-component) for imports and [the gallery](https://github.com/kutur-labs/kit/tree/main/apps/effect-ui-gallery) for examples.
 
 ## Requirements
 
-- Effect 4.2.0 or a later 4.x release, which ships Effect UI as `effect/ui`. Every export of `effect/ui` is marked unstable: this release is tested with effect 4.2.0.
-- `@kutur-kit/strict-css`, a peer, with the browsers it asks for: cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
+- Use Effect 4.2.0 or a later 4.x release. Effect UI ships as `effect/ui`. Its APIs are unstable. This release is tested with effect 4.2.0.
+- Install `@kutur-kit/strict-css` 0.1.1 or a compatible 0.1.x release. Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
 - Vite 8.3.6 or a later 8.x release for the Vite preset. It is an optional peer.
-- For `/audit`, the audit of `@kutur-kit/strict-css/Audit` and what it asks for: Vitest browser mode, or Playwright 1.65 or later.
+- Run browser audits in Vitest browser mode or Playwright 1.65 or newer.
 
 ```sh
 pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
@@ -19,7 +21,9 @@ pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
 
 ### The build
 
-`effectUi()` is the plugin of `@kutur-kit/strict-css` for an app that draws this package. Put it in the Vite config and in the Vitest config, in place of `strictCss()`: it takes the same options. It compiles the app's style modules and this package's as one, so the package's classes take the app's names and only the looks the app draws add rules. In `vite dev` it also links a document's stylesheets before its scripts run, so a page the server rendered paints with them. It names the modules of `effect/ui/kit` the components import to Vite's pre-bundling, for an installed copy of the package and for a linked one (a workspace package, `pnpm link`), so a dev server or Vitest on a cold cache does not find them as a page loads and reload it.
+Add `effectUi()` to your Vite and Vitest configs. It accepts the same options as `strictCss()` and replaces that plugin. Using one preset lets the compiler assign consistent class names across your app and Kutur UI.
+
+In development the preset links stylesheets before scripts run so server-rendered pages appear styled on first paint. It also tells Vite which Effect UI modules to prebundle, including when you link Kutur UI locally.
 
 <!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
 
@@ -35,7 +39,7 @@ export default defineConfig({ plugins: [effectUi()] });
 
 ### The page
 
-The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once. The schemes the page draws are the plugin's option `schemes`: both by default, which the page follows as the system does, or `["light"]` or `["dark"]` alone. The build states them on the root and checks contrast in them alone. TypeScript takes the import of a stylesheet with Vite's types: `"types": ["vite/client"]` in the app's tsconfig.
+Apply `page.root` to `<html>` and `page.body` to `<body>` through the root component’s `head`. Import the reset stylesheet once. Add `vite/client` to your tsconfig’s `types` array for CSS imports. The page follows the system color scheme by default. To support only one scheme, pass `schemes: ["light"]` or `schemes: ["dark"]` to the preset. The compiler checks contrast in the enabled schemes.
 
 <!-- demo: packages/effect-ui/test/guide/page.ts -->
 
@@ -130,7 +134,7 @@ The browser's entry mounts the root component in a scope, with `Render.layer`, w
 
 ### A component
 
-Each component is a module of its own. It exports effect/ui/kit's component unchanged, and a function for each element it draws. Props, events and keyboard behaviour are effect/ui/kit's: `Dialog(h, { props, onEmit, view })` is its call, and `view` is given the component's parts.
+Import each component from its own module. For composite components, the Effect UI component supplies behavior and passes its parts to your view. For example, call `Dialog(h, { props, onEmit, view })` and use the styled functions below to render its parts.
 
 <!-- demo: packages/effect-ui/test/usage/dialog.ts -->
 
@@ -186,9 +190,14 @@ A function that draws an element takes, in this order:
 3. What says which one it draws, where a component has several of a kind: a tab's or a menu item's entry (`{ value }`), a panel's value, a toast.
 4. Options: the recipe's props a caller chooses (`size`, `variant`, `tone`, `width`, `icon`), each a closed union, and `style`, a caller's override. A function over a component of effect/ui/kit, as `Button`, `Input` and `Toggle`, takes that component's options too: `props`, `onPress`, `onUpdate`.
 
-It applies its own part and returns the element, for the caller to chain attributes and children on. A function whose name ends in `Content` draws a component's usual elements in one call (`DialogContent`, `MenuContent`, `SliderContent`); the functions beside it draw each element alone. A function returns `undefined` where effect/ui/kit draws nothing, as `DialogContent` while the dialog is closed and `FieldError` while the field is valid: its type says so, and the caller writes `?.`.
+Chain attributes and children on the returned element. Functions ending in `Content`, such as `DialogContent` and `MenuContent`, render a standard group of elements. Use individual part functions for a custom structure. When a component can be absent, use optional chaining. For example, `DialogContent` returns `undefined` for a closed dialog and `FieldError` returns `undefined` for a valid field.
 
-A drawn element's class and style are its recipe's. `Style.on` makes the element, so a function takes none: a key, an id and every other attribute is chained on what it returns, and a class, a style or a state of the part chained there is a type error. A part of effect/ui/kit that takes an element, such as a trigger, takes a drawn one: `menu.trigger({ element: Button(h, { icon: "end" }) })`. A component of effect/ui/kit that takes one, as a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, is the button's `part`: `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Given a drawn button as its `element`, such a component does not type-check where its view is used (`Type 'Drawn' is not assignable to type 'never'`). Where a second part goes on the same element before the component's own, a function has a `part` option: `CheckboxRoot(h, checkbox, { part: field.control })`. An id that effect/ui/kit reads from the element, as a NumberField reads its input's for its buttons, goes through `part` too: `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })`.
+Use the recipe for classes and styles. Chain ordinary attributes such as keys and IDs on the returned element. The binding protects classes, inline styles and state attributes from later writes.
+
+- For a menu trigger, pass a styled element to the part, as in `menu.trigger({ element: Button(h, { icon: "end" }) })`.
+- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`.
+- To attach field behavior before checkbox behavior, use `CheckboxRoot(h, checkbox, { part: field.control })`.
+- If a component needs an ID during setup, supply it through `part`. For example, `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })` lets the stepper buttons find the input.
 
 A mark a component draws after its caller's children comes with the element: a Collapsible's and an Accordion item's trigger end in their chevron, and a menu's checkbox, radio and submenu items in their tick, dot and chevron. The caller chains the label alone.
 
@@ -293,7 +302,7 @@ export const Email = <Msg>(
   });
 ```
 
-**A field that draws `FieldDescription` sets `described: true`.** effect/ui/kit points the control at the description with `aria-describedby` from that prop, and fails the field's render without it: the page shows no field, and the error is `Field: the description was drawn without the described prop`. The types cannot say so. The parts a view is given have one type whatever props the field was given, and `description` is a member of it in both cases.
+**Set `described: true` when you render `FieldDescription`.** Effect UI uses this flag to generate `aria-describedby`. Without it, the field fails to render with `Field: the description was drawn without the described prop`. TypeScript cannot catch this because both configurations expose the same parts.
 
 A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts as every root does. `FormActions` is the row of its buttons. A submit reports the values of the form's named controls, so each control has a `name`.
 
@@ -363,7 +372,7 @@ Each component emits its own events, and `onEmit` names every one: one the app h
 | `Menu`    | `RequestedOpen`, `RequestedClose`, `Picked` (`value`), `Highlighted`, `Settled`, `RequestedQuery` |
 | `Tabs`    | `Selected` (`value`)                                                                              |
 
-The component is told its `items`, each a `value` and a `label`: effect/ui/kit reads them for the keyboard, for typing ahead and for a select's trigger. `SelectContent` and `MenuContent` take options, not items: they draw the popup in its positioner and return the popup, and each item is chained on it as an element of its own. `SelectItem` takes an item and draws its label. `MenuItem` takes the item's `value`, and its label is chained on it beside whatever else the row holds, such as a shortcut.
+Give the component an `items` array with a `value` and `label` per item. Effect UI uses these for keyboard navigation, typeahead and the select trigger. Chain the rendered items onto `SelectContent` or `MenuContent`. `SelectItem` takes the whole item and displays its label. `MenuItem` takes the value. Add the label and any shortcut as children.
 
 <!-- demo: packages/effect-ui/test/usage/select.ts -->
 
@@ -575,7 +584,18 @@ export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: bool
 
 ### A caller's override
 
-Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes and `parts`: one contract for each element, named as its recipe (`parts.button` of `/button.css`, `parts.trigger` of `/select.css`). Each contract has a key that names the element, `@kutur-kit/ui/Select.trigger`, and an override made for it is that element's alone: one made for a `Button` given to a `SwitchRoot` is a type error, and the build reads each exported override over every row of its element's recipe, whatever variant the view gives. A component's `style` is made for the contract keyed by the component's name (`@kutur-kit/ui/Input` is the box `Input` draws, `parts.frame`). An element besides it takes an option of its own, made for its contract: `Input`'s and `FieldInput`'s `inputStyle` for the `<input>` (`parts.input`, keyed `Input.input`), `DateFieldInput`'s, `TimeFieldInput`'s and `DatePickerInput`'s `inputStyle` for the `<input>` less what the digits set (`dateInput` of `/date-field.css`), and `ScrollAreaScrollbar`'s `thumbStyle` for the thumb (`parts.thumb` of `/scroll-area.css`). A popup's arrow is drawn on a block side or an inline side, two contracts of one key (`parts.arrowBlock`, `parts.arrowInline`, the second made with `Part.also`), and takes one override that each holds to its grant. An override that sets a text color draws its fill with it (`Surface.own`), as it is read over a solid fill too, and a refusal of it is placed at the override. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
+Create a `Part.override` in a `*.css.ts` file and pass it as `style`. Import `parts` from the component’s style module. Each contract identifies one element, so TypeScript rejects a button override on a switch. The compiler checks every variant combination, even if your current view uses just one.
+
+| Target                                            | Option       | Contract                                           |
+| ------------------------------------------------- | ------------ | -------------------------------------------------- |
+| Button                                            | `style`      | `parts.button` from `@kutur-kit/ui/button.css`     |
+| Select trigger                                    | `style`      | `parts.trigger` from `@kutur-kit/ui/select.css`    |
+| Input wrapper                                     | `style`      | `parts.frame` from `@kutur-kit/ui/input.css`       |
+| Input or FieldInput control                       | `inputStyle` | `parts.input` from `@kutur-kit/ui/input.css`       |
+| DateFieldInput, TimeFieldInput or DatePickerInput | `inputStyle` | `dateInput` from `@kutur-kit/ui/date-field.css`    |
+| Scrollbar thumb                                   | `thumbStyle` | `parts.thumb` from `@kutur-kit/ui/scroll-area.css` |
+
+A popup arrow can face either axis. Its override must satisfy both `parts.arrowBlock` and `parts.arrowInline`. For text color overrides, declare the matching fill with `Surface.own` so contrast can be checked on solid variants. Use the longhands named in the error message when a shorthand fails, such as `paddingInline` and `paddingBlock` for `padding`.
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
@@ -683,7 +703,7 @@ export const Footer = <Msg>(
   );
 ```
 
-A contract refuses what the element needs for itself. A control's `box-shadow` holds its edge, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`, and the focus ring is an outline of `Focus.ring` whose color is the token `focusColor.ring`. A toast, whose stack lies over whatever the page shows, draws its ring in the text color with a halo of its own fill, so the ring stands apart from page text under it. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
+Controls reserve `boxShadow` for their edges. Change `layers.edge` for the resting shadow and `focusColor.ring` for the focus outline. Toasts use text-colored rings with a halo matching their fill so focus remains visible over page content. Contracts also reserve properties the component sets inline, such as a popup’s position. For numbers computed at runtime, define a dynamic prop in your own recipe.
 
 ### An element of your own
 
@@ -743,7 +763,7 @@ export const Plan = <Msg>(h: Html.H<Msg>) =>
 
 ### Tokens and themes
 
-`/tokens`, `/looks` and `/conds` are for an app's style modules: the token groups, the shared looks and cases, and the conditions the package's own looks are written with. `hover` of `/conds` holds only where the device hovers, so a look keyed with it does not stick after a tap.
+Import token groups from `@kutur-kit/ui/tokens`, reusable looks from `@kutur-kit/ui/looks` and conditions from `@kutur-kit/ui/conds` in your style modules. Use the exported `hover` condition to avoid sticky hover styles on touch devices.
 
 Each group is labelled by its export (`palette`, `tone`). A label is no id: `@kutur-kit/strict-css` gives each group an id from its definition as written, so an app's own `palette` is another group, which its themes and contracts reach alone, and a sentence names a token by its label (`palette.fg`). The types tell an app's `palette` from this package's by their tokens and the types of their defaults, so `Token.theme(palette, { accent: brand.accent })` of an app's own `brand` labelled `palette` is taken. A contract and an override still know a group by its label in the types: `Part.override(parts.button, Token.theme(tone, ...))` with an app's own `tone` passes the types and is refused by the build, whose sentence names the `tone` the contract lists and the one themed, each by the file it was made in. A merge of a theme of each of two groups of one label is a type error that says to give one of them another label.
 
@@ -898,7 +918,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 
 ### Testing
 
-`@kutur-kit/strict-css/Audit` checks a drawn page in a browser for what the build does not read yet: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors, class declarations an inline style shadows, what the looks' statements claim, what text lies on, and flashes summed across elements. Where computed styles give no color, over an image, a gradient or a translucent layer, it reads the page's pixels. Its section of the strict-css README lists each rule, its findings and its options. `/audit` gives it this package's pages: `preset`, the options a run starts from, and `hairline`, which `preset` holds. axe-core checks the rest: text contrast, names, roles and ARIA.
+Run the [Strict CSS browser audit](https://kit.kuturlabs.com/docs/packages/strict-css#the-audit) to check focus, control edges, target size, reflow, clipping, motion and forced colors. It also detects inline overrides and checks the rendered backgrounds against declared surfaces. Use `preset` from `@kutur-kit/ui/audit` for component-specific defaults, including the `hairline` setting. Run axe-core separately for text contrast, accessible names, roles and ARIA.
 
 | `preset`           | Names                                                                                                                                                             |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -908,7 +928,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 | `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
 | `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
-A host gets the preset in its `defaults`, before your own options: `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`, or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Options every page shares go there, where a selector may match nothing on a page; a page's own go to its call, `Audit.check({ root })`, where each selector must match. Build one host layer per page: merging this layer with strict-css's example layer fails with `SecondHost`. `Effect.provideService(Audit.Defaults, options)` replaces the preset with the rest.
+Create one host per page. Pass shared defaults in order, as in `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })` or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Shared selectors may match nothing. Selectors in a page-specific call such as `Audit.check({ root })` must match. Combining two host layers raises `SecondHost`. Providing `Audit.Defaults` directly replaces the preset.
 
 With `@vitest/browser-playwright`, make each of `Audit.variations` a browser instance: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer asks for 44px targets.
 

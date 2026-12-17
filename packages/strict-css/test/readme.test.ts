@@ -28,6 +28,7 @@ describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
       "packages/strict-css/test/guide/intro.css.ts",
+      "packages/strict-css/test/guide/intro.ts",
       "packages/strict-css/test/guide/tokens.css.ts",
       "packages/strict-css/test/guide/button.css.ts",
       "packages/strict-css/test/guide/button.ts",

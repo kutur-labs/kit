@@ -1,9 +1,9 @@
 ---
 title: Accessibility and testing
-description: What the components hold to, and the browser audit that checks your pages for it.
+description: Test keyboard focus, contrast, pointer targets, layout and motion in your app.
 ---
 
-effect/ui/kit gives each component its roles, its keyboard and its focus management. This package's looks add what CSS decides, and its browser tests hold each to it in seven variations: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch.
+Effect UI manages roles, keyboard interaction and focus. Kutur UI tests its styles in seven browser configurations covering light and dark schemes, reduced motion, forced colors in both schemes, a 320px viewport and touch input.
 
 | What               | How it is drawn                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
@@ -15,15 +15,15 @@ effect/ui/kit gives each component its roles, its keyboard and its focus managem
 | Forced colors      | Every edge is an outline, and a picked or highlighted item takes the system's selection colors                      |
 | Text spacing, zoom | Sizes are in rem, and text a reader spaces wider is not cut off, except in toasts while they lie stacked            |
 
-Naming a control stays the app's job: an icon button takes `aria-label`, a field its `FieldLabel`, and a scroll region a role and a name.
+Supply accessible names in your app. Give icon buttons an `aria-label`, associate fields with `FieldLabel` and give scroll regions a role and a name.
 
 ## The audit
 
-`@kutur-kit/strict-css/Audit` checks a drawn page in a browser: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors, class declarations an inline style shadows, what the looks' statements claim, what text lies on, and flashes across elements, reading pixels where computed styles give no color. Each finding is a class of its rule, with its element, what was measured and what to change. It runs under Vitest's browser mode or from Playwright.
+Run `@kutur-kit/strict-css/Audit` in Vitest browser mode or Playwright. It checks control edges, keyboard focus, target size, reflow, clipping, motion, forced colors and flashes. It also checks whether inline styles override classes and whether rendered backgrounds match declared surfaces. When computed styles cannot determine a color, the audit samples screenshots. Findings identify the element, measurement and suggested fix.
 
-`@kutur-kit/ui/audit` exports `preset`, the options a run on this package's pages starts from: its fields, the attributes effect/ui/kit marks an entering popup, a state and a disabled part with, and what it writes inline in some states only. `Audit.variations` holds one browser context per axis.
+Start with `preset` from `@kutur-kit/ui/audit`. It accounts for the attributes and inline styles that Effect UI sets as controls change state. Use `Audit.variations` to run the same tests under all seven configurations.
 
-axe-core checks the rest: names, roles, ARIA and text contrast.
+Run axe-core separately for names, roles, ARIA and text contrast. Test keyboard navigation and screen reader behavior manually too.
 
 ## Run each test in every variation
 
@@ -33,12 +33,12 @@ axe-core checks the rest: names, roles, ARIA and text contrast.
 
 <!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
 
-The layer is built for each test before it draws, so its recorder sees what moves. Give your own options to the host after the preset, `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`: options every page shares go there, where a selector may match nothing, and a page's own go to its call, where each must match.
+Create the host before rendering so it can record motion. Put shared options after the preset in `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`. Shared selectors may match nothing. Selectors passed to an individual audit must match.
 
-Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
+Test each interactive state separately. For example, open a dialog and set `root` to the dialog before running the audit again. This excludes the page behind the modal.
 
 ## From Playwright
 
 <!-- demo: packages/effect-ui/test/guide/playwright.ts -->
 
-The [package reference](/docs/packages/effect-ui#testing) lists the preset's fields, and the [strict-css reference](/docs/packages/strict-css#the-audit) each rule and option of the audit.
+See the [Kutur UI preset](/docs/packages/effect-ui#testing) for component defaults and the [Strict CSS audit](/docs/packages/strict-css#the-audit) for rules and options.

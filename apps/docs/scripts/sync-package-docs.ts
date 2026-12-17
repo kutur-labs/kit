@@ -242,9 +242,11 @@ for (const family of families) {
         `## ${title}`,
         summary,
         [
-          `\`@kutur-kit/ui/${page}\``,
-          components.length > 0 ? ` exports effect/ui/kit's ${code(components)} and` : "",
-          ` draws ${code(functions)}. \`@kutur-kit/ui/${page}.css\` holds its recipes.`,
+          `Import ${code(functions)} from \`@kutur-kit/ui/${page}\`.`,
+          components.length > 0
+            ? ` The module also re-exports ${code(components)} from Effect UI.`
+            : "",
+          ` Import recipes from \`@kutur-kit/ui/${page}.css\`.`,
         ].join(""),
         how,
         fenced(shown),
@@ -269,11 +271,11 @@ await writeFile(
     'description: "The components of @kutur-kit/ui by family, each with an example."',
     "---",
     "",
-    "Each component has a module, `@kutur-kit/ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
+    "Import components from `@kutur-kit/ui/<name>`. Effect UI manages props, events and keyboard behavior. Pass the view’s `h` and the component parts to the styled functions, then chain children on the returned element. Import recipes and override contracts from `@kutur-kit/ui/<name>.css`.",
     "",
-    "Every example is a view function of an app: its state arrives as arguments, and the messages it sends are the app's. The package's tests compile each one and draw it.",
+    "Each example is a view function. Pass in the application state and handle the messages it sends.",
     "",
-    "The gallery, an app in the repository, shows every component in each of its states. Run it with `pnpm --filter @kutur-kit/effect-ui-gallery dev`.",
+    "To explore component states locally, run `pnpm --filter @kutur-kit/effect-ui-gallery dev` from the repository root.",
     "",
     ...families.flatMap((family) => [
       `## ${family.name}`,

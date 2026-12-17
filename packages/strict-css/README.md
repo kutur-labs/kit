@@ -1,24 +1,20 @@
 # @kutur-kit/strict-css
 
-Write typed styles in `*.css.ts` modules. The Vite plugin compiles them to static CSS and replaces each exported look with its class names. A recipe selects classes from a table of variants. The core works with any renderer. The [Effect UI](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui) binding applies a drawing to an element and prevents a second class or inline style from overriding it.
+Write CSS properties in TypeScript. Strict CSS checks the properties and conditions, then compiles them to a stylesheet and class names. You can apply those classes to plain HTML, DOM elements or components in any framework that renders HTML.
 
-For ready-made buttons, dialogs and other Effect UI components, use [Kutur UI](https://github.com/kutur-labs/kit/tree/main/packages/effect-ui). Its `effectUi()` Vite preset compiles your styles and the components together.
+The package requires `effect`. Only the optional `effect-ui/Style` and `effect-ui/Render` modules import `effect/ui`. For ready-made Effect UI components, see [Kutur UI](https://kit.kuturlabs.com/docs/effect-ui).
 
-## Requirements
-
-- Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable. The binding reads four fields of its element builder, typed by effect, so a release that renames one fails this package's typecheck. It also relies on effect/ui keeping the `forward` hooks a builder holds first, in the order they were set: this package's tests fail if a release changes that.
-- A browser with cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`, which browsers released since mid-2024 have. `Cond.minInlineSize` and the other queries of a mark need container queries, `Cond.scope` needs `@scope`, and `Cond.starting` needs `@starting-style`.
-- TypeScript 5.4 or later, with `strict`: the types use `const` type parameters and `NoInfer`. This release is checked with tsrs 0.25.0 (TypeScript 7.1 beta) and with TypeScript 5.9.3, which refuse the same statements on the same lines. The examples import their own files with the `.ts` extension, which TypeScript takes under `allowImportingTsExtensions`.
-- For the audit, Vitest browser mode with the plugin, or Playwright 1.65 or later driven from Node with `@effect/platform-node` to read the build's statements.
-- For the plugin, Vite 8.3.6 or a later 8.x release. For the `strict-css` command, `@effect/platform-node` and Node 22.15 or later. Both are optional peers: the other modules need neither.
+## Install
 
 ```sh
-pnpm add @kutur-kit/strict-css@^0.1.0 'effect@^4.2.0'
+pnpm add @kutur-kit/strict-css 'effect@^4.2.0'
 ```
+
+Import the modules you use by subpath. There is no root export.
 
 ## Your first look
 
-Add `strictCss()` from `@kutur-kit/strict-css/vite` to your Vite plugins. In `intro.css.ts`, define the space between items once and override it for wider screens.
+A **look** is a set of CSS declarations. Save this one as `intro.css.ts`. It stacks children vertically with a gap of `0.5rem`. At viewport widths of `48rem` and above, the gap grows to `1rem`.
 
 <!-- demo: packages/strict-css/test/guide/intro.css.ts -->
 
@@ -33,10 +29,53 @@ export const stack = Look.make({
 });
 ```
 
-Import `stack` by name in your view. With `Style` from `@kutur-kit/strict-css/effect-ui/Style`, use `Style.on(h, "div", stack)`. If two conditions can both apply and neither is more specific, the type checker asks you to define the overlap.
+In `intro.ts`, pass the look to `Drawing.make`. The first return value is the complete class string. This example applies it to a new DOM element.
+
+<!-- demo: packages/strict-css/test/guide/intro.ts -->
+
+```ts
+import * as Drawing from "@kutur-kit/strict-css/Drawing";
+
+import { stack } from "./intro.css.ts";
+
+export function createStack() {
+  const element = document.createElement("div");
+  const [classes] = Drawing.make(stack);
+
+  element.className = classes;
+
+  return element;
+}
+```
+
+Call `document.body.append(createStack())` from your browser entry point. In a template or JSX component, pass the same string to `class` or `className`.
+
+For variants such as size or tone, use a **recipe**. Pass its props to `Drawing.make(recipe, { props })`. The second return value contains inline CSS declarations for dynamic values. If your renderer takes a style object, use `Drawing.declarations(recipe, { props })`. A custom binding must also enforce any restrictions on state attributes and inline styles. See [renderer bindings](https://kit.kuturlabs.com/docs/packages/strict-css#a-binding-for-another-renderer).
+
+With Effect UI, import `Style` from `@kutur-kit/strict-css/effect-ui/Style` and call `Style.on(h, "div", stack)`. This binding applies the styles and checks subsequent writes to the element.
+
+## Load the stylesheet
+
+| Build setup                       | What to do                                                                                                                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vite                              | Import `strictCss` from `@kutur-kit/strict-css/vite` and add `strictCss()` to `plugins`. Vite links the CSS from `index.html`. For server-rendered HTML, use `href` from `virtual:strict-css`. |
+| Kutur UI                          | Use `effectUi()` from `@kutur-kit/ui/vite` in place of `strictCss()`. It compiles the component styles and your styles together.                                                               |
+| Static HTML or another bundler    | Run `pnpm exec strict-css extract src --out app.css` and link `app.css` from your HTML. Extraction writes CSS only. It leaves your JavaScript unchanged.                                       |
+| Server rendering without a plugin | Import `Sheet` from `@kutur-kit/strict-css/Sheet` and read `Sheet.css()` after the style modules have run.                                                                                     |
+
+Without compilation, importing style modules in a browser runs the style code and inserts rules at runtime. Use the Vite plugin to keep that code out of the browser bundle. Deploy the generated CSS and JavaScript together because class names can change between builds.
+
+## Requirements
+
+- Use Effect 4.2.0 or a later 4.x release. This release is tested with effect 4.2.0. The optional binding depends on the unstable `effect/ui` builder and hook order.
+- Use TypeScript 5.4 or newer with `strict`. Enable `allowImportingTsExtensions` for the `.ts` imports in these examples.
+- Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`. Container queries, `@scope` and `@starting-style` require browser support when you use them.
+- The Vite plugin requires Vite 8.3.6 or a later 8.x release. The CLI requires Node 22.15 or newer and `@effect/platform-node`. Install the latter with `pnpm add -D '@effect/platform-node@^4.2.0'`.
 
 ## Verification
 
-Run `strict-css check src` to check style modules without Vite. Use `strict-css extract src --out app.css` to write a static stylesheet. The build checks text, borders, SVG paint and focus rings against the surfaces and themes you declare. Use the browser audit to check actual layout, clipping and rendered pixels.
+Run your TypeScript checker first. It catches invalid property values and ambiguous conditions. For example, if hover and focus set different values for the same property, specify which value applies when both match.
 
-See the [reference](./reference.md) for tokens, recipes, component contracts, build options, audit rules, error codes and limitations.
+Run `pnpm exec strict-css check src` to validate style modules without Vite. The build checks contrast against declared surfaces and themes. It cannot see the final layout. Use `@kutur-kit/strict-css/Audit` in Vitest browser mode with the plugin or with Playwright 1.65 or newer to check rendered pixels, clipping and keyboard focus. Reading build statements from Node requires `@effect/platform-node`.
+
+See the [reference](./reference.md) for the module list, recipes, tokens, build options, audit rules, error codes and limitations.
