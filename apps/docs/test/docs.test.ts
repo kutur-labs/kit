@@ -98,9 +98,25 @@ it.effect("disables the playground before JavaScript loads", () =>
 );
 
 describe.each(Audit.variations)("docs in $name", (variation) => {
-  it.effect.each(["/", "/docs"])("audits %s", (path) =>
+  it.effect("audits the homepage and its action sizes", () =>
     Effect.gen(function* () {
-      const { check } = yield* open(variation, path);
+      const { page, check } = yield* open(variation, "/");
+      const header = page.locator(".kit-home header");
+
+      for (const name of ["Documentation", "GitHub"]) {
+        const link = header.getByRole("link", { name, exact: true });
+        const box = yield* Effect.promise(() => link.boundingBox());
+
+        expect(box?.height).toBe(variation.context.hasTouch ? 44 : 32);
+      }
+
+      yield* check();
+    }),
+  );
+
+  it.effect("audits the docs index", () =>
+    Effect.gen(function* () {
+      const { check } = yield* open(variation, "/docs");
       yield* check();
     }),
   );

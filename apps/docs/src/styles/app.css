@@ -28,15 +28,18 @@ html > body[data-scroll-locked] {
     --kit-target: 44px;
   }
 }
-.kit-home a,
-#nd-nav a,
-#nd-subnav a,
-button,
-[role="option"],
-input,
-.prose :is(h2, h3, h4) > a {
-  min-block-size: var(--kit-target);
-  min-inline-size: var(--kit-target);
+@layer docs-targets, sc;
+@layer docs-targets {
+  .kit-home a,
+  #nd-nav a,
+  #nd-subnav a,
+  button,
+  [role="option"],
+  input,
+  .prose :is(h2, h3, h4) > a {
+    min-block-size: var(--kit-target);
+    min-inline-size: var(--kit-target);
+  }
 }
 .kit-home :is(li, footer) a,
 .kit-home a.underline,
