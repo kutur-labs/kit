@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useHydrated } from "@tanstack/react-router";
 import { Cause, Effect, Exit } from "effect";
 import { useState } from "react";
 
@@ -35,9 +36,11 @@ function DemoFrame({
   pending: boolean;
   run: () => void;
 }) {
+  const hydrated = useHydrated();
+
   return (
     <div className={`not-prose my-6 p-5 ${ui.card}`}>
-      <fieldset disabled={pending} className="flex flex-col gap-4">
+      <fieldset disabled={!hydrated || pending} className="flex flex-col gap-4">
         <legend className="mb-4 text-sm font-medium">Try it in your browser</legend>
         {children}
         <button

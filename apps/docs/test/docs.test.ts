@@ -39,10 +39,10 @@ const siteStatements = Audit.layerStatementsNone({
   because: "The docs use Sheet.css directly without the Vite compiler.",
 });
 
-const open = (variation: Audit.Variation, path: string) =>
+const open = (variation: Audit.Variation, path: string, javaScriptEnabled = true) =>
   Effect.gen(function* () {
     const context = yield* Effect.acquireRelease(
-      Effect.promise(() => browser.newContext(variation.context)),
+      Effect.promise(() => browser.newContext({ ...variation.context, javaScriptEnabled })),
       (current) => Effect.promise(() => current.close()),
     );
 
@@ -88,6 +88,14 @@ const open = (variation: Audit.Variation, path: string) =>
 
     return { page, check };
   });
+
+it.effect("disables the playground before JavaScript loads", () =>
+  Effect.gen(function* () {
+    const { page } = yield* open(Audit.variations[0], "/docs/guides/storage", false);
+    const run = page.getByRole("button", { name: "Run example" });
+    expect(yield* Effect.promise(() => run.isDisabled())).toBe(true);
+  }),
+);
 
 describe.each(Audit.variations)("docs in $name", (variation) => {
   it.effect.each(["/", "/docs"])("audits %s", (path) =>
