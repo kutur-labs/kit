@@ -1,4 +1,4 @@
-import { effectUi } from "@kutur-kit/effect-ui/vite";
+import { effectUi } from "@kutur-kit/ui/vite";
 import { defineConfig } from "vite";
 
 // A server build run apart from its client build takes the client's class names.

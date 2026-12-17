@@ -9,28 +9,28 @@ import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // The backdrop covers the page, so a caller sets what it paints and nothing of its box.
-  backdrop: Part.make("@kutur-kit/effect-ui/Dialog.backdrop", Facts.backdrop, {
+  backdrop: Part.make("@kutur-kit/ui/Dialog.backdrop", Facts.backdrop, {
     allow: ["backgroundColor", "backdropFilter", "opacity"],
     tokens: themes,
   }),
   // The popup scrolls what does not fit.
-  popup: Part.make("@kutur-kit/effect-ui/Dialog.popup", Facts.dialog.popup, {
+  popup: Part.make("@kutur-kit/ui/Dialog.popup", Facts.dialog.popup, {
     deny: ["overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  viewport: Part.make("@kutur-kit/effect-ui/Dialog.viewport", Facts.dialog.viewport, {
+  viewport: Part.make("@kutur-kit/ui/Dialog.viewport", Facts.dialog.viewport, {
     tokens: themes,
   }),
   // Its end is kept clear of the close button.
-  header: Part.make("@kutur-kit/effect-ui/Dialog.header", Part.noFacts, {
+  header: Part.make("@kutur-kit/ui/Dialog.header", Part.noFacts, {
     deny: ["paddingInlineStart", "paddingInlineEnd"],
     tokens: themes,
   }),
-  title: Part.make("@kutur-kit/effect-ui/Dialog.title", Part.noFacts, { tokens: themes }),
-  description: Part.make("@kutur-kit/effect-ui/Dialog.description", Part.noFacts, {
+  title: Part.make("@kutur-kit/ui/Dialog.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/ui/Dialog.description", Part.noFacts, {
     tokens: themes,
   }),
-  footer: Part.make("@kutur-kit/effect-ui/Dialog.footer", Part.noFacts, { tokens: themes }),
+  footer: Part.make("@kutur-kit/ui/Dialog.footer", Part.noFacts, { tokens: themes }),
 };
 
 /** The dimmed layer behind the popup. A scrim fades and does not shrink. */

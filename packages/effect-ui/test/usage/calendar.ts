@@ -4,7 +4,7 @@
 import type { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 
-import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
+import { Calendar, CalendarContent } from "@kutur-kit/ui/calendar";
 
 export const Visit = <Msg>(
   h: Html.H<Msg>,

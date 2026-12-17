@@ -2,8 +2,8 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/ui/fieldset";
 
 export const Address = <Msg>(
   h: Html.H<Msg>,

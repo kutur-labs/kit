@@ -4,31 +4,25 @@
 
 import type { Size } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Combobox,
   ComboboxClear,
   ComboboxInput,
   ComboboxInputGroup,
   ComboboxTrigger,
-} from "@kutur-kit/effect-ui/combobox";
-import {
-  Field,
-  FieldDescription,
-  FieldInput,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";
-import { Input } from "@kutur-kit/effect-ui/input";
+} from "@kutur-kit/ui/combobox";
+import { Field, FieldDescription, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Check, Chevron, Cross } from "@kutur-kit/ui/icons";
+import { Input } from "@kutur-kit/ui/input";
 import {
   NumberField,
   NumberFieldDecrement,
   NumberFieldGroup,
   NumberFieldIncrement,
   NumberFieldInput,
-} from "@kutur-kit/effect-ui/number-field";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/number-field";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

@@ -17,15 +17,15 @@ import { box, color, layers, shadow, size, type } from "../design/tokens.css.ts"
 // is placed and, with `measure: false`, sized.
 export const parts = {
   // Its shadow holds its focus ring.
-  viewport: Part.make("@kutur-kit/effect-ui/VirtualList.viewport", Facts.virtualList.viewport, {
+  viewport: Part.make("@kutur-kit/ui/VirtualList.viewport", Facts.virtualList.viewport, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  list: Part.make("@kutur-kit/effect-ui/VirtualList.list", Facts.virtualList.list, {
+  list: Part.make("@kutur-kit/ui/VirtualList.list", Facts.virtualList.list, {
     deny: ["paddingBlockStart", "paddingBlockEnd"],
     tokens: themes,
   }),
-  item: Part.make("@kutur-kit/effect-ui/VirtualList.item", Facts.virtualList.item, {
+  item: Part.make("@kutur-kit/ui/VirtualList.item", Facts.virtualList.item, {
     deny: [
       "boxSizing",
       "blockSize",
@@ -41,7 +41,7 @@ export const parts = {
     ],
     tokens: themes,
   }),
-  table: Part.make("@kutur-kit/effect-ui/VirtualList.table", Part.noFacts, { tokens: themes }),
+  table: Part.make("@kutur-kit/ui/VirtualList.table", Part.noFacts, { tokens: themes }),
 };
 
 /**

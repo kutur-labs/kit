@@ -8,8 +8,8 @@ import { space } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Form.root", Part.noFacts, { tokens: themes }),
-  actions: Part.make("@kutur-kit/effect-ui/Form.actions", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Form.root", Part.noFacts, { tokens: themes }),
+  actions: Part.make("@kutur-kit/ui/Form.actions", Part.noFacts, { tokens: themes }),
 };
 
 /**

@@ -273,9 +273,7 @@ beforeAll(async () => {
     path.join(app, "usage/every-module.ts"),
     Object.entries(publishConfig?.exports ?? {})
       .flatMap(([name, entry]) =>
-        Schema.is(Built)(entry)
-          ? [`import type {} from "@kutur-kit/effect-ui${name.slice(1)}";`]
-          : [],
+        Schema.is(Built)(entry) ? [`import type {} from "@kutur-kit/ui${name.slice(1)}";`] : [],
       )
       .join("\n"),
   );
@@ -306,7 +304,7 @@ beforeAll(async () => {
       packageManager,
       dependencies: {
         ...pinned(catalogs.runtime, ["effect", "@effect/platform-node"]),
-        "@kutur-kit/effect-ui": `file:${effectUi}`,
+        "@kutur-kit/ui": `file:${effectUi}`,
         "@kutur-kit/strict-css": `file:${strictCss}`,
       },
       devDependencies: {
@@ -352,7 +350,7 @@ describe("the packed package, installed outside the workspace", () => {
       await readFile(path.join(packageRoot, "package.json"), "utf8"),
     );
 
-    const inside = path.join(app, "node_modules/@kutur-kit/effect-ui");
+    const inside = path.join(app, "node_modules/@kutur-kit/ui");
     const files = new Set(await readdir(inside, { recursive: true }));
 
     const published = Schema.decodeSync(Manifest)(
@@ -419,7 +417,7 @@ describe("the packed package, installed outside the workspace", () => {
     // The app compiled the package's style modules with its own: short names, and only the
     // looks the page draws. The package's own stylesheet has every component's.
     expect(css.length).toBeLessThan(
-      (await readFile(path.join(app, "node_modules/@kutur-kit/effect-ui/dist/strict.css"), "utf8"))
+      (await readFile(path.join(app, "node_modules/@kutur-kit/ui/dist/strict.css"), "utf8"))
         .length / 2,
     );
   });
@@ -521,7 +519,7 @@ describe("the packed package, installed outside the workspace", () => {
     const save = buttonNamed(drawn, "Save changes");
 
     const css = await readFile(
-      path.join(app, "node_modules/@kutur-kit/effect-ui/dist/strict.css"),
+      path.join(app, "node_modules/@kutur-kit/ui/dist/strict.css"),
       "utf8",
     );
 

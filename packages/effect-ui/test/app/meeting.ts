@@ -3,16 +3,10 @@
 
 import type { Size } from "./kinds.ts";
 
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { ClockIcon } from "@kutur-kit/effect-ui/icons";
-import { TimeField, TimeFieldInput, TimeOfDay } from "@kutur-kit/effect-ui/time-field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { ClockIcon } from "@kutur-kit/ui/icons";
+import { TimeField, TimeFieldInput, TimeOfDay } from "@kutur-kit/ui/time-field";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

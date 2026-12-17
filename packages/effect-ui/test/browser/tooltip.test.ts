@@ -35,7 +35,8 @@ const shows = (button: Element, shown: boolean) =>
 
     return (
       label?.parentElement?.matches(":popover-open") === true &&
-      getComputedStyle(label).opacity === "1"
+      getComputedStyle(label).opacity === "1" &&
+      (!shown || label.getAnimations().every((animation) => animation.playState === "finished"))
     );
   }, shown);
 

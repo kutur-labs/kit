@@ -1,6 +1,7 @@
 // A page with a Dialog as `DialogContent` draws it, which the render and browser tests mount.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -9,8 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
   type DialogWidth,
-} from "@kutur-kit/effect-ui/dialog";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/dialog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

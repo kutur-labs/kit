@@ -14,23 +14,23 @@ import { box, color, layers } from "../design/tokens.css.ts";
 import { parts as inputParts } from "./input.css.ts";
 
 export const parts = {
-  stepper: Part.make("@kutur-kit/effect-ui/NumberField.stepper", Facts.numberField.stepper, {
+  stepper: Part.make("@kutur-kit/ui/NumberField.stepper", Facts.numberField.stepper, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  scrubArea: Part.make("@kutur-kit/effect-ui/NumberField.scrubArea", Facts.numberField.scrubArea, {
+  scrubArea: Part.make("@kutur-kit/ui/NumberField.scrubArea", Facts.numberField.scrubArea, {
     tokens: themes,
   }),
   scrubAreaCursor: Part.make(
-    "@kutur-kit/effect-ui/NumberField.scrubAreaCursor",
+    "@kutur-kit/ui/NumberField.scrubAreaCursor",
     Facts.numberField.scrubAreaCursor,
     {
       deny: ["display", "translate", "scale", "rotate"],
       tokens: themes,
     },
   ),
-  root: Part.make("@kutur-kit/effect-ui/NumberField.root", Part.noFacts, { tokens: themes }),
-  group: Part.make("@kutur-kit/effect-ui/NumberField.group", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/NumberField.root", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/ui/NumberField.group", Part.noFacts, { tokens: themes }),
 };
 
 /**

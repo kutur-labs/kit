@@ -3,13 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import {
-  Slider,
-  SliderContent,
-  SliderLabel,
-  SliderRoot,
-  SliderValue,
-} from "@kutur-kit/effect-ui/slider";
+import { Slider, SliderContent, SliderLabel, SliderRoot, SliderValue } from "@kutur-kit/ui/slider";
 
 export const Volume = <Msg>(h: Html.H<Msg>, volume: number, moved: (volume: number) => Msg) =>
   Slider(h, {

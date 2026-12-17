@@ -1,6 +1,7 @@
 // The Autocomplete page: a field whose text stays free while a list suggests ways to finish it,
 // with an icon in its start cap, a count under the list, a trigger, and its disabled state.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Autocomplete,
   AutocompleteClear,
@@ -13,9 +14,8 @@ import {
   AutocompleteList,
   AutocompleteStatus,
   AutocompleteTrigger,
-} from "@kutur-kit/effect-ui/autocomplete";
-import { field as fieldLook, frame } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/autocomplete";
+import { field as fieldLook, frame } from "@kutur-kit/ui/looks";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -125,7 +125,7 @@ export const AutocompletePage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/autocomplete",
+        eyebrow: "@kutur-kit/ui/autocomplete",
         title: "Autocomplete",
         lead: "The elements of effect/ui/kit's Autocomplete, drawn as Combobox's are: the text stays free, and the list only suggests ways to finish it. An icon of yours sits in the start cap, and the text starts a gap behind it.",
       }),

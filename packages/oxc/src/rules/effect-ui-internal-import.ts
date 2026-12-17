@@ -10,10 +10,10 @@ const internal = /^effect\/ui\/(?:[^/]+\/)*internal(?:\/|$)/;
 // node_modules.
 const file = /(?:^|\/)effect\/(?:dist|src)\/ui(?:\/|$)/;
 
-// A file of @kutur-kit/effect-ui, named by a path into its directory: through node_modules, or
+// A file of @kutur-kit/ui, named by a path into its directory: through node_modules, or
 // in a workspace that holds the package beside the app. Its `exports` name every module an app
 // imports, and a path past them reads a file the package may move.
-const library = /(?:^|\/)(?:@kutur-kit\/)?effect-ui\/(?:dist|src)(?:\/|$)/;
+const library = /(?:^|\/)(?:@kutur-kit\/ui|effect-ui)\/(?:dist|src)(?:\/|$)/;
 
 export const internalImport = defineRule({
   meta: {
@@ -25,7 +25,7 @@ export const internalImport = defineRule({
         "Import the module of effect/ui that exports this, such as effect/ui/kit/Dialog or effect/ui/html/Html. effect exports nothing under an `internal` directory, so {{source}} is no part of its API and changes without a version.",
       file: "Import effect/ui by a module its package exports, such as effect/ui/kit/Dialog. {{source}} names a file of the package, which another build of effect lays out differently.",
       library:
-        "Import @kutur-kit/effect-ui by a module its package exports, such as @kutur-kit/effect-ui/button or @kutur-kit/effect-ui/button.css. {{source}} names a file of the package, which its exports do not hold and a release may move.",
+        "Import @kutur-kit/ui by a module its package exports, such as @kutur-kit/ui/button or @kutur-kit/ui/button.css. {{source}} names a file of the package, which its exports do not hold and a release may move.",
     },
   },
   createOnce(context) {

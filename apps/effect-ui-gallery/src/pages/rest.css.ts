@@ -1,5 +1,3 @@
-import { corner, surface, themes } from "@kutur-kit/effect-ui/looks";
-import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Accordion, Avatar, Collapsible, Meter, Progress, ScrollArea,
 // Separator, Slider, Toggle, ToggleGroup, Toolbar and VirtualList lay their demos out with, and the
 // overrides they show.
@@ -8,14 +6,16 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
+import { corner, surface, themes } from "@kutur-kit/ui/looks";
+import { color, font, pill, space, textSize, type } from "@kutur-kit/ui/tokens";
 
-import { parts as accordionParts } from "@kutur-kit/effect-ui/accordion.css";
-import { panelPart } from "@kutur-kit/effect-ui/collapsible.css";
-import { parts as scrollParts } from "@kutur-kit/effect-ui/scroll-area.css";
-import { parts as sliderParts } from "@kutur-kit/effect-ui/slider.css";
-import { parts as toggleParts } from "@kutur-kit/effect-ui/toggle.css";
-import { inputPart, parts as toolbarParts } from "@kutur-kit/effect-ui/toolbar.css";
-import { parts as virtualParts } from "@kutur-kit/effect-ui/virtual-list.css";
+import { parts as accordionParts } from "@kutur-kit/ui/accordion.css";
+import { panelPart } from "@kutur-kit/ui/collapsible.css";
+import { parts as scrollParts } from "@kutur-kit/ui/scroll-area.css";
+import { parts as sliderParts } from "@kutur-kit/ui/slider.css";
+import { parts as toggleParts } from "@kutur-kit/ui/toggle.css";
+import { inputPart, parts as toolbarParts } from "@kutur-kit/ui/toolbar.css";
+import { parts as virtualParts } from "@kutur-kit/ui/virtual-list.css";
 
 // A paragraph of a panel: its margins are the panel's.
 const text = Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty" });

@@ -4,7 +4,7 @@
 import type { Redacted } from "effect";
 import type { Html } from "effect/ui/html";
 
-import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
+import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/ui/otp-field";
 
 export const Code = <Msg>(
   h: Html.H<Msg>,

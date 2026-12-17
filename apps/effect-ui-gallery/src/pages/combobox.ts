@@ -3,6 +3,7 @@
 
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Combobox,
   ComboboxChip,
@@ -20,7 +21,7 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
   type ComboboxParts,
-} from "@kutur-kit/effect-ui/combobox";
+} from "@kutur-kit/ui/combobox";
 import {
   Field,
   FieldDescription,
@@ -28,9 +29,8 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui/field";
-import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/field";
+import { field as fieldLook } from "@kutur-kit/ui/looks";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -220,7 +220,7 @@ export const ComboboxPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/combobox",
+        eyebrow: "@kutur-kit/ui/combobox",
         title: "Combobox",
         lead: "The elements of effect/ui/kit's Combobox, drawn: a field that filters a list as you type and picks one value, or several as chips. The clear button and the trigger lie in the field's end cap, and the list hangs out of its sides, so each item's text lies under the input's.",
       }),

@@ -91,7 +91,7 @@ const isInstalled = fileURLToPath(import.meta.url)
 
 // A style module as the audit's manifest names it: from the app's root, so the name holds no
 // directory of the machine that built it, or, for a package's module, by the package and its
-// path inside it, as `@kutur-kit/effect-ui/dist/design/looks.css.js`, not by a path through
+// path inside it, as `@kutur-kit/ui/dist/design/looks.css.js`, not by a path through
 // node_modules.
 const auditModuleName = (root: string, id: string): string => {
   const marker = "/node_modules/";

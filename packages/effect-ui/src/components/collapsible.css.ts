@@ -17,26 +17,22 @@ import {
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Collapsible.root", Part.noFacts, { tokens: themes }),
-  trigger: Part.make("@kutur-kit/effect-ui/Collapsible.trigger", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Collapsible.root", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/ui/Collapsible.trigger", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  icon: Part.make("@kutur-kit/effect-ui/Collapsible.icon", Part.noFacts, { tokens: themes }),
+  icon: Part.make("@kutur-kit/ui/Collapsible.icon", Part.noFacts, { tokens: themes }),
 };
 
 /**
  * The contract of a disclosure's panel: it clips and sizes itself while it moves, so its
  * `overflow` and its `blockSize` are not an override's to set.
  */
-export const panelPart = Part.make(
-  "@kutur-kit/effect-ui/Collapsible.panel",
-  Facts.collapsiblePanel,
-  {
-    deny: ["overflowInline", "overflowBlock", "blockSize"],
-    tokens: themes,
-  },
-);
+export const panelPart = Part.make("@kutur-kit/ui/Collapsible.panel", Facts.collapsiblePanel, {
+  deny: ["overflowInline", "overflowBlock", "blockSize"],
+  tokens: themes,
+});
 
 /** The trigger over the panel, each as wide as the root. */
 export const root = Recipe.make(parts.root, {

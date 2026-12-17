@@ -2,9 +2,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { choice } from "@kutur-kit/effect-ui/looks";
-import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { choice } from "@kutur-kit/ui/looks";
+import { Switch, SwitchRoot } from "@kutur-kit/ui/switch";
 
 export const Notifications = <Msg>(h: Html.H<Msg>, on: boolean, toggled: (on: boolean) => Msg) =>
   Switch(h, {

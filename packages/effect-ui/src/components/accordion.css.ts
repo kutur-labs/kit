@@ -18,17 +18,17 @@ const starting = Facts.accordionPanel.states["starting-style"];
 
 export const parts = {
   // Its hairline says where an item ends: the widths that draw it are the recipe's.
-  item: Part.make("@kutur-kit/effect-ui/Accordion.item", Part.noFacts, {
+  item: Part.make("@kutur-kit/ui/Accordion.item", Part.noFacts, {
     deny: ["borderBlockStartWidth", "borderBlockEndWidth"],
     tokens: themes,
   }),
   // It clips and sizes itself while it moves.
-  panel: Part.make("@kutur-kit/effect-ui/Accordion.panel", Facts.accordionPanel, {
+  panel: Part.make("@kutur-kit/ui/Accordion.panel", Facts.accordionPanel, {
     deny: ["overflowInline", "overflowBlock", "blockSize"],
     tokens: themes,
   }),
-  root: Part.make("@kutur-kit/effect-ui/Accordion.root", Part.noFacts, { tokens: themes }),
-  header: Part.make("@kutur-kit/effect-ui/Accordion.header", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Accordion.root", Part.noFacts, { tokens: themes }),
+  header: Part.make("@kutur-kit/ui/Accordion.header", Part.noFacts, { tokens: themes }),
 };
 
 const orientation = Recipe.literals(["vertical", "horizontal"]);

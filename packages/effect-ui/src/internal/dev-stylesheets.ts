@@ -16,7 +16,7 @@ import { isCSSRequest, parseSync } from "vite";
  * reports as it would without the links. Stylesheets behind a virtual module are not linked.
  */
 export const devStylesheets: Plugin = {
-  name: "@kutur-kit/effect-ui:dev-stylesheets",
+  name: "@kutur-kit/ui:dev-stylesheets",
   apply: "serve",
   transformIndexHtml: {
     order: "pre",

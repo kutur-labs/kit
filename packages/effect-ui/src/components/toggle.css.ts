@@ -18,7 +18,7 @@ import {
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  toggle: Part.make("@kutur-kit/effect-ui/Toggle", Part.noFacts, {
+  toggle: Part.make("@kutur-kit/ui/Toggle", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

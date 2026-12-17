@@ -1,15 +1,9 @@
 // A page with an OTPField in a Field: a label that focuses the first slot, six slots and a line
 // that reports what was typed. The browser tests mount it.
 
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/ui/otp-field";
 import { Redacted, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -4,14 +4,14 @@
 import type { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   DatePicker,
   DatePickerContent,
   DatePickerInput,
   DatePickerTrigger,
-} from "@kutur-kit/effect-ui/date-picker";
-import { field } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/date-picker";
+import { field } from "@kutur-kit/ui/looks";
 
 export const Due = <Msg>(
   h: Html.H<Msg>,

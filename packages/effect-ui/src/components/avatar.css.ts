@@ -33,13 +33,13 @@ const stacked = Cond.within(stack);
 
 export const parts = {
   // The circle clips its picture.
-  root: Part.make("@kutur-kit/effect-ui/Avatar.root", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Avatar.root", Part.noFacts, {
     deny: ["overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  image: Part.make("@kutur-kit/effect-ui/Avatar.image", Part.noFacts, { tokens: themes }),
-  fallback: Part.make("@kutur-kit/effect-ui/Avatar.fallback", Part.noFacts, { tokens: themes }),
-  group: Part.make("@kutur-kit/effect-ui/Avatar.group", Part.noFacts, { tokens: themes }),
+  image: Part.make("@kutur-kit/ui/Avatar.image", Part.noFacts, { tokens: themes }),
+  fallback: Part.make("@kutur-kit/ui/Avatar.fallback", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/ui/Avatar.group", Part.noFacts, { tokens: themes }),
 };
 
 /**

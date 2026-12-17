@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Drawer,
   DrawerDescription,
@@ -11,7 +11,7 @@ import {
   DrawerHeader,
   DrawerSheet,
   DrawerTitle,
-} from "@kutur-kit/effect-ui/drawer";
+} from "@kutur-kit/ui/drawer";
 
 export const Filters = <Msg>(
   h: Html.H<Msg>,

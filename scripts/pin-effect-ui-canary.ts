@@ -1,5 +1,5 @@
 // Pins what the effect-ui canary workflow tests, in the pnpm-workspace.yaml of the working
-// directory: the newest effect within the peer range of @kutur-kit/effect-ui and
+// directory: the newest effect within the peer range of @kutur-kit/ui and
 // @kutur-kit/strict-css. effect/ui is `@stability unstable`, so a release inside the range may
 // change what the packages draw. The packages Effect releases at effect's version move with
 // it. pnpm adds an exact minimumReleaseAgeExclude entry for each

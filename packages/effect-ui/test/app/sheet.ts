@@ -7,7 +7,7 @@ import {
   DialogPopup,
   DialogViewport,
   type DialogParts,
-} from "@kutur-kit/effect-ui/dialog";
+} from "@kutur-kit/ui/dialog";
 
 import { below, blur, bottom, rested } from "./sheet.css.ts";
 

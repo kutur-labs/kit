@@ -1,9 +1,9 @@
 // A whole page: its head puts the page's look on `<html>` and `<body>`, and its view draws a
 // field and a button.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";

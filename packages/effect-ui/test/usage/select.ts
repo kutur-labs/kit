@@ -9,7 +9,7 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
+} from "@kutur-kit/ui/select";
 
 const regions = [
   { value: "fra1", label: "Frankfurt" },

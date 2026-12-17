@@ -1,6 +1,7 @@
 // The Select page: the trigger and the raised list, its sizes, its placement,
 // groups, a list that scrolls and a region with a theme of its own.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Select,
   SelectContent,
@@ -10,8 +11,7 @@ import {
   SelectLabel,
   SelectSeparator,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/select";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -159,7 +159,7 @@ export const SelectPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/select",
+        eyebrow: "@kutur-kit/ui/select",
         title: "Select",
         lead: "The elements of effect/ui/kit's Select, drawn: a trigger that is a field, and a raised list that lies under it item for item, whose highlighted item follows the pointer and the arrow keys.",
       }),

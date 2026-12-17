@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
+import { Meter, MeterContent } from "@kutur-kit/ui/meter";
 
 export const Storage = <Msg>(h: Html.H<Msg>, used: number) =>
   Meter(h, {

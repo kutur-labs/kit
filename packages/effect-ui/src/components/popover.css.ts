@@ -10,16 +10,16 @@ import { ground } from "../design/tokens.css.ts";
 
 // The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
 // key, written once.
-const arrowOnBlock = Part.make("@kutur-kit/effect-ui/Popover.arrow", Facts.arrow.block, {
+const arrowOnBlock = Part.make("@kutur-kit/ui/Popover.arrow", Facts.arrow.block, {
   deny: ["display", "insetBlockStart", "insetBlockEnd"],
   tokens: themes,
 });
 
 export const parts = {
-  backdrop: Part.make("@kutur-kit/effect-ui/Popover.backdrop", Facts.backdrop, { tokens: themes }),
+  backdrop: Part.make("@kutur-kit/ui/Popover.backdrop", Facts.backdrop, { tokens: themes }),
   // It reads what its positioner writes, and a caller may set every property.
-  popup: Part.make("@kutur-kit/effect-ui/Popover.popup", Facts.popoverPopup, { tokens: themes }),
-  positioner: Part.make("@kutur-kit/effect-ui/Popover.positioner", Facts.positioner, {
+  popup: Part.make("@kutur-kit/ui/Popover.popup", Facts.popoverPopup, { tokens: themes }),
+  positioner: Part.make("@kutur-kit/ui/Popover.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
@@ -29,8 +29,8 @@ export const parts = {
     deny: ["display", "insetInlineStart", "insetInlineEnd"],
     tokens: themes,
   }),
-  title: Part.make("@kutur-kit/effect-ui/Popover.title", Part.noFacts, { tokens: themes }),
-  description: Part.make("@kutur-kit/effect-ui/Popover.description", Part.noFacts, {
+  title: Part.make("@kutur-kit/ui/Popover.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/ui/Popover.description", Part.noFacts, {
     tokens: themes,
   }),
 };

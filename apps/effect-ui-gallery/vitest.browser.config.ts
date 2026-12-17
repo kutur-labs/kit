@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { effectUi } from "@kutur-kit/effect-ui/vite";
+import { effectUi } from "@kutur-kit/ui/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 

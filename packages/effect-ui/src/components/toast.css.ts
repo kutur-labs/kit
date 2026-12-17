@@ -28,17 +28,17 @@ import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // The region's shadow holds its focus ring.
-  viewport: Part.make("@kutur-kit/effect-ui/Toast.viewport", Facts.toast.viewport, {
+  viewport: Part.make("@kutur-kit/ui/Toast.viewport", Facts.toast.viewport, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
   // A toast lies where the stack puts it, and its shadow holds its focus ring.
-  root: Part.make("@kutur-kit/effect-ui/Toast.root", Facts.toast.root, {
+  root: Part.make("@kutur-kit/ui/Toast.root", Facts.toast.root, {
     deny: ["boxShadow", "translate", "scale", "position"],
     tokens: [...themes, layers],
   }),
-  content: Part.make("@kutur-kit/effect-ui/Toast.content", Facts.toast.content, { tokens: themes }),
-  text: Part.make("@kutur-kit/effect-ui/Toast.text", Part.noFacts, { tokens: themes }),
+  content: Part.make("@kutur-kit/ui/Toast.content", Facts.toast.content, { tokens: themes }),
+  text: Part.make("@kutur-kit/ui/Toast.text", Part.noFacts, { tokens: themes }),
 };
 
 const stacked = Facts.toast.root.vars;

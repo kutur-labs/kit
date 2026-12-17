@@ -1,8 +1,9 @@
-// The gallery: @kutur-kit/effect-ui on pages of its own, in a shell drawn with that package. It
+// The gallery: @kutur-kit/ui on pages of its own, in a shell drawn with that package. It
 // holds the route, and the theme its picker chooses, which it writes on <html> as the props of
 // one recipe.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -10,8 +11,7 @@ import {
   DialogPopup,
   DialogTitle,
   DialogViewport,
-} from "@kutur-kit/effect-ui/dialog";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/dialog";
 import { Match, Schema } from "effect";
 import { Head, Router, UiSchema, type View } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -67,7 +67,7 @@ import { AppRoute, ComponentPage } from "./routes.ts";
 import { body, html } from "./theme.css.ts";
 import { Accent, Corner, Density, Scheme, Theme, initial } from "./theme.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 /** A page of the gallery: the overview at `/`, or one component's. */
 const Shown = Schema.Literals(["overview", ...ComponentPage.literals]);
@@ -276,7 +276,7 @@ export const App = Html.component({
     const shown = shownOf(model.route);
 
     return [
-      Head.title(`${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/effect-ui`),
+      Head.title(`${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/ui`),
       HtmlHead.lang("en"),
       Style.htmlClass(html, model.theme),
       Style.bodyClass(body),
@@ -295,8 +295,8 @@ export const App = Html.component({
               Style.on(h, "span", looks.mark)
                 .attr("aria-hidden", "true")
                 .children(Style.on(h, "span", looks.notch)),
-              "effect-ui",
-              Style.on(h, "span", looks.version).children("alpha"),
+              "Kutur UI",
+              Style.on(h, "span", looks.version).children("0.1.0"),
             ),
           Style.on(h, "div", looks.end).children(
             Dialog(h, {

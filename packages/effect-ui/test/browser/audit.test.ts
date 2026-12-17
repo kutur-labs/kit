@@ -4,8 +4,8 @@
 // stop.
 
 import { layer, type Vitest } from "@effect/vitest";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Effect, Layer, type Scope } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";

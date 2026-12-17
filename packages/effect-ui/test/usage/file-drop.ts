@@ -3,9 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { FileDrop, FileDropRoot } from "@kutur-kit/effect-ui/file-drop";
-import { Upload } from "@kutur-kit/effect-ui/icons";
+import { Button } from "@kutur-kit/ui/button";
+import { FileDrop, FileDropRoot } from "@kutur-kit/ui/file-drop";
+import { Upload } from "@kutur-kit/ui/icons";
 
 export const Scans = <Msg>(h: Html.H<Msg>, picked: (names: ReadonlyArray<string>) => Msg) =>
   FileDrop(h, {

@@ -28,11 +28,11 @@ const thumbSize = Css.minus("1lh", Css.times(inset, 2));
 
 export const parts = {
   // The thumb slides along its start margin.
-  thumb: Part.make("@kutur-kit/effect-ui/Switch.thumb", Part.noFacts, {
+  thumb: Part.make("@kutur-kit/ui/Switch.thumb", Part.noFacts, {
     deny: ["marginInlineStart", "marginInlineEnd"],
     tokens: themes,
   }),
-  root: Part.make("@kutur-kit/effect-ui/Switch.root", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Switch.root", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

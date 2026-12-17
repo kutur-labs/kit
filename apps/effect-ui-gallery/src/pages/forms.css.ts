@@ -1,5 +1,3 @@
-import { choice, corner, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
-import { box, color, font, glyph, size, space, textSize } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: what the pages of the form components lay their demos out with, and the
 // overrides they show.
@@ -8,10 +6,12 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
+import { choice, corner, sizes, surface, themes } from "@kutur-kit/ui/looks";
+import { box, color, font, glyph, size, space, textSize } from "@kutur-kit/ui/tokens";
 
 import { roomy } from "../kit.css.ts";
 
-import { parts as formParts } from "@kutur-kit/effect-ui/form.css";
+import { parts as formParts } from "@kutur-kit/ui/form.css";
 
 const one = Css.tracks([Css.minmax(0, "1fr")]);
 

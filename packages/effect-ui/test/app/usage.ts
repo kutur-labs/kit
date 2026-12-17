@@ -4,10 +4,10 @@
 
 import type { Size, Tone } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
-import { Progress, ProgressContent } from "@kutur-kit/effect-ui/progress";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Meter, MeterContent } from "@kutur-kit/ui/meter";
+import { Progress, ProgressContent } from "@kutur-kit/ui/progress";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

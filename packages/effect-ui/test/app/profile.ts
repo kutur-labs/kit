@@ -1,14 +1,14 @@
 // A paragraph with a link that a PreviewCard previews, as `PreviewCardLink` and
 // `PreviewCardContent` draw them. The render and browser tests mount it.
 
-import { popup } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { popup } from "@kutur-kit/ui/looks";
 import {
   PreviewCard,
   PreviewCardArrow,
   PreviewCardContent,
   PreviewCardLink,
-} from "@kutur-kit/effect-ui/preview-card";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/preview-card";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

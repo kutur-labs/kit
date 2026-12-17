@@ -1,9 +1,10 @@
 // The Menu page: a list of actions with icons, shortcuts, a group, a submenu and a destructive
 // action; checkbox and radio items; a filter; and a context menu.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Icon, type Draws } from "@kutur-kit/ui/icons";
+import { text } from "@kutur-kit/ui/looks";
 import {
   ContextMenu,
   Menu,
@@ -22,8 +23,7 @@ import {
   MenuSeparator,
   MenuShortcut,
   MenuSubmenuTrigger,
-} from "@kutur-kit/effect-ui/menu";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/menu";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -31,7 +31,7 @@ import { Html } from "effect/ui/html";
 import { pageHeader, Plus, row, section, stack, Trash } from "../kit.ts";
 import { file } from "./pages.css.ts";
 
-import { holdsClear } from "@kutur-kit/effect-ui/menu.css";
+import { holdsClear } from "@kutur-kit/ui/menu.css";
 
 const Copy = <Msg>(h: Draws<Msg>) =>
   Icon(
@@ -161,7 +161,7 @@ export const MenuPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/menu",
+        eyebrow: "@kutur-kit/ui/menu",
         title: "Menu",
         lead: "A raised list of actions beside its trigger. Its items are a Select's: the same height, highlight and marks, so a menu and a select read as one family. ContextMenu hands its view the same parts.",
       }),

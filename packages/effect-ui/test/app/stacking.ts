@@ -3,11 +3,11 @@
 // drawn element: it adds attributes and handlers, and the class stays the recipe's.
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { DialogTrigger } from "@kutur-kit/effect-ui/dialog";
-import { Field, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { Cross } from "@kutur-kit/effect-ui/icons";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@kutur-kit/effect-ui/select";
+import { Button } from "@kutur-kit/ui/button";
+import { DialogTrigger } from "@kutur-kit/ui/dialog";
+import { Field, FieldRoot } from "@kutur-kit/ui/field";
+import { Cross } from "@kutur-kit/ui/icons";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@kutur-kit/ui/select";
 import { Tooltip } from "effect/ui/kit/Tooltip";
 
 /** A detached trigger is a component of effect/ui/kit: the button goes through it as its part. */

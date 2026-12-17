@@ -1,5 +1,3 @@
-import { field, sizes, themes } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Calendar, RangeCalendar, DateField, TimeField and DatePicker
 // lay their demos out with.
 import * as Cond from "@kutur-kit/strict-css/Cond";
@@ -7,6 +5,8 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import { field, sizes, themes } from "@kutur-kit/ui/looks";
+import { space } from "@kutur-kit/ui/tokens";
 
 const narrow = Look.make({ inlineSize: "100%", maxInlineSize: "18rem" });
 

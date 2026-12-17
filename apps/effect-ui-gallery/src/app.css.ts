@@ -1,5 +1,15 @@
-import { coarse, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
-import { corner, focus, list, segments, sizes, themes } from "@kutur-kit/effect-ui/looks";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
+// A style module: the gallery's shell. Its header, the pages' links, the page and the theme
+// picker, beside the page where there is room and in a dialog where there is not.
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
+import { coarse, hover, reduced, squircle } from "@kutur-kit/ui/conds";
+import { corner, focus, list, segments, sizes, themes } from "@kutur-kit/ui/looks";
 import {
   color,
   font,
@@ -11,23 +21,13 @@ import {
   textSize,
   time,
   type,
-} from "@kutur-kit/effect-ui/tokens";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
-// A style module: the gallery's shell. Its header, the pages' links, the page and the theme
-// picker, beside the page where there is room and in a dialog where there is not.
-import * as Css from "@kutur-kit/strict-css/Css";
-import * as Forced from "@kutur-kit/strict-css/Forced";
-import * as Look from "@kutur-kit/strict-css/Look";
-import * as Motion from "@kutur-kit/strict-css/Motion";
-import * as Part from "@kutur-kit/strict-css/Part";
-import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Surface from "@kutur-kit/strict-css/Surface";
+} from "@kutur-kit/ui/tokens";
 
 import { roomy, wide } from "./kit.css.ts";
 import { swatches } from "./theme.css.ts";
 
-import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
-import { parts as dialogParts } from "@kutur-kit/effect-ui/dialog.css";
+import { parts as buttonParts } from "@kutur-kit/ui/button.css";
+import { parts as dialogParts } from "@kutur-kit/ui/dialog.css";
 
 // Where the sticky header ends, which the theme panel's offset counts on.
 const headerSize = "3.5rem";

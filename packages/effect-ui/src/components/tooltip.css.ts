@@ -24,7 +24,7 @@ import { box, font, palette, radius, shadow, size, type } from "../design/tokens
 
 // The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
 // key, written once.
-const arrowOnBlock = Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow.block, {
+const arrowOnBlock = Part.make("@kutur-kit/ui/Tooltip.arrow", Facts.arrow.block, {
   deny: ["display", "insetBlockStart", "insetBlockEnd"],
   tokens: themes,
 });
@@ -32,7 +32,7 @@ const arrowOnBlock = Part.make("@kutur-kit/effect-ui/Tooltip.arrow", Facts.arrow
 export const parts = {
   // effect/ui/kit places the layer, and writes the `sideOffset` as its padding on the side that
   // faces the trigger. It stays shown for the label's exit, so its transition is its own too.
-  positioner: Part.make("@kutur-kit/effect-ui/Tooltip.positioner", Facts.positioner, {
+  positioner: Part.make("@kutur-kit/ui/Tooltip.positioner", Facts.positioner, {
     deny: [
       "display",
       "paddingBlockStart",
@@ -45,7 +45,7 @@ export const parts = {
     tokens: themes,
   }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat.
-  popup: Part.make("@kutur-kit/effect-ui/Tooltip.popup", Part.noFacts, {
+  popup: Part.make("@kutur-kit/ui/Tooltip.popup", Part.noFacts, {
     deny: ["display"],
     tokens: themes,
   }),

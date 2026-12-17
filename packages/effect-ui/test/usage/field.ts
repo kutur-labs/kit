@@ -10,7 +10,7 @@ import {
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
+} from "@kutur-kit/ui/field";
 
 export const Email = <Msg>(
   h: Html.H<Msg>,

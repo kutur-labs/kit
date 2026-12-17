@@ -3,16 +3,17 @@
 
 import type { Size } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Check, Chevron } from "@kutur-kit/effect-ui/icons";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Check, Chevron } from "@kutur-kit/ui/icons";
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuRoot,
-} from "@kutur-kit/effect-ui/navigation-menu";
-import { Separator } from "@kutur-kit/effect-ui/separator";
+} from "@kutur-kit/ui/navigation-menu";
+import { Separator } from "@kutur-kit/ui/separator";
 import {
   Toolbar,
   ToolbarButton,
@@ -20,8 +21,7 @@ import {
   ToolbarLink,
   ToolbarRoot,
   ToolbarSeparator,
-} from "@kutur-kit/effect-ui/toolbar";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/toolbar";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

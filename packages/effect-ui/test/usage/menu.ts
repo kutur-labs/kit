@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Menu,
   MenuChevron,
@@ -11,7 +11,7 @@ import {
   MenuItem,
   MenuSeparator,
   MenuShortcut,
-} from "@kutur-kit/effect-ui/menu";
+} from "@kutur-kit/ui/menu";
 
 const actions = [
   { value: "rename", label: "Rename" },

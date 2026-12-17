@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const extension = import.meta.url.endsWith(".ts") ? "ts" : "js";
 
-// What the types of effect/ui and of @kutur-kit/effect-ui cannot see in an app that draws with
+// What the types of effect/ui and of @kutur-kit/ui cannot see in an app that draws with
 // them. Each rule recognises what it reads by its import, so the preset applies to every file.
 const effectUi = {
   jsPlugins: [

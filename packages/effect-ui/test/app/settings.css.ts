@@ -1,5 +1,3 @@
-import { hover } from "@kutur-kit/effect-ui/conds";
-import { focusColor, space, tone } from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the page in settings.ts, its overrides of the drawn elements and
 // a variant of the app's own.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -8,11 +6,13 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { hover } from "@kutur-kit/ui/conds";
+import { focusColor, space, tone } from "@kutur-kit/ui/tokens";
 
 import { roomy, soft } from "./theme.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
-import { trigger } from "@kutur-kit/effect-ui/select.css";
+import { button } from "@kutur-kit/ui/button.css";
+import { trigger } from "@kutur-kit/ui/select.css";
 
 export const form = Look.make({
   display: "grid",

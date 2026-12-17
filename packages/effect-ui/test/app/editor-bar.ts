@@ -1,16 +1,10 @@
 // A page with a Menubar of three menus, as `MenubarRoot` and the drawn Menu elements draw them.
 // The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-  MenuShortcut,
-} from "@kutur-kit/effect-ui/menu";
-import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuShortcut } from "@kutur-kit/ui/menu";
+import { Menubar, MenubarRoot } from "@kutur-kit/ui/menubar";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

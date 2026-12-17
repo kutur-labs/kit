@@ -3,9 +3,9 @@
 
 import type { Size } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Tabs, TabsElements, type TabsVariant } from "@kutur-kit/effect-ui/tabs";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Tabs, TabsElements, type TabsVariant } from "@kutur-kit/ui/tabs";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

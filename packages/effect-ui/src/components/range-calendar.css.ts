@@ -15,7 +15,7 @@ import { dayLook, muted } from "./calendar.css.ts";
 
 export const parts = {
   // A day's shadow holds its focus ring, and its corners are the band's.
-  day: Part.make("@kutur-kit/effect-ui/RangeCalendar.day", Facts.rangeDay, {
+  day: Part.make("@kutur-kit/ui/RangeCalendar.day", Facts.rangeDay, {
     deny: [
       "boxShadow",
       "borderStartStartRadius",

@@ -1,4 +1,4 @@
-// The table `kit/effect-ui-raw-part` reads, held to the source of @kutur-kit/effect-ui: a part
+// The table `kit/effect-ui-raw-part` reads, held to the source of @kutur-kit/ui: a part
 // the package has a drawn function for is one the rule names, and no other.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { boundBy, drawnAs, drawnFunction, drawnParts } from "../src/effect-ui/components.ts";
 
 // Read as text: a view module imports style modules, which run only where styles are built.
-const src = dirname(fileURLToPath(import.meta.resolve("@kutur-kit/effect-ui/button")));
+const src = dirname(fileURLToPath(import.meta.resolve("@kutur-kit/ui/button")));
 
 const modules = readdirSync(src)
   .filter((file) => file.endsWith(".ts") && !file.endsWith(".css.ts"))

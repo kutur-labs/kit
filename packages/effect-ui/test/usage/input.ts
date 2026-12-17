@@ -3,8 +3,8 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Icon } from "@kutur-kit/effect-ui/icons";
-import { Input, InputClear } from "@kutur-kit/effect-ui/input";
+import { Icon } from "@kutur-kit/ui/icons";
+import { Input, InputClear } from "@kutur-kit/ui/input";
 
 export const Search = <Msg>(
   h: Html.H<Msg>,

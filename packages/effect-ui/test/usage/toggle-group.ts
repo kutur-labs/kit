@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
+import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/ui/toggle-group";
 
 const alignments = [
   { value: "left", label: "Left" },

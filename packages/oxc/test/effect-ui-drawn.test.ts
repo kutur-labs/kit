@@ -21,7 +21,7 @@ type Case = Readonly<{
 // Every name a case may use of the components. The cases read kit's diagnostics alone, so an
 // import a case leaves unused fails none.
 const library = `import type { Html } from "effect/ui/html";
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -29,11 +29,11 @@ import {
   DialogTitle,
   DialogViewport,
   type DialogParts,
-} from "@kutur-kit/effect-ui/dialog";
-import { ContextMenu } from "@kutur-kit/effect-ui/menu";
-import { Select } from "@kutur-kit/effect-ui/select";
-import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
-import { ToastProvider } from "@kutur-kit/effect-ui/toast";
+} from "@kutur-kit/ui/dialog";
+import { ContextMenu } from "@kutur-kit/ui/menu";
+import { Select } from "@kutur-kit/ui/select";
+import { Tabs, TabsElements } from "@kutur-kit/ui/tabs";
+import { ToastProvider } from "@kutur-kit/ui/toast";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { card } from "./page.css.ts";
 `;
@@ -103,10 +103,10 @@ export const tabs = <M>(h: Html.H<M>) =>
       "effect-ui-raw-part:57",
     ],
     messages: [
-      "Draw this part with DialogPopup(h, dialog) from @kutur-kit/effect-ui/dialog, and chain its children on the result.",
-      "Draw this part with SelectItem(h, select) from @kutur-kit/effect-ui/select",
-      "Draw this part with ToastViewport(h, stack) from @kutur-kit/effect-ui/toast",
-      "Draw this part with TabsElements(h, tabs).tab(…) from @kutur-kit/effect-ui/tabs",
+      "Draw this part with DialogPopup(h, dialog) from @kutur-kit/ui/dialog, and chain its children on the result.",
+      "Draw this part with SelectItem(h, select) from @kutur-kit/ui/select",
+      "Draw this part with ToastViewport(h, stack) from @kutur-kit/ui/toast",
+      "Draw this part with TabsElements(h, tabs).tab(…) from @kutur-kit/ui/tabs",
       "Give dialog.trigger(...) a drawn button, as dialog.trigger(Button(h)).",
     ],
   },
@@ -202,7 +202,7 @@ export const beside = Look.make({ opacity: { rest: 0.5, [Cond.beside(row, Cond.h
   },
   {
     file: "hover-gate-good.css.ts",
-    code: `${conds}import { hover as gated } from "@kutur-kit/effect-ui/conds";
+    code: `${conds}import { hover as gated } from "@kutur-kit/ui/conds";
 
 const row = Cond.mark("row");
 

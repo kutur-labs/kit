@@ -10,12 +10,12 @@ import { parts as dialogParts } from "./dialog.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  header: Part.make("@kutur-kit/effect-ui/AlertDialog.header", Part.noFacts, { tokens: themes }),
-  title: Part.make("@kutur-kit/effect-ui/AlertDialog.title", Part.noFacts, { tokens: themes }),
-  description: Part.make("@kutur-kit/effect-ui/AlertDialog.description", Part.noFacts, {
+  header: Part.make("@kutur-kit/ui/AlertDialog.header", Part.noFacts, { tokens: themes }),
+  title: Part.make("@kutur-kit/ui/AlertDialog.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/ui/AlertDialog.description", Part.noFacts, {
     tokens: themes,
   }),
-  footer: Part.make("@kutur-kit/effect-ui/AlertDialog.footer", Part.noFacts, { tokens: themes }),
+  footer: Part.make("@kutur-kit/ui/AlertDialog.footer", Part.noFacts, { tokens: themes }),
 };
 
 /** The dimmed layer behind the popup. A scrim fades and does not shrink. */

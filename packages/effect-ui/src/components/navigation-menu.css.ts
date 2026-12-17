@@ -11,10 +11,10 @@ import { color, space } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/NavigationMenu.root", Part.noFacts, { tokens: themes }),
-  list: Part.make("@kutur-kit/effect-ui/NavigationMenu.list", Part.noFacts, { tokens: themes }),
-  item: Part.make("@kutur-kit/effect-ui/NavigationMenu.item", Part.noFacts, { tokens: themes }),
-  link: Part.make("@kutur-kit/effect-ui/NavigationMenu.link", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/NavigationMenu.root", Part.noFacts, { tokens: themes }),
+  list: Part.make("@kutur-kit/ui/NavigationMenu.list", Part.noFacts, { tokens: themes }),
+  item: Part.make("@kutur-kit/ui/NavigationMenu.item", Part.noFacts, { tokens: themes }),
+  link: Part.make("@kutur-kit/ui/NavigationMenu.link", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

@@ -34,7 +34,7 @@ const entries = [
   },
 ];
 
-// What draws nothing in @kutur-kit/effect-ui loads without Effect UI's modules: the Vite preset
+// What draws nothing in @kutur-kit/ui loads without Effect UI's modules: the Vite preset
 // runs in a Vite config and the audit's preset in a test.
 const effectUiTypesOnly = {
   regex: "^effect/ui(/|$)",

@@ -1,17 +1,3 @@
-import { hover, reduced } from "@kutur-kit/effect-ui/conds";
-import * as Facts from "@kutur-kit/effect-ui/facts";
-import { corner, field, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
-import {
-  box,
-  color,
-  font,
-  glyph,
-  moves,
-  space,
-  textSize,
-  time,
-  tone,
-} from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of the components lay their demos out with, and the overrides
 // they show.
 import * as Cond from "@kutur-kit/strict-css/Cond";
@@ -22,16 +8,20 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { hover, reduced } from "@kutur-kit/ui/conds";
+import * as Facts from "@kutur-kit/ui/facts";
+import { corner, field, sizes, surface, themes } from "@kutur-kit/ui/looks";
+import { box, color, font, glyph, moves, space, textSize, time, tone } from "@kutur-kit/ui/tokens";
 
 import { roomy } from "../kit.css.ts";
 import { region } from "../theme.css.ts";
 
-import { parts as buttonParts } from "@kutur-kit/effect-ui/button.css";
-import { parts as dialogParts } from "@kutur-kit/effect-ui/dialog.css";
-import { parts as fieldParts } from "@kutur-kit/effect-ui/field.css";
-import { parts as inputParts } from "@kutur-kit/effect-ui/input.css";
-import { parts as selectParts } from "@kutur-kit/effect-ui/select.css";
-import { parts as tabsParts } from "@kutur-kit/effect-ui/tabs.css";
+import { parts as buttonParts } from "@kutur-kit/ui/button.css";
+import { parts as dialogParts } from "@kutur-kit/ui/dialog.css";
+import { parts as fieldParts } from "@kutur-kit/ui/field.css";
+import { parts as inputParts } from "@kutur-kit/ui/input.css";
+import { parts as selectParts } from "@kutur-kit/ui/select.css";
+import { parts as tabsParts } from "@kutur-kit/ui/tabs.css";
 
 /** A column of rows, as wide as a short form. */
 export const column = Look.make({ display: "grid", inlineSize: "100%", maxInlineSize: "22rem" });

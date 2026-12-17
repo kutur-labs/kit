@@ -1,5 +1,3 @@
-import { page, themes } from "@kutur-kit/effect-ui/looks";
-import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -8,6 +6,8 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { page, themes } from "@kutur-kit/ui/looks";
+import { corners, ground, palette, scale } from "@kutur-kit/ui/tokens";
 
 /**
  * A green accent and a warmer page, in both schemes. Every formula over them follows. Under

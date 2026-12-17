@@ -12,11 +12,11 @@ import { moves, time } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Checkbox.root", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Checkbox.root", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  indicator: Part.make("@kutur-kit/effect-ui/Checkbox.indicator", Part.noFacts, { tokens: themes }),
+  indicator: Part.make("@kutur-kit/ui/Checkbox.indicator", Part.noFacts, { tokens: themes }),
 };
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a

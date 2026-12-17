@@ -1,6 +1,6 @@
 // A style module: the conditions the looks of this package name, each a value. A look keys a
 // branch with one: `{ rest: "none", [focused]: "solid" }`. An app's style modules import them
-// from `@kutur-kit/effect-ui/conds`.
+// from `@kutur-kit/ui/conds`.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 
 /** Where motion is welcome. */

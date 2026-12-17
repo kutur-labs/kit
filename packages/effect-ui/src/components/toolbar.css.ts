@@ -12,9 +12,9 @@ import { parts as inputParts } from "./input.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Toolbar.root", Part.noFacts, { tokens: themes }),
-  group: Part.make("@kutur-kit/effect-ui/Toolbar.group", Part.noFacts, { tokens: themes }),
-  separator: Part.make("@kutur-kit/effect-ui/Toolbar.separator", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Toolbar.root", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/ui/Toolbar.group", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/ui/Toolbar.separator", Part.noFacts, { tokens: themes }),
 };
 
 const orientation = Recipe.literals(["horizontal", "vertical"]);

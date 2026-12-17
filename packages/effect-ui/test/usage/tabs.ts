@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
+import { Tabs, TabsElements } from "@kutur-kit/ui/tabs";
 
 const sections = [
   { value: "overview", label: "Overview", text: "Two deployments today." },

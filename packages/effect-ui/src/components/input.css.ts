@@ -13,15 +13,15 @@ import { parts as buttonParts } from "./button.css.ts";
 export const parts = {
   // The input's shadow holds its focus ring, and its inline padding is the room its adornments
   // leave the text. A caller's `inputStyle` is made for it.
-  input: Part.make("@kutur-kit/effect-ui/Input.input", Part.noFacts, {
+  input: Part.make("@kutur-kit/ui/Input.input", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
   // The box the page lays out, which `Input`'s `style` restyles: the key of the component is its
   // (round contracts1: an override made for the key named after the component went to `style`
   // and was refused, as the frame's key was another).
-  frame: Part.make("@kutur-kit/effect-ui/Input", Part.noFacts, { tokens: themes }),
-  adornment: Part.make("@kutur-kit/effect-ui/Input.adornment", Part.noFacts, { tokens: themes }),
+  frame: Part.make("@kutur-kit/ui/Input", Part.noFacts, { tokens: themes }),
+  adornment: Part.make("@kutur-kit/ui/Input.adornment", Part.noFacts, { tokens: themes }),
 };
 
 /**

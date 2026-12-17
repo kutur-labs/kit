@@ -1,14 +1,14 @@
 // The VirtualList page: ten thousand issues in a card that renders the rows in view, and buttons
 // that jump to one.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   VirtualList,
   VirtualListItem,
   VirtualListList,
   VirtualListViewport,
-} from "@kutur-kit/effect-ui/virtual-list";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/virtual-list";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -66,7 +66,7 @@ export const VirtualListPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/virtual-list",
+        eyebrow: "@kutur-kit/ui/virtual-list",
         title: "VirtualList",
         lead: "The elements of effect/ui/kit's VirtualList, drawn: a card that scrolls and renders only the rows near what it shows, each a control's height over a hairline.",
       }),

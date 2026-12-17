@@ -8,7 +8,7 @@ import {
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
-} from "@kutur-kit/effect-ui/collapsible";
+} from "@kutur-kit/ui/collapsible";
 
 export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: boolean) => Msg) =>
   Collapsible(h, {

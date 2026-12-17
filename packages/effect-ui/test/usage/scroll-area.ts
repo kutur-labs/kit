@@ -1,8 +1,8 @@
 // ScrollArea: a viewport with a thin scrollbar that shows under the pointer. The root takes its
 // size and its edge from the app: an override made for the root's contract.
 
-import type { root } from "@kutur-kit/effect-ui/scroll-area.css";
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
+import type { root } from "@kutur-kit/ui/scroll-area.css";
 import type { Html } from "effect/ui/html";
 import type * as View from "effect/ui/View";
 
@@ -12,7 +12,7 @@ import {
   ScrollAreaRoot,
   ScrollAreaScrollbar,
   ScrollAreaViewport,
-} from "@kutur-kit/effect-ui/scroll-area";
+} from "@kutur-kit/ui/scroll-area";
 
 export const Notes = <Msg, R>(
   h: Html.H<Msg>,

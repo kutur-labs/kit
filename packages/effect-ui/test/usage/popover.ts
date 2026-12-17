@@ -3,14 +3,14 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Popover,
   PopoverArrow,
   PopoverContent,
   PopoverDescription,
   PopoverTitle,
-} from "@kutur-kit/effect-ui/popover";
+} from "@kutur-kit/ui/popover";
 
 export const Share = <Msg>(
   h: Html.H<Msg>,

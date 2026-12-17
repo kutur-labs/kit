@@ -8,7 +8,7 @@ import {
   VirtualListItem,
   VirtualListList,
   VirtualListViewport,
-} from "@kutur-kit/effect-ui/virtual-list";
+} from "@kutur-kit/ui/virtual-list";
 
 export const Issues = <Msg>(h: Html.H<Msg>, count: number) =>
   VirtualList(h, {

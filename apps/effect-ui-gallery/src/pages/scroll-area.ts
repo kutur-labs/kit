@@ -1,8 +1,9 @@
 // The ScrollArea page: release notes in a card that scrolls, a request log that scrolls both ways,
 // and a row of tags that scrolls across.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { text } from "@kutur-kit/ui/looks";
 import {
   ScrollArea,
   ScrollAreaContent,
@@ -10,9 +11,8 @@ import {
   ScrollAreaRoot,
   ScrollAreaScrollbar,
   ScrollAreaViewport,
-} from "@kutur-kit/effect-ui/scroll-area";
-import { Separator } from "@kutur-kit/effect-ui/separator";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/scroll-area";
+import { Separator } from "@kutur-kit/ui/separator";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
@@ -61,7 +61,7 @@ export const ScrollAreaPage = Html.component({
   view: (h) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/scroll-area",
+        eyebrow: "@kutur-kit/ui/scroll-area",
         title: "ScrollArea",
         lead: "The elements of effect/ui/kit's ScrollArea, drawn: a viewport without the browser's scrollbars, and thin round thumbs that show under the pointer and while it scrolls. The keyboard focuses the viewport, its ring inside it.",
       }),

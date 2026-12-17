@@ -9,7 +9,7 @@ import {
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuRoot,
-} from "@kutur-kit/effect-ui/navigation-menu";
+} from "@kutur-kit/ui/navigation-menu";
 
 const pages = [
   { href: "/", label: "Overview" },

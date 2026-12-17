@@ -1,9 +1,9 @@
 // The Meter page: a measure within a known range, as a label and a value over a thin track the
 // indicator fills in a tone, in a card of usage figures.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Meter, MeterContent } from "@kutur-kit/ui/meter";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -44,7 +44,7 @@ export const MeterPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/meter",
+        eyebrow: "@kutur-kit/ui/meter",
         title: "Meter",
         lead: "effect/ui/kit's Meter, drawn: a measure within a known range, such as storage or a quota, as a label and its value over a thin track.",
       }),

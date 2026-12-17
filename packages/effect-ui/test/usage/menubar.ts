@@ -3,9 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Menu, MenuContent, MenuItem } from "@kutur-kit/effect-ui/menu";
-import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
+import { Button } from "@kutur-kit/ui/button";
+import { Menu, MenuContent, MenuItem } from "@kutur-kit/ui/menu";
+import { Menubar, MenubarRoot } from "@kutur-kit/ui/menubar";
 
 const menus = [
   {

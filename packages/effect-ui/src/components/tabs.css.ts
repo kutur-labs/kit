@@ -58,7 +58,7 @@ const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.
 const measured = Facts.tabs.indicator.vars;
 
 export const parts = {
-  list: Part.make("@kutur-kit/effect-ui/Tabs.list", Part.noFacts, {
+  list: Part.make("@kutur-kit/ui/Tabs.list", Part.noFacts, {
     deny: [
       "boxShadow",
       "overflowInline",
@@ -71,7 +71,7 @@ export const parts = {
     tokens: themes,
   }),
   // effect/ui/kit's measures place it: no caller sets where it is.
-  indicator: Part.make("@kutur-kit/effect-ui/Tabs.indicator", Facts.tabs.indicator, {
+  indicator: Part.make("@kutur-kit/ui/Tabs.indicator", Facts.tabs.indicator, {
     deny: [
       "display",
       "position",
@@ -82,12 +82,12 @@ export const parts = {
     ],
     tokens: themes,
   }),
-  panel: Part.make("@kutur-kit/effect-ui/Tabs.panel", Facts.tabs.panel, {
+  panel: Part.make("@kutur-kit/ui/Tabs.panel", Facts.tabs.panel, {
     deny: ["boxShadow"],
     tokens: themes,
   }),
-  root: Part.make("@kutur-kit/effect-ui/Tabs.root", Part.noFacts, { tokens: themes }),
-  tab: Part.make("@kutur-kit/effect-ui/Tabs.tab", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Tabs.root", Part.noFacts, { tokens: themes }),
+  tab: Part.make("@kutur-kit/ui/Tabs.tab", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

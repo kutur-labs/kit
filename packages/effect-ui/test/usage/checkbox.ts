@@ -3,9 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
-import { choice } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/ui/checkbox";
+import { choice } from "@kutur-kit/ui/looks";
 
 export const Terms = <Msg>(
   h: Html.H<Msg>,

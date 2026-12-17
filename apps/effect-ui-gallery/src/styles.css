@@ -5,4 +5,4 @@
 
 /* The two rules a look cannot express. The looks' own rules are a stylesheet of their own,
    which src/document.ts links. */
-@import "@kutur-kit/effect-ui/reset.css";
+@import "@kutur-kit/ui/reset.css";

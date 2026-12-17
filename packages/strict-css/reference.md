@@ -1132,7 +1132,7 @@ The stylesheet's rules are in two cascade layers, `sc` and `so`. The first style
 
 `schemes` says once which color schemes the app draws, and is what the page draws: the stylesheet's root states it, `:where(:root){color-scheme:light}`, in the layer `sc` at no specificity, and the checks of the whole app read those schemes alone. `vite dev` and Vitest state it on the page too, before any module's rules. It is a tuple of distinct schemes, one at least, both in the order `color-scheme` writes them: `["light", "light"]`, `[]` and `["dark", "light"]` are type errors, and fail the config from JavaScript. The command takes it as `--schemes light`, `dark` or `light,dark`.
 
-- **Light alone**: `strictCss({ schemes: ["light"] })`. The page is light on a dark system too, `Css.lightDark` draws its first color, and the build checks that one. The dark half of a color, as `@kutur-kit/effect-ui` ships both, is neither drawn nor checked.
+- **Light alone**: `strictCss({ schemes: ["light"] })`. The page is light on a dark system too, `Css.lightDark` draws its first color, and the build checks that one. The dark half of a color, as `@kutur-kit/ui` ships both, is neither drawn nor checked.
 - **Dark alone**: `strictCss({ schemes: ["dark"] })`, the same of the dark scheme.
 - **Both, following the system**: the default. The root is `color-scheme: light dark`, and the page follows the system's setting.
 - **Both, with the app's own choice**: a recipe of `<html>` whose cases are `Surface.page(ground, { scheme: "light" })` and `{ scheme: "dark" }`, and a case of none (`Look.empty`) for the system's. A look writes no `colorScheme`: a scheme is the page's, or a region's. A class on `<html>` sets its scheme over the root's, whatever the system says, and the build reads each case of the recipe in its scheme.
@@ -1458,7 +1458,7 @@ Each host layer starts a recorder of CSS transitions and animations when it is b
 
 A call's options merge over the host's `defaults`: `root`, `level` and `rules` the call's, `exclude`, `hairline` and `disabled` joined, `settling`, `states`, `inline.sometimes` and `checkedByEye` united. Options are checked before the page is measured: a selector the browser does not parse, a selector where `settling` or `states` takes an attribute name, and a value the types would refuse, given by a cast or from data, fail the run with `InvalidOption`, which names the option. An empty list, `rules: []` or `checkedByEye: { "#a": [] }`, is refused in the types and with `InvalidOption`: it would check nothing.
 
-A library can give its pages' options as a preset, as `@kutur-kit/effect-ui/audit` does, which an app gives the host before its own: `{ defaults: [preset, own] }`.
+A library can give its pages' options as a preset, as `@kutur-kit/ui/audit` does, which an app gives the host before its own: `{ defaults: [preset, own] }`.
 
 Every finding has `at` (the element, as `button#save "Save"`), `pseudo`, `message`, `wcag` and a `reason` with what was measured. `Audit.Finding` is the union as a tagged union of Schema: `findings.filter(Audit.Finding.guards.Target)` keeps one tag, `Audit.Finding.isAnyOf(["Target", "Unmeasured"])` several, and `Audit.Finding.match` takes a case a tag.
 

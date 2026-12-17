@@ -1,6 +1,7 @@
 // Release notes in a ScrollArea, a request log that scrolls both ways, and ten thousand issues in
 // a VirtualList. The render and browser tests mount it.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   ScrollArea,
   ScrollAreaContent,
@@ -8,14 +9,13 @@ import {
   ScrollAreaRoot,
   ScrollAreaScrollbar,
   ScrollAreaViewport,
-} from "@kutur-kit/effect-ui/scroll-area";
+} from "@kutur-kit/ui/scroll-area";
 import {
   VirtualList,
   VirtualListItem,
   VirtualListList,
   VirtualListViewport,
-} from "@kutur-kit/effect-ui/virtual-list";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/virtual-list";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

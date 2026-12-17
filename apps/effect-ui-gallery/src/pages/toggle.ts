@@ -1,9 +1,9 @@
 // The Toggle page: buttons that stay pressed, their looks and states, and one restyled into a
 // pill.
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { Toggle } from "@kutur-kit/effect-ui/toggle";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Icon, type Draws } from "@kutur-kit/ui/icons";
+import { Toggle } from "@kutur-kit/ui/toggle";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -53,7 +53,7 @@ export const TogglePage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/toggle",
+        eyebrow: "@kutur-kit/ui/toggle",
         title: "Toggle",
         lead: "effect/ui/kit's Toggle, drawn: a Button of the same variant, tone and size, which keeps a deeper tint while it is pressed.",
       }),

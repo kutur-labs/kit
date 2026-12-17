@@ -1,6 +1,6 @@
 // The browser's entry: the reset, and the page mounted in the document.
 /// <reference types="vite/client" />
-import "@kutur-kit/effect-ui/reset.css";
+import "@kutur-kit/ui/reset.css";
 import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 

@@ -1,15 +1,15 @@
 // A page with a Popover as `PopoverContent` draws it: an arrow, a title, a description and two
 // buttons, one of which closes it. The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Popover,
   PopoverArrow,
   PopoverContent,
   PopoverDescription,
   PopoverTitle,
-} from "@kutur-kit/effect-ui/popover";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/popover";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

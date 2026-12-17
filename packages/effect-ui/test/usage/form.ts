@@ -3,9 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
 
 export const Invite = <Msg>(
   h: Html.H<Msg>,
