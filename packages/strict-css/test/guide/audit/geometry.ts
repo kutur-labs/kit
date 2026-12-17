@@ -43,6 +43,23 @@ export const checkToolbar = (page: Page) =>
     });
   }).pipe(Effect.provide(Audit.layerPlaywright(page)));
 
+export const checkTabs = (page: Page) =>
+  Effect.gen(function* () {
+    const tabs = Audit.tabs({
+      root: "#settings-tabs",
+      activation: "manual",
+      preserve: ["#page-title"],
+      baseline: true,
+    });
+
+    yield* Audit.checkContainerWidths(
+      "#settings-panel",
+      [280, 320, 480],
+      Audit.checkGroup({ ...tabs, states: "rest" }),
+    );
+    yield* Audit.checkGroup(tabs);
+  }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
 export const checkPreview = (page: Page, hydrate: Effect.Effect<void>) =>
   Audit.checkHydration({ root: "main", items: "iframe, h2" }, hydrate).pipe(
     Effect.provide(Audit.layerPlaywright(page)),

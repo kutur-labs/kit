@@ -1389,6 +1389,23 @@ export const checkToolbar = (page: Page) =>
     });
   }).pipe(Effect.provide(Audit.layerPlaywright(page)));
 
+export const checkTabs = (page: Page) =>
+  Effect.gen(function* () {
+    const tabs = Audit.tabs({
+      root: "#settings-tabs",
+      activation: "manual",
+      preserve: ["#page-title"],
+      baseline: true,
+    });
+
+    yield* Audit.checkContainerWidths(
+      "#settings-panel",
+      [280, 320, 480],
+      Audit.checkGroup({ ...tabs, states: "rest" }),
+    );
+    yield* Audit.checkGroup(tabs);
+  }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
 export const checkPreview = (page: Page, hydrate: Effect.Effect<void>) =>
   Audit.checkHydration({ root: "main", items: "iframe, h2" }, hydrate).pipe(
     Effect.provide(Audit.layerPlaywright(page)),
@@ -1416,12 +1433,28 @@ Use `alignment.radius`, `alignment.inset`, `alignment.gap` and `alignment.innerR
 
 `checkScenarios` runs each case in its own Effect scope. The example's `open` fixture creates a Playwright context with `viewport.width`, `colorScheme` and `hasTouch` from the scenario, sets the document direction and renders the requested content and text scale. Use `Effect.acquireRelease` to close each context. Use an engine that supports touch emulation for coarse pointers. The default covers every pair of settings. Set `coverage: "exhaustive"` for every combination. Inspect `Audit.scenarios(options)` to see the cases. A `ScenarioFailed` includes the case and the original error.
 
-- `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each step must select one enabled group item. Use a stable selector. A click can assert a boolean `aria-pressed`, `aria-selected`, `aria-checked` or `aria-expanded` value. Set `clickOutcome: "toggle"` to require a change in `aria-pressed` or `"select"` to require `aria-selected="true"`. An explicit `expect` takes precedence.
+### Tabs and toggle groups
+
+Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup({ root: "#tools", selection: "multiple" })` to `Audit.checkGroup`. Both use Playwright, default to `states: "all"` and check pixels, scrolling, text collisions and overlap during motion. Scroll the group into view first. Use an isolated page because the audit changes focus and selection.
+
+- Tabs use `[role=tab]` and require exactly one `aria-selected="true"`. Choose `activation: "automatic"` if arrows select the focused tab or `"manual"` if Enter selects it.
+- Toggle groups use `button[aria-pressed]` and activate with Space. Set `selection` to `"single"` for exactly one pressed button, `"optional"` for zero or one, or `"multiple"` for independent buttons. A click on a multiple toggle must leave its peers unchanged.
+- After pointer checks and any explicit sequence, the audit follows the single tab stop with arrow keys. It checks focus, selection, wrapping and reverse navigation. Horizontal arrows follow the document's reading direction at the group. Set `orientation: "vertical"` for up and down arrows. Disabled items are skipped by default. Use `disabledFocus: "include"` for focusable, disabled items.
+- Use `states: "rest"` for a static check at each size. An explicit `sequence` still runs. `checkContainerWidths` sets the selected HTML element's border-box width without resizing the viewport. It reports when layout constraints prevent a requested width and restores the inline properties even on failure.
+
+### Group options
+
+- `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each step must select one enabled group item. Use a stable selector. A click can assert a boolean `aria-pressed`, `aria-selected`, `aria-checked` or `aria-expanded` value. Set `clickOutcome: "toggle"` to require a change in `aria-pressed`, `"press"` to require `aria-pressed="true"` or `"select"` to require `aria-selected="true"`. An explicit `expect` takes precedence.
 - `checkGroup` checks that items fit the group and the group fits its parent box. It also checks clipping ancestors and the viewport. It checks DOM and tab order against the visual order, including RTL rows, and tests which element receives pointer hits across the rounded controls. For intentional exceptions set `containment`, `visualOrder` or `hitOwnership` to `false`. Each check is opt-in for `geometry`.
 - `sizing: "uniform"` checks cross-axis size and inset, so a row can still have different label widths. `clearGap: true` requires pixel mode and reports paint from either neighbour in the gap. Leave it off for a deliberate shadow.
-- `distinct` compares the computed paint of peers with opposite ARIA states, including generated marks. Use `indicator` to identify a separate visible selection marker centred over the selected item. This checks for identical styling. It cannot judge whether a small difference is perceptible.
+- `distinct` compares the computed paint of peers with opposite ARIA states, including generated marks. When a separate marker provides the selection style, set `indicator` to its selector. The audit checks that a matching marker is centred over the selected item and hiding it changes pixels inside that item. If forced colours hide the marker, the controls still need distinct selection styles.
+- For controls distinguished by solid fills, set `paint: "pixels"` and choose a minimum `stateContrast` ratio from 1 to 21. The audit samples the most common interior colour of enabled peers with opposite states and compares each hover with its starting fill. This ratio cannot judge gradients, icons or text contrast.
+- `focusObscured` defaults to true in `checkGroup`. It checks clipping and blocked pointer hits on focused controls. Pixel mode also catches a fully covered control behind an overlay that passes pointer events through.
+- `textCollision: true` checks intersections between text rectangles and other text or icons. For rows, `baseline: true` estimates first-line baselines from font metrics. Use `tolerance` for fractional differences.
 - `checkWidths` runs a check at each listed width and restores the viewport even on failure. `Audit.breakpoints()` returns widths around px, em and rem viewport queries in readable stylesheets. It skips inaccessible cross-origin sheets and assumes a 16px initial font size unless you pass another value. `checkContent` replaces leaf text temporarily, scales the target font and checks for collapsed boxes and overflow. It restores the original child nodes and inline styles. Use Playwright for viewport resizing and breakpoint discovery.
 - `checkStability` tracks original boxes on each animation frame, including offscreen changes and movement after input. It measures document coordinates for ordinary elements and viewport coordinates for fixed elements. Without `items` it watches the root and all visible descendants. Use stable wrappers for replaced content.
+- `preserve: ["#title", "#footer"]` watches the position and size of each named element during actions. Each selector must match one visible element in the document. Set `scroll: true` to report changes to scroll offsets on the watched elements and their ancestors. Leave it off when scrolling is intentional.
+- `transientOverlap: true` samples boxes, outlines and outer shadow bounds on animation frames during actions. It waits for finite animations in the group. The bounds estimate can include transparent areas. Pixel comparisons run at settled states only.
 - Start `checkHydration` on server markup before releasing scripts. Wait for the app's ready signal inside the supplied Effect. The check waits for fonts, measures movement and compares visible item counts. A navigation ends the measurement.
 - `paint: "bounds"` estimates the reach of outlines and outer shadows. `paint: "pixels"` compares screenshots with each item temporarily transparent. It can catch pseudo-elements painting into a neighbour. Scroll the whole group into view first. Keep other content still. The check samples inside rounded boxes and ignores channel differences of two levels or less.
 - `checkGroup` includes an annotated viewport PNG as a data URL in `GeometryFailed.screenshot` when it finds a problem. Set `report: false` to omit the image. Other geometry checks opt in with `report: true`. Images can include sensitive page content. A movement report shows the final view and the largest measured change.

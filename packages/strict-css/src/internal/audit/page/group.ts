@@ -1,9 +1,10 @@
 import type { GeometryFinding, GeometryOptions } from "../geometry.ts";
 
 import { ancestry, located } from "./dom.ts";
+import { labels } from "./labels.ts";
 import { cornersOf, isInsideRounded } from "./pixels.ts";
 
-type Report = (
+export type Report = (
   tag: GeometryFinding["_tag"],
   at: string,
   property: string,
@@ -74,8 +75,8 @@ const checkAncestor = (
 
 export const disabled = ":disabled,[aria-disabled=true],[inert]";
 
-// Scan CSS pixels across the whole control. Leave a half-pixel margin at curved edges,
-// where engines round a hit-test coordinate differently.
+// A fractional query can hit the next CSS pixel in Chromium and WebKit. Confirm
+// at the integer coordinate before blaming a neighbour that only touches the edge.
 const stolen = (node: Element) => {
   const box = node.getBoundingClientRect();
   const corners = cornersOf(node, box.width, box.height);
@@ -96,6 +97,7 @@ const stolen = (node: Element) => {
       if (
         owner &&
         !node.contains(owner) &&
+        !node.contains(document.elementFromPoint(x, y)) &&
         [x + 0.01, x + 0.99].every((px) =>
           [y + 0.01, y + 0.99].every((py) => isInsideRounded(box, corners, px, py)),
         )
@@ -171,8 +173,8 @@ const checkOrder = (
   }
 };
 
-const indicated = (root: Element, node: Element, marker: string) =>
-  [...root.querySelectorAll(marker)].some((part) => {
+export const indicators = (root: Element, node: Element, marker: string) =>
+  [...root.querySelectorAll(marker)].filter((part) => {
     const box = part.getBoundingClientRect();
     const target = node.getBoundingClientRect();
     const x = box.left + box.width / 2;
@@ -189,6 +191,26 @@ const indicated = (root: Element, node: Element, marker: string) =>
     );
   });
 
+const selectionIntegrity = (
+  root: Element,
+  items: readonly Element[],
+  options: GeometryOptions,
+  attribute: string,
+  report: Report,
+) => {
+  if (options.selection) {
+    const selected = items.filter((node) => node.getAttribute(attribute) === "true").length;
+
+    for (const node of items) {
+      if (!["true", "false"].includes(node.getAttribute(attribute) ?? ""))
+        report("SelectionIntegrity", located(node), attribute + " boolean", 1, 0);
+    }
+
+    if (options.selection === "single" || (options.selection === "optional" && selected > 1))
+      report("SelectionIntegrity", located(root), attribute + " selected count", 1, selected);
+  }
+};
+
 const distinct = (
   root: Element,
   items: readonly Element[],
@@ -199,13 +221,16 @@ const distinct = (
 
   if (!attribute) return;
 
+  selectionIntegrity(root, items, options, attribute, report);
+
   const unselected = new Map<string, Element>();
   const enabled = items.filter((node) => !node.closest(disabled));
 
   for (const node of enabled) {
     const value = node.getAttribute(attribute);
 
-    if (value === null) throw new Error(located(node) + " lacks " + attribute);
+    if (value === null && !options.selection)
+      throw new Error(located(node) + " lacks " + attribute);
 
     if (value === "false") unselected.set(paintKey(node), node);
   }
@@ -216,7 +241,7 @@ const distinct = (
 
     if (!twin) continue;
 
-    if (options.indicator && indicated(root, node, options.indicator)) continue;
+    if (options.indicator && indicators(root, node, options.indicator).length) continue;
     report(
       "StateDistinctness",
       located(node) + " / " + located(twin),
@@ -224,6 +249,32 @@ const distinct = (
       1,
       0,
     );
+  }
+};
+
+const checkTarget = (root: Element, node: Element, options: GeometryOptions, report: Report) => {
+  const focused = options.focusObscured && node.matches(":focus-within");
+
+  if (focused) {
+    containment(root, node, (_, at, property, expected, actual) =>
+      report("FocusObscured", at, property, expected, actual),
+    );
+
+    if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      report("FocusObscured", located(node), "visible focus", 1, 0);
+  }
+
+  if (options.hitOwnership || focused) {
+    const hit = stolen(node);
+
+    if (hit)
+      report(
+        focused ? "FocusObscured" : "HitOwnership",
+        located(node),
+        "point (" + hit.x + ", " + hit.y + ") reaches " + located(hit.owner),
+        1,
+        0,
+      );
   }
 };
 
@@ -238,24 +289,15 @@ export const groupChecks = (
 
   if (options.visualOrder) checkOrder(root, items, visual, options, report);
 
-  if (options.distinct) distinct(root, items, options, report);
+  if (options.distinct || options.selection) distinct(root, items, options, report);
+
+  if (options.textCollision || options.baseline) labels(items, options, report);
 
   for (const node of items) {
     if (options.containment) containment(root, node, report);
 
     if (node.closest(disabled)) continue;
 
-    if (options.hitOwnership) {
-      const hit = stolen(node);
-
-      if (hit)
-        report(
-          "HitOwnership",
-          located(node),
-          "point (" + hit.x + ", " + hit.y + ") reaches " + located(hit.owner),
-          1,
-          0,
-        );
-    }
+    checkTarget(root, node, options, report);
   }
 };

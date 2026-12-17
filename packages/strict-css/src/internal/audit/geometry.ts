@@ -6,7 +6,13 @@ const distance = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0
 
 const selector = Schema.NonEmptyString;
 
+const exception = Schema.Struct({ selector, because: Schema.NonEmptyString });
+
 const scope = {
+  scroll: Schema.optional(Schema.Boolean),
+  preserve: Schema.optional(Schema.NonEmptyArray(selector)),
+  transientOverlap: Schema.optional(Schema.Boolean),
+  allowOverlap: Schema.optional(exception),
   root: selector,
   items: Schema.optional(selector),
   tolerance: Schema.optional(distance),
@@ -40,7 +46,13 @@ const group = {
   paint: Schema.optional(Schema.Literals(["bounds", "pixels"])),
   concentric: Schema.optional(Schema.Boolean),
   inset: Schema.optional(distance),
-  allowOverlap: Schema.optional(Schema.Struct({ selector, because: Schema.NonEmptyString })),
+  selection: Schema.optional(Schema.Literals(["single", "optional", "multiple"])),
+  focusObscured: Schema.optional(Schema.Boolean),
+  textCollision: Schema.optional(Schema.Boolean),
+  baseline: Schema.optional(Schema.Boolean),
+  stateContrast: Schema.optional(
+    Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 21 }))),
+  ),
 };
 
 const row = Schema.Struct({
@@ -58,7 +70,9 @@ export const GroupContract = Schema.Struct({
   concentric: Schema.optional(Schema.Never),
   corners: Schema.optional(Schema.Literal("concentric")),
   states: Schema.optional(Schema.Literals(["rest", "all"])),
-  clickOutcome: Schema.optional(Schema.Literals(["toggle", "select"])),
+  keyboard: Schema.optional(Schema.Literals(["automatic", "manual", "toggle"])),
+  disabledFocus: Schema.optional(Schema.Literals(["skip", "include"])),
+  clickOutcome: Schema.optional(Schema.Literals(["toggle", "select", "press"])),
   sequence: Schema.optional(
     Schema.NonEmptyArray(
       Schema.Union([
@@ -96,10 +110,21 @@ const Watch = Schema.Struct(scope);
 
 export type StabilityOptions = typeof Watch.Type;
 
-const State = Schema.Literals(["rest", "hover", "focus", "press", "click", "hydrate"]);
+const State = Schema.Literals(["rest", "hover", "focus", "press", "click", "hydrate", "keyboard"]);
 
 export const Issue = Schema.Struct({
   _tag: Schema.Literals([
+    "SelectionIntegrity",
+    "IndicatorVisibility",
+    "KeyboardNavigation",
+    "ScrollStability",
+    "SurroundingStability",
+    "FocusObscured",
+    "TextCollision",
+    "TransientOverlap",
+    "BaselineAlignment",
+    "StateContrast",
+    "ContainerResize",
     "Containment",
     "HitOwnership",
     "StateDistinctness",
@@ -127,7 +152,34 @@ export type GeometryFinding = typeof Issue.Type;
 
 export const prefix = "geometry:";
 
+const keys = Schema.Struct({
+  rtl: Schema.Boolean,
+  members: Schema.Array(
+    Schema.Struct({
+      selector,
+      disabled: Schema.Boolean,
+      focused: Schema.Boolean,
+      tabIndex: Schema.Int,
+      selected: Schema.Boolean,
+    }),
+  ),
+});
+
+const keyboard = Schema.Struct({ op: Schema.Literal("keys"), options: Watch, attribute });
+
+const resize = Schema.Struct({
+  op: Schema.Literal("resize"),
+  id: selector,
+  root: selector,
+  width: Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0))),
+});
+
+const restore = Schema.Struct({ op: Schema.Literal("restore"), id: selector });
+
 type Request =
+  | typeof keyboard.Type
+  | typeof resize.Type
+  | typeof restore.Type
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
   | {
@@ -140,6 +192,7 @@ type Request =
     }
   | {
       readonly op: "start";
+      readonly contrast?: number | undefined;
       readonly options: StabilityOptions;
       readonly id: string;
       readonly state: GeometryFinding["state"];
@@ -148,6 +201,9 @@ type Request =
 
 export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
   Schema.Union([
+    keyboard,
+    resize,
+    restore,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),
     Schema.Struct({
@@ -156,7 +212,13 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
       options: Group,
       state: State,
     }),
-    Schema.Struct({ op: Schema.Literal("start"), options: Watch, state: State, id: Schema.String }),
+    Schema.Struct({
+      op: Schema.Literal("start"),
+      contrast: Schema.optional(Schema.Finite),
+      options: Watch,
+      state: State,
+      id: Schema.String,
+    }),
     Schema.Struct({ op: Schema.Literals(["finish", "cancel"]), id: Schema.String }),
   ]),
 );
@@ -165,6 +227,7 @@ export const Reply: Schema.Codec<
   {
     readonly issues: ReadonlyArray<GeometryFinding>;
     readonly targets: ReadonlyArray<string>;
+    readonly keys?: typeof keys.Type | undefined;
     readonly content?: ReadonlyArray<string> | undefined;
     readonly screenshot?: string | undefined;
     readonly error: string | null;
@@ -174,6 +237,7 @@ export const Reply: Schema.Codec<
   Schema.Struct({
     issues: Schema.Array(Issue),
     targets: Schema.Array(Schema.String),
+    keys: Schema.optional(keys),
     content: Schema.optional(Schema.Array(Schema.String)),
     screenshot: Schema.optional(Schema.String),
     error: Schema.NullOr(Schema.String),

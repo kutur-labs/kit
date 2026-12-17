@@ -10,10 +10,12 @@ import {
   type StabilityOptions,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
-import { located, nextFrame, selectorOf } from "./dom.ts";
+import { ancestry, located, nextFrame, selectorOf } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
+import { resize } from "./resize.ts";
+import { hoverContrast } from "./state-paint.ts";
 
 type State = GeometryFinding["state"];
 
@@ -97,10 +99,18 @@ const overlap = (a: Bounds, b: Bounds) =>
   );
 
 const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
+  if (options.baseline && options.axis !== "row")
+    throw new Error("Baseline alignment requires a row");
+
+  if (options.stateContrast && options.paint !== "pixels")
+    throw new Error("stateContrast requires pixels");
+
   if (options.clearGap && (options.paint !== "pixels" || items.length < 2))
     throw new Error("clearGap requires pixels and two visible items");
 
-  if (options.indicator && !options.distinct) throw new Error("indicator requires distinct");
+  if ((options.selection || options.indicator) && !options.distinct)
+    throw new Error("Selection and indicator checks require distinct");
+
   const exception = options.allowOverlap?.selector;
 
   if (items.length > 1 && !options.axis && (options.concentric || options.inset !== undefined))
@@ -130,7 +140,13 @@ const measure = (options: GeometryOptions, state: State) => {
   validate(options, items);
 
   const check = (_tag: Issue, at: string, property: string, expected: number, actual: number) => {
-    const limit = ["HitOwnership", "StateDistinctness", "VisualOrder"].includes(_tag)
+    const limit = [
+      "HitOwnership",
+      "StateDistinctness",
+      "VisualOrder",
+      "FocusObscured",
+      "SelectionIntegrity",
+    ].includes(_tag)
       ? 0
       : tolerance;
 
@@ -292,36 +308,104 @@ const position = (node: Element) => {
   };
 };
 
-const watch = (options: StabilityOptions, state: State) => {
-  const { items } = select(options);
+const surrounding = (selectors: StabilityOptions["preserve"]) =>
+  (selectors ?? []).map((selector) => {
+    const nodes = document.querySelectorAll(selector);
+    const node = nodes[0];
+
+    if (!node || nodes.length !== 1 || !node.getClientRects().length)
+      throw new Error("Expected one visible anchor for " + selector);
+
+    return node;
+  });
+
+const watch = (
+  options: StabilityOptions,
+  state: State,
+  compare?: Awaited<ReturnType<typeof hoverContrast>>,
+) => {
+  const { items, root } = select(options);
   const kind = state === "hydrate" ? "Hydration" : "StateGeometry";
-  const baseline = items.map((node) => ({ node, at: located(node), before: position(node) }));
+  const anchors = surrounding(options.preserve);
+
+  const baseline = [...items, ...anchors].map((node) => ({
+    node,
+    at: located(node),
+    before: position(node),
+  }));
+
+  const scrollers = options.scroll
+    ? [...new Set([root, ...items, ...anchors].flatMap(ancestry))].map((node) => ({
+        node,
+        left: node.scrollLeft,
+        top: node.scrollTop,
+        at: located(node),
+      }))
+    : [];
+
   const found = new Map<string, GeometryFinding>();
   let frame = 0;
+
+  const add = (
+    _tag: Issue,
+    key: string,
+    at: string,
+    property: string,
+    expected: number,
+    actual: number,
+  ) => {
+    const old = found.get(key);
+    const delta = Math.abs(actual - expected);
+
+    if (delta > (options.tolerance ?? 0) && (!old || delta > Math.abs(old.actual - expected)))
+      found.set(key, { _tag, at, property, expected, actual, state });
+  };
+
+  const sampleOverlap = () => {
+    const exception = options.allowOverlap?.selector;
+    const visible = items.filter((node) => !exception || !node.matches(exception));
+
+    const boxes = visible.map((node) => ({
+      node,
+      box: node.getBoundingClientRect(),
+      ink: paint(node),
+    }));
+
+    for (const [i, item] of boxes.entries()) {
+      for (const [j, peer] of boxes.entries()) {
+        if (item.node.contains(peer.node) || peer.node.contains(item.node)) continue;
+        const depth = overlap(item.ink, peer.box);
+
+        if (depth > 0)
+          add(
+            "TransientOverlap",
+            "ink" + i + "/" + j,
+            located(item.node) + " / " + located(peer.node),
+            "paint intersection",
+            0,
+            depth,
+          );
+      }
+    }
+  };
 
   const sample = () => {
     for (const [i, { node, at, before }] of baseline.entries()) {
       const after = position(node);
 
-      for (const property of ["x", "y", "width", "height"] as const) {
-        const expected = before[property];
-        const actual = after[property];
-        const key = i + property;
-        const old = found.get(key);
-        const delta = Math.abs(actual - expected);
+      const tag =
+        i >= items.length ? "SurroundingStability" : state === "rest" ? "Stability" : kind;
 
-        if (delta > (options.tolerance ?? 0) && (!old || delta > Math.abs(old.actual - expected))) {
-          found.set(key, {
-            _tag: state === "rest" ? "Stability" : kind,
-            at,
-            property,
-            expected,
-            actual,
-            state,
-          });
-        }
-      }
+      for (const property of ["x", "y", "width", "height"] as const)
+        add(tag, i + property, at, property, before[property], after[property]);
     }
+
+    for (const [i, { node, left, top, at }] of scrollers.entries()) {
+      add("ScrollStability", i + "scrollX", at, "scrollLeft", left, node.scrollLeft);
+      add("ScrollStability", i + "scrollY", at, "scrollTop", top, node.scrollTop);
+    }
+
+    if (options.transientOverlap) sampleOverlap();
   };
 
   const tick = () => {
@@ -337,6 +421,8 @@ const watch = (options: StabilityOptions, state: State) => {
     cancel();
     sample();
     const issues = [...found.values()];
+
+    if (compare) await compare(issues);
 
     if (state === "hydrate") {
       const current = select(options).items;
@@ -362,7 +448,7 @@ const watch = (options: StabilityOptions, state: State) => {
       height: document.documentElement.clientHeight,
     };
 
-    const screenshot = await annotate(await capture(rect), rect, items, issues[0]);
+    const screenshot = await annotate(await capture(rect), rect, [...items, ...anchors], issues[0]);
 
     return { issues, screenshot };
   };
@@ -429,7 +515,7 @@ const measured = async (command: Measurement, capture: Capture) => {
   checkOutcome(command, result);
 
   const screenshot =
-    options.paint === "pixels" || (options.report && result.issues.length)
+    options.paint === "pixels" || options.indicator || (options.report && result.issues.length)
       ? await inspectPaint(options, state, select(options).items, result.issues, capture)
       : undefined;
 
@@ -442,6 +528,7 @@ const measured = async (command: Measurement, capture: Capture) => {
 
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
+  const containers = new Map<string, ReturnType<typeof resize>>();
 
   const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
     const command = yield* Schema.decodeEffect(Command)(input);
@@ -462,12 +549,50 @@ export const geometryTools = () => {
           error: null,
         });
 
+      if (command.op === "resize") {
+        const container = containers.get(command.id) ?? resize(command.root);
+        containers.set(command.id, container);
+
+        return encode({ issues: await container.set(command.width), targets: [], error: null });
+      }
+
+      if (command.op === "restore") {
+        containers.get(command.id)?.restore();
+        containers.delete(command.id);
+
+        return encode({ issues: [], targets: [], error: null });
+      }
+
+      if (command.op === "keys") {
+        const { root, items } = select(command.options);
+
+        const members = items.map((node) => ({
+          selector: selectorOf(node),
+          disabled: Boolean(node.closest(disabled)),
+          focused: node === document.activeElement,
+          tabIndex:
+            node instanceof HTMLElement && !node.closest(":disabled,[inert]") ? node.tabIndex : -1,
+          selected: node.getAttribute(command.attribute) === "true",
+        }));
+
+        return encode({
+          issues: [],
+          targets: [],
+          keys: { rtl: getComputedStyle(root).direction === "rtl", members },
+          error: null,
+        });
+      }
+
       if (command.op === "target") return interactionTarget(command);
 
       if (command.op === "measure") return measured(command, capture);
 
       if (command.op === "start") {
-        active.set(command.id, watch(command.options, command.state));
+        const compare = command.contrast
+          ? await hoverContrast(select(command.options).items, command.contrast, capture)
+          : undefined;
+
+        active.set(command.id, watch(command.options, command.state, compare));
 
         return encode({ issues: [], targets: [], error: null });
       }
@@ -502,6 +627,9 @@ export const geometryTools = () => {
     clear: () => {
       for (const stop of active.values()) stop.cancel();
       active.clear();
+
+      for (const container of containers.values()) container.restore();
+      containers.clear();
     },
   };
 };

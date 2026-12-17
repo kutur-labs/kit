@@ -248,6 +248,8 @@ it.effect("separates the hovered and selected segments in the ToggleGroup exampl
       ...toggleGroup,
       root: "#demo [role=group]",
       inset: 4,
+      preserve: ["#example", "#demo"],
+      baseline: true,
       sequence: [
         { click: "button:nth-of-type(2)", expect: { "aria-pressed": true } },
         { hover: "button:first-of-type" },
@@ -266,8 +268,23 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
     yield* Audit.checkGroup({
       ...segmentedTabs,
       root: "#demo [role=tablist]",
+      preserve: ["#example", "#demo"],
+      baseline: true,
       sequence: [{ click: "[role=tab]:nth-of-type(2)", expect: { "aria-selected": true } }],
     }).pipe(Effect.provide(host));
+  }),
+);
+
+it.effect("checks the selected tab when forced colors replace the sliding marker", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(
+      Audit.variation("forced-colors-light"),
+      "/examples/?page=tabs",
+    );
+
+    const root = "#demo [role=tablist]";
+    yield* Effect.promise(() => page.locator(root).waitFor());
+    yield* Audit.checkGroup({ ...segmentedTabs, root, states: "rest" }).pipe(Effect.provide(host));
   }),
 );
 
@@ -297,6 +314,11 @@ it.effect("keeps ToggleGroup labels visible at intermediate widths and text size
         states: "rest",
         paint: "bounds",
       }),
+    ).pipe(Effect.provide(host));
+    yield* Audit.checkContainerWidths(
+      "#demo",
+      [280, 320, 480],
+      Audit.checkGroup({ ...toggleGroup, root, states: "rest", paint: "bounds" }),
     ).pipe(Effect.provide(host));
     yield* Audit.checkWidths(
       [320, 375, 768],

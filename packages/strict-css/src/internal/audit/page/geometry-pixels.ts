@@ -2,6 +2,7 @@ import * as Predicate from "effect/Predicate";
 
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { located, selectorOf } from "./dom.ts";
+import { indicators as markersFor } from "./group.ts";
 import {
   type Box,
   type Capture,
@@ -11,6 +12,7 @@ import {
   type Image,
   type Rect,
 } from "./pixels.ts";
+import { compareSelection } from "./state-paint.ts";
 
 const changed = (before: Image, after: Image, box: Box, node?: Element) => {
   const corners = node ? cornersOf(node, box.right - box.left, box.bottom - box.top) : undefined;
@@ -118,6 +120,55 @@ const collectOverlap = (
   }
 };
 
+const compareIndicator = async (
+  options: GeometryOptions,
+  state: GeometryFinding["state"],
+  items: readonly Element[],
+  issues: GeometryFinding[],
+  capture: Capture,
+  rect: Rect,
+  before: Image,
+) => {
+  const { indicator, distinct } = options;
+  const root = document.querySelector(options.root);
+
+  if (!root || !indicator || !distinct || !root.querySelector(indicator)) return;
+
+  // Forced colours can replace a sliding marker with the system highlight on the tab.
+  // The selected and unselected controls must still pass the distinct paint check.
+  if (
+    matchMedia("(forced-colors: active)").matches &&
+    [...root.querySelectorAll(indicator)].every(
+      (marker) => !marker.checkVisibility({ visibilityProperty: true }),
+    )
+  )
+    return;
+  const _tag = "IndicatorVisibility";
+
+  for (const item of items) {
+    if (item.getAttribute(distinct) !== "true") continue;
+    let visible = false;
+
+    for (const mark of markersFor(root, item, indicator)) {
+      const hidden = await without(mark, capture, rect);
+
+      if (changed(before, hidden, item.getBoundingClientRect(), item) > 0) visible = true;
+    }
+
+    if (!visible)
+      issues.push(
+        Issue.make({
+          _tag,
+          at: located(item),
+          property: "visible selection indicator",
+          expected: 1,
+          actual: 0,
+          state,
+        }),
+      );
+  }
+};
+
 const comparePaint = async (
   options: GeometryOptions,
   state: GeometryFinding["state"],
@@ -134,8 +185,14 @@ const comparePaint = async (
 
   const png = await capture(rect);
 
-  if (options.paint === "pixels") {
-    const before = await decode(png, rect);
+  const before =
+    options.indicator || options.paint === "pixels" ? await decode(png, rect) : undefined;
+
+  if (before && options.indicator)
+    await compareIndicator(options, state, items, issues, capture, rect, before);
+
+  if (before && options.paint === "pixels") {
+    compareSelection(before, items, options, state, issues);
     const exception = options.allowOverlap?.selector;
     const checked = items.filter((item) => !exception || !item.matches(exception));
 
@@ -199,6 +256,25 @@ const comparePaint = async (
       }
 
       const hidden = await without(item, capture, rect);
+
+      if (
+        options.focusObscured &&
+        item.matches(":focus-within") &&
+        !changed(before, hidden, box, item)
+      ) {
+        const _tag = "FocusObscured";
+
+        issues.push(
+          Issue.make({
+            _tag,
+            at: located(item),
+            property: "visible focused pixels",
+            expected: 1,
+            actual: 0,
+            state,
+          }),
+        );
+      }
 
       if (options.clearGap) collectGap(item, hidden);
       collectOverlap(

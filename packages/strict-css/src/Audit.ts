@@ -805,9 +805,12 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
 
 export type { GeometryFinding, StabilityOptions } from "./internal/audit/geometry.ts";
 
-type PaintOptions = ({ readonly clearGap?: false | undefined } | { readonly paint: "pixels" }) &
+type PaintOptions = (
+  | { readonly clearGap?: false | undefined; readonly stateContrast?: undefined }
+  | { readonly paint: "pixels" }
+) &
   (
-    | { readonly indicator?: undefined }
+    | { readonly indicator?: undefined; readonly selection?: undefined }
     | { readonly distinct: NonNullable<MeasuredGeometry["distinct"]> }
   );
 
@@ -856,9 +859,17 @@ export class GeometryFailed extends Schema.TaggedError<
   findings: Schema.Array(Issue),
   screenshot: Schema.optional(Schema.String),
   viewportWidth: Schema.optional(Schema.Finite),
+  containerWidth: Schema.optional(Schema.Finite),
+  container: Schema.optional(Schema.String),
 }) {
   override get message() {
-    const prefix = this.viewportWidth === undefined ? "" : `At ${this.viewportWidth}px: `;
+    const viewport = this.viewportWidth === undefined ? "" : `At ${this.viewportWidth}px: `;
+
+    const prefix =
+      viewport +
+      (this.containerWidth === undefined
+        ? ""
+        : `At ${this.container} width ${this.containerWidth}px: `);
 
     return (
       prefix +
@@ -870,8 +881,23 @@ export class GeometryFailed extends Schema.TaggedError<
             return `InteractionOutcome (click) ${issue.at}: expected ${issue.property}=${Boolean(issue.expected)}, measured ${actual}`;
           }
 
+          if (
+            Predicate.isTagged(issue, "SurroundingStability") ||
+            Predicate.isTagged(issue, "ScrollStability")
+          )
+            return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} moved ${Math.abs(issue.actual - issue.expected)}px from ${issue.expected}px to ${issue.actual}px`;
+
           const unit =
-            ["VisualOrder", "StateDistinctness", "HitOwnership"].includes(issue._tag) ||
+            [
+              "VisualOrder",
+              "StateDistinctness",
+              "HitOwnership",
+              "KeyboardNavigation",
+              "StateContrast",
+              "SelectionIntegrity",
+              "IndicatorVisibility",
+              "FocusObscured",
+            ].includes(issue._tag) ||
             issue.property === "item count" ||
             issue.property === "changed pixels"
               ? ""
@@ -900,12 +926,13 @@ const record = <A, E, R>(
   options: StabilityOptions,
   state: State,
   during: Effect.Effect<A, E, R>,
+  contrast?: number,
 ): Effect.Effect<typeof Reply.Type, AuditError | E, Host | R> =>
   Effect.suspend(() => {
     const id = String(++recording);
 
     return Effect.acquireUseRelease(
-      requestGeometry({ op: "start", options, state, id }),
+      requestGeometry({ op: "start", options, state, id, contrast }),
       () => during.pipe(Effect.andThen(requestGeometry({ op: "finish", id }))),
       () => requestGeometry({ op: "cancel", id }).pipe(Effect.ignore),
     );
@@ -927,6 +954,7 @@ export const checkStability = <A, E, R>(
 export interface InteractionPage {
   readonly locator: (selector: string) => {
     readonly click?: () => Promise<void>;
+    readonly press?: (key: string) => Promise<void>;
     readonly hover: () => Promise<void>;
     readonly focus: () => Promise<void>;
     readonly blur: () => Promise<void>;
@@ -955,6 +983,46 @@ const transitions = async (node: Element) => {
 
   await Promise.allSettled(running.map((animation) => animation.finished));
 };
+
+const watchOptions = ({
+  root,
+  items,
+  tolerance,
+  exclude,
+  report,
+  preserve,
+  scroll,
+  transientOverlap,
+  allowOverlap,
+}: StabilityOptions): StabilityOptions => ({
+  root,
+  items,
+  tolerance,
+  exclude,
+  report,
+  preserve,
+  scroll,
+  transientOverlap,
+  allowOverlap,
+});
+
+// This function runs in the document. Ignore infinite animations such as spinners.
+const motion = async (node: Element) => {
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+  const active = node
+    .getAnimations({ subtree: true })
+    .filter(
+      (animation) =>
+        animation.playState === "running" &&
+        Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+
+  await Promise.allSettled(active.map((animation) => animation.finished));
+};
+
+const settleGroup = (page: InteractionPage, options: GeometryOptions) =>
+  page.locator(options.root).evaluate(options.transientOverlap ? motion : transitions);
 
 /** Drives real pointer and focus states on an isolated Playwright test page. */
 const visitStates = (
@@ -996,7 +1064,7 @@ const visitStates = (
             if (state === "press") await page.mouse.down();
           }
 
-          await item.evaluate(transitions);
+          await settleGroup(page, options);
 
           const reached = await item.evaluate(
             { focus: hasFocus, hover: hovered, press: pressed }[state],
@@ -1021,15 +1089,10 @@ const visitStates = (
             : reset;
 
         const changes = yield* record(
-          {
-            root: options.root,
-            items: options.items,
-            tolerance: options.tolerance,
-            exclude: options.exclude,
-            report: options.report,
-          },
+          watchOptions(options),
           state,
           action.pipe(Effect.andThen(measure)),
+          state === "hover" ? options.stateContrast : undefined,
         ).pipe(Effect.ensuring(cleanup.pipe(Effect.ignore)));
 
         findings.push(...changes.issues);
@@ -1119,6 +1182,8 @@ export const checkWidths = <A, E, R>(
                   findings: error.findings,
                   screenshot: error.screenshot,
                   viewportWidth: width,
+                  containerWidth: error.containerWidth,
+                  container: error.container,
                 })
               : error,
           ),
@@ -1127,13 +1192,108 @@ export const checkWidths = <A, E, R>(
     ).pipe(Effect.ensuring(change(viewport.size.width).pipe(Effect.orDie)));
   });
 
+/** Resize one HTML container in CSS pixels. Restore its styles on every exit. */
+export const checkContainerWidths = <A, E, R>(
+  root: string,
+  widths: readonly [number, ...number[]],
+  check: Effect.Effect<A, E, R>,
+) =>
+  Effect.suspend(() => {
+    if (!widths.length || !widths.every((width) => Number.isFinite(width) && width > 0))
+      return Effect.fail(invalidGeometry("Expected positive container widths"));
+    const id = String(++recording);
+
+    return Effect.forEach(
+      widths,
+      (width) =>
+        requestGeometry({ op: "resize", root, width, id }).pipe(
+          Effect.flatMap(assertGeometry),
+          Effect.andThen(check),
+          Effect.mapError((error) =>
+            error instanceof GeometryFailed
+              ? new GeometryFailed({
+                  findings: error.findings,
+                  screenshot: error.screenshot,
+                  viewportWidth: error.viewportWidth,
+                  container: root,
+                  containerWidth: width,
+                })
+              : error,
+          ),
+        ),
+      { discard: true },
+    ).pipe(Effect.ensuring(requestGeometry({ op: "restore", id }).pipe(Effect.orDie)));
+  });
+
 /** Start on server markup before releasing scripts. Wait for the application's ready signal inside hydrate. */
 export const checkHydration = <A, E, R>(
   options: StabilityOptions,
   hydrate: Effect.Effect<A, E, R>,
 ) => record(options, "hydrate", hydrate).pipe(Effect.flatMap(assertGeometry));
 
-export type GroupOptions = Omit<typeof GroupContract.Type, "concentric"> & PaintOptions;
+type GroupFields = Omit<typeof GroupContract.Type, "concentric">;
+
+export type GroupOptions = GroupFields & PaintOptions;
+
+type ComponentOptions = Omit<
+  GroupFields,
+  "items" | "axis" | "distinct" | "clickOutcome" | "keyboard" | "selection"
+> & {
+  readonly orientation?: "horizontal" | "vertical";
+  readonly items?: string;
+} & (
+    | { readonly paint: "pixels" }
+    | { readonly clearGap?: false; readonly stateContrast?: undefined }
+  );
+
+export type TabsOptions = ComponentOptions & {
+  readonly selection?: "single";
+  readonly activation: "automatic" | "manual";
+};
+
+export type ToggleGroupOptions = ComponentOptions & {
+  readonly selection: "optional" | "multiple" | "single";
+};
+
+/** A tab list with roving focus and one selected tab. */
+export const tabs = ({
+  orientation = "horizontal",
+  activation,
+  items = "[role=tab]",
+  ...options
+}: TabsOptions): GroupOptions => ({
+  states: "all",
+  paint: "pixels",
+  scroll: true,
+  textCollision: true,
+  transientOverlap: true,
+  ...options,
+  items,
+  axis: orientation === "horizontal" ? "row" : "column",
+  distinct: "aria-selected",
+  selection: "single",
+  clickOutcome: "select",
+  keyboard: activation,
+});
+
+/** A group of toggle buttons with roving focus. Optional selection allows zero or one. */
+export const toggleGroup = ({
+  orientation = "horizontal",
+  items = "button[aria-pressed]",
+  ...options
+}: ToggleGroupOptions): GroupOptions => ({
+  states: "all",
+  paint: "pixels",
+  scroll: true,
+  textCollision: true,
+  transientOverlap: true,
+  ...options,
+  items,
+  axis: orientation === "horizontal" ? "row" : "column",
+  distinct: "aria-pressed",
+  clickOutcome: options.selection === "single" ? "press" : "toggle",
+  keyboard: "toggle",
+});
 
 type Step = NonNullable<GroupOptions["sequence"]>[number];
 
@@ -1154,6 +1314,8 @@ const expectedAfter = (
 ) => {
   if (step.click === undefined || step.expect || !mode) return Effect.succeed(step.expect);
 
+  if (mode === "press") return Effect.succeed({ "aria-pressed": true });
+
   if (mode === "select") return Effect.succeed({ "aria-selected": true });
 
   return Effect.tryPromise({
@@ -1166,6 +1328,38 @@ const expectedAfter = (
       return { "aria-pressed": before === "false" };
     },
     catch: hostFailed("playwright"),
+  });
+};
+
+const readMembers = (
+  options: StabilityOptions,
+  attribute: NonNullable<GeometryOptions["distinct"]>,
+) =>
+  requestGeometry({ op: "keys", options, attribute }).pipe(
+    Effect.flatMap(({ keys }) =>
+      keys ? Effect.succeed(keys) : Effect.fail(invalidGeometry("Missing group state")),
+    ),
+  );
+
+const changedPeers = (before: Keys, after: Keys, target: string | undefined) => {
+  const _tag = "SelectionIntegrity";
+
+  return before.members.flatMap((member) => {
+    if (member.selector === target) return [];
+    const current = after.members.find((peer) => peer.selector === member.selector);
+
+    if (current?.selected === member.selected) return [];
+
+    return [
+      Issue.make({
+        _tag,
+        at: member.selector,
+        property: "peer selection",
+        state: "click",
+        expected: Number(member.selected),
+        actual: current ? Number(current.selected) : -1,
+      }),
+    ];
   });
 };
 
@@ -1183,6 +1377,13 @@ const sequenceStep = (
     const item = page.locator("css=" + targets[0]);
     const expected = yield* expectedAfter(item, step, mode);
 
+    const peers =
+      state === "click" && options.selection === "multiple" && options.distinct
+        ? readMembers(scope, options.distinct)
+        : Effect.void;
+
+    const before = yield* peers;
+
     const action = Effect.tryPromise({
       try: async () => {
         if (state === "click") {
@@ -1190,21 +1391,16 @@ const sequenceStep = (
           await item.click();
         } else await item.hover();
 
-        await page.locator(options.root).evaluate(transitions);
+        await settleGroup(page, options);
       },
       catch: hostFailed("playwright"),
     });
 
     const changes = yield* record(
-      {
-        root: options.root,
-        items: options.items,
-        tolerance: options.tolerance,
-        exclude: options.exclude,
-        report: options.report,
-      },
+      watchOptions(options),
       state,
       action,
+      state === "hover" ? options.stateContrast : undefined,
     );
 
     const reply = yield* requestGeometry({
@@ -1214,7 +1410,13 @@ const sequenceStep = (
       outcome: expected ? { selector, expect: expected } : undefined,
     });
 
-    const findings = [...changes.issues, ...reply.issues];
+    const after = yield* peers;
+
+    const findings = [
+      ...changes.issues,
+      ...reply.issues,
+      ...(before && after ? changedPeers(before, after, targets[0]) : []),
+    ];
 
     yield* findings.length
       ? Effect.fail(
@@ -1232,15 +1434,195 @@ const runSequence = (steps: readonly Step[], options: GeometryOptions, mode: Cli
     }).pipe(Effect.ensuring(Effect.tryPromise(() => page.mouse.move(-1, -1)).pipe(Effect.ignore)));
   });
 
+type Keys = NonNullable<(typeof Reply.Type)["keys"]>;
+
+type Member = Keys["members"][number];
+
+const keyboardFailure = (at: string, property: string, expected: number, actual: number) => {
+  const _tag = "KeyboardNavigation";
+
+  return Effect.fail(
+    new GeometryFailed({
+      findings: [
+        Issue.make({
+          _tag,
+          state: "keyboard",
+          at,
+          property,
+          expected,
+          actual,
+        }),
+      ],
+    }),
+  );
+};
+
+const keyFocus = (before: Keys, after: Keys, target: Member, key: string) => {
+  const expected = before.members.findIndex((member) => member.selector === target.selector);
+  const actual = after.members.findIndex((member) => member.focused);
+
+  if (actual !== expected || actual === -1)
+    return keyboardFailure(target.selector, key + " focus index", expected, actual);
+  const stops = after.members.filter((member) => member.tabIndex >= 0);
+
+  if (stops.length !== 1)
+    return keyboardFailure(target.selector, key + " tab stops", 1, stops.length);
+
+  if (stops[0] && stops[0].tabIndex !== 0)
+    return keyboardFailure(stops[0].selector, key + " tabindex", 0, stops[0].tabIndex);
+
+  return stops[0]?.focused
+    ? Effect.void
+    : keyboardFailure(target.selector, key + " focused tab stop", 1, 0);
+};
+
+const keySelection = (
+  before: Keys,
+  after: Keys,
+  target: Member,
+  activate: boolean,
+  multiple: boolean,
+  optional: boolean,
+  key: string,
+) => {
+  for (const [index, member] of before.members.entries()) {
+    const current = after.members[index];
+
+    const expected =
+      activate && !target.disabled
+        ? member.selector === target.selector
+          ? !optional || !member.selected
+          : multiple && member.selected
+        : member.selected;
+
+    if (!current || current.selected !== expected)
+      return keyboardFailure(
+        member.selector,
+        key + " selection",
+        Number(expected),
+        current ? Number(current.selected) : -1,
+      );
+  }
+
+  return Effect.void;
+};
+
+const keyRoute = (
+  first: Keys,
+  options: GeometryOptions,
+  disabledFocus: GroupOptions["disabledFocus"],
+) => {
+  const stops = first.members.filter((item) => item.tabIndex >= 0);
+  const entry = stops[0];
+
+  if (!entry || stops.length !== 1)
+    return keyboardFailure(options.root, "tab stops", 1, stops.length);
+
+  if (entry.tabIndex !== 0) return keyboardFailure(entry.selector, "tabindex", 0, entry.tabIndex);
+  const members = first.members.filter((item) => !item.disabled || disabledFocus === "include");
+  const start = members.indexOf(entry);
+
+  if (start < 0) return keyboardFailure(entry.selector, "enabled entry", 1, 0);
+  const forward = options.axis === "column" ? "ArrowDown" : first.rtl ? "ArrowLeft" : "ArrowRight";
+  const backward = options.axis === "column" ? "ArrowUp" : first.rtl ? "ArrowRight" : "ArrowLeft";
+
+  return Effect.succeed({
+    entry,
+    forward,
+    backward,
+    route: [...members.slice(start + 1), ...members.slice(0, start + 1)],
+  });
+};
+
+const checkKeyboard = (
+  options: GeometryOptions,
+  mode: NonNullable<GroupOptions["keyboard"]>,
+  disabledFocus: GroupOptions["disabledFocus"],
+) =>
+  Effect.gen(function* () {
+    const page = yield* driver;
+
+    const attribute = yield* options.distinct
+      ? Effect.succeed(options.distinct)
+      : Effect.fail(invalidGeometry("Keyboard navigation requires a selection attribute"));
+
+    const scope = watchOptions(options);
+
+    const read = readMembers(scope, attribute);
+    const first = yield* read;
+    const { entry, route, forward, backward } = yield* keyRoute(first, options, disabledFocus);
+
+    if (route.length < 2) return;
+
+    const drive = (action: () => Promise<void>) =>
+      Effect.tryPromise({ try: action, catch: hostFailed("playwright") });
+
+    const step = (current: Member, target: Member, key: string, activate: boolean) =>
+      Effect.gen(function* () {
+        const before = yield* read;
+        const item = page.locator("css=" + current.selector);
+
+        const action = drive(async () => {
+          if (!item.press) throw new Error("Keyboard checks require Playwright locator.press");
+          await item.press(key);
+          await settleGroup(page, options);
+        });
+
+        const changes = yield* record(scope, "keyboard", action);
+        yield* assertGeometry(changes);
+        const after = yield* read;
+        yield* keyFocus(before, after, target, key);
+        yield* keySelection(
+          before,
+          after,
+          target,
+          activate,
+          options.selection === "multiple",
+          mode === "toggle" && options.selection !== "single",
+          key,
+        );
+        yield* requestGeometry({ op: "measure", state: "keyboard", options }).pipe(
+          Effect.flatMap(assertGeometry),
+        );
+      });
+
+    yield* drive(() => page.locator("css=" + entry.selector).focus());
+    let current = entry;
+    let activated = false;
+
+    for (const target of route) {
+      yield* step(current, target, forward, mode === "automatic");
+      const activate: boolean = mode !== "automatic" && !activated && !target.disabled;
+      yield* activate
+        ? step(target, target, mode === "manual" ? "Enter" : "Space", true)
+        : Effect.void;
+      activated ||= activate;
+      current = target;
+    }
+
+    const last = route.at(-2);
+    yield* last ? step(current, last, backward, mode === "automatic") : Effect.void;
+  });
+
 /** Check a row or column. Explicit sequences preserve selection and hover between steps. */
 export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupOptions) {
   yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidGeometry(error.message)),
   );
 
-  const { corners, states = "rest", sequence, clickOutcome, report = true, ...rest } = group;
+  const {
+    corners,
+    states = "rest",
+    sequence,
+    clickOutcome,
+    keyboard,
+    disabledFocus,
+    report = true,
+    ...rest
+  } = group;
 
   const options = {
+    focusObscured: true,
     containment: true,
     visualOrder: true,
     hitOwnership: true,
@@ -1253,6 +1635,9 @@ export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupO
     ? Effect.flatMap(driver, (page) => checkInteractions(page, options))
     : checkGeometry(options);
   yield* sequence ? runSequence(sequence, options, clickOutcome) : Effect.void;
+  yield* keyboard && states === "all"
+    ? checkKeyboard(options, keyboard, disabledFocus)
+    : Effect.void;
 });
 
 export {

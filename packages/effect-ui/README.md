@@ -1093,7 +1093,9 @@ export const audited = (
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 ```
 
-For a single ToggleGroup, import `toggleGroup` from `@kutur-kit/ui/audit` and run `yield* Audit.checkGroup(toggleGroup)` with a Playwright host. Use `segmentedTabs` for a segmented tab list. Both check corners, gaps and painted overlap at rest and during hover, focus and press. Scroll the controls into view first.
+For a single ToggleGroup, import `toggleGroup` from `@kutur-kit/ui/audit` and run `yield* Audit.checkGroup(toggleGroup)` with a Playwright host. Use `segmentedTabs` for a segmented tab list. Both check corners, gaps and painted overlap at rest and during hover, focus and press. Scroll the controls into view first. Run the audit on an isolated page because it changes focus and selection.
+
+Both presets check arrow keys, the active tab stop, scroll position, text collisions and overlap during animations. Segmented tabs use Enter to activate a focused tab and allow focus on disabled tabs. ToggleGroup uses Space and allows zero or one pressed button. For independent toggles, use `Audit.checkGroup({ ...toggleGroup, selection: "multiple" })`. Set `preserve: ["#title"]` to catch a nearby heading moving during an interaction. For a static layout check, use `states: "rest"` and omit the click sequence.
 
 If the page has several groups, narrow the selector with `Audit.checkGroup({ ...toggleGroup, root: "#alignment" })`. Set `axis: "column"` for a vertical group. Supply a `sequence` of clicks and hovers to check selection. For example, `sequence: [{ click: "#centre" }, { hover: "#left" }]` checks that Centre changes its pressed state and still looks different from Left when selected. The tabs preset requires the clicked tab to become selected. Both presets check uniform cross-axis sizing, clipping, hit targets and visual order, including RTL rows.
 
