@@ -17,6 +17,10 @@ export default Alchemy.Stack(
       memo: {
         include: [
           "**/*",
+          "../effect-ui-gallery/src/**",
+          "../effect-ui-gallery/preview/**",
+          "../effect-ui-gallery/vite.preview.config.ts",
+          "../effect-ui-gallery/package.json",
           "../../packages/*/README.md",
           "../../packages/strict-css/reference.md",
           "../../packages/*/package.json",

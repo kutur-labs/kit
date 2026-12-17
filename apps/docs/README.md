@@ -28,7 +28,7 @@ Edit the guides in `content/effect-ui`. A line `<!-- demo: path -->` in a templa
 
 The components reference is generated: its families, names and summaries come from `apps/effect-ui-gallery/src/catalog.ts`, each example from `packages/effect-ui/test/usage/<name>.ts` and the list of drawn functions from the exports of `src/components/<name>.ts`. To add a component, add it to the catalog and write its example.
 
-A component links to the source of its gallery page: the gallery has no address of its own. Set `gallery` in `scripts/sync-package-docs.ts` once it has.
+The docs build compiles the gallery into `public/examples/`. Each component page embeds the same view as the gallery in a lazy-loaded frame. Edit the live examples in `apps/effect-ui-gallery/src/pages/`. Restart the docs dev server to rebuild the frames. Markdown pages link to each preview and include the TypeScript example inline.
 
 ## Guides and playgrounds
 

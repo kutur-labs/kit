@@ -59,6 +59,7 @@ export default defineConfig({
         optimizeDeps: { include: imported },
         test: {
           name: "ssr",
+          sequence: { groupOrder: 1 },
           include: ["test/ssr/**/*.test.ts"],
           browser: {
             enabled: true,

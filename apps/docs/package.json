@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/sync-package-docs.ts && vite build && node scripts/check-links.ts",
+    "build": "pnpm --dir ../effect-ui-gallery run build:examples && node scripts/sync-package-docs.ts && vite build && node scripts/check-links.ts",
     "deploy:prod": "alchemy deploy --stage prod",
-    "dev": "node scripts/sync-package-docs.ts && vite dev",
+    "dev": "pnpm --dir ../effect-ui-gallery run build:examples && node scripts/sync-package-docs.ts && vite dev",
     "lint": "effect-tsgo --tsrs-lint oxlint .",
     "test": "vitest run",
     "typecheck": "effect-tsgo tsrs --noEmit"

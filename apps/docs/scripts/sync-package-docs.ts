@@ -241,6 +241,7 @@ for (const family of families) {
       return [
         `## ${title}`,
         summary,
+        `<GalleryPreview page="${page}" title="${title}" />`,
         [
           `Import ${code(functions)} from \`@kutur-kit/ui/${page}\`.`,
           components.length > 0
@@ -250,7 +251,7 @@ for (const family of families) {
         ].join(""),
         how,
         fenced(shown),
-        `[Gallery page](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/components/${page}.ts)`,
+        `[Gallery source](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/components/${page}.ts)`,
       ]
         .filter((part) => part !== "")
         .join("\n\n");
@@ -273,7 +274,7 @@ await writeFile(
     "",
     "Import components from `@kutur-kit/ui/<name>`. Effect UI manages props, events and keyboard behavior. Pass the view’s `h` and the component parts to the styled functions, then chain children on the returned element. Import recipes and override contracts from `@kutur-kit/ui/<name>.css`.",
     "",
-    "Each example is a view function. Pass in the application state and handle the messages it sends.",
+    "Choose a component to try its examples. Use the example menu to switch variants and Reset to start over. Each preview shows the relevant call. The TypeScript example below it shows how to use the component in a view.",
     "",
     "To explore component states locally, run `pnpm --filter @kutur-kit/effect-ui-gallery dev` from the repository root.",
     "",

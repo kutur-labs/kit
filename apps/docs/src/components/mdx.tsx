@@ -2,9 +2,12 @@ import type { MDXComponents } from "mdx/types";
 
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
+import { GalleryPreview } from "./gallery-preview";
+
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
+    GalleryPreview,
     ...components,
   } satisfies MDXComponents;
 }

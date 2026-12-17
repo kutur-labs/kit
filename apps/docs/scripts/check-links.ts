@@ -1,5 +1,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 
+import { entries } from "../../effect-ui-gallery/src/catalog.ts";
+
 // The prerender crawler fails on links to missing pages but ignores
 // fragments. This checks both in the built HTML.
 const output = ".output/public";
@@ -39,6 +41,22 @@ for (const [page, html] of pages) {
     ) {
       failures.push(`${page}: ${href} has no matching id`);
     }
+  }
+}
+
+const componentPages = [...pages.entries()].filter(([path]) =>
+  path.startsWith("/docs/effect-ui/components/"),
+);
+
+for (const { page, title } of entries) {
+  const match = componentPages.find(([, html]) => html.includes(`src="/examples/?page=${page}"`));
+
+  if (
+    !match ||
+    !match[1].includes(`title="${title} examples"`) ||
+    !existsSync(`${output}/examples/index.html`)
+  ) {
+    failures.push(`Missing live example for ${title}`);
   }
 }
 

@@ -1,0 +1,51 @@
+body {
+  margin: 0;
+  padding: 1rem;
+}
+#examples:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+#examples select,
+#examples button {
+  min-width: 0;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: 0.45rem;
+  padding: 0.375rem 0.625rem;
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#examples button {
+  margin-inline-start: auto;
+}
+#examples button:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+#root > div > header,
+#root > div > section > div:first-child > h2 {
+  display: none;
+}
+#root > div > section,
+#root > div > section > figure {
+  min-width: 0;
+}
+#root > div > section > div:first-child > p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+#root figcaption code {
+  white-space: pre-wrap;
+}
+@media (pointer: coarse) {
+  #examples select,
+  #examples button {
+    min-height: 44px;
+  }
+}
