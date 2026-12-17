@@ -2,6 +2,14 @@
 @import "fumadocs-ui/css/lib/default-colors.css";
 @import "fumadocs-ui/css/preset.css";
 
+/* Base UI owns text selection on its scrollbars, including during a drag. */
+@source not inline("select-none");
+@layer utilities {
+  .select-none:not([data-id$="-scrollbar"]) {
+    user-select: none;
+  }
+}
+
 html {
   scrollbar-gutter: stable;
 }
@@ -11,7 +19,125 @@ html > body[data-scroll-locked] {
   --removed-body-scroll-bar-size: 0px !important;
 }
 
-.kit-home a:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 6px;
+:root {
+  --kit-target: 24px;
+  scroll-padding-block-start: 7rem;
+}
+@media (pointer: coarse) {
+  :root {
+    --kit-target: 44px;
+  }
+}
+.kit-home a,
+#nd-nav a,
+#nd-subnav a,
+button,
+[role="option"],
+input,
+.prose :is(h2, h3, h4) > a {
+  min-block-size: var(--kit-target);
+  min-inline-size: var(--kit-target);
+}
+.kit-home :is(li, footer) a,
+.kit-home a.underline,
+.prose :is(h2, h3, h4) > a {
+  display: inline-flex;
+  align-items: center;
+}
+.kit-home li a {
+  display: flex;
+}
+a[href="#nd-page"] {
+  opacity: 0;
+  pointer-events: none;
+  width: auto;
+  height: auto;
+  padding: 0.75rem;
+  z-index: 60;
+  background: var(--color-fd-background);
+}
+a[href="#nd-page"]:focus {
+  position: fixed;
+  inset: 0.5rem auto auto 0.5rem;
+  opacity: 1;
+  pointer-events: auto;
+  outline-width: 3px;
+  clip: auto;
+}
+:is(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+:is(
+  .fd-scroll-container,
+  [data-toc-popover-trigger],
+  #nd-sidebar a,
+  #nd-sidebar button
+):focus-visible {
+  outline-offset: -3px;
+}
+#nd-sidebar-mobile [data-theme-toggle] {
+  border-radius: 0.5rem;
+  padding-inline: 0.375rem;
+}
+[data-theme-toggle] svg {
+  color: var(--color-fd-foreground);
+  padding: 3px;
+  stroke-width: 2.5;
+}
+.shiki {
+  min-height: calc(var(--kit-target) + 1.25rem);
+}
+.shiki button,
+#nd-nav button,
+#nd-subnav button,
+#nd-sidebar-mobile :is(a, button) {
+  min-width: calc(var(--kit-target) + 4px);
+  min-height: calc(var(--kit-target) + 4px);
+}
+#nd-toc a:focus-visible,
+.shiki button:focus-visible {
+  outline-width: 3px;
+  outline-offset: -3px;
+}
+.shiki > .fd-scroll-container {
+  margin-inline-end: calc(var(--kit-target) + 1rem);
+}
+.prose :not(pre) > code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+[data-toc-popover],
+[data-toc-popover-trigger] {
+  height: auto;
+}
+[data-toc-popover-trigger] .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-toc-popover-trigger] .opacity-0 {
+  display: none;
+}
+@media (forced-colors: active) {
+  [aria-current="page"],
+  [data-active="true"] {
+    text-decoration: underline 2px;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* The mobile drawer needs animationend to restore focus after closing. */
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+select {
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
 }

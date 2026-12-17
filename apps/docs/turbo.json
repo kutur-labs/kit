@@ -33,6 +33,7 @@
       ],
       "dependsOn": ["^build"]
     },
+    "test:browser": { "dependsOn": ["build"], "outputs": [] },
     "typecheck": {
       "dependsOn": ["build"],
       "outputs": []

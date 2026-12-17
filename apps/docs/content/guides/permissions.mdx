@@ -48,4 +48,4 @@ Obtain the caller from a verified session or token, then provide `CurrentUser` a
 
 Keep `require` immediately before the protected operation. If ownership can change concurrently, enforce the condition in the same transaction as the write or use a conditional write. A separate permission check does not make a later database update atomic.
 
-Replace the test log with [PostgreSQL audit storage](/docs/packages/audit#postgresql-with-drizzle). The memory log does not demonstrate transaction rollback, durable storage or isolated writes. For list endpoints, use a [permission filter](/docs/packages/access#lists) so denied records are excluded before pagination.
+Replace the test log with [PostgreSQL audit storage](/docs/packages/audit#postgresql-with-drizzle). The memory log does not demonstrate transaction rollback, durable storage or isolated writes. For list endpoints, use a [permission filter](/docs/packages/access#lists) so denied records are excluded before pagination.

@@ -14,6 +14,7 @@ import {
 import { Suspense, use } from "react";
 
 import { useMDXComponents } from "@/components/mdx";
+import { sidebar } from "@/components/sidebar";
 import { baseOptions } from "@/lib/layout-shared";
 import { pageMeta } from "@/lib/meta";
 import { getPageMarkdownUrl, getPageSourceUrl } from "@/lib/shared";
@@ -71,7 +72,11 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
   const MDX = page.body;
 
   return (
-    <DocsPage toc={toc}>
+    <DocsPage
+      toc={toc}
+      tableOfContent={{ style: "block" }}
+      tableOfContentPopover={{ style: "block", trigger: { "aria-label": "On this page" } }}
+    >
       <DocsTitle>{page.title}</DocsTitle>
       <DocsDescription>{page.description}</DocsDescription>
       <div className="flex flex-wrap gap-2 items-center border-b -mt-4 pb-6">
@@ -93,7 +98,7 @@ function Page() {
   const { path, pageTree, markdownUrl } = useFumadocsLoader(Route.useLoaderData());
 
   return (
-    <DocsLayout {...baseOptions()} tree={pageTree}>
+    <DocsLayout {...baseOptions()} tree={pageTree} sidebar={{ components: sidebar }}>
       <Suspense>
         <Content path={path} markdownUrl={markdownUrl} />
       </Suspense>

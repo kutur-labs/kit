@@ -540,6 +540,9 @@ importers:
       oxlint:
         specifier: catalog:tooling
         version: 1.94.0
+      playwright:
+        specifier: catalog:testing
+        version: 1.65.1
       tailwindcss:
         specifier: catalog:tooling
         version: 4.3.5

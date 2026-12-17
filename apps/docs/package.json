@@ -8,6 +8,7 @@
     "dev": "pnpm --dir ../effect-ui-gallery run build:examples && node scripts/sync-package-docs.ts && vite dev",
     "lint": "effect-tsgo --tsrs-lint oxlint .",
     "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
     "alchemy": "catalog:runtime",
     "nitro": "catalog:tooling",
     "oxlint": "catalog:tooling",
+    "playwright": "catalog:testing",
     "tailwindcss": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",
