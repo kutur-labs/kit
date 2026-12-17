@@ -729,7 +729,7 @@ const well = device.segment;
 
 const segmentCorner = Css.max("0px", Css.minus(radius.control, well));
 
-const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.times(well, 1.5)));
+const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, well));
 
 // A well's own fill: its segments, and a tab list's indicator, lie on it.
 const wellFill = Surface.own({
@@ -753,7 +753,7 @@ export const segments = {
       boxSizing: "border-box",
       display: "inline-flex",
       flexShrink: 0,
-      gap: 0,
+      gap: "2px",
       minBlockSize: size.height,
       paddingBlock: well,
       paddingInline: well,
@@ -766,6 +766,7 @@ export const segments = {
   vertical: Look.make({ flexDirection: "column" }),
   item: Look.merge(
     rounded(segmentCorner, segmentCornerSmooth),
+    Focus.shown({ scale: "none" }),
     Look.make({
       minInlineSize: Css.minus(size.height, Css.times(well, 2)),
       minBlockSize: Css.minus(size.height, Css.times(well, 2)),
