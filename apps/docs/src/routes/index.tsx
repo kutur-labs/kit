@@ -22,7 +22,13 @@ const loadPackages = createServerFn({ method: "GET" })
         const page = node.type === "page" ? source.getNodePage(node) : undefined;
 
         return page
-          ? [{ name: page.slugs[1] ?? "", description: page.data.description ?? "" }]
+          ? [
+              {
+                slug: page.slugs[1] ?? "",
+                name: page.data.title.replace(/^@kutur-kit\//, ""),
+                description: page.data.description ?? "",
+              },
+            ]
           : [];
       }),
   );
@@ -86,7 +92,7 @@ function HomePage() {
               <Link
                 key={pkg.name}
                 to="/docs/$"
-                params={{ _splat: `packages/${pkg.name}` }}
+                params={{ _splat: `packages/${pkg.slug}` }}
                 className="grid gap-2 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6 hover:text-fd-muted-foreground"
               >
                 <h3 className="font-mono text-sm">{pkg.name}</h3>

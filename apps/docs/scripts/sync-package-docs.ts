@@ -204,7 +204,7 @@ for (const guide of guides) {
 
 await writeFile(
   new URL("meta.json", uiOutput),
-  JSON.stringify({ title: "Effect UI components", pages: [...guides, "components"] }),
+  JSON.stringify({ title: "Kutur UI", pages: [...guides, "components"] }),
 );
 
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
