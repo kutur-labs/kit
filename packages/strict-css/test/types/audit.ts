@@ -163,3 +163,16 @@ export const none: Audit.Statement["statement"] = "none";
 export const unmeasuredToo: ReadonlyArray<Audit.Edge | Audit.Unmeasured> = findings.filter(
   Audit.Finding.isAnyOf(["Edge", "Unmeasured"]),
 );
+
+const controls = { root: "#group", items: "button", axis: "row" } as const;
+
+export const pixelGap = Audit.checkGroup({ ...controls, clearGap: true, paint: "pixels" });
+
+// @ts-expect-error -- A clear gap needs actual paint samples.
+export const boundsGap = Audit.checkGroup({ ...controls, clearGap: true, paint: "bounds" });
+
+// @ts-expect-error -- Bounds are the default.
+export const implicitGap = Audit.checkGeometry({ ...controls, clearGap: true });
+
+// @ts-expect-error -- The selected state must be named to check its indicator.
+export const unpairedIndicator = Audit.checkGroup({ ...controls, indicator: ".selection" });

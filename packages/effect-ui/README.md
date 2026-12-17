@@ -1095,7 +1095,7 @@ export const audited = (
 
 For a single ToggleGroup, import `toggleGroup` from `@kutur-kit/ui/audit` and run `yield* Audit.checkGroup(toggleGroup)` with a Playwright host. Use `segmentedTabs` for a segmented tab list. Both check corners, gaps and painted overlap at rest and during hover, focus and press. Scroll the controls into view first.
 
-If the page has several groups, narrow the selector with `Audit.checkGroup({ ...toggleGroup, root: "#alignment" })`. Set `axis: "column"` for a vertical group. Supply a `sequence` of clicks and hovers to check changes in selection.
+If the page has several groups, narrow the selector with `Audit.checkGroup({ ...toggleGroup, root: "#alignment" })`. Set `axis: "column"` for a vertical group. Supply a `sequence` of clicks and hovers to check selection. For example, `sequence: [{ click: "#centre" }, { hover: "#left" }]` checks that Centre changes its pressed state and still looks different from Left when selected. The tabs preset requires the clicked tab to become selected. Both presets check uniform cross-axis sizing, clipping, hit targets and visual order, including RTL rows.
 
 Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 

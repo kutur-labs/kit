@@ -5378,3 +5378,27 @@ describe("what a statement says, held where the row says otherwise", () => {
     }),
   );
 });
+
+it.effect("holds named queries to the capabilities of their marked container", () =>
+  Effect.gen(function* () {
+    const checkContainer = (containerType: "inline-size" | "size") =>
+      said({
+        "/app/query.css.ts": () => {
+          const mark = Cond.mark("queryBox");
+
+          return {
+            frame:
+              containerType === "size"
+                ? Look.make({ mark, containerType: "size" })
+                : Look.make({ mark, containerType: "inline-size" }),
+            label: Look.make({
+              display: { rest: "block", [Cond.minBlockSize(mark, "10rem")]: "flex" },
+            }),
+          };
+        },
+      });
+
+    expect((yield* checkContainer("inline-size")).join(" ")).toContain("ContainerCapability");
+    expect(yield* checkContainer("size")).toEqual([]);
+  }),
+);

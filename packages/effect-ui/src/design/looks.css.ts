@@ -21,12 +21,14 @@ import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
+import * as Geometry from "@kutur-kit/strict-css/Geometry";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
+import { segmentLayout } from "../segment-layout.ts";
 import { coarse, focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
 import * as Facts from "./facts.css.ts";
 import {
@@ -727,7 +729,9 @@ export const choice = {
 
 const well = device.segment;
 
-const segmentCorner = Css.innerRadius(radius.control, well);
+const geometry = Geometry.group({ ...segmentLayout, radius: radius.control, inset: well });
+
+const segmentCorner = geometry.innerRadius;
 
 const segmentCornerSmooth = Css.innerRadius(radius.controlSmooth, well);
 
@@ -752,8 +756,10 @@ export const segments = {
     Look.make({
       boxSizing: "border-box",
       display: "inline-flex",
-      flexShrink: 0,
-      gap: "2px",
+      flexShrink: 1,
+      maxInlineSize: "100%",
+      minInlineSize: 0,
+      gap: geometry.gap,
       minBlockSize: size.height,
       paddingBlock: well,
       paddingInline: well,
@@ -768,7 +774,8 @@ export const segments = {
     rounded(segmentCorner, segmentCornerSmooth),
     Focus.shown({ scale: "none" }),
     Look.make({
-      lineHeight: "1.2em",
+      // Let large text grow without fractional lines overflowing the smallest well.
+      lineHeight: Css.round("1.25em", "1px"),
       minInlineSize: Css.minus(size.height, Css.times(well, 2)),
       minBlockSize: Css.minus(size.height, Css.times(well, 2)),
       paddingInline: Css.minus(size.pad, well),

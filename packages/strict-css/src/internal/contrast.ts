@@ -32,6 +32,7 @@ import {
 } from "./color.ts";
 import { excludes, inconsistent } from "./cond.ts";
 import {
+  ContainerCapability,
   FocusUnseen,
   LowContrast,
   SchemeUndrawn,
@@ -6386,6 +6387,99 @@ export const check = (
   ...drawables.flatMap((element) => repainted(app, element, root) ?? []),
   ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
   ...elementRefusals(drawables, root),
+  ...containerCapabilities(drawables, root),
   ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];
+
+// Mark definitions may come from a different module. Only refuse a query when all
+// known drawings of that mark lack its capability.
+const markedTypes = (drawables: readonly Drawable[]) => {
+  const marks = new Map<string, Set<string>>();
+
+  for (const element of drawables) {
+    for (const row of element.rowsOf((id) => id === "mark" || id === "containerType")) {
+      const mark = row.slots.get("mark")?.mark;
+
+      if (!mark) continue;
+      const types = marks.get(mark) ?? new Set<string>();
+      const field = row.slots.get("containerType")?.field;
+
+      for (const branch of field?.branches ?? []) {
+        branch.value
+          .filter(Predicate.isString)
+          .join("")
+          .split(" ")
+          .forEach((word) => types.add(word));
+      }
+
+      marks.set(mark, types);
+    }
+  }
+
+  return marks;
+};
+
+const containerCapabilities = (drawables: readonly Drawable[], root: string) => {
+  const marks = markedTypes(drawables);
+
+  if (!marks.size) return [];
+  const seen = new Set<Field>();
+  const issues: Draft[] = [];
+
+  const read = (element: Drawable, field: Field) => {
+    if (seen.has(field)) return;
+    seen.add(field);
+
+    for (const query of field.branches.flatMap((branch) => branch.lits)) {
+      const match =
+        /^!?~(min-inline-size|min-block-size|min-aspect-ratio|portrait|stuck|snapped|scrollable|scrolled)\(([^)]+)\)/.exec(
+          query,
+        );
+
+      if (!match) continue;
+      const [, feature = "", mark = ""] = match;
+      const types = marks.get(mark);
+
+      if (!types) continue;
+      const required = missingCapability(types, feature);
+
+      if (required)
+        issues.push(
+          draft(
+            placeOfField(field),
+            (at) =>
+              new ContainerCapability({
+                element: nameOf(element, root),
+                query,
+                mark,
+                required,
+                ...at,
+              }),
+          ),
+        );
+    }
+  };
+
+  for (const element of drawables) {
+    for (const row of element.rowsOf(() => true)) {
+      for (const { field } of row.slots.values()) read(element, field);
+    }
+  }
+
+  return issues;
+};
+
+const missingCapability = (types: ReadonlySet<string>, feature: string) => {
+  if (["inherit", "revert", "revert-layer"].some((word) => types.has(word))) return undefined;
+
+  if (!feature.startsWith("min-") && feature !== "portrait")
+    return types.has("scroll-state") ? undefined : "scroll-state";
+
+  if (types.has("size")) return undefined;
+
+  if (feature === "min-inline-size")
+    return types.has("inline-size") ? undefined : "inline-size or size";
+
+  return "size";
+};

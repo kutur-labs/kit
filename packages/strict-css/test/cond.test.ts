@@ -594,6 +594,8 @@ describe("a query and a scope", () => {
     [Cond.overflowBlock("paged"), Cond.overflowBlock("scroll")],
     [Cond.scan("interlace"), Cond.scan("progressive")],
     [Cond.viewportSegments("vertical", 1), Cond.viewportSegments("vertical", 2)],
+    [Cond.minAspectRatio(16, 9), Cond.not(Cond.minAspectRatio(4, 3))],
+    [Cond.minContainerAspectRatio(row, 8, 6), Cond.not(Cond.minContainerAspectRatio(row, 4, 3))],
     [Cond.minBlockSize(row, "20rem"), Cond.not(Cond.minBlockSize(row, "10rem"))],
     [Cond.stuck(row, "block-end"), Cond.not(Cond.stuck(row))],
     [Cond.scope(row, slot), Cond.not(Cond.within(row))],
@@ -612,7 +614,6 @@ describe("a query and a scope", () => {
   });
 
   it.each([
-    [Cond.minAspectRatio(16, 9), Cond.minAspectRatio(4, 3)],
     [Cond.minColor(8), Cond.minColorIndex(10)],
     [Cond.anyFine, Cond.anyCoarse],
     [Cond.stuck(row, "block-start"), Cond.stuck(row, "block-end")],

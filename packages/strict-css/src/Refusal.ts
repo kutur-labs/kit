@@ -21,6 +21,7 @@
  */
 
 export {
+  ContainerCapability,
   /**
    * A value its key or its constructor does not take.
    *

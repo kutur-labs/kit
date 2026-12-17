@@ -1,7 +1,11 @@
+import type * as Audit from "@kutur-kit/strict-css/Audit";
+
 // What the audit of @kutur-kit/strict-css needs to know of this package's pages: its fields,
 // the attributes effect/ui/kit marks an entry, a state and a disabled part with, and the inline
 // styles it writes in some states only. Data for `Audit.Options`: the checks are strict-css's.
-import type * as Audit from "@kutur-kit/strict-css/Audit";
+import * as Geometry from "@kutur-kit/strict-css/Geometry";
+
+import { segmentLayout } from "./segment-layout.ts";
 
 /**
  * The text fields this package draws, for the audit's `hairline` option: each rests at a
@@ -54,9 +58,10 @@ export const preset: Audit.Options = {
 export const toggleGroup = {
   root: "[role=group]:has(> button[aria-pressed])",
   items: "button[aria-pressed]",
-  axis: "row",
-  gap: 2,
-  corners: "concentric",
+  ...Geometry.contract(segmentLayout),
+  name: "ToggleGroup",
+  distinct: "aria-pressed",
+  clickOutcome: "toggle",
   states: "all",
   paint: "pixels",
 } as const satisfies Audit.GroupOptions;
@@ -64,6 +69,10 @@ export const toggleGroup = {
 /** For segmented tabs. Line tabs have no surrounding well. */
 export const segmentedTabs = {
   ...toggleGroup,
+  name: "Tabs",
+  distinct: "aria-selected",
+  clickOutcome: "select",
+  indicator: ":scope > span",
   root: "[role=tablist]",
   items: "[role=tab]",
 } as const satisfies Audit.GroupOptions;

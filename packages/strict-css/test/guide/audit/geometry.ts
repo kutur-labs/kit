@@ -1,20 +1,30 @@
 import type { Page } from "playwright";
 
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect } from "effect";
+import * as Geometry from "@kutur-kit/strict-css/Geometry";
+import { Effect, type Scope } from "effect";
+
+const alignment = Geometry.group({
+  name: "Alignment",
+  axis: "row",
+  gap: "2px",
+  inset: "4px",
+  radius: "9px",
+  corners: "concentric",
+  sizing: "uniform",
+});
 
 const toolbar = {
+  ...alignment.audit,
   root: "#bar",
   items: "button",
-  axis: "row",
-  gap: 2,
-  inset: 4,
-  corners: "concentric",
+  distinct: "aria-pressed",
 } as const satisfies Audit.GroupOptions;
 
 export const checkToolbar = (page: Page) =>
   Effect.gen(function* () {
-    yield* Audit.checkWidths([375, 767, 768, 769], Audit.checkGroup(toolbar));
+    const widths = yield* Audit.breakpoints();
+    yield* Audit.checkWidths([320, 375, ...widths], Audit.checkGroup(toolbar));
     yield* Audit.checkContent({
       root: toolbar.root,
       items: toolbar.items,
@@ -24,7 +34,12 @@ export const checkToolbar = (page: Page) =>
       ...toolbar,
       states: "all",
       paint: "pixels",
-      sequence: [{ click: "#left" }, { hover: "#right" }, { click: "#left" }],
+      clearGap: true,
+      sequence: [
+        { click: "#left", expect: { "aria-pressed": true } },
+        { hover: "#right" },
+        { click: "#left", expect: { "aria-pressed": false } },
+      ],
     });
   }).pipe(Effect.provide(Audit.layerPlaywright(page)));
 
@@ -32,3 +47,20 @@ export const checkPreview = (page: Page, hydrate: Effect.Effect<void>) =>
   Audit.checkHydration({ root: "main", items: "iframe, h2" }, hydrate).pipe(
     Effect.provide(Audit.layerPlaywright(page)),
   );
+
+export const checkVariations = (
+  open: (scenario: Audit.Scenario) => Effect.Effect<Page, Error, Scope.Scope>,
+) =>
+  Audit.checkScenarios({
+    widths: [320, 375, 768, 1280],
+    schemes: ["light", "dark"],
+    directions: ["ltr", "rtl"],
+    textScales: [1, 2],
+    content: ["default", "long", "empty"],
+    pointer: ["fine", "coarse"],
+    check: (scenario) =>
+      Effect.gen(function* () {
+        const page = yield* open(scenario);
+        yield* Audit.checkGroup(toolbar).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }),
+  });

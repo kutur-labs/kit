@@ -1,3 +1,4 @@
+import type { ContentOptions } from "./internal/audit/content.ts";
 import type { Options } from "./internal/audit/options.ts";
 import type { Capture } from "./internal/audit/page/pixels.ts";
 import type { Registry } from "./internal/audit/protocol.ts";
@@ -29,12 +30,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 
-import { Content, stress, type ContentOptions } from "./internal/audit/content.ts";
 import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
 import { Finding, RuleName } from "./internal/audit/finding.ts";
 import {
   GroupContract,
-  type GeometryOptions,
+  type GeometryOptions as MeasuredGeometry,
   type GeometryFinding,
   type StabilityOptions,
   Issue,
@@ -53,6 +53,7 @@ import {
   ResponseJson,
   StatementsRead,
 } from "./internal/audit/protocol.ts";
+import { boundaries } from "./internal/audit/scenarios.ts";
 
 /**
  * The finding classes, one per rule, and their union `Finding`: a tagged union of Schema, so
@@ -802,11 +803,15 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
   return yield* Schema.decodeEffect(LayoutJson)(answer).pipe(Effect.mapError(undecoded));
 });
 
-export type {
-  GeometryOptions,
-  GeometryFinding,
-  StabilityOptions,
-} from "./internal/audit/geometry.ts";
+export type { GeometryFinding, StabilityOptions } from "./internal/audit/geometry.ts";
+
+type PaintOptions = ({ readonly clearGap?: false | undefined } | { readonly paint: "pixels" }) &
+  (
+    | { readonly indicator?: undefined }
+    | { readonly distinct: NonNullable<MeasuredGeometry["distinct"]> }
+  );
+
+export type GeometryOptions = MeasuredGeometry & PaintOptions;
 
 type State = GeometryFinding["state"];
 
@@ -859,8 +864,18 @@ export class GeometryFailed extends Schema.TaggedError<
       prefix +
       this.findings
         .map((issue) => {
+          if (Predicate.isTagged(issue, "InteractionOutcome")) {
+            const actual = ["false", "true"][issue.actual] ?? "missing or invalid";
+
+            return `InteractionOutcome (click) ${issue.at}: expected ${issue.property}=${Boolean(issue.expected)}, measured ${actual}`;
+          }
+
           const unit =
-            issue.property === "item count" || issue.property === "changed pixels" ? "" : "px";
+            ["VisualOrder", "StateDistinctness", "HitOwnership"].includes(issue._tag) ||
+            issue.property === "item count" ||
+            issue.property === "changed pixels"
+              ? ""
+              : "px";
 
           return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} expected ${issue.expected}${unit}, measured ${issue.actual}${unit}`;
         })
@@ -931,8 +946,11 @@ const hovered = (node: Element) => node.matches(":hover");
 const pressed = (node: Element) => node.matches(":active");
 
 const transitions = async (node: Element) => {
+  // Selection can move an indicator or repaint peers after the event handler returns.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
   const running = node
-    .getAnimations()
+    .getAnimations({ subtree: true })
     .filter((animation) => animation instanceof CSSTransition && animation.playState === "running");
 
   await Promise.allSettled(running.map((animation) => animation.finished));
@@ -949,6 +967,9 @@ const visitStates = (
     const findings = [...first.issues];
 
     if (first.screenshot) onReport(first.screenshot);
+
+    // Playwright retries blocked targets until timeout, obscuring the original finding.
+    if (findings.some((issue) => Predicate.isTagged(issue, "HitOwnership"))) return findings;
 
     yield* first.targets.length
       ? Effect.void
@@ -1059,17 +1080,7 @@ export const checkContent: (
   options: ContentOptions,
 ) => Effect.Effect<void, AuditError | ContentFailed, Host> = Effect.fn("Audit.checkContent")(
   function* (options: ContentOptions) {
-    const page = yield* browserPage;
-
-    const input = yield* Schema.decodeEffect(Content)(options, { onExcessProperty: "error" }).pipe(
-      Effect.mapError((error) => invalidGeometry(error.message)),
-    );
-
-    const issues = yield* Effect.tryPromise({
-      try: () => page.evaluate(stress, input, { exposeFunctions: true }),
-      catch: hostFailed("playwright"),
-    });
-
+    const { content: issues = [] } = yield* requestGeometry({ op: "content", options });
     yield* issues.length ? Effect.fail(new ContentFailed({ issues })) : Effect.void;
   },
 );
@@ -1122,7 +1133,7 @@ export const checkHydration = <A, E, R>(
   hydrate: Effect.Effect<A, E, R>,
 ) => record(options, "hydrate", hydrate).pipe(Effect.flatMap(assertGeometry));
 
-export type GroupOptions = Omit<typeof GroupContract.Type, "concentric">;
+export type GroupOptions = Omit<typeof GroupContract.Type, "concentric"> & PaintOptions;
 
 type Step = NonNullable<GroupOptions["sequence"]>[number];
 
@@ -1134,11 +1145,43 @@ const driver = Effect.gen(function* () {
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
 });
 
-const sequenceStep = (page: InteractionPage, step: Step, options: GeometryOptions) =>
+type ClickOutcome = GroupOptions["clickOutcome"];
+
+const expectedAfter = (
+  item: ReturnType<InteractionPage["locator"]>,
+  step: Step,
+  mode: ClickOutcome,
+) => {
+  if (step.click === undefined || step.expect || !mode) return Effect.succeed(step.expect);
+
+  if (mode === "select") return Effect.succeed({ "aria-selected": true });
+
+  return Effect.tryPromise({
+    try: async () => {
+      const before = await item.evaluate((node) => node.getAttribute("aria-pressed"));
+
+      if (before !== "true" && before !== "false")
+        throw new Error("Expected a boolean aria-pressed before the click");
+
+      return { "aria-pressed": before === "false" };
+    },
+    catch: hostFailed("playwright"),
+  });
+};
+
+const sequenceStep = (
+  page: InteractionPage,
+  step: Step,
+  options: GeometryOptions,
+  mode: ClickOutcome,
+) =>
   Effect.gen(function* () {
     const selector = step.click ?? step.hover;
     const state = step.click === undefined ? "hover" : "click";
-    const item = page.locator(`css=${options.root} >> css=${selector}`);
+    const scope = { root: options.root, items: options.items, exclude: options.exclude };
+    const { targets } = yield* requestGeometry({ op: "target", options: scope, selector });
+    const item = page.locator("css=" + targets[0]);
+    const expected = yield* expectedAfter(item, step, mode);
 
     const action = Effect.tryPromise({
       try: async () => {
@@ -1147,7 +1190,7 @@ const sequenceStep = (page: InteractionPage, step: Step, options: GeometryOption
           await item.click();
         } else await item.hover();
 
-        await item.evaluate(transitions);
+        await page.locator(options.root).evaluate(transitions);
       },
       catch: hostFailed("playwright"),
     });
@@ -1164,7 +1207,13 @@ const sequenceStep = (page: InteractionPage, step: Step, options: GeometryOption
       action,
     );
 
-    const reply = yield* requestGeometry({ op: "measure", options, state });
+    const reply = yield* requestGeometry({
+      op: "measure",
+      options,
+      state,
+      outcome: expected ? { selector, expect: expected } : undefined,
+    });
+
     const findings = [...changes.issues, ...reply.issues];
 
     yield* findings.length
@@ -1174,31 +1223,51 @@ const sequenceStep = (page: InteractionPage, step: Step, options: GeometryOption
       : Effect.void;
   });
 
-const runSequence = (steps: readonly Step[], options: GeometryOptions) =>
+const runSequence = (steps: readonly Step[], options: GeometryOptions, mode: ClickOutcome) =>
   Effect.gen(function* () {
     const page = yield* driver;
 
-    yield* Effect.forEach(steps, (step) => sequenceStep(page, step, options), {
+    yield* Effect.forEach(steps, (step) => sequenceStep(page, step, options, mode), {
       discard: true,
     }).pipe(Effect.ensuring(Effect.tryPromise(() => page.mouse.move(-1, -1)).pipe(Effect.ignore)));
   });
 
 /** Check a row or column. Explicit sequences preserve selection and hover between steps. */
 export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupOptions) {
-  const {
-    corners,
-    states = "rest",
-    sequence,
-    report = true,
-    ...rest
-  } = yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
+  yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidGeometry(error.message)),
   );
 
-  const options = { ...rest, report, concentric: corners === "concentric" };
+  const { corners, states = "rest", sequence, clickOutcome, report = true, ...rest } = group;
+
+  const options = {
+    containment: true,
+    visualOrder: true,
+    hitOwnership: true,
+    ...rest,
+    report,
+    concentric: corners === "concentric",
+  };
 
   yield* states === "all"
     ? Effect.flatMap(driver, (page) => checkInteractions(page, options))
     : checkGeometry(options);
-  yield* sequence ? runSequence(sequence, options) : Effect.void;
+  yield* sequence ? runSequence(sequence, options, clickOutcome) : Effect.void;
 });
+
+export {
+  checkScenarios,
+  scenarios,
+  ScenarioFailed,
+  type Scenario,
+  type Scenarios,
+} from "./internal/audit/scenarios.ts";
+
+/** Integer viewport widths on either side of readable CSS media queries. */
+export const breakpoints = (initialFontSize = 16) =>
+  Effect.flatMap(browserPage, (page) =>
+    Effect.tryPromise({
+      try: () => page.evaluate(boundaries, initialFontSize, { exposeFunctions: true }),
+      catch: hostFailed("playwright"),
+    }),
+  );

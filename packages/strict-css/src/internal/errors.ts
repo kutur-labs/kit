@@ -751,6 +751,19 @@ export class Unzoomable extends Data.TaggedError("Unzoomable")<OwedFields> {
   }
 }
 
+export class ContainerCapability extends Data.TaggedError("ContainerCapability")<
+  Placed & {
+    readonly element: string;
+    readonly query: string;
+    readonly required: string;
+    readonly mark: string;
+  }
+> {
+  override get message() {
+    return `${this.element} queries ${this.query}, but no drawing of ${this.mark} supports it. Set containerType to ${this.required} on the marked container.`;
+  }
+}
+
 /** Every refusal of a build, by tag, with the code a diagnostic prints. */
 export const codes = {
   InvalidValue: "SC001",
@@ -783,6 +796,7 @@ export const codes = {
   DuplicateGroup: "SC124",
   DuplicateKey: "SC125",
   OverridesAlike: "SC126",
+  ContainerCapability: "SC127",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -826,7 +840,7 @@ export type Contrasted =
   | FocusUnseen;
 
 /** What the build's checks of what a reader is owed refuse, beside contrast. */
-export type Owed = Flashes | Unzoomable;
+export type Owed = Flashes | Unzoomable | ContainerCapability;
 
 /** A refusal as a tool prints it: a code, where, and the refusal's own sentence. */
 export interface Diagnostic {

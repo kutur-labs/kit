@@ -287,3 +287,38 @@ it("derives a nonnegative inner radius from two lengths", () => {
     expect(thrown(() => untyped(Css.innerRadius)("9px", invalid))).toContain("Css.innerRadius");
   }
 });
+
+it("refuses contradictory sizes only where both constraints hold", () => {
+  expect(
+    thrown(() =>
+      Look.merge(Look.make({ minInlineSize: "60px" }), Look.make({ maxInlineSize: "40px" })),
+    ),
+  ).toContain("BoxConstraints");
+  expect(
+    thrown(() =>
+      make({
+        minBlockSize: { rest: "10px", [Cond.minWidth("20rem")]: "50px" },
+        maxBlockSize: { rest: "20px", [Cond.minWidth("20rem")]: "60px" },
+      }),
+    ),
+  ).toBe("nothing");
+  expect(thrown(() => make({ minBlockSize: "1rem", maxBlockSize: 0 }))).toContain("BoxConstraints");
+  expect(thrown(() => make({ minInlineSize: "10rem", maxInlineSize: "20px" }))).toBe("nothing");
+});
+
+it("checks explicit design policies on the composed look", () => {
+  const moving = Motion.transitions(Motion.move("blockSize", Motion.calmed("200ms")));
+  expect(thrown(() => Look.enforce(moving, "LayoutTransition"))).toContain("LayoutTransition");
+  const fixed = Look.make({ blockSize: "30px", transformOrigin: "left" });
+  expect(thrown(() => Look.enforce(fixed, "IntrinsicSizing"))).toContain("IntrinsicSizing");
+  expect(thrown(() => Look.enforce(fixed, "LogicalDirection"))).toContain("LogicalDirection");
+  expect(
+    thrown(() =>
+      Look.enforce(
+        Look.make({ minBlockSize: "30px", textAlign: "start" }),
+        "IntrinsicSizing",
+        "LogicalDirection",
+      ),
+    ),
+  ).toBe("nothing");
+});

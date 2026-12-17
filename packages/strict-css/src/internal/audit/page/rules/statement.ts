@@ -171,6 +171,25 @@ const textFound = (page: Page, found: Held, what: string) => {
 
 const kinds: ReadonlyArray<Kind> = [
   {
+    statement: "Focus.delegated",
+    states: (candidate) => candidate.holds.focus === "delegated",
+    check: (_, drawings, element) =>
+      ancestry(element)
+        .slice(1)
+        .some(
+          (parent) =>
+            isShown(parent) &&
+            drawings.of(parent)?.some((candidate) => candidate.holds.focus === "within"),
+        )
+        ? undefined
+        : {
+            reason: StatementReason.cases.FocusDelegation.make({}),
+            message:
+              "delegates its focus ring without a visible ancestor drawn with Focus.within. Wrap the control in its ring or draw focus on the control.",
+            wcag: "2.4.7",
+          },
+  },
+  {
     statement: "Surface.decor",
     states: (candidate) => candidate.row.surface === "~decor",
     check: (page, drawings, element) => {

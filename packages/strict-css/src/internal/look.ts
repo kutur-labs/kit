@@ -14,7 +14,7 @@ import * as Predicate from "effect/Predicate";
 import { contentHeld, forcedHeld, motionHeld, owed, zoomHeld } from "./access.ts";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
-import { isShadowing, whereOf } from "./cond.ts";
+import { inconsistent, isShadowing, whereOf } from "./cond.ts";
 import { mark } from "./drawable.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
 import { running } from "./makers.ts";
@@ -343,6 +343,13 @@ const counted = shared("counted/1", () => new WeakMap<Tree, number>());
  * branch of another (round keys2: one animation at rest and two under `:open` was refused).
  */
 export const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
+  for (const slot of slots.values()) {
+    if (!slot.id.endsWith("Size") || !/(?:^|\.)min(?:Inline|Block)Size$/.test(slot.id)) continue;
+    const max = slots.get(slot.id.replace(/min(?=InlineSize|BlockSize)/, "max"));
+
+    if (max) boxConstraints(where, slot, max);
+  }
+
   for (const [at, set] of setsOf(slots)) {
     const lead = at.slice(at.indexOf("|") + 1);
 
@@ -1069,4 +1076,54 @@ export const replaced = (where: string, self: Held, that: Held): Held => {
   evenly(where, slots);
 
   return heldOf(slots, [...promisedBy(self), ...promisedBy(that)]);
+};
+
+const dimension = (value: Tree | undefined) => {
+  if (!value || value.length !== 1 || !Predicate.isString(value[0])) return undefined;
+
+  return /^([.\d]+)([a-z]+|%)?$/.exec(value[0]);
+};
+
+const boxConstraints = (where: string, min: Slot, max: Slot) => {
+  const fields = new Map([
+    [min.id, min.field],
+    [max.id, max.field],
+  ]);
+
+  const atoms = new Set(
+    [...fields.values()].flatMap((field) =>
+      field.branches.flatMap((branch) => branch.lits.map((lit) => lit.replace(/^!/, ""))),
+    ),
+  );
+
+  // Only complete cells prove that a later branch cannot override either constraint.
+  if (atoms.size > 12) return;
+
+  for (const cell of cellsOfSet(fields)) {
+    const low = dimension(valueIn(min.field, cell));
+    const high = dimension(valueIn(max.field, cell));
+
+    if (
+      !low ||
+      !high ||
+      (low[2] !== high[2] && Number(high[1]) !== 0) ||
+      Number(low[1]) <= Number(high[1]) ||
+      inconsistent(cell) !== undefined
+    )
+      continue;
+    throw new InvalidValue({
+      where: where + " BoxConstraints",
+      value:
+        min.id +
+        " " +
+        low[0] +
+        " exceeds " +
+        max.id +
+        " " +
+        high[0] +
+        " at " +
+        (cell.join(" & ") || "rest"),
+      takes: "Keep the minimum at or below the maximum.",
+    });
+  }
 };

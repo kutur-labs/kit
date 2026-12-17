@@ -3,13 +3,16 @@ import * as Schema from "effect/Schema";
 
 import {
   Command,
+  Issue as Finding,
   Reply,
   type GeometryFinding,
   type GeometryOptions,
   type StabilityOptions,
 } from "../geometry.ts";
+import { stress } from "./content.ts";
 import { located, nextFrame, selectorOf } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
+import { disabled, groupChecks } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
 
 type State = GeometryFinding["state"];
@@ -94,6 +97,10 @@ const overlap = (a: Bounds, b: Bounds) =>
   );
 
 const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
+  if (options.clearGap && (options.paint !== "pixels" || items.length < 2))
+    throw new Error("clearGap requires pixels and two visible items");
+
+  if (options.indicator && !options.distinct) throw new Error("indicator requires distinct");
   const exception = options.allowOverlap?.selector;
 
   if (items.length > 1 && !options.axis && (options.concentric || options.inset !== undefined))
@@ -123,7 +130,11 @@ const measure = (options: GeometryOptions, state: State) => {
   validate(options, items);
 
   const check = (_tag: Issue, at: string, property: string, expected: number, actual: number) => {
-    if (Math.abs(actual - expected) > tolerance)
+    const limit = ["HitOwnership", "StateDistinctness", "VisualOrder"].includes(_tag)
+      ? 0
+      : tolerance;
+
+    if (Math.abs(actual - expected) > limit)
       issues.push({ _tag, at, property, expected, actual, state });
   };
 
@@ -194,8 +205,52 @@ const measure = (options: GeometryOptions, state: State) => {
     }
   };
 
+  const checkRadius = () => {
+    if (options.radius !== undefined) {
+      for (const [corner] of edges) {
+        check(
+          "Concentric",
+          located(root),
+          corner + " outer radius x",
+          options.radius,
+          corners[corner][0],
+        );
+        check(
+          "Concentric",
+          located(root),
+          corner + " outer radius y",
+          options.radius,
+          corners[corner][1],
+        );
+      }
+    }
+  };
+
+  checkRadius();
+  groupChecks(
+    root,
+    items,
+    boxes.map((item) => item.node),
+    options,
+    check,
+  );
   let gap = options.gap;
   const first = boxes[0];
+
+  const uniform = (box: DOMRect, at: string) => {
+    if (options.sizing === "uniform" && first) {
+      const size = vertical ? "width" : "height";
+      const edge = vertical ? "left" : "top";
+      check("GroupConsistency", at, size, first.box[size], box[size]);
+      check(
+        "GroupConsistency",
+        at,
+        edge + " inset",
+        first.box[edge] - outer[edge],
+        box[edge] - outer[edge],
+      );
+    }
+  };
 
   for (const [index, item] of boxes.entries()) {
     const { node, box } = item;
@@ -204,6 +259,8 @@ const measure = (options: GeometryOptions, state: State) => {
 
     if (options.axis && first)
       check("Alignment", at, options.align ?? "center", cross(first.box), cross(box));
+
+    uniform(box, at);
 
     if (previous && gap !== undefined) {
       const distance = vertical ? box.top - previous.box.bottom : box.left - previous.box.right;
@@ -219,9 +276,7 @@ const measure = (options: GeometryOptions, state: State) => {
 
   return {
     issues,
-    targets: items
-      .filter((node) => !node.matches(":disabled,[aria-disabled=true]"))
-      .map(selectorOf),
+    targets: items.filter((node) => !node.closest(disabled)).map(selectorOf),
   };
 };
 
@@ -317,6 +372,74 @@ const watch = (options: StabilityOptions, state: State) => {
 
 const encode = Schema.encodeSync(Reply);
 
+type Measurement = Extract<typeof Command.Type, { op: "measure" }>;
+
+const interactionTarget = (command: Extract<typeof Command.Type, { op: "target" }>) => {
+  const { items, root } = select(command.options);
+  const matches = [...root.querySelectorAll(command.selector)];
+  const target = matches[0];
+
+  if (
+    !target ||
+    matches.length !== 1 ||
+    !items.includes(target) ||
+    target.closest(disabled) ||
+    document.querySelectorAll(selectorOf(target)).length !== 1
+  )
+    throw new Error("Expected one enabled group item for " + command.selector);
+
+  return encode({ issues: [], targets: [selectorOf(target)], error: null });
+};
+
+const checkOutcome = (command: Measurement, result: ReturnType<typeof measure>) => {
+  const { options, state } = command;
+  const _tag = "InteractionOutcome";
+
+  if (command.outcome) {
+    const { selector, expect } = command.outcome;
+    const { root, items } = select(options);
+    const matches = root.querySelectorAll(selector);
+    const target = matches[0];
+
+    for (const [property, value] of Object.entries(expect)) {
+      const actual =
+        target && matches.length === 1 && items.includes(target)
+          ? target.getAttribute(property)
+          : null;
+
+      if (actual !== String(value))
+        result.issues.push(
+          Finding.make({
+            _tag,
+            at: selector,
+            property,
+            expected: Number(value),
+            actual: ["false", "true"].indexOf(actual ?? ""),
+            state,
+          }),
+        );
+    }
+  }
+};
+
+const measured = async (command: Measurement, capture: Capture) => {
+  const { options, state } = command;
+  const result = measure(options, state);
+
+  checkOutcome(command, result);
+
+  const screenshot =
+    options.paint === "pixels" || (options.report && result.issues.length)
+      ? await inspectPaint(options, state, select(options).items, result.issues, capture)
+      : undefined;
+
+  if (options.name)
+    for (const [i, issue] of result.issues.entries())
+      result.issues[i] = { ...issue, at: options.name + " " + issue.at };
+
+  return encode({ ...result, screenshot, error: null });
+};
+
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
 
@@ -331,17 +454,17 @@ export const geometryTools = () => {
       : Effect.void;
 
     return yield* Effect.tryPromise(async () => {
-      if (command.op === "measure") {
-        const { options, state } = command;
-        const result = measure(options, state);
+      if (command.op === "content")
+        return encode({
+          content: await stress(command.options),
+          issues: [],
+          targets: [],
+          error: null,
+        });
 
-        const screenshot =
-          options.paint === "pixels" || (options.report && result.issues.length)
-            ? await inspectPaint(options, state, select(options).items, result.issues, capture)
-            : undefined;
+      if (command.op === "target") return interactionTarget(command);
 
-        return encode({ ...result, screenshot, error: null });
-      }
+      if (command.op === "measure") return measured(command, capture);
 
       if (command.op === "start") {
         active.set(command.id, watch(command.options, command.state));

@@ -49,7 +49,13 @@ export const root = Recipe.make(parts.root, {
  * where the next segment would cover one outside.
  */
 export const item = Recipe.make(parts.item, {
-  base: Look.replace(Look.merge(focus.ring, control.base), Look.merge(segments.item, focus.inset)),
+  base: Look.merge(
+    Look.replace(
+      Look.merge(focus.ring, control.base),
+      Look.merge(segments.item, focus.inset, Look.make({ flexShrink: 1, textWrapMode: "wrap" })),
+    ),
+    Look.make({ overflowWrap: "anywhere" }),
+  ),
   variants: {
     /** `neutral` (default), or the tone a pressed item's label takes. */
     tone: Recipe.withDefault(tones, "neutral"),

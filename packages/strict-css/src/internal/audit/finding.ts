@@ -288,6 +288,7 @@ export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand:
 }) {}
 
 export const StatementReason = Schema.Union([
+  Schema.TaggedStruct("FocusDelegation", {}),
   /** Text in an element whose drawing states it draws none, with the text's color. */
   Schema.TaggedStruct("TextFound", { text: Schema.String, color: Hex }),
   /** `Contrast.inactive` holds of an element that is enabled. */
@@ -318,6 +319,7 @@ export const StatementReason = Schema.Union([
 
 /** The statements the audit holds a page to, as an author writes them. */
 export const StatementKind = Schema.Literals([
+  "Focus.delegated",
   "Surface.decor",
   "Surface.unknown",
   "Contrast.nothing",

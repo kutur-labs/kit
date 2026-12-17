@@ -34,7 +34,7 @@ import type {
   shadowNotes,
   shadowStates,
 } from "./internal/cond.ts";
-import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { CompareNumber, Plain, Product } from "./internal/decimal.ts";
 import type { Cell } from "./internal/ident.ts";
 import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
@@ -659,9 +659,19 @@ type Least<L> = L extends `@min-width:${infer W}`
           ? readonly ["@min-resolution", `${N}px`]
           : never;
 
+type RatioOrder<A, B> = A extends `${infer H}:${infer X}:${infer Y}`
+  ? H extends "@min-aspect-ratio" | `~min-aspect-ratio(${string})`
+    ? B extends `${H}:${infer U}:${infer V}`
+      ? Is<CompareNumber<Product<X, V>, Product<U, Y>>, 0 | 1>
+      : false
+    : false
+  : false;
+
 // `true` where both are least sizes of one thing measured and the first is the larger.
 type Larger<A, B> = [Least<A>] extends [never]
-  ? false
+  ? A extends `${"@" | "~"}min-aspect-ratio${string}`
+    ? RatioOrder<A, B>
+    : false
   : [Least<B>] extends [never]
     ? false
     : Least<A> extends readonly [infer H, infer WA]
@@ -2089,8 +2099,7 @@ export const grid = "@grid" as const;
 /**
  * A viewport whose width to height is at least this ratio of two whole numbers:
  * `Cond.minAspectRatio(16, 9)` is `@media (aspect-ratio >= 16/9)`. Narrower is
- * `Cond.not(Cond.minAspectRatio(16, 9))`. Two ratios are not ordered: a property that names two
- * nests one in the other.
+ * `Cond.not(Cond.minAspectRatio(16, 9))`. Ratios are compared by cross multiplication.
  *
  * @since 0.1.0
  * @category conditions

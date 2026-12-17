@@ -143,6 +143,120 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
   const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
 
+  it.effect("checks group contracts beyond box intersections", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const render = (css: string) =>
+        Effect.promise(() =>
+          page.setContent(
+            html(`<style>
+        #bar{display:flex;width:fit-content;align-items:center;gap:2px;padding:4px;background:white}
+        button{box-sizing:border-box;position:relative;flex:none;width:64px;height:34px;background:#ddd;border:0;border-radius:5px;outline:none}
+        [aria-pressed=true]{background:#aaa}
+        ${css}</style><div id="bar"><button id="a" aria-pressed="true">A</button><button id="b" aria-pressed="false">B</button><button aria-pressed="false">C</button><i></i></div>`),
+          ),
+        );
+
+      const group = { root: "#bar", items: "button", axis: "row", report: false } as const;
+
+      const run = Effect.gen(function* () {
+        yield* render("body{width:96px}");
+        const escaped = yield* Audit.geometry({ ...group, containment: true });
+        expect(
+          escaped.some(
+            (issue) => Predicate.isTagged(issue, "Containment") && issue.at.includes("#bar"),
+          ),
+        ).toBe(true);
+        yield* render("#bar{width:128px} #b{height:22px} #a{order:1}");
+
+        const broken = yield* Audit.geometry({
+          ...group,
+          sizing: "uniform",
+          containment: true,
+          visualOrder: true,
+        });
+
+        expect(new Set(broken.map((issue) => issue._tag))).toEqual(
+          new Set(["Containment", "GroupConsistency", "VisualOrder"]),
+        );
+        yield* render('#a::after{content:"";position:absolute;inset:0 -10px 0 0;z-index:2}');
+        const stolen = yield* Audit.geometry({ ...group, hitOwnership: true });
+        expect(stolen[0]?._tag).toBe("HitOwnership");
+        yield* render(
+          '#a::after{content:"";position:absolute;right:-2px;top:6px;bottom:6px;width:2px;background:black}',
+        );
+        const painted = yield* Audit.geometry({ ...group, paint: "pixels", clearGap: true });
+        expect(painted[0]?._tag).toBe("PaintSeparation");
+        yield* render("button:hover{background:#aaa}");
+
+        const twin = yield* Effect.flip(
+          Audit.checkGroup({ ...group, distinct: "aria-pressed", sequence: [{ hover: "#b" }] }),
+        );
+
+        expect(twin.message).toContain("StateDistinctness");
+
+        const inert = yield* Effect.flip(
+          Audit.checkGroup({
+            ...group,
+            sequence: [{ click: "#b", expect: { "aria-pressed": true } }],
+          }),
+        );
+
+        expect(inert.message).toContain("InteractionOutcome");
+
+        const preset = yield* Effect.flip(
+          Audit.checkGroup({ ...group, clickOutcome: "toggle", sequence: [{ click: "#a" }] }),
+        );
+
+        expect(preset.message).toContain("InteractionOutcome");
+
+        const outside = yield* Effect.flip(
+          Audit.checkGroup({ ...group, sequence: [{ click: "i" }] }),
+        );
+
+        expect(outside.message).toContain("group item");
+        yield* render("#bar{direction:rtl} #b{width:80px}");
+        yield* Audit.checkGroup({
+          ...group,
+          sizing: "uniform",
+          visualOrder: true,
+          containment: true,
+          hitOwnership: true,
+          distinct: "aria-pressed",
+          clearGap: true,
+          paint: "pixels",
+        });
+      });
+
+      yield* run.pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
+  it.effect("reports escape while the long label is still mounted", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      yield* Effect.promise(() =>
+        page.setContent(
+          html(
+            '<div style="width:60px;overflow:hidden"><div id="bar" style="width:fit-content"><button>OK</button></div></div>',
+          ),
+        ),
+      );
+
+      const failed = yield* Effect.flip(
+        Audit.checkContent({
+          root: "#bar",
+          items: "button",
+          cases: [{ text: "Rechtsbündig" }],
+        }).pipe(Effect.provide(Audit.layerPlaywright(page))),
+      );
+
+      expect(failed.message).toContain("Containment");
+      expect(yield* Effect.promise(() => page.locator("button").innerText())).toBe("OK");
+    }),
+  );
+
   it.effect("detects paint crossing a sibling only after a click and a pointer move", () =>
     Effect.gen(function* () {
       const page = yield* opened();
@@ -194,6 +308,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         page.setContent(
           html(`<style>
         #bar {display:flex;gap:2px} @media(width:501px){#bar{gap:0}}
+        @media (20em < width < 40em) {#bar{color:black}}
         button {width:75px;overflow:hidden;white-space:nowrap}
         </style><main id="bar"><button id="a">Save</button><button>Cancel</button></main>`),
         ),
@@ -202,6 +317,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
       const run = Effect.gen(function* () {
         const group = { root: "#bar", items: "button", axis: "row", gap: 2 } as const;
+
+        expect(yield* Audit.breakpoints()).toEqual([319, 320, 321, 500, 501, 502, 639, 640, 641]);
 
         const failed = yield* Effect.flip(
           Audit.checkWidths([500, 501, 502], Audit.checkGroup(group)),

@@ -1,6 +1,9 @@
+import * as Predicate from "effect/Predicate";
+
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { located, selectorOf } from "./dom.ts";
 import {
+  type Box,
   type Capture,
   cornersOf,
   isInsideRounded,
@@ -9,14 +12,13 @@ import {
   type Rect,
 } from "./pixels.ts";
 
-const changed = (before: Image, after: Image, node: Element) => {
-  const box = node.getBoundingClientRect();
-  const corners = cornersOf(node, box.width, box.height);
+const changed = (before: Image, after: Image, box: Box, node?: Element) => {
+  const corners = node ? cornersOf(node, box.right - box.left, box.bottom - box.top) : undefined;
   let count = 0;
 
   for (let y = Math.ceil(box.top); y < Math.floor(box.bottom); y++) {
     for (let x = Math.ceil(box.left); x < Math.floor(box.right); x++) {
-      if (!isInsideRounded(box, corners, x + 0.5, y + 0.5)) continue;
+      if (corners && !isInsideRounded(box, corners, x + 0.5, y + 0.5)) continue;
       const a = before.at(x, y);
       const b = after.at(x, y);
 
@@ -100,7 +102,7 @@ const collectOverlap = (
   const _tag = "PaintOverlap";
 
   for (const other of candidates) {
-    const count = changed(before, hidden, other);
+    const count = changed(before, hidden, other.getBoundingClientRect(), other);
 
     if (count)
       issues.push(
@@ -116,7 +118,7 @@ const collectOverlap = (
   }
 };
 
-export const inspectPaint = async (
+const comparePaint = async (
   options: GeometryOptions,
   state: GeometryFinding["state"],
   items: readonly Element[],
@@ -137,13 +139,68 @@ export const inspectPaint = async (
     const exception = options.allowOverlap?.selector;
     const checked = items.filter((item) => !exception || !item.matches(exception));
 
-    for (const item of checked) {
+    const vertical = options.axis === "column";
+    const start = vertical ? "top" : "left";
+
+    const ordered = [...items].sort(
+      (a, b) => a.getBoundingClientRect()[start] - b.getBoundingClientRect()[start],
+    );
+
+    const collectGap = (item: Element, hidden: Image) => {
+      const _tag = "PaintSeparation";
+      const box = item.getBoundingClientRect();
+      const index = ordered.indexOf(item);
+
+      for (const next of [index - 1, index + 1]) {
+        const other = ordered[next];
+
+        if (!other || !checked.includes(other)) continue;
+        const peer = other.getBoundingClientRect();
+        const [a, b] = next < index ? [peer, box] : [box, peer];
+
+        const gap = vertical
+          ? {
+              left: Math.max(a.left, b.left),
+              right: Math.min(a.right, b.right),
+              top: a.bottom,
+              bottom: b.top,
+            }
+          : {
+              left: a.right,
+              right: b.left,
+              top: Math.max(a.top, b.top),
+              bottom: Math.min(a.bottom, b.bottom),
+            };
+
+        const count = changed(before, hidden, gap);
+
+        if (count)
+          issues.push(
+            Issue.make({
+              _tag,
+              at: located(item) + " / " + located(other),
+              property: "changed pixels",
+              expected: 0,
+              actual: count,
+              state,
+            }),
+          );
+      }
+    };
+
+    const clipped = issues.some((issue) => Predicate.isTagged(issue, "Containment"));
+
+    const inspect = async (item: Element) => {
       const box = item.getBoundingClientRect();
 
-      if (box.left < 0 || box.top < 0 || box.right > rect.width || box.bottom > rect.height)
+      if (box.left < 0 || box.top < 0 || box.right > rect.width || box.bottom > rect.height) {
+        if (clipped) return;
         throw new Error("Scroll the complete group into view before checking pixels");
+      }
+
       const hidden = await without(item, capture, rect);
 
+      if (options.clearGap) collectGap(item, hidden);
       collectOverlap(
         item,
         checked.filter((other) => item !== other),
@@ -152,8 +209,31 @@ export const inspectPaint = async (
         state,
         issues,
       );
-    }
+    };
+
+    for (const item of checked) await inspect(item);
   }
 
   return issues[0] && options.report ? annotate(png, rect, items, issues[0]) : undefined;
+};
+
+// A moving indicator is a separate layer of paint. Keep it on one layer for every
+// capture, or Chromium can rasterize its antialiased edge differently as peers disappear.
+export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => {
+  const [options] = args;
+
+  if (!options.indicator || options.paint !== "pixels") return comparePaint(...args);
+  const root = document.querySelector(options.root);
+  const indicators = [...(root?.querySelectorAll(options.indicator) ?? [])];
+
+  if (!indicators.length) return comparePaint(...args);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(indicators.map(selectorOf).join(",") + "{will-change:opacity!important}");
+  document.adoptedStyleSheets.push(sheet);
+
+  try {
+    return await comparePaint(...args);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
 };

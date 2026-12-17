@@ -80,4 +80,6 @@ Run `pnpm exec strict-css check src` to validate style modules without Vite. The
 
 Use `Audit.checkGeometry`, `Audit.checkInteractions` and `Audit.checkStability` to catch overlapping controls, mismatched corner radii and movement during interactions or lazy loading. These checks work with any CSS and require no build statements.
 
+For a toolbar or segmented control, use [`Audit.checkGroup`](./reference.md#catch-movement-and-overlap-in-a-component) to test clipping, click targets and selection. `Geometry.group` shares corner and spacing values between styles and tests. `Audit.checkScenarios` runs the same check across combinations of screen width, direction, theme, text size, content and pointer.
+
 See the [reference](./reference.md) for the module list, recipes, tokens, build options, audit rules, error codes and limitations.

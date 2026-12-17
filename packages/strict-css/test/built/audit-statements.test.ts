@@ -18,7 +18,8 @@ import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied } from "../compiler/app.ts";
 import { serving } from "./pages.ts";
 
-const style = `import * as Look from "@kutur-kit/strict-css/Look";
+const style = `import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Look from "@kutur-kit/strict-css/Look";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
@@ -26,12 +27,16 @@ export const palette = Token.vars("statementsPalette", { bg: "#ffffff", fg: "#17
 export const ground = Surface.ground("statementsGround", { fill: palette.bg, ink: palette.fg });
 export const page = Surface.page(ground);
 export const track = Surface.decor({ fill: "#d4d4d4" });
+export const delegate = Look.merge(Focus.delegated, Look.make({ display: "block" }));
+export const ring = Focus.within({when:"focus-within", color:palette.fg,width:"2px",gap:"2px"});
 export const label = Look.make({ color: palette.fg });
 `;
 
-const main = `import { label, page, track } from "./statements.css.ts";
+const main = `import { delegate, ring, label, page, track } from "./statements.css.ts";
 
 const cases = {
+  orphan: \`<button class="\${delegate[0]}">Save</button>\`,
+  nested: \`<div class="\${ring[0]}"><button class="\${delegate[0]}">Save</button></div>\`,
   passing: \`<div class="\${track[0]}" style="height: 4px"></div><p class="\${label[0]}">Saved</p>\`,
   decor: \`<div id="track" class="\${track[0]}">50%</div>\`,
 };
@@ -156,3 +161,11 @@ it("writes the statements where no chunk, page or stylesheet names them", async 
     expect(text).not.toContain('"drawings"');
   }
 });
+
+it.effect("checks the ancestor of a delegated focus ring", () =>
+  Effect.gen(function* () {
+    expect(yield* audited("nested", statementsFile())).toEqual([]);
+    const findings = yield* audited("orphan", statementsFile());
+    expect(findings.map((f) => f.reason._tag)).toEqual(["FocusDelegation"]);
+  }),
+);
