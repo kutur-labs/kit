@@ -78,4 +78,6 @@ Run your TypeScript checker first. It catches invalid property values and ambigu
 
 Run `pnpm exec strict-css check src` to validate style modules without Vite. The build checks contrast against declared surfaces and themes. It cannot see the final layout. Use `@kutur-kit/strict-css/Audit` in Vitest browser mode with the plugin or with Playwright 1.65 or newer to check rendered pixels, clipping and keyboard focus. Reading build statements from Node requires `@effect/platform-node`.
 
+Use `Audit.checkGeometry`, `Audit.checkInteractions` and `Audit.checkStability` to catch overlapping controls, mismatched corner radii and movement during interactions or lazy loading. These checks work with any CSS and require no build statements.
+
 See the [reference](./reference.md) for the module list, recipes, tokens, build options, audit rules, error codes and limitations.

@@ -46,6 +46,7 @@ describe("README", () => {
       "packages/strict-css/test/guide/server.ts",
       "packages/strict-css/test/guide/vitest.config.ts",
       "packages/strict-css/test/guide/static.ts",
+      "packages/strict-css/test/guide/audit/geometry.ts",
       "packages/strict-css/test/guide/audit/vitest.browser.config.ts",
       "packages/strict-css/test/guide/audit/page.test.ts",
       "packages/strict-css/test/guide/audit/playwright.ts",

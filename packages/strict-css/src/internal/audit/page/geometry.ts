@@ -1,0 +1,334 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import {
+  Command,
+  Reply,
+  type GeometryFinding,
+  type GeometryOptions,
+  type StabilityOptions,
+} from "../geometry.ts";
+import { located, nextFrame, selectorOf } from "./dom.ts";
+import { cornersOf } from "./pixels.ts";
+
+type State = GeometryFinding["state"];
+
+type Issue = GeometryFinding["_tag"];
+
+const select = (options: StabilityOptions) => {
+  const roots = document.querySelectorAll(options.root);
+  const root = roots[0];
+
+  if (!root || roots.length !== 1)
+    throw new Error(`Expected one ${options.root}, found ${roots.length}`);
+  const omitted = options.exclude?.selector;
+
+  if (omitted && !root.querySelector(omitted)) throw new Error(`No exclusion matches ${omitted}`);
+
+  const items = [...root.querySelectorAll(options.items ?? "*")].filter(
+    (node) =>
+      (!omitted || !node.closest(omitted)) &&
+      node.getClientRects().length > 0 &&
+      node.getBoundingClientRect().width > 0 &&
+      node.getBoundingClientRect().height > 0 &&
+      getComputedStyle(node).visibility === "visible",
+  );
+
+  if (!options.items) items.unshift(root);
+
+  if (!items.length)
+    throw new Error(`No visible ${options.items ?? "descendants"} under ${options.root}`);
+
+  return { root, items };
+};
+
+const cornerOffset = (leading: boolean, length: number) => (leading ? 0 : length - 1);
+
+const edges = [
+  ["topLeft", true, true],
+  ["topRight", false, true],
+  ["bottomRight", false, false],
+  ["bottomLeft", true, false],
+] as const;
+
+const paint = (node: Element) => {
+  const box = node.getBoundingClientRect();
+  const css = getComputedStyle(node);
+
+  const outline =
+    css.outlineStyle === "none"
+      ? 0
+      : Math.max(0, parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset));
+
+  const rect = {
+    left: box.left - outline,
+    right: box.right + outline,
+    top: box.top - outline,
+    bottom: box.bottom + outline,
+  };
+
+  for (const shadow of css.boxShadow.split(/,(?![^(]*\))/)) {
+    if (shadow.includes("inset") || /rgba\([^)]*, 0\)|\/ 0\)/.test(shadow)) continue;
+
+    const [x = 0, y = 0, blur = 0, spread = 0] = (shadow.match(/-?[\d.]+px/g) ?? []).map(
+      Number.parseFloat,
+    );
+
+    const reach = spread + blur;
+    rect.left = Math.min(rect.left, box.left + x - reach);
+    rect.right = Math.max(rect.right, box.right + x + reach);
+    rect.top = Math.min(rect.top, box.top + y - reach);
+    rect.bottom = Math.max(rect.bottom, box.bottom + y + reach);
+  }
+
+  return rect;
+};
+
+type Bounds = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+
+const overlap = (a: Bounds, b: Bounds) =>
+  Math.min(
+    Math.min(a.right, b.right) - Math.max(a.left, b.left),
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+  );
+
+const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
+  const exception = options.allowOverlap?.selector;
+
+  if (items.length > 1 && !options.axis && (options.concentric || options.inset !== undefined))
+    throw new Error("Specify a row or column to check the outer corners of multiple items");
+
+  if (exception && !items.some((node) => node.matches(exception)))
+    throw new Error(`No item matches ${exception}`);
+
+  if (options.gap !== undefined && items.length < 2)
+    throw new Error("Spacing requires two visible items");
+};
+
+const measure = (options: GeometryOptions, state: State) => {
+  const { root, items } = select(options);
+  const tolerance = options.tolerance ?? 0;
+  const issues: GeometryFinding[] = [];
+  const outer = root.getBoundingClientRect();
+  const corners = cornersOf(root, outer.width, outer.height);
+  const vertical = options.axis === "column";
+
+  const boxes = items
+    .map((node) => ({ node, box: node.getBoundingClientRect(), ink: paint(node) }))
+    .sort((a, b) => (vertical ? a.box.top - b.box.top : a.box.left - b.box.left));
+
+  const exception = options.allowOverlap?.selector;
+
+  validate(options, items);
+
+  const check = (_tag: Issue, at: string, property: string, expected: number, actual: number) => {
+    if (Math.abs(actual - expected) > tolerance)
+      issues.push({ _tag, at, property, expected, actual, state });
+  };
+
+  const cross = (box: DOMRect) => {
+    const start = vertical ? box.left : box.top;
+    const end = vertical ? box.right : box.bottom;
+
+    if (options.align === "start") return start;
+
+    if (options.align === "end") return end;
+
+    return (start + end) / 2;
+  };
+
+  type Item = (typeof boxes)[number];
+
+  const intersections = ({ node, box, ink }: Item, index: number, at: string) => {
+    for (const other of boxes.slice(0, index)) {
+      if (node.contains(other.node) || other.node.contains(node))
+        throw new Error("Geometry items must not contain each other");
+
+      if (exception && (node.matches(exception) || other.node.matches(exception))) continue;
+      const distance = overlap(box, other.box);
+      const painted = overlap(ink, other.ink);
+      const pair = located(other.node) + " / " + at;
+
+      if (distance > tolerance) check("Overlap", pair, "intersection", 0, distance);
+      else if (painted > tolerance) check("PaintOverlap", pair, "paint intersection", 0, painted);
+    }
+  };
+
+  const nesting = ({ node, box }: Item, index: number, at: string) => {
+    const inner = cornersOf(node, box.width, box.height);
+    const left = box.left - outer.left;
+    const right = outer.right - box.right;
+    const top = box.top - outer.top;
+    const bottom = outer.bottom - box.bottom;
+
+    for (const [corner, start, upper] of edges) {
+      const leading = vertical ? upper : start;
+
+      if (index !== cornerOffset(leading, boxes.length)) continue;
+      const x = start ? left : right;
+      const y = upper ? top : bottom;
+
+      if (options.inset !== undefined) {
+        check("Spacing", at, corner + " inset x", options.inset, x);
+        check("Spacing", at, corner + " inset y", options.inset, y);
+      }
+
+      if (options.concentric) {
+        check(
+          "Concentric",
+          at,
+          corner + " radius x",
+          Math.max(0, corners[corner][0] - x),
+          inner[corner][0],
+        );
+        check(
+          "Concentric",
+          at,
+          corner + " radius y",
+          Math.max(0, corners[corner][1] - y),
+          inner[corner][1],
+        );
+      }
+    }
+  };
+
+  let gap = options.gap;
+  const first = boxes[0];
+
+  for (const [index, item] of boxes.entries()) {
+    const { node, box } = item;
+    const at = located(node);
+    const previous = boxes[index - 1];
+
+    if (options.axis && first)
+      check("Alignment", at, options.align ?? "center", cross(first.box), cross(box));
+
+    if (previous && gap !== undefined) {
+      const distance = vertical ? box.top - previous.box.bottom : box.left - previous.box.right;
+
+      if (gap === "equal") gap = distance;
+      check("Spacing", at, "gap", gap, distance);
+    }
+
+    intersections(item, index, at);
+
+    if (options.concentric || options.inset !== undefined) nesting(item, index, at);
+  }
+
+  return {
+    issues,
+    targets: items
+      .filter((node) => !node.matches(":disabled,[aria-disabled=true]"))
+      .map(selectorOf),
+  };
+};
+
+const position = (node: Element) => {
+  const box = node.getBoundingClientRect();
+  const fixed = getComputedStyle(node).position === "fixed";
+
+  return {
+    x: box.x + (fixed ? 0 : scrollX),
+    y: box.y + (fixed ? 0 : scrollY),
+    width: box.width,
+    height: box.height,
+  };
+};
+
+const watch = (options: StabilityOptions, state: State) => {
+  const { items } = select(options);
+  const baseline = items.map((node) => ({ node, at: located(node), before: position(node) }));
+  const found = new Map<string, GeometryFinding>();
+  let frame = 0;
+
+  const sample = () => {
+    for (const [i, { node, at, before }] of baseline.entries()) {
+      const after = position(node);
+
+      for (const property of ["x", "y", "width", "height"] as const) {
+        const expected = before[property];
+        const actual = after[property];
+        const key = i + property;
+        const old = found.get(key);
+        const delta = Math.abs(actual - expected);
+
+        if (delta > (options.tolerance ?? 0) && (!old || delta > Math.abs(old.actual - expected))) {
+          found.set(key, {
+            _tag: state === "rest" ? "Stability" : "StateGeometry",
+            at,
+            property,
+            expected,
+            actual,
+            state,
+          });
+        }
+      }
+    }
+  };
+
+  const tick = () => {
+    sample();
+    frame = requestAnimationFrame(tick);
+  };
+
+  frame = requestAnimationFrame(tick);
+
+  return () => {
+    cancelAnimationFrame(frame);
+    sample();
+
+    return [...found.values()];
+  };
+};
+
+const encode = Schema.encodeSync(Reply);
+
+export const geometryTools = () => {
+  const active = new Map<string, ReturnType<typeof watch>>();
+
+  const run = Effect.fn("Audit.geometry.page")(function* (input: string) {
+    const command = yield* Schema.decodeEffect(Command)(input);
+
+    yield* command.op === "finish" || command.op === "measure"
+      ? nextFrame.pipe(Effect.andThen(nextFrame))
+      : Effect.void;
+
+    return yield* Effect.try(() => {
+      if (command.op === "measure")
+        return encode({ ...measure(command.options, command.state), error: null });
+
+      if (command.op === "start") {
+        active.set(command.id, watch(command.options, command.state));
+
+        return encode({ issues: [], targets: [], error: null });
+      }
+
+      const stop = active.get(command.id);
+
+      if (!stop && command.op === "finish")
+        throw new Error("The document changed during the stability check");
+      active.delete(command.id);
+
+      return encode({ issues: stop?.() ?? [], targets: [], error: null });
+    });
+  });
+
+  return {
+    run: (input: string) =>
+      run(input).pipe(
+        Effect.catch((error) =>
+          Effect.succeed(
+            encode({
+              issues: [],
+              targets: [],
+              error: String("cause" in error ? error.cause : error),
+            }),
+          ),
+        ),
+      ),
+    clear: () => {
+      for (const stop of active.values()) stop();
+      active.clear();
+    },
+  };
+};

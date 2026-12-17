@@ -143,6 +143,121 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
   const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
 
+  it.effect("checks the painted edges and corners of sibling controls in each state", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      yield* Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>
+          #bar {display:flex; width:fit-content; padding:4px; border-radius:9px}
+          button {border:none; width:70px; height:32px; border-radius:3px}
+          button:first-child {box-shadow:0 0 0 0.5px black}
+          button:last-child:hover {background:black; width:75px}
+          button:focus {outline:1px solid; outline-offset:-2px}
+        </style><div id="bar"><button>A</button><button>B</button></div>`),
+          ),
+        );
+
+        const options = {
+          root: "#bar",
+          items: "button",
+          axis: "row",
+          gap: 2,
+          concentric: true,
+        } as const;
+
+        const typo = { ...options, tollerance: 1 };
+        expect((yield* Effect.flip(Audit.geometry(typo)))._tag).toBe("AuditError");
+        const issues = yield* Audit.interactions(page, options);
+        const rules = issues.map((issue) => issue._tag);
+
+        expect(rules).toContain("Concentric");
+        expect(rules).toContain("Spacing");
+        expect(rules).toContain("PaintOverlap");
+        expect(
+          issues.some(
+            (issue) => Predicate.isTagged(issue, "StateGeometry") && issue.state === "hover",
+          ),
+        ).toBe(true);
+        yield* Effect.promise(() =>
+          page.addStyleTag({
+            content:
+              "#bar{gap:2px}#bar button{border-radius:5px}#bar button:last-child:hover{width:70px}",
+          }),
+        );
+        expect(yield* Audit.interactions(page, options)).toEqual([]);
+
+        yield* Effect.promise(() =>
+          page.addStyleTag({ content: "button+button{margin-left:-6px; margin-top:6px}" }),
+        );
+        const broken = (yield* Audit.geometry(options)).map((issue) => issue._tag);
+        expect(broken).toContain("Alignment");
+        expect(broken).toContain("Overlap");
+
+        yield* Effect.promise(() =>
+          page.setContent(html('<div id="bar"><span>Label</span></div>')),
+        );
+
+        const skipped = yield* Effect.flip(
+          Audit.interactions(page, { root: "#bar", items: "span" }),
+        );
+
+        expect(skipped.message).toContain("focus");
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
+  it.effect("catches temporary movement below the fold and ignores page scrolling", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      yield* Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(
+              '<main style="padding-top:2000px"><div id="slot" style="height:360px"></div><p>After</p></main>',
+            ),
+          ),
+        );
+        const options = { root: "main", items: "#slot, p" };
+
+        const shifted = yield* Audit.stability(
+          options,
+          Effect.promise(() =>
+            page.evaluate(async () => {
+              const slot = document.getElementById("slot");
+
+              if (!slot) throw new Error("Missing slot");
+              slot.style.height = "326px";
+              await new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done())),
+              );
+              slot.style.height = "360px";
+            }),
+          ),
+        );
+
+        expect(shifted.some((issue) => issue.at.includes("#slot") && issue.actual === 326)).toBe(
+          true,
+        );
+        expect(
+          shifted.some(
+            (issue) => issue.at.includes("After") && issue.expected - issue.actual === 34,
+          ),
+        ).toBe(true);
+        yield* Audit.checkStability(
+          options,
+          Effect.promise(() => page.evaluate(() => window.scrollTo(0, 1000))),
+        );
+        expect((yield* Effect.flip(Audit.geometry({ root: "main", items: ".missing" })))._tag).toBe(
+          "AuditError",
+        );
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
   it.effect("measures shifts and overflow without statements and resets on navigation", () =>
     Effect.gen(function* () {
       const page = yield* opened();

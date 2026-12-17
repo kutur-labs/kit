@@ -11,9 +11,11 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
+import { prefix } from "../geometry.ts";
 import { layoutRequest } from "../layout.ts";
 import { RequestJson, Response, ResponseJson } from "../protocol.ts";
 import { audited } from "./dom.ts";
+import { geometryTools } from "./geometry.ts";
 import { layout } from "./layout.ts";
 import * as Pixels from "./pixels.ts";
 import { program } from "./program.ts";
@@ -35,6 +37,7 @@ const decodeRequest = Schema.decodeUnknownEffect(RequestJson);
 
 /** A registry of its own: one a realm holds. */
 export const install = (): Registry => {
+  const geometry = geometryTools();
   const state: State = { held: undefined };
   // Two runs at once would adopt each other's sheets and move each other's focus.
   const one = Semaphore.makeUnsafe(1);
@@ -79,6 +82,7 @@ export const install = (): Registry => {
       held.count -= 1;
 
       if (held.count > 0) return;
+      geometry.clear();
       state.held = undefined;
       Effect.runSync(Scope.close(held.scope, Exit.void));
     },
@@ -87,7 +91,9 @@ export const install = (): Registry => {
         one.withPermits(1)(
           request === layoutRequest
             ? layout(where)
-            : once(request, Pixels.make(host, capture), where),
+            : request.startsWith(prefix)
+              ? geometry.run(request.slice(prefix.length))
+              : once(request, Pixels.make(host, capture), where),
         ),
         signal === undefined ? {} : { signal },
       ),

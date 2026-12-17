@@ -31,6 +31,15 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
 import { Finding, RuleName } from "./internal/audit/finding.ts";
+import {
+  type GeometryOptions,
+  type GeometryFinding,
+  type StabilityOptions,
+  Issue,
+  Command,
+  Reply,
+  prefix as geometryPrefix,
+} from "./internal/audit/geometry.ts";
 import { type Layout, LayoutJson, layoutRequest } from "./internal/audit/layout.ts";
 import { ManifestJson } from "./internal/audit/manifest.ts";
 import { merge, OptionsSchema } from "./internal/audit/options.ts";
@@ -747,9 +756,13 @@ const measured = Effect.fn("Audit.measured")(function* (options: Options) {
  * @since 0.1.0
  * @category running
  */
-export const run = Effect.fn("Audit.run")(function* (options: Options = {}) {
-  return (yield* measured(options)).findings;
-});
+export const run: (
+  options?: Options,
+) => Effect.Effect<ReadonlyArray<Finding>, AuditError, Host | Statements> = Effect.fn("Audit.run")(
+  function* (options: Options = {}) {
+    return (yield* measured(options)).findings;
+  },
+);
 
 /**
  * One run, which fails with `AuditFailed` carrying the findings where there are any.
@@ -782,3 +795,205 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
 
   return yield* Schema.decodeEffect(LayoutJson)(answer).pipe(Effect.mapError(undecoded));
 });
+
+export type {
+  GeometryOptions,
+  GeometryFinding,
+  StabilityOptions,
+} from "./internal/audit/geometry.ts";
+
+type State = GeometryFinding["state"];
+
+type Findings = ReadonlyArray<GeometryFinding>;
+
+const invalidGeometry = (issue: string) =>
+  new AuditError({
+    reason: AuditErrorReason.cases.InvalidOption.make({
+      option: "geometry",
+      value: issue,
+      expected: "valid selectors, finite distances and visible elements in one document",
+    }),
+  });
+
+const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
+  command: typeof Command.Type,
+) {
+  const host = yield* Host;
+
+  const input = yield* Schema.encodeEffect(Command)(command, { onExcessProperty: "error" }).pipe(
+    Effect.mapError((error) => invalidGeometry(error.message)),
+  );
+
+  const answer = yield* host.run(geometryPrefix + input);
+  const reply = yield* Schema.decodeEffect(Reply)(answer).pipe(Effect.mapError(undecoded));
+
+  return yield* reply.error === null
+    ? Effect.succeed(reply)
+    : Effect.fail(invalidGeometry(reply.error));
+});
+
+/** Checks visible items in one container. Distances are CSS pixels. */
+export const geometry = (options: GeometryOptions): Effect.Effect<Findings, AuditError, Host> =>
+  requestGeometry({ op: "measure", state: "rest", options }).pipe(
+    Effect.map((reply) => reply.issues),
+  );
+
+export class GeometryFailed extends Schema.TaggedError<
+  GeometryFailed,
+  { readonly brand: unique symbol }
+>()("GeometryFailed", {
+  findings: Schema.Array(Issue),
+}) {
+  override get message() {
+    return this.findings
+      .map(
+        (issue) =>
+          `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} expected ${issue.expected}px, measured ${issue.actual}px`,
+      )
+      .join("\n");
+  }
+}
+
+const assertGeometry = (findings: Findings) =>
+  findings.length === 0 ? Effect.void : Effect.fail(new GeometryFailed({ findings }));
+
+/** Fails with GeometryFailed on overlap or an unmet spacing, alignment or corner constraint. */
+export const checkGeometry = (options: GeometryOptions) =>
+  geometry(options).pipe(Effect.flatMap(assertGeometry));
+
+let recording = 0;
+
+const record = <A, E, R>(
+  options: StabilityOptions,
+  state: State,
+  during: Effect.Effect<A, E, R>,
+): Effect.Effect<Findings, AuditError | E, Host | R> =>
+  Effect.suspend(() => {
+    const id = String(++recording);
+
+    return Effect.acquireUseRelease(
+      requestGeometry({ op: "start", options, state, id }),
+      () =>
+        during.pipe(
+          Effect.andThen(requestGeometry({ op: "finish", id })),
+          Effect.map((reply) => reply.issues),
+        ),
+      () => requestGeometry({ op: "cancel", id }).pipe(Effect.ignore),
+    );
+  });
+
+/** Records the largest displacement of each original box during the supplied Effect. */
+export const stability = <A, E, R>(options: StabilityOptions, during: Effect.Effect<A, E, R>) =>
+  record(options, "rest", during);
+
+/** Track the original boxes through the supplied action. Wait for lazy content inside the action. */
+export const checkStability = <A, E, R>(
+  options: StabilityOptions,
+  during: Effect.Effect<A, E, R>,
+) => stability(options, during).pipe(Effect.flatMap(assertGeometry));
+
+export interface InteractionPage {
+  readonly locator: (selector: string) => {
+    readonly hover: () => Promise<void>;
+    readonly focus: () => Promise<void>;
+    readonly blur: () => Promise<void>;
+    readonly evaluate: <A>(fn: (node: Element) => A | Promise<A>) => Promise<A>;
+  };
+  readonly mouse: {
+    readonly down: () => Promise<void>;
+    readonly up: () => Promise<void>;
+    readonly move: (x: number, y: number) => Promise<void>;
+  };
+}
+
+const hasFocus = (node: Element) => node.matches(":focus");
+
+const hovered = (node: Element) => node.matches(":hover");
+
+const pressed = (node: Element) => node.matches(":active");
+
+const transitions = async (node: Element) => {
+  const running = node
+    .getAnimations()
+    .filter((animation) => animation instanceof CSSTransition && animation.playState === "running");
+
+  await Promise.allSettled(running.map((animation) => animation.finished));
+};
+
+/** Drives real pointer and focus states on an isolated Playwright test page. */
+export const interactions = (
+  page: InteractionPage,
+  options: GeometryOptions,
+): Effect.Effect<Findings, AuditError, Host> =>
+  Effect.gen(function* () {
+    const first = yield* requestGeometry({ op: "measure", state: "rest", options });
+    const findings = [...first.issues];
+
+    yield* first.targets.length
+      ? Effect.void
+      : Effect.fail(invalidGeometry("No enabled interaction targets"));
+
+    const drive = (action: () => Promise<void>) =>
+      Effect.tryPromise({ try: action, catch: hostFailed("playwright") });
+
+    for (const target of first.targets) {
+      const item = page.locator(target);
+
+      const reset = drive(async () => {
+        await page.mouse.move(-1, -1);
+        await item.blur();
+        await item.evaluate(transitions);
+      });
+
+      for (const state of ["hover", "focus", "press"] as const) {
+        const action = drive(async () => {
+          if (state === "focus") await item.focus();
+          else {
+            await item.hover();
+
+            if (state === "press") await page.mouse.down();
+          }
+
+          await item.evaluate(transitions);
+
+          const reached = await item.evaluate(
+            { focus: hasFocus, hover: hovered, press: pressed }[state],
+          );
+
+          if (!reached) throw new Error(`${target} did not enter the requested ${state} state`);
+        });
+
+        const measure = requestGeometry({ op: "measure", options, state }).pipe(
+          Effect.tap((reply) =>
+            Effect.sync(() => {
+              findings.push(...reply.issues);
+            }),
+          ),
+        );
+
+        const cleanup =
+          state === "press"
+            ? reset.pipe(Effect.ensuring(drive(() => page.mouse.up()).pipe(Effect.ignore)))
+            : reset;
+
+        const changes = yield* record(
+          {
+            root: options.root,
+            items: options.items,
+            tolerance: options.tolerance,
+            exclude: options.exclude,
+          },
+          state,
+          action.pipe(Effect.andThen(measure)),
+        ).pipe(Effect.ensuring(cleanup.pipe(Effect.ignore)));
+
+        findings.push(...changes);
+      }
+    }
+
+    return findings;
+  });
+
+/** Check enabled items on the same Playwright page as the host. Fails if a state is unreachable. */
+export const checkInteractions = (page: InteractionPage, options: GeometryOptions) =>
+  interactions(page, options).pipe(Effect.flatMap(assertGeometry));

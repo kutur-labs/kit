@@ -1322,6 +1322,44 @@ Use `const report = yield* Audit.layout` after the page reaches the state you wa
 
 The measurement waits for fonts and two animation frames. It reads the browser’s buffered entries for the current document. Repeated calls include earlier shifts. A new document starts a fresh measurement. For an isolated test, open a fresh page. The score uses the largest burst of unexpected shifts, with gaps under one second and a total duration under five seconds. Shifts after recent input remain in the report but do not count toward the score. The top document cannot report movement inside embedded frames.
 
+### Catch movement and overlap in a component
+
+Use `checkStability` when a change must keep specific elements in place. Start before the action. Wait for the result inside the supplied Effect, including any lazy content or transitions. For example, `load` below should scroll the preview into view and wait for its contents to render.
+
+Use `checkGeometry` for one state. With Playwright, `checkInteractions` also hovers, focuses and presses each enabled item. Run it on an isolated page because handlers can change application state. Provide one host per page. If a test already provides the host, omit the `Effect.provide` calls below.
+
+<!-- demo: packages/strict-css/test/guide/audit/geometry.ts -->
+
+```ts
+import type { Page } from "playwright";
+
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect } from "effect";
+
+export const checkToolbar = (page: Page) =>
+  Audit.checkInteractions(page, {
+    root: "#bar",
+    items: "button",
+    axis: "row",
+    gap: 2,
+    inset: 4,
+    concentric: true,
+  }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+export const checkPreview = (page: Page, load: Effect.Effect<void>) =>
+  Audit.checkStability({ root: "main", items: "iframe, h2" }, load).pipe(
+    Effect.provide(Audit.layerPlaywright(page)),
+  );
+```
+
+- `root` must select one container. `items` selects visible descendants. Stability defaults to the root and all visible descendants. It tracks the original elements on each animation frame, including offscreen changes and movement after input. It measures document coordinates for ordinary elements and viewport coordinates for fixed elements. Use stable wrappers for content that gets replaced. A navigation ends the measurement.
+- Geometry checks sibling boxes for overlap. `PaintOverlap` estimates the reach of outlines and outer shadows from computed styles. Clipping, transparency, rounded edges and blur can affect the visible result. It cannot detect arbitrary paint from pseudo-elements.
+- `axis` orders a row or column visually and checks cross-axis alignment. `align` defaults to `"center"` and also accepts `"start"` or `"end"`. Set `gap` to a distance or `"equal"` to compare with the first gap.
+- `inset` checks the distance between outer and inner border boxes at the ends. `concentric` subtracts the measured inset on each axis from the corresponding outer radius, with a minimum of zero. A 9px corner with a 4px inset needs a 5px inner radius. Omit `axis` for a single nested surface.
+- Distances are CSS pixels. `tolerance` defaults to zero. Use `exclude` to omit a subtree or `allowOverlap` to allow intersections involving a particular item. Both require a matching `selector` and a reason in `because`.
+
+The checks fail with `GeometryFailed` and list the element, state, property, expected value and measurement. Use `geometry`, `interactions` or `stability` to inspect findings directly. Invalid options and missing targets fail with `AuditError`.
+
 ### Browser setup
 
 <!-- demo: packages/strict-css/test/guide/audit/vitest.browser.config.ts -->
