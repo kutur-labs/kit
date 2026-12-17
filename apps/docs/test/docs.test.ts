@@ -249,10 +249,10 @@ it.effect("separates the hovered and selected segments in the ToggleGroup exampl
       root: "#demo [role=group]",
       inset: 4,
       sequence: [
-        { click: "button:nth-of-type(2)" },
+        { click: "button:nth-of-type(2)", expect: { "aria-pressed": true } },
         { hover: "button:first-of-type" },
         { hover: "button:last-of-type" },
-        { click: "button:nth-of-type(2)" },
+        { click: "button:nth-of-type(2)", expect: { "aria-pressed": false } },
         { hover: "button:first-of-type" },
       ],
     }).pipe(Effect.provide(host));
@@ -263,9 +263,11 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
   Effect.gen(function* () {
     const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=tabs");
     yield* Effect.promise(() => page.locator("#demo [role=tablist]").waitFor());
-    yield* Audit.checkGroup({ ...segmentedTabs, root: "#demo [role=tablist]" }).pipe(
-      Effect.provide(host),
-    );
+    yield* Audit.checkGroup({
+      ...segmentedTabs,
+      root: "#demo [role=tablist]",
+      sequence: [{ click: "[role=tab]:nth-of-type(2)", expect: { "aria-selected": true } }],
+    }).pipe(Effect.provide(host));
   }),
 );
 
@@ -277,7 +279,18 @@ it.effect("keeps ToggleGroup labels visible at intermediate widths and text size
     const root = "#demo [role=group]";
 
     yield* Audit.checkWidths(
-      [375, 479, 480, 481, 767, 768, 769, 1024],
+      [
+        320,
+        375,
+        479,
+        480,
+        481,
+        767,
+        768,
+        769,
+        1024,
+        ...(yield* Audit.breakpoints().pipe(Effect.provide(host))),
+      ],
       Audit.checkGroup({
         ...toggleGroup,
         root,
@@ -285,16 +298,82 @@ it.effect("keeps ToggleGroup labels visible at intermediate widths and text size
         paint: "bounds",
       }),
     ).pipe(Effect.provide(host));
-    yield* Audit.checkContent({
-      root,
-      items: toggleGroup.items,
-      cases: [
-        { text: "" },
-        { text: "123456789" },
-        { text: "Rechtsbündig" },
-        { text: "Left", textScale: 2 },
-      ],
-    }).pipe(Effect.provide(host));
+    yield* Audit.checkWidths(
+      [320, 375, 768],
+      Audit.checkContent({
+        root,
+        items: toggleGroup.items,
+        cases: [
+          { text: "" },
+          { text: "123456789" },
+          { text: "Rechtsbündig" },
+          { text: "Left", textScale: 2 },
+          { text: "Rechtsbündig", textScale: 2 },
+        ],
+      }),
+    ).pipe(Effect.provide(host));
+  }),
+);
+
+it.effect("checks ToggleGroup geometry with combined content and device settings", () =>
+  Audit.checkScenarios({
+    widths: [320, 375, 768],
+    schemes: ["light", "dark"],
+    directions: ["ltr", "rtl"],
+    pointer: ["fine", "coarse"],
+    content: ["default", "Rechtsbündig", ""],
+    textScales: [1, 2],
+    check: (scenario) =>
+      Effect.gen(function* () {
+        const variation = Audit.variation(scenario.scheme);
+
+        const { page, host } = yield* open(
+          {
+            ...variation,
+            context: {
+              ...variation.context,
+              hasTouch: scenario.pointer === "coarse",
+              viewport: { width: scenario.width, height: 720 },
+            },
+          },
+          "/examples/?page=toggle-group",
+        );
+
+        const root = "#demo [role=group]";
+        yield* Effect.promise(async () => {
+          await page.locator(root).waitFor();
+          await page.locator(root).evaluate((node, { direction, content, textScale }) => {
+            document.documentElement.dir = direction;
+
+            for (const button of node.querySelectorAll("button")) {
+              if (content !== "default") button.textContent = content;
+              button.style.fontSize =
+                parseFloat(getComputedStyle(button).fontSize) * textScale + "px";
+            }
+          }, scenario);
+          await page.evaluate(() => document.fonts.ready);
+        });
+        yield* Audit.checkGroup({
+          ...toggleGroup,
+          root,
+          states: "rest",
+          paint: "bounds",
+          inset: scenario.pointer === "coarse" ? 0 : 4,
+        }).pipe(Effect.provide(host));
+        expect(
+          yield* Effect.promise(() =>
+            page
+              .locator(root)
+              .evaluate((node) =>
+                [...node.querySelectorAll("button")].every(
+                  (button) =>
+                    button.scrollWidth <= button.clientWidth &&
+                    button.scrollHeight <= button.clientHeight,
+                ),
+              ),
+          ),
+        ).toBe(true);
+      }),
   }),
 );
 
@@ -361,7 +440,15 @@ it.effect("restores the ToggleGroup reading position on reload", () =>
 
     yield* Effect.promise(async () => {
       const title = page.locator("#togglegroup");
-      await title.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      // The router starts tracking a scroll target on its first scroll event.
+      await title.evaluate(async (node) => {
+        const scrolled = new Promise<void>((resolve) =>
+          document.addEventListener("scroll", () => resolve(), { once: true }),
+        );
+
+        node.scrollIntoView({ block: "center", behavior: "instant" });
+        await scrolled;
+      });
       const before = await title.boundingBox();
       await page.reload({ waitUntil: "networkidle" });
       await page
