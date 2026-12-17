@@ -296,7 +296,7 @@ export const App = Html.component({
                 .attr("aria-hidden", "true")
                 .children(Style.on(h, "span", looks.notch)),
               "Kutur UI",
-              Style.on(h, "span", looks.version).children("alpha"),
+              Style.on(h, "span", looks.version).children("0.1.0"),
             ),
           Style.on(h, "div", looks.end).children(
             Dialog(h, {

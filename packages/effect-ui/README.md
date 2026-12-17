@@ -12,7 +12,7 @@ See [the component list](#a-component) for imports and [the gallery](https://git
 - For `/audit`, the audit of `@kutur-kit/strict-css/Audit` and what it asks for: Vitest browser mode, or Playwright 1.65 or later.
 
 ```sh
-pnpm add @kutur-kit/ui@alpha @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
+pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
 ```
 
 ## Usage
