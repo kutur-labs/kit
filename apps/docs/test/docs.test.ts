@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { preset } from "@kutur-kit/ui/audit";
+import { preset, toggleGroup, segmentedTabs } from "@kutur-kit/ui/audit";
 import { Effect, Layer, Schema } from "effect";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll } from "vitest";
@@ -104,7 +104,7 @@ const open = (
     });
 
     yield* scripts === "after-paint"
-      ? Audit.checkStability(
+      ? Audit.checkHydration(
           {
             root: "body",
             items: "h1, h2, .kit-home header, iframe, .kit-preview + *",
@@ -244,16 +244,57 @@ it.effect("separates the hovered and selected segments in the ToggleGroup exampl
       page.getByRole("button", { name: "Centre", exact: true }).waitFor(),
     );
 
-    const issues = yield* Audit.interactions(page, {
+    yield* Audit.checkGroup({
+      ...toggleGroup,
       root: "#demo [role=group]",
-      items: "button",
-      axis: "row",
-      concentric: true,
       inset: 4,
-      gap: 2,
+      sequence: [
+        { click: "button:nth-of-type(2)" },
+        { hover: "button:first-of-type" },
+        { hover: "button:last-of-type" },
+        { click: "button:nth-of-type(2)" },
+        { hover: "button:first-of-type" },
+      ],
     }).pipe(Effect.provide(host));
+  }),
+);
 
-    expect(issues).toEqual([]);
+it.effect("checks segmented tabs through the Kutur UI contract", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=tabs");
+    yield* Effect.promise(() => page.locator("#demo [role=tablist]").waitFor());
+    yield* Audit.checkGroup({ ...segmentedTabs, root: "#demo [role=tablist]" }).pipe(
+      Effect.provide(host),
+    );
+  }),
+);
+
+it.effect("keeps ToggleGroup labels visible at intermediate widths and text sizes", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=toggle-group");
+    yield* Effect.promise(() => page.locator("#demo [role=group]").waitFor());
+
+    const root = "#demo [role=group]";
+
+    yield* Audit.checkWidths(
+      [375, 479, 480, 481, 767, 768, 769, 1024],
+      Audit.checkGroup({
+        ...toggleGroup,
+        root,
+        states: "rest",
+        paint: "bounds",
+      }),
+    ).pipe(Effect.provide(host));
+    yield* Audit.checkContent({
+      root,
+      items: toggleGroup.items,
+      cases: [
+        { text: "" },
+        { text: "123456789" },
+        { text: "Rechtsbündig" },
+        { text: "Left", textScale: 2 },
+      ],
+    }).pipe(Effect.provide(host));
   }),
 );
 
