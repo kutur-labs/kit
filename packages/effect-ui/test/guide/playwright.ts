@@ -5,8 +5,8 @@
 // options for every page, after the preset; a selector of them may match nothing.
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Data, Effect, Layer } from "effect";
 import { chromium, type Page } from "playwright";
 

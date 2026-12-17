@@ -1,7 +1,8 @@
 // The Field page: a label, a control, a description and an error as one stack, its sizes and
 // its states.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Field,
   FieldDescription,
@@ -9,9 +10,8 @@ import {
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { InputClear } from "@kutur-kit/effect-ui/input";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/field";
+import { InputClear } from "@kutur-kit/ui/input";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -53,7 +53,7 @@ export const FieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/field",
+        eyebrow: "@kutur-kit/ui/field",
         title: "Field",
         lead: "The elements of effect/ui/kit's Field, drawn: a label and a caption that start where the icon in the control's cap does, a gap from it, and are quiet by their weight and color, not their size.",
       }),

@@ -1,9 +1,9 @@
 // The RadioGroup page: one of a few options, all in view, in a column or a row, with its disabled,
 // read-only and invalid states.
-import type { RadioGroupItem } from "@kutur-kit/effect-ui/radio-group";
+import type { RadioGroupItem } from "@kutur-kit/ui/radio-group";
 
-import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/ui/radio-group";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -116,7 +116,7 @@ export const RadioGroupPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/radio-group",
+        eyebrow: "@kutur-kit/ui/radio-group",
         title: "RadioGroup",
         lead: "effect/ui/kit's RadioGroup, drawn: rings the size of the line, filled with the accent around a dot once picked, at the pitch of a list's items under a heading that starts where they do.",
       }),

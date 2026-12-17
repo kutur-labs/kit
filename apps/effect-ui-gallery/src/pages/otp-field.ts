@@ -1,15 +1,9 @@
 // The OTPField page: a one-time code, one character to a slot, in two groups of three, and its
 // invalid, read-only and disabled states.
 
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/ui/otp-field";
 import { Redacted, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -148,7 +142,7 @@ export const OTPFieldPage = Html.component({
   view: (h) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/otp-field",
+        eyebrow: "@kutur-kit/ui/otp-field",
         title: "OTPField",
         lead: "The elements of effect/ui/kit's OTPField, drawn: a one-time code, one character to a slot. Each slot is a field's box as wide as it is tall, with the field's edge and ring, and its digit in the middle.",
       }),

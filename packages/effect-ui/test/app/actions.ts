@@ -3,15 +3,15 @@
 
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Check, Chevron, Cross } from "@kutur-kit/ui/icons";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
 import { page, row, wide } from "./actions.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 type Props = Required<Recipe.Props<typeof button>>;
 

@@ -519,12 +519,12 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: catalog:runtime
         version: 5.3.0
-      '@kutur-kit/effect-ui':
-        specifier: workspace:*
-        version: link:../../packages/effect-ui
       '@kutur-kit/strict-css':
         specifier: workspace:*
         version: link:../../packages/strict-css
+      '@kutur-kit/ui':
+        specifier: workspace:*
+        version: link:../../packages/effect-ui
       effect:
         specifier: catalog:runtime
         version: 4.2.0
@@ -818,12 +818,12 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
-      '@kutur-kit/effect-ui':
-        specifier: workspace:*
-        version: link:../effect-ui
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      '@kutur-kit/ui':
+        specifier: workspace:*
+        version: link:../effect-ui
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.6

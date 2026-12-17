@@ -1,4 +1,4 @@
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 // An app with no plugin: Node runs the package's compiled modules as they are published.
 import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";

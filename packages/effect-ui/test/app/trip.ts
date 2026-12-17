@@ -3,22 +3,16 @@
 
 import type { Size } from "./kinds.ts";
 
-import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { DateField, DateFieldInput } from "@kutur-kit/ui/date-field";
 import {
   DatePicker,
   DatePickerContent,
   DatePickerInput,
   DatePickerTrigger,
-} from "@kutur-kit/effect-ui/date-picker";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { field as look } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/date-picker";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { field as look } from "@kutur-kit/ui/looks";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -3,6 +3,7 @@
 
 import type { Size } from "./kinds.ts";
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Select,
   SelectContent,
@@ -12,8 +13,7 @@ import {
   SelectLabel,
   SelectSeparator,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/select";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

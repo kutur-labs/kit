@@ -12,7 +12,7 @@ import { page as pageLook } from "../../src/design/looks.css.ts";
 import { knobs, swatches, weights } from "./page.css.ts";
 
 // As the README's Usage has it: the two rules a look cannot express.
-import "@kutur-kit/effect-ui/reset.css";
+import "@kutur-kit/ui/reset.css";
 
 // The classes of a look, as an app's head takes them for `<body>`.
 const classOf = (look: Look.Free) => Style.bodyClass(look).tokens.join(" ");

@@ -33,54 +33,54 @@ import { focusColor, layers, radius, shadow, size, space } from "../design/token
 
 export const parts = {
   // The frame's shadow holds its edge and its ring, and its inline padding is the caps'.
-  inputGroup: Part.make("@kutur-kit/effect-ui/Combobox.inputGroup", Part.noFacts, {
+  inputGroup: Part.make("@kutur-kit/ui/Combobox.inputGroup", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
-  clear: Part.make("@kutur-kit/effect-ui/Combobox.clear", Facts.clear, {
+  clear: Part.make("@kutur-kit/ui/Combobox.clear", Facts.clear, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make("@kutur-kit/effect-ui/Combobox.popup", Facts.popup, {
+  popup: Part.make("@kutur-kit/ui/Combobox.popup", Facts.popup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  label: Part.make("@kutur-kit/effect-ui/Combobox.label", Part.noFacts, { tokens: themes }),
-  input: Part.make("@kutur-kit/effect-ui/Combobox.input", Part.noFacts, { tokens: themes }),
-  trigger: Part.make("@kutur-kit/effect-ui/Combobox.trigger", Part.noFacts, {
+  label: Part.make("@kutur-kit/ui/Combobox.label", Part.noFacts, { tokens: themes }),
+  input: Part.make("@kutur-kit/ui/Combobox.input", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/ui/Combobox.trigger", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  icon: Part.make("@kutur-kit/effect-ui/Combobox.icon", Part.noFacts, { tokens: themes }),
-  chips: Part.make("@kutur-kit/effect-ui/Combobox.chips", Part.noFacts, { tokens: themes }),
-  chip: Part.make("@kutur-kit/effect-ui/Combobox.chip", Part.noFacts, {
+  icon: Part.make("@kutur-kit/ui/Combobox.icon", Part.noFacts, { tokens: themes }),
+  chips: Part.make("@kutur-kit/ui/Combobox.chips", Part.noFacts, { tokens: themes }),
+  chip: Part.make("@kutur-kit/ui/Combobox.chip", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  chipRemove: Part.make("@kutur-kit/effect-ui/Combobox.chipRemove", Part.noFacts, {
+  chipRemove: Part.make("@kutur-kit/ui/Combobox.chipRemove", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  positioner: Part.make("@kutur-kit/effect-ui/Combobox.positioner", Facts.positioner, {
+  positioner: Part.make("@kutur-kit/ui/Combobox.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
-  listGroup: Part.make("@kutur-kit/effect-ui/Combobox.listGroup", Part.noFacts, { tokens: themes }),
-  empty: Part.make("@kutur-kit/effect-ui/Combobox.empty", Part.noFacts, { tokens: themes }),
-  status: Part.make("@kutur-kit/effect-ui/Combobox.status", Part.noFacts, { tokens: themes }),
-  item: Part.make("@kutur-kit/effect-ui/Combobox.item", Part.noFacts, { tokens: themes }),
-  itemText: Part.make("@kutur-kit/effect-ui/Combobox.itemText", Part.noFacts, { tokens: themes }),
-  itemIndicator: Part.make("@kutur-kit/effect-ui/Combobox.itemIndicator", Part.noFacts, {
+  listGroup: Part.make("@kutur-kit/ui/Combobox.listGroup", Part.noFacts, { tokens: themes }),
+  empty: Part.make("@kutur-kit/ui/Combobox.empty", Part.noFacts, { tokens: themes }),
+  status: Part.make("@kutur-kit/ui/Combobox.status", Part.noFacts, { tokens: themes }),
+  item: Part.make("@kutur-kit/ui/Combobox.item", Part.noFacts, { tokens: themes }),
+  itemText: Part.make("@kutur-kit/ui/Combobox.itemText", Part.noFacts, { tokens: themes }),
+  itemIndicator: Part.make("@kutur-kit/ui/Combobox.itemIndicator", Part.noFacts, {
     tokens: themes,
   }),
-  group: Part.make("@kutur-kit/effect-ui/Combobox.group", Part.noFacts, { tokens: themes }),
-  groupLabel: Part.make("@kutur-kit/effect-ui/Combobox.groupLabel", Part.noFacts, {
+  group: Part.make("@kutur-kit/ui/Combobox.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/ui/Combobox.groupLabel", Part.noFacts, {
     tokens: themes,
   }),
-  separator: Part.make("@kutur-kit/effect-ui/Combobox.separator", Part.noFacts, { tokens: themes }),
-  row: Part.make("@kutur-kit/effect-ui/Combobox.row", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/ui/Combobox.separator", Part.noFacts, { tokens: themes }),
+  row: Part.make("@kutur-kit/ui/Combobox.row", Part.noFacts, { tokens: themes }),
 };
 
 // A chip's height: the field's, less the frame's 4px padding around a line of chips.

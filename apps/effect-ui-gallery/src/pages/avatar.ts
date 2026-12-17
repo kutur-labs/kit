@@ -1,9 +1,9 @@
 // The Avatar page: a picture or initials in a circle as tall as a control, a team beside their
 // names, a stack and the three sizes beside buttons of the same size.
 
-import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
-import { Button } from "@kutur-kit/effect-ui/button";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/ui/avatar";
+import { Button } from "@kutur-kit/ui/button";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
@@ -74,7 +74,7 @@ export const AvatarPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/avatar",
+        eyebrow: "@kutur-kit/ui/avatar",
         title: "Avatar",
         lead: "effect/ui/kit's Avatar, drawn: a picture in a circle as tall as a control, with initials until it loads or where there is none.",
       }),

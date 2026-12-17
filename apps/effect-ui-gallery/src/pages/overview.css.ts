@@ -1,17 +1,3 @@
-import { hover, squircle } from "@kutur-kit/effect-ui/conds";
-import { corner, field, focus, surface, surfaces } from "@kutur-kit/effect-ui/looks";
-import {
-  color,
-  focusColor,
-  font,
-  ground,
-  layers,
-  radius,
-  shadow,
-  space,
-  textSize,
-  type,
-} from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the overview, the gallery's first page: its index of the
 // components, and the cards that lay some of them out as an app's settings page would.
 import * as Cond from "@kutur-kit/strict-css/Cond";
@@ -23,6 +9,20 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { hover, squircle } from "@kutur-kit/ui/conds";
+import { corner, field, focus, surface, surfaces } from "@kutur-kit/ui/looks";
+import {
+  color,
+  focusColor,
+  font,
+  ground,
+  layers,
+  radius,
+  shadow,
+  space,
+  textSize,
+  type,
+} from "@kutur-kit/ui/tokens";
 
 import { roomy } from "../kit.css.ts";
 import { region } from "../theme.css.ts";

@@ -1,13 +1,13 @@
-import { page, themes } from "@kutur-kit/effect-ui/looks";
-import { corners, ground, palette, scale, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's theme, as one recipe for `<html>`. Each variant sets one group
-// of @kutur-kit/effect-ui's knobs, so the four choices combine.
+// of @kutur-kit/ui's knobs, so the four choices combine.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { page, themes } from "@kutur-kit/ui/looks";
+import { corners, ground, palette, scale, type } from "@kutur-kit/ui/tokens";
 
 // Each accent is the color of a fill under its `on` color and of a label on the page, so every
 // pair keeps 4.5:1 both ways, in both schemes.

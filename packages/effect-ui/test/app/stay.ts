@@ -1,8 +1,8 @@
 // A page with a RangeCalendar as `RangeCalendarContent` draws it: a range across a week's end,
 // bounds and a read-only calendar. The render and browser tests mount it.
 
-import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui/range-calendar";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/ui/range-calendar";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -18,7 +18,7 @@ import {
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  button: Part.make("@kutur-kit/effect-ui/Button", Part.noFacts, {
+  button: Part.make("@kutur-kit/ui/Button", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

@@ -32,20 +32,20 @@ const placed = Facts.menuPopup.vars;
 
 export const parts = {
   // effect/ui/kit says inline whether it takes the pointer.
-  backdrop: Part.make("@kutur-kit/effect-ui/Menu.backdrop", Facts.menuBackdrop, { tokens: themes }),
+  backdrop: Part.make("@kutur-kit/ui/Menu.backdrop", Facts.menuBackdrop, { tokens: themes }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make("@kutur-kit/effect-ui/Menu.popup", Facts.menuPopup, {
+  popup: Part.make("@kutur-kit/ui/Menu.popup", Facts.menuPopup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
   // A shortcut stands at its item's end, a gap past the label.
-  shortcut: Part.make("@kutur-kit/effect-ui/Menu.shortcut", Part.noFacts, {
+  shortcut: Part.make("@kutur-kit/ui/Menu.shortcut", Part.noFacts, {
     deny: ["marginInlineStart", "marginInlineEnd", "paddingInlineStart", "paddingInlineEnd"],
     tokens: themes,
   }),
   // The filter's shadow holds its focus ring, and its end padding is the clear button's room.
-  input: Part.make("@kutur-kit/effect-ui/Menu.input", Part.noFacts, {
+  input: Part.make("@kutur-kit/ui/Menu.input", Part.noFacts, {
     deny: [
       "boxShadow",
       "paddingInlineStart",
@@ -56,26 +56,26 @@ export const parts = {
     tokens: [...themes, layers],
   }),
   // An item's shadow holds its focus ring.
-  item: Part.make("@kutur-kit/effect-ui/Menu.item", Facts.menuItem, {
+  item: Part.make("@kutur-kit/ui/Menu.item", Facts.menuItem, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
   // The items under a filter scroll.
-  list: Part.make("@kutur-kit/effect-ui/Menu.list", Part.noFacts, {
+  list: Part.make("@kutur-kit/ui/Menu.list", Part.noFacts, {
     deny: ["overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  positioner: Part.make("@kutur-kit/effect-ui/Menu.positioner", Facts.positioner, {
+  positioner: Part.make("@kutur-kit/ui/Menu.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
-  chevron: Part.make("@kutur-kit/effect-ui/Menu.chevron", Part.noFacts, { tokens: themes }),
-  indicator: Part.make("@kutur-kit/effect-ui/Menu.indicator", Part.noFacts, { tokens: themes }),
-  next: Part.make("@kutur-kit/effect-ui/Menu.next", Part.noFacts, { tokens: themes }),
-  group: Part.make("@kutur-kit/effect-ui/Menu.group", Part.noFacts, { tokens: themes }),
-  groupLabel: Part.make("@kutur-kit/effect-ui/Menu.groupLabel", Part.noFacts, { tokens: themes }),
-  separator: Part.make("@kutur-kit/effect-ui/Menu.separator", Part.noFacts, { tokens: themes }),
-  empty: Part.make("@kutur-kit/effect-ui/Menu.empty", Part.noFacts, { tokens: themes }),
+  chevron: Part.make("@kutur-kit/ui/Menu.chevron", Part.noFacts, { tokens: themes }),
+  indicator: Part.make("@kutur-kit/ui/Menu.indicator", Part.noFacts, { tokens: themes }),
+  next: Part.make("@kutur-kit/ui/Menu.next", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/ui/Menu.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/ui/Menu.groupLabel", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/ui/Menu.separator", Part.noFacts, { tokens: themes }),
+  empty: Part.make("@kutur-kit/ui/Menu.empty", Part.noFacts, { tokens: themes }),
 };
 
 /**

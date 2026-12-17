@@ -4,8 +4,8 @@
 import type { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 
-import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
-import { Field, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
+import { DateField, DateFieldInput } from "@kutur-kit/ui/date-field";
+import { Field, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
 
 export const Birthday = <Msg>(
   h: Html.H<Msg>,

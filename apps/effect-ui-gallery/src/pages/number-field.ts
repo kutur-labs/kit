@@ -4,13 +4,8 @@
 import type { sized } from "./pages.css.ts";
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -20,8 +15,7 @@ import {
   NumberFieldRoot,
   NumberFieldScrubArea,
   NumberFieldScrubAreaCursor,
-} from "@kutur-kit/effect-ui/number-field";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/number-field";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -147,7 +141,7 @@ export const NumberFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/number-field",
+        eyebrow: "@kutur-kit/ui/number-field",
         title: "NumberField",
         lead: "The elements of effect/ui/kit's NumberField, drawn: a field for a number with a minus in its start cap and a plus in its end cap, stepped with the buttons, the arrow keys or a drag across its label.",
       }),

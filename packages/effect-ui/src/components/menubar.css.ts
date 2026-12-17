@@ -12,7 +12,7 @@ import { layers, radius, shadow, space } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Menubar.root", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Menubar.root", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

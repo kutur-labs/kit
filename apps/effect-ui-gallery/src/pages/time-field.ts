@@ -1,17 +1,11 @@
 // The TimeField page: a time typed into a field like every other, in a Field with its label and
 // caption, in a locale that counts twelve hours, and in its states.
 
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { ClockIcon } from "@kutur-kit/effect-ui/icons";
-import { text } from "@kutur-kit/effect-ui/looks";
-import { TimeField, TimeFieldInput, TimeOfDay } from "@kutur-kit/effect-ui/time-field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { ClockIcon } from "@kutur-kit/ui/icons";
+import { text } from "@kutur-kit/ui/looks";
+import { TimeField, TimeFieldInput, TimeOfDay } from "@kutur-kit/ui/time-field";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -110,7 +104,7 @@ export const TimeFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/time-field",
+        eyebrow: "@kutur-kit/ui/time-field",
         title: "TimeField",
         lead: "effect/ui/kit's TimeField, drawn as Input is: a time of day typed into a field, read in the locale's 12 or 24 hours and committed on Enter or as focus leaves.",
       }),

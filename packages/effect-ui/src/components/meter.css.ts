@@ -9,17 +9,17 @@ import { bar, sizes, themes, tones } from "../design/looks.css.ts";
 
 export const parts = {
   // The track clips the indicator to its round ends.
-  track: Part.make("@kutur-kit/effect-ui/Meter.track", Part.noFacts, {
+  track: Part.make("@kutur-kit/ui/Meter.track", Part.noFacts, {
     deny: ["overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  indicator: Part.make("@kutur-kit/effect-ui/Meter.indicator", Facts.meterIndicator, {
+  indicator: Part.make("@kutur-kit/ui/Meter.indicator", Facts.meterIndicator, {
     deny: ["insetInlineEnd"],
     tokens: themes,
   }),
-  root: Part.make("@kutur-kit/effect-ui/Meter.root", Part.noFacts, { tokens: themes }),
-  label: Part.make("@kutur-kit/effect-ui/Meter.label", Part.noFacts, { tokens: themes }),
-  value: Part.make("@kutur-kit/effect-ui/Meter.value", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Meter.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/ui/Meter.label", Part.noFacts, { tokens: themes }),
+  value: Part.make("@kutur-kit/ui/Meter.value", Part.noFacts, { tokens: themes }),
 };
 
 /**

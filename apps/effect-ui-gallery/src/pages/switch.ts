@@ -1,7 +1,7 @@
 // The Switch page: settings that turn on and off, their states and their sizes.
 
-import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Switch, SwitchRoot } from "@kutur-kit/ui/switch";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -74,7 +74,7 @@ export const SwitchPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/switch",
+        eyebrow: "@kutur-kit/ui/switch",
         title: "Switch",
         lead: "effect/ui/kit's Switch, drawn: a track as tall as the line beside it, in the cap of a row as tall as a control, its thumb sliding to the end once on.",
       }),

@@ -4,6 +4,7 @@
 
 import type { Size } from "./kinds.ts";
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Combobox,
   ComboboxChip,
@@ -20,8 +21,7 @@ import {
   ComboboxList,
   ComboboxSeparator,
   ComboboxTrigger,
-} from "@kutur-kit/effect-ui/combobox";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/combobox";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

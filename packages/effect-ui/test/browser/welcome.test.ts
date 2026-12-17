@@ -2,14 +2,14 @@
 // passes the audit in each variation the config runs.
 
 import { layer } from "@effect/vitest";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
-import "@kutur-kit/effect-ui/reset.css";
+import "@kutur-kit/ui/reset.css";
 
 import { Welcome } from "../guide/welcome.ts";
 

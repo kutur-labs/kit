@@ -11,7 +11,7 @@ import {
   AutocompleteItem,
   AutocompleteLabel,
   AutocompleteList,
-} from "@kutur-kit/effect-ui/autocomplete";
+} from "@kutur-kit/ui/autocomplete";
 
 const tags = [
   { value: "bug", label: "bug" },

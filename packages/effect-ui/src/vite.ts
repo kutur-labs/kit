@@ -15,7 +15,7 @@ export type Options = StrictCss.Options;
 // and only the looks the app draws add rules. A dependency of the app's own package.json is
 // found by its manifest; named here, the package is compiled where it is a dependency of a
 // dependency too, and where it is linked as source.
-const packages = ["@kutur-kit/effect-ui"];
+const packages = ["@kutur-kit/ui"];
 
 // Where Node finds each package from `root`: installed in a node_modules directory, which Vite
 // pre-bundles, or linked, such as a workspace package or one `pnpm link` gave, a symlink to its
@@ -91,7 +91,7 @@ export const effectUi = (options: Options = {}): Array<Plugin> => [
     libraries: [...new Set([...packages, ...(options.libraries ?? [])])],
   }),
   {
-    name: "@kutur-kit/effect-ui:shared-ui-kit",
+    name: "@kutur-kit/ui:shared-ui-kit",
     apply: "serve",
     // Vite serves a package it keeps out of pre-bundling as it is, and what such a package
     // imports from node_modules as it is too. For this package's components, once installed,

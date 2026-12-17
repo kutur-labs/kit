@@ -12,11 +12,11 @@ import { box, layers, size, space } from "../design/tokens.css.ts";
 export const parts = {
   // A slot's shadow holds its focus ring, and it has no inline padding: its character is in its
   // middle.
-  input: Part.make("@kutur-kit/effect-ui/OtpField.input", Part.noFacts, {
+  input: Part.make("@kutur-kit/ui/OtpField.input", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
-  root: Part.make("@kutur-kit/effect-ui/OtpField.root", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/OtpField.root", Part.noFacts, { tokens: themes }),
 };
 
 // A slot's side: a control's height, and a finger's target with room for the corners under one.

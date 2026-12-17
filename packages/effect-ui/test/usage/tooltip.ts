@@ -3,9 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Plus } from "@kutur-kit/effect-ui/icons";
-import { Tooltip, TooltipContent, TooltipProvider } from "@kutur-kit/effect-ui/tooltip";
+import { Button } from "@kutur-kit/ui/button";
+import { Plus } from "@kutur-kit/ui/icons";
+import { Tooltip, TooltipContent, TooltipProvider } from "@kutur-kit/ui/tooltip";
 
 export const Add = <Msg>(
   h: Html.H<Msg>,

@@ -9,7 +9,7 @@ import {
   ToolbarLink,
   ToolbarRoot,
   ToolbarSeparator,
-} from "@kutur-kit/effect-ui/toolbar";
+} from "@kutur-kit/ui/toolbar";
 
 export const Formatting = <Msg>(h: Html.H<Msg>, on: Readonly<{ undone: Msg; redone: Msg }>) =>
   Toolbar(h, {

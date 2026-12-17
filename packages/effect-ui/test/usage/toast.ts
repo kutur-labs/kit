@@ -12,7 +12,7 @@ import {
   ToastRoot,
   ToastTitle,
   ToastViewport,
-} from "@kutur-kit/effect-ui/toast";
+} from "@kutur-kit/ui/toast";
 
 export const Notices = <Msg, R>(h: Html.H<Msg>, page: View.Content<Msg, R>) =>
   ToastProvider(h, {

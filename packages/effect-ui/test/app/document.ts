@@ -2,7 +2,8 @@
 // disabled item, a checkbox item, a radio group, a submenu and a destructive item; one with a
 // filter; and a context menu. The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   ContextMenu,
   Menu,
@@ -21,15 +22,14 @@ import {
   MenuSeparator,
   MenuShortcut,
   MenuSubmenuTrigger,
-} from "@kutur-kit/effect-ui/menu";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/menu";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { s } from "./document.css.ts";
 
-import { holdsClear } from "@kutur-kit/effect-ui/menu.css";
+import { holdsClear } from "@kutur-kit/ui/menu.css";
 
 const actions = [
   { value: "rename", label: "Rename" },

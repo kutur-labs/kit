@@ -66,23 +66,23 @@ export const used = [Component, Html, Dialog, a, b, c, d];
 const libraryCases: ReadonlyArray<Case> = [
   {
     file: "library-path-bad.ts",
-    code: `// A file of @kutur-kit/effect-ui by a path: into node_modules, into a workspace's packages,
+    code: `// A file of @kutur-kit/ui by a path: into node_modules, into a workspace's packages,
 // and to its build.
-import { button } from "../node_modules/@kutur-kit/effect-ui/src/components/button.css.ts";
+import { button } from "../node_modules/@kutur-kit/ui/src/components/button.css.ts";
 import { Button } from "../../packages/effect-ui/src/components/button.ts";
 import type { ButtonOptions } from "../../packages/effect-ui/dist/components/button.js";
 
-export const lazy = () => import("/repo/node_modules/@kutur-kit/effect-ui/dist/design/looks.css.js");
+export const lazy = () => import("/repo/node_modules/@kutur-kit/ui/dist/design/looks.css.js");
 export const used = [button, Button] satisfies ReadonlyArray<ButtonOptions<never> | object>;
 `,
     errors: ["library", "library", "library", "library"],
   },
   {
     file: "library-path-good.ts",
-    code: `import { Button } from "@kutur-kit/effect-ui/button";
-import { button } from "@kutur-kit/effect-ui/button.css";
+    code: `import { Button } from "@kutur-kit/ui/button";
+import { button } from "@kutur-kit/ui/button.css";
 // An app's own directory of that name, and another package's.
-import { a } from "./effect-ui/components/a";
+import { a } from "./ui/src/a";
 import { b } from "../src/components/b.ts";
 import { c } from "../node_modules/other-effect-ui/src/c.ts";
 
@@ -100,7 +100,7 @@ type Diagnostic = Readonly<{ code: string; message: string; filename: string }>;
 const idOf = (message: string) =>
   message.startsWith("Import the module of effect/ui that exports this")
     ? "internal"
-    : message.startsWith("Import @kutur-kit/effect-ui by a module")
+    : message.startsWith("Import @kutur-kit/ui by a module")
       ? "library"
       : "file";
 
@@ -157,6 +157,6 @@ await test("the effect-ui preset reports an import of effect/ui's internals and 
   assert.match(messages, /effect\/dist\/ui\/kit\/Dialog\.js names a file of the package/);
   assert.match(
     messages,
-    /Import @kutur-kit\/effect-ui by a module its package exports.*\.\.\/\.\.\/packages\/effect-ui\/src\/components\/button\.ts names a file of the package/,
+    /Import @kutur-kit\/ui by a module its package exports.*\.\.\/\.\.\/packages\/effect-ui\/src\/components\/button\.ts names a file of the package/,
   );
 });

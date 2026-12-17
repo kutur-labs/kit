@@ -1,7 +1,8 @@
 // A page with two Drawers that `DrawerSheet` draws, one across the bottom and one down the end
 // side, in a `DrawerProvider` that steps the page back. The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Drawer,
   DrawerDescription,
@@ -9,13 +10,12 @@ import {
   DrawerHeader,
   DrawerSheet,
   DrawerTitle,
-} from "@kutur-kit/effect-ui/drawer";
+} from "@kutur-kit/ui/drawer";
 import {
   DrawerProvider,
   DrawerProviderIndent,
   DrawerProviderIndentBackground,
-} from "@kutur-kit/effect-ui/drawer-provider";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/drawer-provider";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

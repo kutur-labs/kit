@@ -26,7 +26,7 @@ const applies = (plugin: Plugin | undefined, env: ConfigEnv) =>
 
 // The plugins of the package's own. The stylesheet's plugin reads the package's manifest from
 // the app's root, where an app has it installed: these tests' roots are bare directories.
-const own = () => effectUi().filter(({ name }) => name.startsWith("@kutur-kit/effect-ui:"));
+const own = () => effectUi().filter(({ name }) => name.startsWith("@kutur-kit/ui:"));
 
 // A document with a script from public/, which Vite refuses to transform and the browser loads as
 // it is, written with its type last and unquoted, then the client entry twice, a script from
@@ -92,7 +92,7 @@ describe("effectUi", () => {
   // they import, each with a second copy of effect/ui beside the app's pre-bundled one. The
   // packed app of test/packed holds the failure that follows; this holds the list.
   it("pre-bundles what the installed package imports, effect's for a linked one, none for a missing one", async () => {
-    const components = "@kutur-kit/effect-ui";
+    const components = "@kutur-kit/ui";
 
     const included = async (place: (root: string) => Promise<void>) => {
       const root = await mkdtemp(join(tmpdir(), "effect-ui-vite-"));
@@ -263,8 +263,8 @@ describe("effectUi", () => {
 
   it("names each plugin of its own after the package", () => {
     expect(own().map(({ name }) => name)).toEqual([
-      "@kutur-kit/effect-ui:shared-ui-kit",
-      "@kutur-kit/effect-ui:dev-stylesheets",
+      "@kutur-kit/ui:shared-ui-kit",
+      "@kutur-kit/ui:dev-stylesheets",
     ]);
   });
 });
@@ -315,7 +315,7 @@ describe("what the preset pre-bundles for an installed package", () => {
 const installedRoot = async () => {
   const root = await mkdtemp(join(tmpdir(), "effect-ui-vite-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "node_modules/@kutur-kit/effect-ui"), { recursive: true });
+  await mkdir(join(root, "node_modules/@kutur-kit/ui"), { recursive: true });
   await mkdir(join(root, "node_modules/effect/dist/ui"), { recursive: true });
   await symlink(
     join(import.meta.dirname, "../node_modules/effect/dist/ui/kit"),

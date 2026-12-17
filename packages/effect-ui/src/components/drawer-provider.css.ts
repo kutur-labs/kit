@@ -15,7 +15,7 @@ import { color, ground, radius, time } from "../design/tokens.css.ts";
 
 export const parts = {
   // The step back is the recipe's.
-  indent: Part.make("@kutur-kit/effect-ui/DrawerProvider.indent", Facts.drawerIndent, {
+  indent: Part.make("@kutur-kit/ui/DrawerProvider.indent", Facts.drawerIndent, {
     deny: [
       "scale",
       "borderStartStartRadius",
@@ -26,7 +26,7 @@ export const parts = {
     tokens: themes,
   }),
   // The dim covers the page: nothing of it is a caller's.
-  background: Part.make("@kutur-kit/effect-ui/DrawerProvider.background", Part.noFacts, {
+  background: Part.make("@kutur-kit/ui/DrawerProvider.background", Part.noFacts, {
     allow: [],
     tokens: themes,
   }),

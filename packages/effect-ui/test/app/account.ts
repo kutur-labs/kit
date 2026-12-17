@@ -3,7 +3,8 @@
 
 import type { Size } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Field,
   FieldDescription,
@@ -11,10 +12,9 @@ import {
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { Icon } from "@kutur-kit/effect-ui/icons";
-import { InputClear } from "@kutur-kit/effect-ui/input";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/field";
+import { Icon } from "@kutur-kit/ui/icons";
+import { InputClear } from "@kutur-kit/ui/input";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -54,7 +54,7 @@ const counted = [
 ] as const;
 
 export const parts = {
-  control: Part.make("@kutur-kit/effect-ui/Slider.control", Part.noFacts, {
+  control: Part.make("@kutur-kit/ui/Slider.control", Part.noFacts, {
     deny: [
       "marginBlockStart",
       "marginBlockEnd",
@@ -64,7 +64,7 @@ export const parts = {
     ],
     tokens: themes,
   }),
-  track: Part.make("@kutur-kit/effect-ui/Slider.track", Part.noFacts, {
+  track: Part.make("@kutur-kit/ui/Slider.track", Part.noFacts, {
     deny: [
       "marginBlockStart",
       "marginBlockEnd",
@@ -77,18 +77,18 @@ export const parts = {
     ],
     tokens: themes,
   }),
-  indicator: Part.make("@kutur-kit/effect-ui/Slider.indicator", Facts.slider.indicator, {
+  indicator: Part.make("@kutur-kit/ui/Slider.indicator", Facts.slider.indicator, {
     deny: [...counted, "inlineSize", "blockSize"],
     tokens: themes,
   }),
   // Its shadow holds its edge and its focus ring.
-  thumb: Part.make("@kutur-kit/effect-ui/Slider.thumb", Facts.slider.thumb, {
+  thumb: Part.make("@kutur-kit/ui/Slider.thumb", Facts.slider.thumb, {
     deny: [...counted, "boxShadow", "position"],
     tokens: [...themes, layers],
   }),
-  root: Part.make("@kutur-kit/effect-ui/Slider.root", Part.noFacts, { tokens: themes }),
-  label: Part.make("@kutur-kit/effect-ui/Slider.label", Part.noFacts, { tokens: themes }),
-  value: Part.make("@kutur-kit/effect-ui/Slider.value", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Slider.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/ui/Slider.label", Part.noFacts, { tokens: themes }),
+  value: Part.make("@kutur-kit/ui/Slider.value", Part.noFacts, { tokens: themes }),
 };
 
 const orientation = Recipe.literals(["horizontal", "vertical"]);

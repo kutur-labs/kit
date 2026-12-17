@@ -1,11 +1,11 @@
 // A page with a Form around a Fieldset of two Fields, its actions and what a submit reports. The
 // page checks what the form reads on submit. The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Field, FieldError, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";
-import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldError, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/ui/fieldset";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

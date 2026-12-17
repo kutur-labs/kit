@@ -23,11 +23,11 @@ const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEven
 const inactive = Look.make({ contrast: Contrast.inactive });
 
 export const parts = {
-  indicator: Part.make("@kutur-kit/effect-ui/RadioGroup.indicator", Facts.radio.indicator, {
+  indicator: Part.make("@kutur-kit/ui/RadioGroup.indicator", Facts.radio.indicator, {
     tokens: themes,
   }),
-  root: Part.make("@kutur-kit/effect-ui/RadioGroup.root", Part.noFacts, { tokens: themes }),
-  radio: Part.make("@kutur-kit/effect-ui/RadioGroup.radio", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/RadioGroup.root", Part.noFacts, { tokens: themes }),
+  radio: Part.make("@kutur-kit/ui/RadioGroup.radio", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

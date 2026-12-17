@@ -1,17 +1,11 @@
 // The DateField page: a date typed into a field like every other, in a Field with its label and
 // caption, in another locale's order, and in its states.
 
-import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { CalendarIcon } from "@kutur-kit/effect-ui/icons";
-import { text } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { DateField, DateFieldInput } from "@kutur-kit/ui/date-field";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { CalendarIcon } from "@kutur-kit/ui/icons";
+import { text } from "@kutur-kit/ui/looks";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -92,7 +86,7 @@ export const DateFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/date-field",
+        eyebrow: "@kutur-kit/ui/date-field",
         title: "DateField",
         lead: "effect/ui/kit's DateField, drawn as Input is: a date typed into a field, read in the locale's order and committed on Enter or as focus leaves.",
       }),

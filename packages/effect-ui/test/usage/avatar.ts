@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
+import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/ui/avatar";
 
 interface Person {
   readonly name: string;

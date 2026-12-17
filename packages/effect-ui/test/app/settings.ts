@@ -3,7 +3,9 @@
 
 import type * as Part from "@kutur-kit/strict-css/Part";
 
-import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
+import { Button, type ButtonOptions } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,16 +13,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui/dialog";
+} from "@kutur-kit/ui/dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
-import * as Override from "@kutur-kit/strict-css/Override";
+} from "@kutur-kit/ui/select";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -38,7 +38,7 @@ import {
 } from "./settings.css.ts";
 import { head } from "./theme.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 const regions = [
   { value: "fra1", label: "Frankfurt" },

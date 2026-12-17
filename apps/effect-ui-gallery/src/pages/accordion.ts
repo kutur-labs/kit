@@ -1,6 +1,7 @@
 // The Accordion page: questions that open one at a time, settings that open several, items side
 // by side, and an accordion in a card at each size.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   Accordion,
   AccordionItem,
@@ -10,8 +11,7 @@ import {
   AccordionItemTrigger,
   AccordionRoot,
   type HeadingLevel,
-} from "@kutur-kit/effect-ui/accordion";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/accordion";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -138,7 +138,7 @@ export const AccordionPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/accordion",
+        eyebrow: "@kutur-kit/ui/accordion",
         title: "Accordion",
         lead: "The elements of effect/ui/kit's Accordion and AccordionItem, drawn. Each item is a heading over a quiet row with a chevron in its end cap, and a panel that opens over its height, its text where the row's label starts.",
       }),

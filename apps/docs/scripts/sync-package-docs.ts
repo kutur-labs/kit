@@ -125,7 +125,7 @@ await writeFile(
 
 // The Effect UI section: guides from templates in `content/effect-ui`, and a reference of the
 // components generated from the gallery's catalog. Every TypeScript block is a file of
-// `@kutur-kit/effect-ui` that its typecheck compiles and its tests run, embedded where a
+// `@kutur-kit/ui` that its typecheck compiles and its tests run, embedded where a
 // template says `<!-- demo: path -->`.
 const uiOutput = new URL("effect-ui/", generated);
 
@@ -242,9 +242,9 @@ for (const family of families) {
         `## ${title}`,
         summary,
         [
-          `\`@kutur-kit/effect-ui/${page}\``,
+          `\`@kutur-kit/ui/${page}\``,
           components.length > 0 ? ` exports effect/ui/kit's ${code(components)} and` : "",
-          ` draws ${code(functions)}. \`@kutur-kit/effect-ui/${page}.css\` holds its recipes.`,
+          ` draws ${code(functions)}. \`@kutur-kit/ui/${page}.css\` holds its recipes.`,
         ].join(""),
         how,
         fenced(shown),
@@ -266,10 +266,10 @@ await writeFile(
   [
     "---",
     'title: "All components"',
-    'description: "The components of @kutur-kit/effect-ui by family, each with an example."',
+    'description: "The components of @kutur-kit/ui by family, each with an example."',
     "---",
     "",
-    "Each component has a module, `@kutur-kit/effect-ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/effect-ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
+    "Each component has a module, `@kutur-kit/ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
     "",
     "Every example is a view function of an app: its state arrives as arguments, and the messages it sends are the app's. The package's tests compile each one and draw it.",
     "",

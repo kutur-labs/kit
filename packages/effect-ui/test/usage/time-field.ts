@@ -4,9 +4,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Field, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { ClockIcon } from "@kutur-kit/effect-ui/icons";
-import { TimeField, TimeFieldInput, type TimeOfDay } from "@kutur-kit/effect-ui/time-field";
+import { Field, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { ClockIcon } from "@kutur-kit/ui/icons";
+import { TimeField, TimeFieldInput, type TimeOfDay } from "@kutur-kit/ui/time-field";
 
 export const Opening = <Msg>(
   h: Html.H<Msg>,

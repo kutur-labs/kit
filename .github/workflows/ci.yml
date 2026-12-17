@@ -77,7 +77,7 @@ jobs:
   browser:
     # The browser and packed suites, which `pnpm release` runs before it publishes.
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
-    # tarball into an app outside the workspace. @kutur-kit/effect-ui runs its components'
+    # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
     # WebKit, and installs its tarball with strict-css's the same way. The gallery's tests
     # drive its production build in Chromium. Each suite runs on a runner of its own, so
@@ -90,7 +90,7 @@ jobs:
             filter: --filter=@kutur-kit/strict-css
             minutes: 20
           - suite: effect-ui
-            filter: --filter=@kutur-kit/effect-ui
+            filter: --filter=@kutur-kit/ui
             minutes: 20
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery

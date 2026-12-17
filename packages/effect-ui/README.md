@@ -1,8 +1,8 @@
-# @kutur-kit/effect-ui
+# @kutur-kit/ui
 
-The components of [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit), drawn with [@kutur-kit/strict-css](https://github.com/kutur-labs/kit/tree/main/packages/strict-css). effect/ui/kit is headless: it gives a component's behaviour, its state and its accessibility, and leaves every element to the view. This package draws those elements as view functions, each with one recipe, and gives an app the tokens, the looks and the contracts they are made of.
+Kutur UI provides 43 components for Effect UI, from Button to VirtualList. [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit) handles state, keyboard interaction and accessibility. Kutur UI draws each part with a typed [strict-css](https://github.com/kutur-labs/kit/tree/main/packages/strict-css) recipe. Use the shared tokens to theme the app or override a single part through its style contract.
 
-It draws 43 components in 44 modules, from Button to VirtualList. Each is listed under [A component](#a-component), and shown in every state by the gallery, an app in this repository.
+See [the component list](#a-component) for imports and [the gallery](https://github.com/kutur-labs/kit/tree/main/apps/effect-ui-gallery) for examples.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ It draws 43 components in 44 modules, from Button to VirtualList. Each is listed
 - For `/audit`, the audit of `@kutur-kit/strict-css/Audit` and what it asks for: Vitest browser mode, or Playwright 1.65 or later.
 
 ```sh
-pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@^0.1.0 'effect@^4.2.0'
+pnpm add @kutur-kit/ui@alpha @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
 ```
 
 ## Usage
@@ -27,7 +27,7 @@ pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@^0.1.0 'effect@^4.2.0'
 // The preset in `vite.config.ts`, and the same in `vitest.config.ts`, in place of `strictCss()`:
 // it compiles the app's style modules and the package's as one.
 
-import { effectUi } from "@kutur-kit/effect-ui/vite";
+import { effectUi } from "@kutur-kit/ui/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({ plugins: [effectUi()] });
@@ -43,12 +43,12 @@ The page's own looks go on `<html>` and `<body>`, through the root component's `
 // The page's look, for the root component's `head`. The server renders both classes, so the first
 // paint has them, and what the top layer holds inherits them.
 
-import { page } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { page } from "@kutur-kit/ui/looks";
 
 // The two rules a look cannot express: an element with `hidden` and a closed popover stay
 // hidden whatever class sets their `display`. Import it once, here or in the app's own CSS.
-import "@kutur-kit/effect-ui/reset.css";
+import "@kutur-kit/ui/reset.css";
 
 /** `<html>` takes the page's colors and typeface, `<body>` its text size. */
 export const head = [Style.htmlClass(page.root), Style.bodyClass(page.body)];
@@ -62,8 +62,8 @@ A style is made in a style module, a file named `*.css.ts`, and a view draws it 
 // A style module of the app: the looks of its first page. Tokens are read here, where styles
 // are made, and a view imports the looks.
 
-import { space } from "@kutur-kit/effect-ui/tokens";
 import * as Look from "@kutur-kit/strict-css/Look";
+import { space } from "@kutur-kit/ui/tokens";
 
 export const page = Look.make({
   display: "grid",
@@ -80,9 +80,9 @@ export const page = Look.make({
 // A whole page: its head puts the page's look on `<html>` and `<body>`, and its view draws a
 // field and a button.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -140,7 +140,7 @@ Each component is a module of its own. It exports effect/ui/kit's component unch
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -148,7 +148,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui/dialog";
+} from "@kutur-kit/ui/dialog";
 
 export const Rename = <Msg>(
   h: Html.H<Msg>,
@@ -271,7 +271,7 @@ import {
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
+} from "@kutur-kit/ui/field";
 
 export const Email = <Msg>(
   h: Html.H<Msg>,
@@ -305,9 +305,9 @@ A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
 
 export const Invite = <Msg>(
   h: Html.H<Msg>,
@@ -379,7 +379,7 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
+} from "@kutur-kit/ui/select";
 
 const regions = [
   { value: "fra1", label: "Frankfurt" },
@@ -423,7 +423,7 @@ export const Region = <Msg>(
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Menu,
   MenuChevron,
@@ -431,7 +431,7 @@ import {
   MenuItem,
   MenuSeparator,
   MenuShortcut,
-} from "@kutur-kit/effect-ui/menu";
+} from "@kutur-kit/ui/menu";
 
 const actions = [
   { value: "rename", label: "Rename" },
@@ -481,7 +481,7 @@ A list of tabs, its tabs and its indicator are drawn in one of two looks, and th
 
 import type { Html } from "effect/ui/html";
 
-import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
+import { Tabs, TabsElements } from "@kutur-kit/ui/tabs";
 
 const sections = [
   { value: "overview", label: "Overview", text: "Two deployments today." },
@@ -526,9 +526,9 @@ A switch is a setting that takes effect as it is pressed. Its label is a `<label
 
 import type { Html } from "effect/ui/html";
 
-import { choice } from "@kutur-kit/effect-ui/looks";
-import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { choice } from "@kutur-kit/ui/looks";
+import { Switch, SwitchRoot } from "@kutur-kit/ui/switch";
 
 export const Notifications = <Msg>(h: Html.H<Msg>, on: boolean, toggled: (on: boolean) => Msg) =>
   Switch(h, {
@@ -557,7 +557,7 @@ import {
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
-} from "@kutur-kit/effect-ui/collapsible";
+} from "@kutur-kit/ui/collapsible";
 
 export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: boolean) => Msg) =>
   Collapsible(h, {
@@ -575,7 +575,7 @@ export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: bool
 
 ### A caller's override
 
-Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes and `parts`: one contract for each element, named as its recipe (`parts.button` of `/button.css`, `parts.trigger` of `/select.css`). Each contract has a key that names the element, `@kutur-kit/effect-ui/Select.trigger`, and an override made for it is that element's alone: one made for a `Button` given to a `SwitchRoot` is a type error, and the build reads each exported override over every row of its element's recipe, whatever variant the view gives. A component's `style` is made for the contract keyed by the component's name (`@kutur-kit/effect-ui/Input` is the box `Input` draws, `parts.frame`). An element besides it takes an option of its own, made for its contract: `Input`'s and `FieldInput`'s `inputStyle` for the `<input>` (`parts.input`, keyed `Input.input`), `DateFieldInput`'s, `TimeFieldInput`'s and `DatePickerInput`'s `inputStyle` for the `<input>` less what the digits set (`dateInput` of `/date-field.css`), and `ScrollAreaScrollbar`'s `thumbStyle` for the thumb (`parts.thumb` of `/scroll-area.css`). A popup's arrow is drawn on a block side or an inline side, two contracts of one key (`parts.arrowBlock`, `parts.arrowInline`, the second made with `Part.also`), and takes one override that each holds to its grant. An override that sets a text color draws its fill with it (`Surface.own`), as it is read over a solid fill too, and a refusal of it is placed at the override. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
+Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes and `parts`: one contract for each element, named as its recipe (`parts.button` of `/button.css`, `parts.trigger` of `/select.css`). Each contract has a key that names the element, `@kutur-kit/ui/Select.trigger`, and an override made for it is that element's alone: one made for a `Button` given to a `SwitchRoot` is a type error, and the build reads each exported override over every row of its element's recipe, whatever variant the view gives. A component's `style` is made for the contract keyed by the component's name (`@kutur-kit/ui/Input` is the box `Input` draws, `parts.frame`). An element besides it takes an option of its own, made for its contract: `Input`'s and `FieldInput`'s `inputStyle` for the `<input>` (`parts.input`, keyed `Input.input`), `DateFieldInput`'s, `TimeFieldInput`'s and `DatePickerInput`'s `inputStyle` for the `<input>` less what the digits set (`dateInput` of `/date-field.css`), and `ScrollAreaScrollbar`'s `thumbStyle` for the thumb (`parts.thumb` of `/scroll-area.css`). A popup's arrow is drawn on a block side or an inline side, two contracts of one key (`parts.arrowBlock`, `parts.arrowInline`, the second made with `Part.also`), and takes one override that each holds to its grant. An override that sets a text color draws its fill with it (`Surface.own`), as it is read over a solid fill too, and a refusal of it is placed at the override. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
@@ -583,15 +583,15 @@ Each function that draws an element takes `style`: an override made for that ele
 // A style module of the app: overrides of a Button, each made for its contract, and a variant of
 // the app's own over it.
 
-import { hover } from "@kutur-kit/effect-ui/conds";
-import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { hover } from "@kutur-kit/ui/conds";
+import { color, tone } from "@kutur-kit/ui/tokens";
 
-import { parts } from "@kutur-kit/effect-ui/button.css";
+import { parts } from "@kutur-kit/ui/button.css";
 
 /**
  * What a caller of `Button` may set: the button's contract. An override made for it is a
@@ -638,13 +638,13 @@ export const linkPart = Part.narrow(contract, link);
 import type * as Part from "@kutur-kit/strict-css/Part";
 import type { Html } from "effect/ui/html";
 
-import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Override from "@kutur-kit/strict-css/Override";
+import { Button, type ButtonOptions } from "@kutur-kit/ui/button";
 
 import { link, type linkPart, violet, wide } from "./restyle.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 /** What the app's link button takes: a `Button`'s options, with an override for what is left. */
 export type LinkButtonOptions<Msg, R = never> = Omit<ButtonOptions<Msg, R>, "variant" | "style"> & {
@@ -695,11 +695,11 @@ An element of the app's own is drawn as the package draws its own: a recipe in a
 // A style module of the app: an element of its own, drawn as the library draws its own. One
 // recipe an element, made of a shared look, with a contract for a caller's override.
 
-import { surface, themes } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import { surface, themes } from "@kutur-kit/ui/looks";
+import { space } from "@kutur-kit/ui/tokens";
 
 /**
  * The card's contract, named by its key: an element no part owns, where a caller sets any key and
@@ -725,8 +725,8 @@ export const card = Recipe.make(cardPart, {
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type { Html } from "effect/ui/html";
 
-import { text } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { text } from "@kutur-kit/ui/looks";
 
 import { card } from "./card.css.ts";
 
@@ -770,8 +770,8 @@ Each group is labelled by its export (`palette`, `tone`). A label is no id: `@ku
 // A style module of the app: a region of the dark scheme, as a surface of the package's ground.
 // Under forced colors the browser draws it in the user's Canvas and CanvasText.
 
-import { ground } from "@kutur-kit/effect-ui/tokens";
 import * as Surface from "@kutur-kit/strict-css/Surface";
+import { ground } from "@kutur-kit/ui/tokens";
 
 export const band = Surface.make(ground, {
   label: "band",
@@ -788,8 +788,6 @@ A theme is a look that sets tokens of a group, for the element it is drawn on an
 <!-- demo: packages/effect-ui/test/app/theme.css.ts -->
 
 ```ts
-import { page, themes } from "@kutur-kit/effect-ui/looks";
-import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -798,6 +796,8 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { page, themes } from "@kutur-kit/ui/looks";
+import { corners, ground, palette, scale } from "@kutur-kit/ui/tokens";
 
 /**
  * A green accent and a warmer page, in both schemes. Every formula over them follows. Under
@@ -867,8 +867,8 @@ A theme on a region reaches the controls in it and what they open: a popup is dr
 // A style module of the app: a region with two themes. A theme is a look, so it merges with the
 // region's own.
 
-import { space } from "@kutur-kit/effect-ui/tokens";
 import * as Look from "@kutur-kit/strict-css/Look";
+import { space } from "@kutur-kit/ui/tokens";
 
 import { roomy, soft } from "../app/theme.css.ts";
 
@@ -918,8 +918,8 @@ With `@vitest/browser-playwright`, make each of `Audit.variations` a browser ins
 // Vitest's browser mode with `@vitest/browser-playwright`: each variation of the audit is a
 // browser instance, so every test runs once in each.
 
-import { effectUi } from "@kutur-kit/effect-ui/vite";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import { effectUi } from "@kutur-kit/ui/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
@@ -954,14 +954,14 @@ A test builds the audit's host before it draws, so the host's recorder sees what
 // passes the audit in each variation the config runs.
 
 import { layer } from "@effect/vitest";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
-import "@kutur-kit/effect-ui/reset.css";
+import "@kutur-kit/ui/reset.css";
 
 import { Welcome } from "../guide/welcome.ts";
 
@@ -1008,8 +1008,8 @@ From Playwright, `Audit.layerPlaywright(page)` puts the audit in every document 
 // options for every page, after the preset; a selector of them may match nothing.
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Data, Effect, Layer } from "effect";
 import { chromium, type Page } from "playwright";
 
@@ -1086,7 +1086,7 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 - **Under forced colors a selected or highlighted item is `HighlightText` on `Highlight`, a danger fill among them.** A solid fill of the danger tone draws the selection's colors there, as every solid fill does: the tone is a variant the pair does not read. Its ring inside it is `HighlightText`.
 - **A link takes the text's color.** `PreviewCardLink` is drawn in `color.fg`: the build reads the link's color where the engine would draw LinkText, and a color inherited from the text around it is no color it can read.
 
-- **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
+- **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
 - **`described: true` is checked when the field is drawn.** See [A field and a form](#a-field-and-a-form).
 - **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. The package's tests hold each state and each custom property to the JavaScript of the effect that is installed, and its browser tests fail where a look sets a property a part writes inline. An element is built with no inline declaration its part's facts leave out: a property a release of effect starts to write inline is a `StyleError` (`Resealed`, with the style the element held) in the state that writes it, and that view is left out of the page.
 - **An inline style effect/ui/kit writes in some states only is in a part's facts as `sometimes`.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. The audit's `Inline` rule reports such a property where a look sets it too, unless `inline.sometimes` names it: `preset` names those the package's looks set.

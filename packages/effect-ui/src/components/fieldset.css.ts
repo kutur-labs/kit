@@ -9,8 +9,8 @@ import { box, color, font, size, space } from "../design/tokens.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Fieldset.root", Part.noFacts, { tokens: themes }),
-  legend: Part.make("@kutur-kit/effect-ui/Fieldset.legend", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Fieldset.root", Part.noFacts, { tokens: themes }),
+  legend: Part.make("@kutur-kit/ui/Fieldset.legend", Part.noFacts, { tokens: themes }),
 };
 
 /**

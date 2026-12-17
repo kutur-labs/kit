@@ -484,7 +484,7 @@ describe("a surface's id in dev, with a second copy of the plugin loaded", () =>
 
 // The plugin runs style modules in a Vite server of its own, which loads the app's config file
 // again and so runs the app's plugins. One that names packages to pre-bundle, as
-// @kutur-kit/effect-ui's preset does for an installed package, has that server pre-bundle them
+// @kutur-kit/ui's preset does for an installed package, has that server pre-bundle them
 // too.
 describe("the app's pre-bundled dependencies in dev", () => {
   it("are left as the app's server wrote them once a style module is compiled", async () => {

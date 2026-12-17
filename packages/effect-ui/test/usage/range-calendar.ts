@@ -3,7 +3,7 @@
 import type { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 
-import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui/range-calendar";
+import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/ui/range-calendar";
 
 type Stay = Readonly<{ start: DateTime.Utc; end: DateTime.Utc }>;
 

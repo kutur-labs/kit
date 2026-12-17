@@ -1,7 +1,7 @@
 {
-  "name": "@kutur-kit/effect-ui",
-  "version": "0.0.0",
-  "description": "effect/ui/kit's components drawn with @kutur-kit/strict-css: typed view functions, the tokens and looks they are made of, each element's contract for a caller's override, a Vite preset, a reset stylesheet and the options of @kutur-kit/strict-css's audit for its pages.",
+  "name": "@kutur-kit/ui",
+  "version": "0.1.0-alpha.0",
+  "description": "43 components for Effect UI with typed styles, themes and accessibility checks from @kutur-kit/strict-css.",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -1,13 +1,13 @@
-import { squircle } from "@kutur-kit/effect-ui/conds";
-import { surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, radius, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages share. All of it is the gallery's own markup, drawn with
-// @kutur-kit/effect-ui's tokens and looks as an app draws its own.
+// @kutur-kit/ui's tokens and looks as an app draws its own.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as TypeScale from "@kutur-kit/strict-css/TypeScale";
+import { squircle } from "@kutur-kit/ui/conds";
+import { surface } from "@kutur-kit/ui/looks";
+import { color, font, radius, space, textSize, type } from "@kutur-kit/ui/tokens";
 
 /** From 40rem: a phone's row has less room around it. */
 export const roomy = Cond.minWidth("40rem");

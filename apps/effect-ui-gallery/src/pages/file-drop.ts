@@ -1,11 +1,11 @@
 // The FileDrop page: a zone that takes files dropped on it or chosen with its button, one that
 // takes a single image, and a disabled one.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { FileDrop, FileDropRoot } from "@kutur-kit/effect-ui/file-drop";
-import { Upload } from "@kutur-kit/effect-ui/icons";
-import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { FileDrop, FileDropRoot } from "@kutur-kit/ui/file-drop";
+import { Upload } from "@kutur-kit/ui/icons";
+import { field as fieldLook } from "@kutur-kit/ui/looks";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -75,7 +75,7 @@ export const FileDropPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/file-drop",
+        eyebrow: "@kutur-kit/ui/file-drop",
         title: "FileDrop",
         lead: "The zone of effect/ui/kit's FileDrop, drawn: a well with a dashed edge that takes files dropped on it, or chosen with a Button in it. Its edge turns solid in the accent while files are dragged over it.",
       }),

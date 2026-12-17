@@ -2,7 +2,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Toggle } from "@kutur-kit/effect-ui/toggle";
+import { Toggle } from "@kutur-kit/ui/toggle";
 
 export const Bold = <Msg>(h: Html.H<Msg>, pressed: boolean, toggled: (pressed: boolean) => Msg) =>
   Toggle(h, {

@@ -11,7 +11,7 @@ import {
   AccordionItemRoot,
   AccordionItemTrigger,
   AccordionRoot,
-} from "@kutur-kit/effect-ui/accordion";
+} from "@kutur-kit/ui/accordion";
 
 const questions = [
   { value: "shipping", title: "When does it ship?", answer: "Within two working days." },

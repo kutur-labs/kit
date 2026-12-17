@@ -1,6 +1,7 @@
 // A page with an AlertDialog as `AlertDialogContent` draws it: a question, the answer that loses
 // nothing focused first, and the one that destroys. The render and browser tests mount it.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -8,9 +9,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@kutur-kit/effect-ui/alert-dialog";
-import { Button } from "@kutur-kit/effect-ui/button";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/alert-dialog";
+import { Button } from "@kutur-kit/ui/button";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

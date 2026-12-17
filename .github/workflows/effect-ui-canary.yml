@@ -1,7 +1,7 @@
 name: effect-ui canary
 
 # effect/ui ships in effect and is marked unstable there, so a release inside
-# the effect peer range may rename or reshape what @kutur-kit/effect-ui and
+# the effect peer range may rename or reshape what @kutur-kit/ui and
 # @kutur-kit/strict-css use. This tests the newest effect in the peer range.
 # A failure names a change the package does not work with: port to it, move
 # the pin in pnpm-workspace.yaml and release. A pass means the pin can move as
@@ -34,12 +34,12 @@ jobs:
       - run: node scripts/pin-effect-ui-canary.ts
       - run: pnpm install --no-frozen-lockfile
       - uses: ./.github/actions/browsers
-      # The packages and the gallery. @kutur-kit/effect-ui reads effect/ui/kit's
+      # The packages and the gallery. @kutur-kit/ui reads effect/ui/kit's
       # parts and their state by type, and @kutur-kit/strict-css four fields of
       # its element builder, so their typechecks name what a release renamed.
       # The test tasks are the server renders and the builds of the fixtures.
-      - run: pnpm exec turbo run typecheck test --filter @kutur-kit/strict-css --filter @kutur-kit/effect-ui --filter @kutur-kit/effect-ui-gallery
-      - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/effect-ui --filter @kutur-kit/effect-ui-gallery
+      - run: pnpm exec turbo run typecheck test --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
+      - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
       # Holds the /effect-ui preset's table of drawn parts to the package, and its fixtures to
       # the rules.
       - run: pnpm exec turbo run test --filter @kutur-kit/oxc

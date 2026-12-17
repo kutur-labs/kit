@@ -31,15 +31,15 @@ import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // A day's shadow holds its focus ring.
-  day: Part.make("@kutur-kit/effect-ui/Calendar.day", Facts.day, {
+  day: Part.make("@kutur-kit/ui/Calendar.day", Facts.day, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
-  root: Part.make("@kutur-kit/effect-ui/Calendar.root", Part.noFacts, { tokens: themes }),
-  heading: Part.make("@kutur-kit/effect-ui/Calendar.heading", Part.noFacts, { tokens: themes }),
-  grid: Part.make("@kutur-kit/effect-ui/Calendar.grid", Part.noFacts, { tokens: themes }),
-  weekday: Part.make("@kutur-kit/effect-ui/Calendar.weekday", Part.noFacts, { tokens: themes }),
-  cell: Part.make("@kutur-kit/effect-ui/Calendar.cell", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/Calendar.root", Part.noFacts, { tokens: themes }),
+  heading: Part.make("@kutur-kit/ui/Calendar.heading", Part.noFacts, { tokens: themes }),
+  grid: Part.make("@kutur-kit/ui/Calendar.grid", Part.noFacts, { tokens: themes }),
+  weekday: Part.make("@kutur-kit/ui/Calendar.weekday", Part.noFacts, { tokens: themes }),
+  cell: Part.make("@kutur-kit/ui/Calendar.cell", Part.noFacts, { tokens: themes }),
 };
 
 const is = Facts.day.states;

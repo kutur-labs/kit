@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The repository's own config turns the rules for @kutur-kit/effect-ui on by path. A glob that
+// The repository's own config turns the rules for @kutur-kit/ui on by path. A glob that
 // no longer matches after a directory moves switches its rules off without a report, so these
 // files stand where the package's and an app's do and each must draw its rule.
 const repository = fileURLToPath(new URL("../../../oxlint.config.ts", import.meta.url));

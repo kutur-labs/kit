@@ -16,7 +16,7 @@ runs:
         path: ~/.cache/ms-playwright
         key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
     # The gallery's suite drives Chromium alone. The packages' suites run in the three engines:
-    # @kutur-kit/strict-css draws its looks in each, and @kutur-kit/effect-ui its components.
+    # @kutur-kit/strict-css draws its looks in each, and @kutur-kit/ui its components.
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install --only-shell chromium firefox webkit

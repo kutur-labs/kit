@@ -1,5 +1,5 @@
 ---
-"@kutur-kit/effect-ui": minor
+"@kutur-kit/ui": minor
 ---
 
 First alpha release: components of [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit), drawn with `@kutur-kit/strict-css` as Effect UI view functions. Each element of a component has a function that makes it, applies effect/ui/kit's part and draws it with one recipe, with a `style` option for a caller's override, made for the element's contract.

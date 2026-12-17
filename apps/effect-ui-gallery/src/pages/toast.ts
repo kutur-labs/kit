@@ -1,8 +1,9 @@
 // The Toast page: notices stacked in the corner, which spread under the pointer, with an action,
 // a close button, and an error that stays.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { text } from "@kutur-kit/ui/looks";
 import {
   ToastAction,
   ToastClose,
@@ -13,8 +14,7 @@ import {
   ToastRoot,
   ToastTitle,
   ToastViewport,
-} from "@kutur-kit/effect-ui/toast";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/toast";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -104,7 +104,7 @@ export const ToastPage = Html.component({
       view: (toasts) =>
         stack(h).children(
           pageHeader(h, {
-            eyebrow: "@kutur-kit/effect-ui/toast",
+            eyebrow: "@kutur-kit/ui/toast",
             title: "Toast",
             lead: "Brief notices in the corner at the end of the screen, the newest in front. At rest they lie stacked; under the pointer or the keyboard they spread into a column and their timers wait.",
           }),

@@ -1,5 +1,5 @@
 ---
-"@kutur-kit/effect-ui": minor
+"@kutur-kit/ui": minor
 ---
 
 Draw text at `textSize`, a type scale, and write what hides or moves a control with `Focus.shown`.

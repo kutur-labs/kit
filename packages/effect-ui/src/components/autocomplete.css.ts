@@ -25,48 +25,48 @@ import { layers } from "../design/tokens.css.ts";
 
 export const parts = {
   // The frame's shadow holds its edge and its ring, and its inline padding is the caps'.
-  inputGroup: Part.make("@kutur-kit/effect-ui/Autocomplete.inputGroup", Part.noFacts, {
+  inputGroup: Part.make("@kutur-kit/ui/Autocomplete.inputGroup", Part.noFacts, {
     deny: ["boxShadow", "paddingInlineStart", "paddingInlineEnd"],
     tokens: [...themes, layers],
   }),
-  clear: Part.make("@kutur-kit/effect-ui/Autocomplete.clear", Facts.clear, {
+  clear: Part.make("@kutur-kit/ui/Autocomplete.clear", Facts.clear, {
     deny: ["boxShadow"],
     tokens: [...themes, layers],
   }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make("@kutur-kit/effect-ui/Autocomplete.popup", Facts.popup, {
+  popup: Part.make("@kutur-kit/ui/Autocomplete.popup", Facts.popup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  label: Part.make("@kutur-kit/effect-ui/Autocomplete.label", Part.noFacts, { tokens: themes }),
-  input: Part.make("@kutur-kit/effect-ui/Autocomplete.input", Part.noFacts, { tokens: themes }),
-  trigger: Part.make("@kutur-kit/effect-ui/Autocomplete.trigger", Part.noFacts, {
+  label: Part.make("@kutur-kit/ui/Autocomplete.label", Part.noFacts, { tokens: themes }),
+  input: Part.make("@kutur-kit/ui/Autocomplete.input", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/ui/Autocomplete.trigger", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  icon: Part.make("@kutur-kit/effect-ui/Autocomplete.icon", Part.noFacts, { tokens: themes }),
-  positioner: Part.make("@kutur-kit/effect-ui/Autocomplete.positioner", Facts.positioner, {
+  icon: Part.make("@kutur-kit/ui/Autocomplete.icon", Part.noFacts, { tokens: themes }),
+  positioner: Part.make("@kutur-kit/ui/Autocomplete.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
-  listGroup: Part.make("@kutur-kit/effect-ui/Autocomplete.listGroup", Part.noFacts, {
+  listGroup: Part.make("@kutur-kit/ui/Autocomplete.listGroup", Part.noFacts, {
     tokens: themes,
   }),
-  empty: Part.make("@kutur-kit/effect-ui/Autocomplete.empty", Part.noFacts, { tokens: themes }),
-  status: Part.make("@kutur-kit/effect-ui/Autocomplete.status", Part.noFacts, { tokens: themes }),
-  item: Part.make("@kutur-kit/effect-ui/Autocomplete.item", Part.noFacts, { tokens: themes }),
-  itemText: Part.make("@kutur-kit/effect-ui/Autocomplete.itemText", Part.noFacts, {
+  empty: Part.make("@kutur-kit/ui/Autocomplete.empty", Part.noFacts, { tokens: themes }),
+  status: Part.make("@kutur-kit/ui/Autocomplete.status", Part.noFacts, { tokens: themes }),
+  item: Part.make("@kutur-kit/ui/Autocomplete.item", Part.noFacts, { tokens: themes }),
+  itemText: Part.make("@kutur-kit/ui/Autocomplete.itemText", Part.noFacts, {
     tokens: themes,
   }),
-  group: Part.make("@kutur-kit/effect-ui/Autocomplete.group", Part.noFacts, { tokens: themes }),
-  groupLabel: Part.make("@kutur-kit/effect-ui/Autocomplete.groupLabel", Part.noFacts, {
+  group: Part.make("@kutur-kit/ui/Autocomplete.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/ui/Autocomplete.groupLabel", Part.noFacts, {
     tokens: themes,
   }),
-  separator: Part.make("@kutur-kit/effect-ui/Autocomplete.separator", Part.noFacts, {
+  separator: Part.make("@kutur-kit/ui/Autocomplete.separator", Part.noFacts, {
     tokens: themes,
   }),
-  row: Part.make("@kutur-kit/effect-ui/Autocomplete.row", Part.noFacts, { tokens: themes }),
+  row: Part.make("@kutur-kit/ui/Autocomplete.row", Part.noFacts, { tokens: themes }),
 };
 
 /** What names the input, the list and the popup, indented to where text starts. */

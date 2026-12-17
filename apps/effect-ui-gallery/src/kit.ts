@@ -4,8 +4,8 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Icon, type Draws } from "@kutur-kit/ui/icons";
 
 import { looks as look } from "./kit.css.ts";
 
@@ -63,7 +63,7 @@ export type Item = Readonly<{ value: string; label: string; disabled?: boolean }
 /** Options under one heading. */
 export type ItemGroup = Readonly<{ name: string; items: ReadonlyArray<Item> }>;
 
-// Drawn as @kutur-kit/effect-ui draws its own: in the box of the line they sit on.
+// Drawn as @kutur-kit/ui draws its own: in the box of the line they sit on.
 export const Plus = <Msg>(h: Draws<Msg>) => Icon(h, "M8 3.5v9", "M3.5 8h9");
 
 export const ArrowRight = <Msg>(h: Draws<Msg>) => Icon(h, "M3 8h10", "m9 4 4 4-4 4");

@@ -6,7 +6,7 @@ import { rule, themes } from "../design/looks.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  separator: Part.make("@kutur-kit/effect-ui/Separator", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/ui/Separator", Part.noFacts, { tokens: themes }),
 };
 
 /**

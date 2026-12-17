@@ -1,15 +1,15 @@
 // The DatePicker page: a date typed or picked from a calendar the trigger in the field's end cap
 // opens, beside a select and a button of the same height.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   DatePicker,
   DatePickerContent,
   DatePickerInput,
   DatePickerTrigger,
-} from "@kutur-kit/effect-ui/date-picker";
-import { field as look, text } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/date-picker";
+import { field as look, text } from "@kutur-kit/ui/looks";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -127,7 +127,7 @@ export const DatePickerPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/date-picker",
+        eyebrow: "@kutur-kit/ui/date-picker",
         title: "DatePicker",
         lead: "effect/ui/kit's DatePicker, drawn: a date field whose end cap holds a button that opens Calendar in a raised popup.",
       }),

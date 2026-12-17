@@ -1,15 +1,10 @@
 // A page with two icon buttons, each described by a Tooltip that `TooltipContent` draws, in one
 // `TooltipProvider`: once one has shown, the other shows at once. The tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Icon } from "@kutur-kit/effect-ui/icons";
-import {
-  Tooltip,
-  TooltipArrow,
-  TooltipContent,
-  TooltipProvider,
-} from "@kutur-kit/effect-ui/tooltip";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Icon } from "@kutur-kit/ui/icons";
+import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider } from "@kutur-kit/ui/tooltip";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

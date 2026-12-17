@@ -10,8 +10,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@kutur-kit/effect-ui/alert-dialog";
-import { Button } from "@kutur-kit/effect-ui/button";
+} from "@kutur-kit/ui/alert-dialog";
+import { Button } from "@kutur-kit/ui/button";
 
 export const Discard = <Msg>(
   h: Html.H<Msg>,

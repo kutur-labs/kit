@@ -15,7 +15,7 @@ export const hoverGate = defineRule({
     },
     schema: [],
     messages: {
-      gate: "Join this with Cond.hoverable, as Cond.and(Cond.hover, Cond.hoverable), or key the branch with `hover` of @kutur-kit/effect-ui/conds, which is that. Touch browsers keep :hover after a tap, so the style sticks.",
+      gate: "Join this with Cond.hoverable, as Cond.and(Cond.hover, Cond.hoverable), or key the branch with `hover` of @kutur-kit/ui/conds, which is that. Touch browsers keep :hover after a tap, so the style sticks.",
       // A mark's condition is one literal: a conjunction inside it is a type error.
       mark: "Join the whole condition with Cond.hoverable, as Cond.and(Cond.{{around}}(mark, Cond.hover), Cond.hoverable): a mark reads its condition in one literal, so Cond.hoverable goes outside it. Touch browsers keep :hover after a tap, so the style sticks.",
     },

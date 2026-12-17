@@ -6,7 +6,7 @@ import { choice, sizes, themes } from "../design/looks.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/CheckboxGroup.root", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/CheckboxGroup.root", Part.noFacts, { tokens: themes }),
 };
 
 /** The checkboxes, each in a `choice.row` with its label, one under the other. */

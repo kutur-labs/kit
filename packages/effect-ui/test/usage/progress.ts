@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Progress, ProgressContent } from "@kutur-kit/effect-ui/progress";
+import { Progress, ProgressContent } from "@kutur-kit/ui/progress";
 
 export const Upload = <Msg>(h: Html.H<Msg>, uploaded: number | null) =>
   Progress(h, {

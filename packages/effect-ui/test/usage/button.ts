@@ -2,8 +2,8 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Cross, Plus } from "@kutur-kit/effect-ui/icons";
+import { Button } from "@kutur-kit/ui/button";
+import { Cross, Plus } from "@kutur-kit/ui/icons";
 
 export const Actions = <Msg>(
   h: Html.H<Msg>,

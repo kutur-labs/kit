@@ -4,13 +4,13 @@
 import type * as Part from "@kutur-kit/strict-css/Part";
 import type { Html } from "effect/ui/html";
 
-import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Override from "@kutur-kit/strict-css/Override";
+import { Button, type ButtonOptions } from "@kutur-kit/ui/button";
 
 import { link, type linkPart, violet, wide } from "./restyle.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 /** What the app's link button takes: a `Button`'s options, with an override for what is left. */
 export type LinkButtonOptions<Msg, R = never> = Omit<ButtonOptions<Msg, R>, "variant" | "style"> & {

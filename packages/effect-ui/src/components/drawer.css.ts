@@ -17,39 +17,39 @@ import { parts as buttonParts } from "./button.css.ts";
 
 export const parts = {
   // The backdrop covers the page and fades with the swipe: a caller sets what it paints.
-  backdrop: Part.make("@kutur-kit/effect-ui/Drawer.backdrop", Facts.drawer.backdrop, {
+  backdrop: Part.make("@kutur-kit/ui/Drawer.backdrop", Facts.drawer.backdrop, {
     allow: ["backgroundColor", "backdropFilter"],
     tokens: themes,
   }),
   // The sheet scrolls and moves by itself.
-  popup: Part.make("@kutur-kit/effect-ui/Drawer.popup", Facts.drawer.popup, {
+  popup: Part.make("@kutur-kit/ui/Drawer.popup", Facts.drawer.popup, {
     deny: ["overflowInline", "overflowBlock", "translate", "transitionDuration"],
     tokens: themes,
   }),
   // Beside a drawer at the left or the right, its end is kept clear of the corner button.
-  header: Part.make("@kutur-kit/effect-ui/Drawer.header", Part.noFacts, {
+  header: Part.make("@kutur-kit/ui/Drawer.header", Part.noFacts, {
     deny: ["paddingInlineStart", "paddingInlineEnd"],
     tokens: themes,
   }),
   // Drawn, not styled: the grip, and the strip a swipe starts in.
-  handle: Part.make("@kutur-kit/effect-ui/Drawer.handle", Part.noFacts, {
+  handle: Part.make("@kutur-kit/ui/Drawer.handle", Part.noFacts, {
     allow: [],
     tokens: themes,
   }),
-  area: Part.make("@kutur-kit/effect-ui/Drawer.area", Facts.drawer.area, {
+  area: Part.make("@kutur-kit/ui/Drawer.area", Facts.drawer.area, {
     allow: [],
     tokens: themes,
   }),
   // A Dialog's: closed, it takes no press.
-  viewport: Part.make("@kutur-kit/effect-ui/Drawer.viewport", Facts.dialog.viewport, {
+  viewport: Part.make("@kutur-kit/ui/Drawer.viewport", Facts.dialog.viewport, {
     tokens: themes,
   }),
-  content: Part.make("@kutur-kit/effect-ui/Drawer.content", Part.noFacts, { tokens: themes }),
-  title: Part.make("@kutur-kit/effect-ui/Drawer.title", Part.noFacts, { tokens: themes }),
-  description: Part.make("@kutur-kit/effect-ui/Drawer.description", Part.noFacts, {
+  content: Part.make("@kutur-kit/ui/Drawer.content", Part.noFacts, { tokens: themes }),
+  title: Part.make("@kutur-kit/ui/Drawer.title", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/ui/Drawer.description", Part.noFacts, {
     tokens: themes,
   }),
-  footer: Part.make("@kutur-kit/effect-ui/Drawer.footer", Part.noFacts, { tokens: themes }),
+  footer: Part.make("@kutur-kit/ui/Drawer.footer", Part.noFacts, { tokens: themes }),
 };
 
 const moved = Facts.drawer.popup.vars;

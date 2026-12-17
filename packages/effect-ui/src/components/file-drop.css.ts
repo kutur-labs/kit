@@ -9,7 +9,7 @@ import { color, device, font, space, textSize, type } from "../design/tokens.css
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/FileDrop.root", Part.noFacts, { tokens: themes }),
+  root: Part.make("@kutur-kit/ui/FileDrop.root", Part.noFacts, { tokens: themes }),
 };
 
 /**

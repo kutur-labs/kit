@@ -4,14 +4,14 @@
 
 import type { Size } from "./kinds.ts";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
-import { choice } from "@kutur-kit/effect-ui/looks";
-import { Slider, SliderContent, SliderRoot } from "@kutur-kit/effect-ui/slider";
-import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
-import { Toggle } from "@kutur-kit/effect-ui/toggle";
-import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/ui/checkbox";
+import { choice } from "@kutur-kit/ui/looks";
+import { Slider, SliderContent, SliderRoot } from "@kutur-kit/ui/slider";
+import { Switch, SwitchRoot } from "@kutur-kit/ui/switch";
+import { Toggle } from "@kutur-kit/ui/toggle";
+import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/ui/toggle-group";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

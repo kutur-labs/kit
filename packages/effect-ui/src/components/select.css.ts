@@ -28,32 +28,32 @@ import { color, time } from "../design/tokens.css.ts";
 export const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make("@kutur-kit/effect-ui/Select.popup", Facts.select.popup, {
+  popup: Part.make("@kutur-kit/ui/Select.popup", Facts.select.popup, {
     deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
-  label: Part.make("@kutur-kit/effect-ui/Select.label", Part.noFacts, { tokens: themes }),
-  trigger: Part.make("@kutur-kit/effect-ui/Select.trigger", Part.noFacts, {
+  label: Part.make("@kutur-kit/ui/Select.label", Part.noFacts, { tokens: themes }),
+  trigger: Part.make("@kutur-kit/ui/Select.trigger", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  value: Part.make("@kutur-kit/effect-ui/Select.value", Part.noFacts, { tokens: themes }),
-  icon: Part.make("@kutur-kit/effect-ui/Select.icon", Part.noFacts, { tokens: themes }),
-  positioner: Part.make("@kutur-kit/effect-ui/Select.positioner", Facts.positioner, {
+  value: Part.make("@kutur-kit/ui/Select.value", Part.noFacts, { tokens: themes }),
+  icon: Part.make("@kutur-kit/ui/Select.icon", Part.noFacts, { tokens: themes }),
+  positioner: Part.make("@kutur-kit/ui/Select.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
-  item: Part.make("@kutur-kit/effect-ui/Select.item", Part.noFacts, {
+  item: Part.make("@kutur-kit/ui/Select.item", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),
-  itemText: Part.make("@kutur-kit/effect-ui/Select.itemText", Part.noFacts, { tokens: themes }),
-  itemIndicator: Part.make("@kutur-kit/effect-ui/Select.itemIndicator", Part.noFacts, {
+  itemText: Part.make("@kutur-kit/ui/Select.itemText", Part.noFacts, { tokens: themes }),
+  itemIndicator: Part.make("@kutur-kit/ui/Select.itemIndicator", Part.noFacts, {
     tokens: themes,
   }),
-  group: Part.make("@kutur-kit/effect-ui/Select.group", Part.noFacts, { tokens: themes }),
-  groupLabel: Part.make("@kutur-kit/effect-ui/Select.groupLabel", Part.noFacts, { tokens: themes }),
-  separator: Part.make("@kutur-kit/effect-ui/Select.separator", Part.noFacts, { tokens: themes }),
+  group: Part.make("@kutur-kit/ui/Select.group", Part.noFacts, { tokens: themes }),
+  groupLabel: Part.make("@kutur-kit/ui/Select.groupLabel", Part.noFacts, { tokens: themes }),
+  separator: Part.make("@kutur-kit/ui/Select.separator", Part.noFacts, { tokens: themes }),
 };
 
 export const label = Recipe.make(parts.label, { base: field.label });

@@ -1,7 +1,8 @@
 // The Menubar page: an application's bar of menus, and a vertical one.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { text } from "@kutur-kit/ui/looks";
 import {
   Menu,
   MenuCheckboxItem,
@@ -9,9 +10,8 @@ import {
   MenuItem,
   MenuSeparator,
   MenuShortcut,
-} from "@kutur-kit/effect-ui/menu";
-import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/menu";
+import { Menubar, MenubarRoot } from "@kutur-kit/ui/menubar";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -175,7 +175,7 @@ export const MenubarPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/menubar",
+        eyebrow: "@kutur-kit/ui/menubar",
         title: "Menubar",
         lead: "A bar of menus, as an application's. The bar is a medium control tall with the edge of a field, and its triggers are small quiet buttons concentric with it; the menus list their actions at the page's size.",
       }),

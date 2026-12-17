@@ -2,6 +2,8 @@
 
 Write typed styles in `*.css.ts` modules. The Vite plugin compiles them to static CSS and replaces each exported look with its class names. A recipe selects classes from a table of variants. The core works with any renderer. The [Effect UI](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui) binding applies a drawing to an element and prevents a second class or inline style from overriding it.
 
+For ready-made buttons, dialogs and other Effect UI components, use [Kutur UI](https://github.com/kutur-labs/kit/tree/main/packages/effect-ui). Its `effectUi()` Vite preset compiles your styles and the components together.
+
 ## Requirements
 
 - Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable. The binding reads four fields of its element builder, typed by effect, so a release that renames one fails this package's typecheck. It also relies on effect/ui keeping the `forward` hooks a builder holds first, in the order they were set: this package's tests fail if a release changes that.

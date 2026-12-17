@@ -1,14 +1,14 @@
-// A style module: what the pages of the overlays lay their demos out with, and the overrides
-// they show.
-import { surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, pill, space, textSize, type } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+// A style module: what the pages of the overlays lay their demos out with, and the overrides
+// they show.
+import { surface } from "@kutur-kit/ui/looks";
+import { color, font, pill, space, textSize, type } from "@kutur-kit/ui/tokens";
 
 import { mutedFill } from "../kit.css.ts";
 
-import { parts as navigationParts } from "@kutur-kit/effect-ui/navigation-menu.css";
+import { parts as navigationParts } from "@kutur-kit/ui/navigation-menu.css";
 
 // A sheet across a wide screen keeps its content to a reading width, centred.
 const narrow = Look.make({ justifySelf: "center", inlineSize: "100%", maxInlineSize: "32rem" });

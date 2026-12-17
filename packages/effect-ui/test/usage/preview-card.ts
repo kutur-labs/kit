@@ -3,13 +3,9 @@
 
 import type { Html } from "effect/ui/html";
 
-import { popup } from "@kutur-kit/effect-ui/looks";
-import {
-  PreviewCard,
-  PreviewCardContent,
-  PreviewCardLink,
-} from "@kutur-kit/effect-ui/preview-card";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { popup } from "@kutur-kit/ui/looks";
+import { PreviewCard, PreviewCardContent, PreviewCardLink } from "@kutur-kit/ui/preview-card";
 
 export const Author = <Msg>(
   h: Html.H<Msg>,

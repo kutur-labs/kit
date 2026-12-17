@@ -1,8 +1,8 @@
 // The Button page: its variants, tones, sizes and states, and the ways an app
 // makes it its own.
 
-import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button, type ButtonOptions } from "@kutur-kit/ui/button";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -10,7 +10,7 @@ import { Html } from "effect/ui/html";
 import { ArrowRight, Plus, Trash, pageHeader, row, section, stack } from "../kit.ts";
 import { buttons } from "./pages.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 /** The app's own button: the library's, with one more look. A function, as the library's is. */
 const LinkButton = <Msg, R = never>(
@@ -46,7 +46,7 @@ export const ButtonPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/button",
+        eyebrow: "@kutur-kit/ui/button",
         title: "Button",
         lead: "effect/ui/kit's Button, drawn: call it as you would Button, with a variant, a tone and a size beside props and onPress.",
       }),

@@ -1,15 +1,15 @@
 // A style module of the app: overrides of a Button, each made for its contract, and a variant of
 // the app's own over it.
 
-import { hover } from "@kutur-kit/effect-ui/conds";
-import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { hover } from "@kutur-kit/ui/conds";
+import { color, tone } from "@kutur-kit/ui/tokens";
 
-import { parts } from "@kutur-kit/effect-ui/button.css";
+import { parts } from "@kutur-kit/ui/button.css";
 
 /**
  * What a caller of `Button` may set: the button's contract. An override made for it is a

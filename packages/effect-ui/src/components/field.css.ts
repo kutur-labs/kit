@@ -6,12 +6,12 @@ import { field, sizes, themes } from "../design/looks.css.ts";
 
 /** Each element's contract: an override made for one passes to that element alone. */
 export const parts = {
-  root: Part.make("@kutur-kit/effect-ui/Field.root", Part.noFacts, { tokens: themes }),
-  label: Part.make("@kutur-kit/effect-ui/Field.label", Part.noFacts, { tokens: themes }),
-  description: Part.make("@kutur-kit/effect-ui/Field.description", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/Field.root", Part.noFacts, { tokens: themes }),
+  label: Part.make("@kutur-kit/ui/Field.label", Part.noFacts, { tokens: themes }),
+  description: Part.make("@kutur-kit/ui/Field.description", Part.noFacts, {
     tokens: themes,
   }),
-  error: Part.make("@kutur-kit/effect-ui/Field.error", Part.noFacts, { tokens: themes }),
+  error: Part.make("@kutur-kit/ui/Field.error", Part.noFacts, { tokens: themes }),
 };
 
 /** A field's parts one under the other, a gap apart. */

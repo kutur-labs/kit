@@ -3,8 +3,8 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Separator } from "@kutur-kit/effect-ui/separator";
+import { Button } from "@kutur-kit/ui/button";
+import { Separator } from "@kutur-kit/ui/separator";
 
 export const Account = <Msg>(h: Html.H<Msg>, on: Readonly<{ signedOut: Msg }>) =>
   h.div.children(

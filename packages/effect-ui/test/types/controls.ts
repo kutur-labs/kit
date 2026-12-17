@@ -178,7 +178,7 @@ export const e19 = Input(h, { ...typed, inputStyle: roomy });
 
 // The box's key is the component's name (round contracts2: mutation E5 keyed it `Input.frame`
 // again, and every test passed).
-export const frameKey: Part.Key<typeof inputLooks.parts.frame> = "@kutur-kit/effect-ui/Input";
+export const frameKey: Part.Key<typeof inputLooks.parts.frame> = "@kutur-kit/ui/Input";
 
 // A popup's arrow on either side is one element of one key: an override made for the block side
 // is the inline side's, held to its grant.

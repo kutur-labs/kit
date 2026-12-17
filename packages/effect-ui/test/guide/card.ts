@@ -4,8 +4,8 @@
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type { Html } from "effect/ui/html";
 
-import { text } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { text } from "@kutur-kit/ui/looks";
 
 import { card } from "./card.css.ts";
 

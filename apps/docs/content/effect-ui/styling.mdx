@@ -5,7 +5,7 @@ description: The style option and its contract, a tone or a variant of your own,
 
 ## The `style` option
 
-Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/effect-ui/<name>.css`, and its `parts` are the contracts of its elements, one each, named as their recipes: `parts.button` of `/button.css`, `parts.trigger` of `/select.css`. Each contract has a key, `@kutur-kit/effect-ui/Select.trigger`, and an override made for it is that element's alone: another element's `style` refuses it, and the build reads it over every row of that element's recipe. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
+Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/ui/<name>.css`, and its `parts` are the contracts of its elements, one each, named as their recipes: `parts.button` of `/button.css`, `parts.trigger` of `/select.css`. Each contract has a key, `@kutur-kit/ui/Select.trigger`, and an override made for it is that element's alone: another element's `style` refuses it, and the build reads it over every row of that element's recipe. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 

@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Effect, Layer } from "effect";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, inject, onTestFinished } from "vitest";

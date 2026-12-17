@@ -3,8 +3,8 @@
 
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/ui/checkbox";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -90,7 +90,7 @@ export const CheckboxPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/checkbox",
+        eyebrow: "@kutur-kit/ui/checkbox",
         title: "Checkbox",
         lead: "effect/ui/kit's Checkbox, drawn: a box the size of the line beside it, in the cap of a row as tall as a control, so a column of them lines up with the fields and buttons around it.",
       }),

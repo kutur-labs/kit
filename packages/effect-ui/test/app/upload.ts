@@ -1,10 +1,10 @@
 // A page with a FileDrop: a zone with an icon, its trigger and a line that says what it takes,
 // and the names of the files it took. The render and browser tests mount it.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { FileDrop, FileDropRoot } from "@kutur-kit/effect-ui/file-drop";
-import { Upload as UploadIcon } from "@kutur-kit/effect-ui/icons";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
+import { FileDrop, FileDropRoot } from "@kutur-kit/ui/file-drop";
+import { Upload as UploadIcon } from "@kutur-kit/ui/icons";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

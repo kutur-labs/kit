@@ -2,7 +2,8 @@
 
 import type { Html } from "effect/ui/html";
 
-import { field } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { field } from "@kutur-kit/ui/looks";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -12,8 +13,7 @@ import {
   NumberFieldRoot,
   NumberFieldScrubArea,
   NumberFieldScrubAreaCursor,
-} from "@kutur-kit/effect-ui/number-field";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/number-field";
 
 export const Seats = <Msg>(
   h: Html.H<Msg>,

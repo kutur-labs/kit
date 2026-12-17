@@ -14,7 +14,7 @@ import {
   ComboboxLabel,
   ComboboxList,
   ComboboxTrigger,
-} from "@kutur-kit/effect-ui/combobox";
+} from "@kutur-kit/ui/combobox";
 
 const cities = [
   { value: "ber", label: "Berlin" },

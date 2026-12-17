@@ -2,7 +2,8 @@
 // laid out as an app's settings page would be: every variant, tone and size of Button, a form
 // with Selects, a Dialog and a region with themes of its own.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -10,15 +11,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldInput,
-  FieldLabel,
-  FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { Input, InputClear } from "@kutur-kit/effect-ui/input";
+} from "@kutur-kit/ui/dialog";
+import { Field, FieldDescription, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Input, InputClear } from "@kutur-kit/ui/input";
 import {
   Select,
   SelectContent,
@@ -27,8 +22,7 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/select";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -49,7 +43,7 @@ import { AppRoute } from "../routes.ts";
 import { looks as look } from "./overview.css.ts";
 import { selects } from "./pages.css.ts";
 
-import { button } from "@kutur-kit/effect-ui/button.css";
+import { button } from "@kutur-kit/ui/button.css";
 
 const variants = ["solid", "outline", "soft", "ghost"] as const;
 
@@ -206,7 +200,7 @@ export const OverviewPage = Html.component({
     return stack(h).children(
       Style.on(h, "div", look.hero).children(
         pageHeader(h, {
-          eyebrow: "@kutur-kit/effect-ui",
+          eyebrow: "@kutur-kit/ui",
           title: "Effect UI's components, drawn with strict-css",
           lead: "Typed view functions over effect/ui/kit: one variant, tone and size for every control, state as values, and tokens an app themes with Token.theme.",
         }),

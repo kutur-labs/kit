@@ -17,11 +17,11 @@ import {
 
 export const parts = {
   // The well's shadow is its edge.
-  root: Part.make("@kutur-kit/effect-ui/ToggleGroup.root", Part.noFacts, {
+  root: Part.make("@kutur-kit/ui/ToggleGroup.root", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: themes,
   }),
-  item: Part.make("@kutur-kit/effect-ui/ToggleGroup.item", Part.noFacts, {
+  item: Part.make("@kutur-kit/ui/ToggleGroup.item", Part.noFacts, {
     deny: ["boxShadow"],
     tokens: layered,
   }),

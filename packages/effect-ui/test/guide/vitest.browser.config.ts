@@ -1,8 +1,8 @@
 // Vitest's browser mode with `@vitest/browser-playwright`: each variation of the audit is a
 // browser instance, so every test runs once in each.
 
-import { effectUi } from "@kutur-kit/effect-ui/vite";
 import * as Audit from "@kutur-kit/strict-css/Audit";
+import { effectUi } from "@kutur-kit/ui/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 

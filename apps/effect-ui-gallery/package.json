@@ -13,8 +13,8 @@
   "dependencies": {
     "@fontsource-variable/geist": "catalog:runtime",
     "@fontsource-variable/geist-mono": "catalog:runtime",
-    "@kutur-kit/effect-ui": "workspace:*",
     "@kutur-kit/strict-css": "workspace:*",
+    "@kutur-kit/ui": "workspace:*",
     "effect": "catalog:runtime"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@
 
 import type { Html } from "effect/ui/html";
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui/dialog";
+} from "@kutur-kit/ui/dialog";
 
 export const Rename = <Msg>(
   h: Html.H<Msg>,

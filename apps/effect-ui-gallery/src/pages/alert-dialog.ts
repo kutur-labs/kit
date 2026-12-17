@@ -1,6 +1,7 @@
 // The AlertDialog page: a question that stays until it is answered, with the answer that loses
 // nothing focused first, and one that destroys.
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -8,10 +9,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@kutur-kit/effect-ui/alert-dialog";
-import { Button } from "@kutur-kit/effect-ui/button";
-import { text } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+} from "@kutur-kit/ui/alert-dialog";
+import { Button } from "@kutur-kit/ui/button";
+import { text } from "@kutur-kit/ui/looks";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -60,7 +60,7 @@ export const AlertDialogPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/alert-dialog",
+        eyebrow: "@kutur-kit/ui/alert-dialog",
         title: "AlertDialog",
         lead: "A question that interrupts, and stays until it is answered: a press outside leaves it open. It is a Dialog with a role and two props fixed, drawn with the Dialog's looks.",
       }),

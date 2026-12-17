@@ -13,11 +13,11 @@ import { space } from "../design/tokens.css.ts";
 export const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // grows from the point its positioner names.
-  popup: Part.make("@kutur-kit/effect-ui/DatePicker.popup", Facts.datePopup, {
+  popup: Part.make("@kutur-kit/ui/DatePicker.popup", Facts.datePopup, {
     deny: ["display", "transformOrigin"],
     tokens: themes,
   }),
-  positioner: Part.make("@kutur-kit/effect-ui/DatePicker.positioner", Facts.positioner, {
+  positioner: Part.make("@kutur-kit/ui/DatePicker.positioner", Facts.positioner, {
     deny: ["display"],
     tokens: themes,
   }),
