@@ -22,6 +22,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     environment: npm
+    env:
+      # Leave CPU for the Vite builds that run inside the compiler tests.
+      TURBO_CONCURRENCY: "2"
     permissions:
       contents: write
       pull-requests: write
