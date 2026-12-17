@@ -86,7 +86,7 @@ function HomePage() {
                 key={pkg.name}
                 to="/docs/$"
                 params={{ _splat: `packages/${pkg.name}` }}
-                className="grid gap-2 py-4 sm:grid-cols-[10rem_1fr] sm:gap-6 hover:text-fd-muted-foreground"
+                className="grid gap-2 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6 hover:text-fd-muted-foreground"
               >
                 <h3 className="font-mono text-sm">{pkg.name}</h3>
                 <p className="text-sm leading-relaxed text-fd-muted-foreground">

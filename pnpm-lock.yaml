@@ -416,6 +416,9 @@ importers:
       '@manypkg/get-packages':
         specifier: catalog:tooling
         version: 3.1.0
+      '@oxlint/plugins':
+        specifier: catalog:runtime
+        version: 1.94.0
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.6

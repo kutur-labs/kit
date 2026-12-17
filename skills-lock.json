@@ -1,20 +1,25 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "diagnosing-bugs": {
       "source": "./.agents/skills/diagnosing-bugs",
       "sourceType": "local",
-      "computedHash": "ff37d8ed9a13b39c9dae1aeeaa107318a0b81af1e4ea63d91749973aadb81285"
+      "computedHash": "d8906e6df80aa72b95a5fe2293cf53f44345d830ff2c7bd45e599e9bd3228fba"
+    },
+    "lint-authoring": {
+      "source": "./.agents/skills/lint-authoring",
+      "sourceType": "local",
+      "computedHash": "bf7fae769ac693b1abe04c0e755487d71ea7c3f0213162147a3b3620008c0c7a"
     },
     "test-quality": {
       "source": "./.agents/skills/test-quality",
       "sourceType": "local",
-      "computedHash": "078ffb5927998cf81547df495a063dc4c97d9c99b9e86bd63ba1d8e57a82f7f8"
+      "computedHash": "f568350a3412eb8f423d59137006deb1bf1658cbd17b7726b9b1eefe032f2e2c"
     },
     "text-slop": {
       "source": "./.agents/skills/text-slop",
       "sourceType": "local",
-      "computedHash": "eb80258465f7683c9cd32ff3deb67aadcd1624969858c5a0b4832a5f8a45d596"
+      "computedHash": "f7fb15ef2ee01fa654e18a0507b4842fc2ea6f6dd5e0cca3fb96500ef88ce079"
     }
   }
 }

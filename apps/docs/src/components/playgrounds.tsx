@@ -50,10 +50,12 @@ function DemoFrame({
       <p className="mt-4 text-xs text-fd-muted-foreground">
         Each run starts fresh. Nothing is sent to a storage service.
       </p>
-      <div role="status" aria-live="polite" aria-atomic="true" className="mt-4">
+      <div className="mt-4">
         <p className="mb-2 text-sm font-medium">Result</p>
         <pre className="max-h-96 overflow-auto rounded-lg bg-fd-muted p-4 text-xs leading-relaxed">
-          <code>{output}</code>
+          <output aria-label="Result">
+            <code>{output}</code>
+          </output>
         </pre>
       </div>
     </div>

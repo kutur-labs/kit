@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 await test("base rejects dynamic Function, javascript URLs, non-error throws and import cycles", (context) => {
-  const directory = mkdtempSync(join(tmpdir(), "kit-base-guardrails-"));
+  // Oxlint resolves imports by real path, including the macOS symlink from /var to /private/var.
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "kit-base-guardrails-")));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
 
   const config = join(directory, "oxlint.config.ts");

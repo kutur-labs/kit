@@ -33,7 +33,7 @@ function RootComponent() {
       <head>
         <HeadContent />
       </head>
-      <body className="flex flex-col min-h-screen">
+      <body className="flex flex-col min-h-dvh">
         <RootProvider search={{ SearchDialog: StaticSearchDialog }}>
           <Outlet />
         </RootProvider>

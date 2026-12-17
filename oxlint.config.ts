@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
@@ -53,6 +55,26 @@ export default defineConfig({
     "kit/effect-ui-internal-import": "error",
   },
   overrides: [
+    {
+      files: ["apps/docs/src/**/*.tsx"],
+      plugins: ["jsx-a11y"],
+      jsPlugins: [
+        {
+          name: "docs",
+          specifier: fileURLToPath(new URL("./scripts/docs-lint.ts", import.meta.url)),
+        },
+      ],
+      rules: {
+        "jsx-a11y/no-aria-hidden-on-focusable": "error",
+        "docs/dynamic-viewport": "error",
+        "docs/minmax-fr-tracks": "error",
+        "docs/reduced-motion-scroll": "error",
+        "docs/visible-focus": "error",
+        "docs/label-in-name": "error",
+        "docs/stable-live-region": "error",
+        "docs/no-paste-block": "error",
+      },
+    },
     {
       // The apps are application code, so they take the preset an app extends. An override cannot
       // extend, so it takes the preset's rules.
