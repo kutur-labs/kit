@@ -27,9 +27,11 @@
         "content/docs/guides/**",
         "content/docs/effect-ui/**",
         "content/docs/index.mdx",
-        "public/examples/**"
+        "public/examples/**",
+        "public/ui.gen.css",
+        "src/styles/ui.gen.json"
       ],
-      "dependsOn": ["^build", "@kutur-kit/ui#build"]
+      "dependsOn": ["^build"]
     },
     "typecheck": {
       "dependsOn": ["build"],

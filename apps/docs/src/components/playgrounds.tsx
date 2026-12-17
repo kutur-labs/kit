@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { permissionDemo } from "@/demos/permission";
 import { storageDemo } from "@/demos/storage";
+import ui from "@/styles/ui.gen.json";
 
 function useRun() {
   const [output, setOutput] = useState("Choose inputs, then run the example.");
@@ -35,14 +36,14 @@ function DemoFrame({
   run: () => void;
 }) {
   return (
-    <div className="not-prose my-6 rounded-xl border bg-fd-card p-5">
+    <div className={`not-prose my-6 p-5 ${ui.card}`}>
       <fieldset disabled={pending} className="flex flex-col gap-4">
         <legend className="mb-4 text-sm font-medium">Try it in your browser</legend>
         {children}
         <button
           type="button"
           onClick={run}
-          className="self-start rounded-lg bg-fd-primary px-4 py-2 text-sm font-medium text-fd-primary-foreground disabled:opacity-50"
+          className={`self-start disabled:opacity-50 ${ui.primary}`}
         >
           {pending ? "Running…" : "Run example"}
         </button>
@@ -62,7 +63,7 @@ function DemoFrame({
   );
 }
 
-const inputClass = "rounded-md border bg-fd-background p-2 text-sm";
+const inputClass = `px-3 py-2 ${ui.field}`;
 
 export function PermissionPlayground() {
   const [userId, setUserId] = useState<"ada" | "bo">("ada");
@@ -134,7 +135,7 @@ export function StoragePlayground() {
       <button
         type="button"
         onClick={() => setText("é".repeat(33))}
-        className="self-start text-sm underline underline-offset-4"
+        className={`self-start ${ui.secondary}`}
       >
         Try 66 bytes (33 characters)
       </button>

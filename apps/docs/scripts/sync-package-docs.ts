@@ -3,6 +3,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { families } from "../../effect-ui-gallery/src/catalog.ts";
+import { writeUi } from "./ui.ts";
+
+await writeUi();
 
 // Descriptions come from each package's `package.json`, so the docs, the home
 // page and npm show the same text.

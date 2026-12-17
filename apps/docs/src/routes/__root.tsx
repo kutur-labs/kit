@@ -2,6 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
 import { StaticSearchDialog } from "@/components/search";
+import ui from "@/styles/ui.gen.json";
 
 import appCss from "@/styles/app.css?url";
 
@@ -21,6 +22,7 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      { rel: "stylesheet", href: "/ui.gen.css" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
   }),
@@ -29,7 +31,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html className={ui.root} lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

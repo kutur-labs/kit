@@ -14,6 +14,8 @@
     "@kutur-kit/access": "workspace:*",
     "@kutur-kit/assets": "workspace:*",
     "@kutur-kit/audit": "workspace:*",
+    "@kutur-kit/strict-css": "workspace:*",
+    "@kutur-kit/ui": "workspace:*",
     "@tanstack/react-router": "catalog:runtime",
     "@tanstack/react-start": "catalog:runtime",
     "@tanstack/start-static-server-functions": "catalog:runtime",

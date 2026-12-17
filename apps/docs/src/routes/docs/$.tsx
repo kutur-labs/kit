@@ -18,6 +18,7 @@ import { baseOptions } from "@/lib/layout-shared";
 import { pageMeta } from "@/lib/meta";
 import { getPageMarkdownUrl, getPageSourceUrl } from "@/lib/shared";
 import { docs, source } from "@/lib/source";
+import ui from "@/styles/ui.gen.json";
 
 export const Route = createFileRoute("/docs/$")({
   component: Page,
@@ -73,9 +74,13 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
     <DocsPage toc={toc}>
       <DocsTitle>{page.title}</DocsTitle>
       <DocsDescription>{page.description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
-        <MarkdownCopyButton markdownUrl={markdownUrl} />
-        <ViewOptionsPopover markdownUrl={markdownUrl} githubUrl={getPageSourceUrl(path)} />
+      <div className="flex flex-wrap gap-2 items-center border-b -mt-4 pb-6">
+        <MarkdownCopyButton className={ui.action} markdownUrl={markdownUrl} />
+        <ViewOptionsPopover
+          className={ui.action}
+          markdownUrl={markdownUrl}
+          githubUrl={getPageSourceUrl(path)}
+        />
       </div>
       <DocsBody>
         <MDX components={useMDXComponents()} />

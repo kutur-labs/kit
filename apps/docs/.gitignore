@@ -5,3 +5,5 @@ content/docs/guides/
 content/docs/index.mdx
 content/docs/effect-ui/
 public/examples/
+public/ui.gen.css
+src/styles/ui.gen.json

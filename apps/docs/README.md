@@ -30,6 +30,10 @@ The components reference is generated: its families, names and summaries come fr
 
 The docs build compiles the gallery into `public/examples/`. Each component page embeds the same view as the gallery in a lazy-loaded frame. Edit the live examples in `apps/effect-ui-gallery/src/pages/`. Restart the docs dev server to rebuild the frames. Markdown pages link to each preview and include the TypeScript example inline.
 
+## Site styles
+
+`scripts/ui.ts` generates the site stylesheet and React class names from Kutur UI. Change the mapping there to style Fumadocs controls. The site loads the stylesheet directly to preserve `light-dark()` in the color tokens. The embedded examples run Effect UI in separate documents and follow the reader’s theme.
+
 ## Guides and playgrounds
 
 Edit guide templates in `content/guides` and executable programs in `src/demos`. The content sync script embeds those programs into the generated guides, so the displayed code is the code the playground runs. Templates use `<!-- demo:permission -->` and `<!-- demo:storage -->` as insertion points. Restart the dev server after editing a template or demo source to refresh the displayed snippets.
