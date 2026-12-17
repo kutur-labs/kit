@@ -10,23 +10,48 @@ body {
   font-size: 0.8125rem;
   font-weight: 500;
 }
-#examples select,
-#examples button {
-  min-width: 0;
-  color: inherit;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  border-radius: 0.45rem;
-  padding: 0.375rem 0.625rem;
-  font: inherit;
+#examples .picker {
+  position: relative;
+  min-inline-size: 0;
+}
+#example {
+  appearance: none;
+  inline-size: 100%;
+  padding-inline: 0.75rem 2.125rem;
   text-overflow: ellipsis;
   cursor: pointer;
 }
-#examples button {
+#examples svg {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#example:disabled {
+  opacity: 1;
+  cursor: default;
+  padding-inline-end: 0.75rem;
+}
+#example:disabled + svg {
+  display: none;
+}
+#reset {
+  flex: none;
   margin-inline-start: auto;
 }
-#examples button:hover {
-  background: color-mix(in srgb, currentColor 7%, transparent);
+@media (max-width: 24rem) {
+  #examples:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.375rem;
+  }
+  #reset {
+    grid-area: 1 / 2;
+  }
+  #examples .picker {
+    grid-column: 1 / -1;
+  }
 }
 #root > div > header,
 #root > div > section > div:first-child > h2 {

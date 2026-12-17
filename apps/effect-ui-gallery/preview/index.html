@@ -9,7 +9,22 @@
   <body>
     <div id="examples" hidden>
       <label for="example">Example</label>
-      <select id="example"></select>
+      <div class="picker">
+        <select id="example"></select>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </div>
       <button id="reset" type="button">Reset</button>
     </div>
     <main id="root"></main>

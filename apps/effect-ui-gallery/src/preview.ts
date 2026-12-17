@@ -1,4 +1,6 @@
+import * as Drawing from "@kutur-kit/strict-css/Drawing";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import { field } from "@kutur-kit/ui/looks";
 import { Effect, Layer, Schema } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
 
@@ -7,6 +9,7 @@ import { componentPage } from "./component-page.ts";
 import { body, html } from "./theme.css.ts";
 import { initial } from "./theme.ts";
 
+import { button } from "@kutur-kit/ui/button.css";
 import "./styles.css";
 import "../preview/layout.css";
 
@@ -34,6 +37,19 @@ const controls = document.getElementById("examples");
 const reset = document.getElementById("reset");
 
 if (!root || !picker || !controls || !reset) throw new Error("Missing preview controls");
+
+picker.className = Drawing.make(field.box)[0];
+
+reset.className = Drawing.make(button, {
+  props: {
+    variant: "outline",
+    tone: undefined,
+    size: undefined,
+    icon: undefined,
+    active: undefined,
+    disabled: undefined,
+  },
+})[0];
 
 const ready = new MutationObserver(() => {
   const sections = [...root.querySelectorAll(":scope > div > section")];
