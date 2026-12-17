@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -39,10 +39,16 @@ const siteStatements = Audit.layerStatementsNone({
   because: "The docs use Sheet.css directly without the Vite compiler.",
 });
 
-const open = (variation: Audit.Variation, path: string, javaScriptEnabled = true) =>
+const open = (
+  variation: Audit.Variation,
+  path: string,
+  scripts: "normal" | "disabled" | "after-paint" = "normal",
+) =>
   Effect.gen(function* () {
     const context = yield* Effect.acquireRelease(
-      Effect.promise(() => browser.newContext({ ...variation.context, javaScriptEnabled })),
+      Effect.promise(() =>
+        browser.newContext({ ...variation.context, javaScriptEnabled: scripts !== "disabled" }),
+      ),
       (current) => Effect.promise(() => current.close()),
     );
 
@@ -58,13 +64,19 @@ const open = (variation: Audit.Variation, path: string, javaScriptEnabled = true
 
     page.on("pageerror", (error) => errors.push(error.message));
     yield* Effect.promise(async () => {
+      const gate = Promise.withResolvers<void>();
+
       await page.route("https://docs.test/**", async (route) => {
+        if (scripts === "after-paint" && route.request().resourceType() === "script")
+          await gate.promise;
+
         const url = new URL(route.request().url());
         const file = new URL("." + url.pathname, files);
         const index = new URL(file.href.replace(/\/?$/, "/index.html"));
-        const target = existsSync(index) ? index : file;
+        const html = new URL(file.href + ".html");
+        const target = [index, file, html].find((candidate) => existsSync(candidate));
 
-        if (!existsSync(target)) {
+        if (!target) {
           errors.push(url.pathname);
           await route.abort();
 
@@ -74,7 +86,22 @@ const open = (variation: Audit.Variation, path: string, javaScriptEnabled = true
         await route.fulfill({ path: fileURLToPath(target) });
       });
       page.setDefaultTimeout(10_000);
-      await page.goto("https://docs.test" + path);
+
+      if (scripts === "after-paint") {
+        try {
+          await page.goto("https://docs.test" + path, { waitUntil: "commit" });
+          await page.waitForFunction(
+            () => performance.getEntriesByName("first-contentful-paint").length > 0,
+          );
+        } finally {
+          gate.resolve();
+        }
+
+        await page.waitForLoadState("networkidle");
+      } else {
+        await page.goto("https://docs.test" + path);
+      }
+
       await page.evaluate(() => document.fonts.ready);
     });
 
@@ -86,12 +113,12 @@ const open = (variation: Audit.Variation, path: string, javaScriptEnabled = true
         expect(errors).toEqual([]);
       });
 
-    return { page, check };
+    return { page, check, errors, layout: Audit.layout.pipe(Effect.provide(host)) };
   });
 
 it.effect("disables the playground before JavaScript loads", () =>
   Effect.gen(function* () {
-    const { page } = yield* open(Audit.variations[0], "/docs/guides/storage", false);
+    const { page } = yield* open(Audit.variations[0], "/docs/guides/storage", "disabled");
     const run = page.getByRole("button", { name: "Run example" });
     expect(yield* Effect.promise(() => run.isDisabled())).toBe(true);
   }),
@@ -179,3 +206,25 @@ describe.each(Audit.variations)("docs in $name", (variation) => {
     }),
   );
 });
+
+const routes = globSync("**/*.html", { cwd: files })
+  .values()
+  .filter((file) => !file.startsWith("examples/"))
+  .map((file) => "/" + file.replace(/(?:^|\/)index\.html$/, "").replace(/\.html$/, ""))
+  .toArray();
+
+describe.each(Audit.variations.filter(({ name }) => name === "light" || name === "touch"))(
+  "page layout in $name",
+  (variation) => {
+    it.effect.each(routes)("stays stable through hydration on %s", (path) =>
+      Effect.gen(function* () {
+        const { layout, errors } = yield* open(variation, path, "after-paint");
+        const report = yield* layout;
+
+        expect(errors).toEqual([]);
+        expect(report.overflowX).toBe(0);
+        expect(report.stability).toEqual({ cls: 0, shifts: [] });
+      }),
+    );
+  },
+);

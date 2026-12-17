@@ -11,8 +11,10 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
+import { layoutRequest } from "../layout.ts";
 import { RequestJson, Response, ResponseJson } from "../protocol.ts";
 import { audited } from "./dom.ts";
+import { layout } from "./layout.ts";
 import * as Pixels from "./pixels.ts";
 import { program } from "./program.ts";
 import * as Recorder from "./recorder.ts";
@@ -82,7 +84,11 @@ export const install = (): Registry => {
     },
     run: (request, { host, capture, where }, signal) =>
       Effect.runPromise(
-        one.withPermits(1)(once(request, Pixels.make(host, capture), where)),
+        one.withPermits(1)(
+          request === layoutRequest
+            ? layout(where)
+            : once(request, Pixels.make(host, capture), where),
+        ),
         signal === undefined ? {} : { signal },
       ),
   };

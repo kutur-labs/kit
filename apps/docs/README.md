@@ -14,6 +14,10 @@ The build prerenders every route to `.output/public`: pages, `.md` and `llms` te
 
 Run `pnpm exec turbo run test:browser --filter=@kutur-kit/docs` to build the site and audit it in Chromium. The suite checks the homepage, navigation, search results, both playgrounds, the Actions reference and every component’s initial preview. It runs in light and dark mode, with forced colors in both modes, with reduced motion and at 320px with a mouse or touch input.
 
+The layout tests use `Audit.layout` on every prerendered site page at 1280px and 320px. They hold back scripts until Chromium paints the HTML, then wait for network activity to stop and fonts to load. A horizontal scrollbar or any unexpected layout shift fails the test. The report includes the shift score, time in milliseconds and the positions of affected elements when Chromium supplies them.
+
+This checks startup in the top-level document. It excludes shifts after recent input and movement inside the preview frames. It does not measure a full visit’s Cumulative Layout Shift (CLS).
+
 The docs use `Sheet.css()` directly. The previews also load the Strict CSS compiler’s statements so the audit can compare the declared styles with what the browser draws.
 
 ## Deployment

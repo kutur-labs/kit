@@ -31,6 +31,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
 import { Finding, RuleName } from "./internal/audit/finding.ts";
+import { type Layout, LayoutJson, layoutRequest } from "./internal/audit/layout.ts";
 import { ManifestJson } from "./internal/audit/manifest.ts";
 import { merge, OptionsSchema } from "./internal/audit/options.ts";
 import {
@@ -762,4 +763,22 @@ export const check = Effect.fn("Audit.check")(function* (options: Options = {}) 
   return yield* findings.length === 0
     ? Effect.void
     : Effect.fail(new AuditFailed({ findings, unchecked, page }));
+});
+
+/** @category layout */
+export { Layout } from "./internal/audit/layout.ts";
+
+/**
+ * Measures the whole document after fonts and two animation frames. Call once the page
+ * is ready, before checks that change focus or scroll. No statements are required.
+ * `overflowX` is in CSS pixels. `stability` is null without the Layout Instability API.
+ * Its shifts include recent input for diagnosis. Only unexpected shifts count toward CLS.
+ *
+ * @category layout
+ */
+export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(function* () {
+  const host = yield* Host;
+  const answer = yield* host.run(layoutRequest);
+
+  return yield* Schema.decodeEffect(LayoutJson)(answer).pipe(Effect.mapError(undecoded));
 });

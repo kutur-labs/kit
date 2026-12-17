@@ -143,6 +143,50 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
   const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
 
+  it.effect("measures shifts and overflow without statements and resets on navigation", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      yield* Effect.gen(function* () {
+        yield* goto(page, "/own");
+        const initial = yield* Audit.layout;
+        expect(initial.overflowX).toBe(0);
+
+        yield* Effect.promise(() =>
+          page.evaluate(() => {
+            const banner = document.createElement("div");
+            banner.style.cssText = "height:100px;width:150vw";
+            document.body.prepend(banner);
+          }),
+        );
+        const movedPage = yield* Audit.layout;
+
+        expect(movedPage.overflowX).toBeGreaterThan(0);
+
+        const supported = yield* Effect.promise(() =>
+          page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes("layout-shift")),
+        );
+
+        if (engine === "chromium") expect(supported).toBe(true);
+
+        if (supported) {
+          expect(initial.stability?.cls).toBe(0);
+          expect(movedPage.stability?.cls).toBeGreaterThan(0);
+          const sources = movedPage.stability?.shifts.flatMap((shift) => shift.sources);
+          const button = sources?.find((source) => source.at === 'button#own "First"');
+          expect(button?.to.y).toBe((button?.from.y ?? 0) + 100);
+        } else {
+          expect(movedPage.stability).toBeNull();
+        }
+
+        yield* goto(page, "/empty");
+        const fresh = yield* Audit.layout;
+        expect(fresh.overflowX).toBe(0);
+        expect(fresh.stability).toEqual(initial.stability);
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
   it.effect("finds what the Vitest host finds, as the same typed findings", () =>
     Effect.gen(function* () {
       const page = yield* opened();
