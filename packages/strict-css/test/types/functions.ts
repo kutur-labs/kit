@@ -409,3 +409,12 @@ Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px
 Look.make({
   inlineSize: { rest: "1px", [Cond.dark]: Css.when([[Cond.minWidth("48rem"), "2px"]], "3px") },
 });
+
+// @ts-expect-error -- A percentage resolves against a different box.
+Css.innerRadius("50%", "4px");
+
+// @ts-expect-error -- An inset cannot be negative.
+Css.innerRadius("9px", "-1px");
+
+// @ts-expect-error -- A duration is not a radius.
+Css.innerRadius("1s", "4px");

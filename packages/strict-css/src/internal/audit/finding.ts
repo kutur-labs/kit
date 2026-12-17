@@ -18,6 +18,9 @@ const base = {
   wcag: Schema.Array(Schema.String),
 };
 
+// Name the shared fields so declaration emit reuses each reason schema across class definitions.
+type Fields<R> = Readonly<typeof base> & { readonly reason: R };
+
 /** What an edge was drawn with: the part of the control that contrasts most. */
 export const EdgeBy = Schema.Literals(["border", "outline", "shadow", "fill", "mark", "none"]);
 
@@ -56,11 +59,20 @@ export const EdgeReason = Schema.Union([
   Schema.TaggedStruct("NoMark", {}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
-/** WCAG 1.4.11: what tells a control apart from what is behind it. */
-export class Edge extends Schema.TaggedClass<Edge, { readonly brand: unique symbol }>()("Edge", {
-  ...base,
+const edgeDetails = {
   /** `control`: its border, outline, ring or fill; `mark`: the icon of a button without text. */
   part: Schema.Literals(["control", "mark"]),
+} as const;
+
+type EdgeFields = Fields<typeof EdgeReason> & typeof edgeDetails;
+
+/** WCAG 1.4.11: what tells a control apart from what is behind it. */
+export class Edge extends Schema.TaggedClass<Edge, { readonly brand: unique symbol }>()<
+  "Edge",
+  EdgeFields
+>("Edge", {
+  ...base,
+  ...edgeDetails,
   reason: EdgeReason,
 }) {}
 
@@ -103,8 +115,13 @@ export const FocusReason = Schema.Union([
   Schema.TaggedStruct("ClippedAway", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+type FocusFields = Fields<typeof FocusReason>;
+
 /** WCAG 2.4.7, 1.4.11, 2.4.11 and at the strict level 2.4.13: keyboard focus. */
-export class Focus extends Schema.TaggedClass<Focus, { readonly brand: unique symbol }>()("Focus", {
+export class Focus extends Schema.TaggedClass<Focus, { readonly brand: unique symbol }>()<
+  "Focus",
+  FocusFields
+>("Focus", {
   ...base,
   reason: FocusReason,
 }) {}
@@ -122,18 +139,24 @@ export const TargetReason = Schema.Union([
   Schema.TaggedStruct("Covered", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+const targetDetails = {
+  pointer: Schema.Literals(["fine", "coarse"]),
+  required: Schema.Literals([24, 44]),
+  /** How many of 9 points around its centre take the pointer. */
+  reached: Schema.Finite,
+} as const;
+
+type TargetFields = Fields<typeof TargetReason> & typeof targetDetails;
+
 /** WCAG 2.5.8, and at the strict level 2.5.5 under a coarse pointer: pointer targets. */
-export class Target extends Schema.TaggedClass<Target, { readonly brand: unique symbol }>()(
+export class Target extends Schema.TaggedClass<Target, { readonly brand: unique symbol }>()<
   "Target",
-  {
-    ...base,
-    pointer: Schema.Literals(["fine", "coarse"]),
-    required: Schema.Literals([24, 44]),
-    /** How many of 9 points around its centre take the pointer. */
-    reached: Schema.Finite,
-    reason: TargetReason,
-  },
-) {}
+  TargetFields
+>("Target", {
+  ...base,
+  ...targetDetails,
+  reason: TargetReason,
+}) {}
 
 export const ReflowReason = Schema.Union([
   Schema.TaggedStruct("Scrolls", {}),
@@ -162,14 +185,16 @@ export const ClippedReason = Schema.Union([
   Schema.TaggedStruct("CutWhenSpaced", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+type ClippedFields = Fields<typeof ClippedReason>;
+
 /** WCAG 1.4.10 and 1.4.12: text a box hiding its overflow cuts off. */
-export class Clipped extends Schema.TaggedClass<Clipped, { readonly brand: unique symbol }>()(
+export class Clipped extends Schema.TaggedClass<Clipped, { readonly brand: unique symbol }>()<
   "Clipped",
-  {
-    ...base,
-    reason: ClippedReason,
-  },
-) {}
+  ClippedFields
+>("Clipped", {
+  ...base,
+  reason: ClippedReason,
+}) {}
 
 export const MotionReason = Schema.Union([
   // A CSS transition or animation the recorder logged.
@@ -241,20 +266,26 @@ export const UnmeasuredReason = Schema.Union([
 /** What an `Unmeasured` finding left to a person. */
 export const UnmeasuredWhat = Schema.Literals(["edge", "mark", "focus", "text", "flashes"]);
 
+const unmeasuredDetails = {
+  what: UnmeasuredWhat,
+  /** The element whose image or filter changes, or that is not seen. */
+  backdrop: Schema.String,
+} as const;
+
+type UnmeasuredFields = Fields<typeof UnmeasuredReason> & typeof unmeasuredDetails;
+
 /**
  * What the audit cannot measure: boxes that change many times a second through a filter or an
  * image, and an edge, mark, focus change or text that the pixels it reads do not show.
  */
-export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand: unique symbol }>()(
+export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand: unique symbol }>()<
   "Unmeasured",
-  {
-    ...base,
-    what: UnmeasuredWhat,
-    /** The element whose image or filter changes, or that is not seen. */
-    backdrop: Schema.String,
-    reason: UnmeasuredReason,
-  },
-) {}
+  UnmeasuredFields
+>("Unmeasured", {
+  ...base,
+  ...unmeasuredDetails,
+  reason: UnmeasuredReason,
+}) {}
 
 export const StatementReason = Schema.Union([
   /** Text in an element whose drawing states it draws none, with the text's color. */
@@ -296,24 +327,30 @@ export const StatementKind = Schema.Literals([
   "Forced.keep",
 ]);
 
+const statementDetails = {
+  /**
+   * The statement, as written: `Surface.decor`, `Contrast.nothing`. Null where the reason is
+   * `Unidentified`: no drawing is known, so no statement is.
+   */
+  statement: Schema.NullOr(StatementKind),
+  /** The looks and recipes that draw the element's classes, as `src/card.css.ts card`. */
+  drawings: Schema.Array(Schema.String),
+} as const;
+
+type StatementFields = Fields<typeof StatementReason> & typeof statementDetails;
+
 /**
  * What the build took on the author's word and the page contradicts: a statement of the look or
  * recipe that drew the element, read from the build's manifest by the element's classes.
  */
-export class Statement extends Schema.TaggedClass<Statement, { readonly brand: unique symbol }>()(
+export class Statement extends Schema.TaggedClass<Statement, { readonly brand: unique symbol }>()<
   "Statement",
-  {
-    ...base,
-    /**
-     * The statement, as written: `Surface.decor`, `Contrast.nothing`. Null where the reason is
-     * `Unidentified`: no drawing is known, so no statement is.
-     */
-    statement: Schema.NullOr(StatementKind),
-    /** The looks and recipes that draw the element's classes, as `src/card.css.ts card`. */
-    drawings: Schema.Array(Schema.String),
-    reason: StatementReason,
-  },
-) {}
+  StatementFields
+>("Statement", {
+  ...base,
+  ...statementDetails,
+  reason: StatementReason,
+}) {}
 
 export const NestingReason = Schema.Union([
   /**
@@ -340,18 +377,24 @@ export const NestingReason = Schema.Union([
   }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+const nestingDetails = {
+  drawings: Schema.Array(Schema.String),
+} as const;
+
+type NestingFields = Fields<typeof NestingReason> & typeof nestingDetails;
+
 /**
  * WCAG 1.4.3: text that sets its own color, on a surface the build did not read it over, or on
  * an image it reads low over.
  */
-export class Nesting extends Schema.TaggedClass<Nesting, { readonly brand: unique symbol }>()(
+export class Nesting extends Schema.TaggedClass<Nesting, { readonly brand: unique symbol }>()<
   "Nesting",
-  {
-    ...base,
-    drawings: Schema.Array(Schema.String),
-    reason: NestingReason,
-  },
-) {}
+  NestingFields
+>("Nesting", {
+  ...base,
+  ...nestingDetails,
+  reason: NestingReason,
+}) {}
 
 /** A region of the screen, in CSS px from the viewport's corner. */
 export const Field = Schema.Struct({
@@ -378,14 +421,16 @@ export const FlashesReason = Schema.Union([
   Schema.TaggedStruct("Red", flashFields),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+type FlashesFields = Fields<typeof FlashesReason>;
+
 /** WCAG 2.3.1: more than three flashes in one second, summed over the boxes on screen together. */
-export class Flashes extends Schema.TaggedClass<Flashes, { readonly brand: unique symbol }>()(
+export class Flashes extends Schema.TaggedClass<Flashes, { readonly brand: unique symbol }>()<
   "Flashes",
-  {
-    ...base,
-    reason: FlashesReason,
-  },
-) {}
+  FlashesFields
+>("Flashes", {
+  ...base,
+  reason: FlashesReason,
+}) {}
 
 /** Every finding, as a schema whose `guards`, `isAnyOf` and `match` take its tags. */
 export const Finding = Schema.Union([

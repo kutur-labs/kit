@@ -68,7 +68,7 @@ const viewport = (): Rect => {
 
 // A PNG in base64 as colors by point. The image may be larger than the rectangle in CSS px,
 // where the host could not take it at CSS scale: each point reads the pixel under it.
-const decode = async (base64: string, rect: Rect): Promise<Image> => {
+export const decode = async (base64: string, rect: Rect): Promise<Image> => {
   const bytes = Uint8Array.from(atob(base64), (character) => character.codePointAt(0) ?? 0);
 
   const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }), {

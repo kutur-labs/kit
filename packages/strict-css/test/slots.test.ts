@@ -279,3 +279,11 @@ describe("the build's baseline, by the kind of a value and the key it is set on"
     );
   });
 });
+
+it("derives a nonnegative inner radius from two lengths", () => {
+  expect(css({ borderRadius: Css.innerRadius("9px", "4px") })).toContain("max(0px,9px - 4px)");
+
+  for (const invalid of ["-1px", "10%", "1s", 0]) {
+    expect(thrown(() => untyped(Css.innerRadius)("9px", invalid))).toContain("Css.innerRadius");
+  }
+});

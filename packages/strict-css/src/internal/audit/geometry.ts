@@ -8,12 +8,14 @@ const scope = {
   root: selector,
   items: Schema.optional(selector),
   tolerance: Schema.optional(distance),
+  report: Schema.optional(Schema.Boolean),
   exclude: Schema.optional(Schema.Struct({ selector, because: Schema.NonEmptyString })),
 };
 
 const group = {
   ...scope,
   items: selector,
+  paint: Schema.optional(Schema.Literals(["bounds", "pixels"])),
   concentric: Schema.optional(Schema.Boolean),
   inset: Schema.optional(distance),
   allowOverlap: Schema.optional(Schema.Struct({ selector, because: Schema.NonEmptyString })),
@@ -24,6 +26,21 @@ const row = Schema.Struct({
   axis: Schema.Literals(["row", "column"]),
   gap: Schema.optional(Schema.Union([distance, Schema.Literal("equal")])),
   align: Schema.optional(Schema.Literals(["start", "center", "end"])),
+});
+
+export const GroupContract = Schema.Struct({
+  ...row.fields,
+  concentric: Schema.optional(Schema.Never),
+  corners: Schema.optional(Schema.Literal("concentric")),
+  states: Schema.optional(Schema.Literals(["rest", "all"])),
+  sequence: Schema.optional(
+    Schema.NonEmptyArray(
+      Schema.Union([
+        Schema.Struct({ click: selector, hover: Schema.optionalKey(Schema.Never) }),
+        Schema.Struct({ hover: selector, click: Schema.optionalKey(Schema.Never) }),
+      ]),
+    ),
+  ),
 });
 
 const Group = Schema.Union([
@@ -42,7 +59,7 @@ const Watch = Schema.Struct(scope);
 
 export type StabilityOptions = typeof Watch.Type;
 
-const State = Schema.Literals(["rest", "hover", "focus", "press"]);
+const State = Schema.Literals(["rest", "hover", "focus", "press", "click", "hydrate"]);
 
 export const Issue = Schema.Struct({
   _tag: Schema.Literals([
@@ -52,6 +69,7 @@ export const Issue = Schema.Struct({
     "Spacing",
     "Alignment",
     "Stability",
+    "Hydration",
     "StateGeometry",
   ]),
   at: Schema.String,
@@ -91,6 +109,7 @@ export const Reply: Schema.Codec<
   {
     readonly issues: ReadonlyArray<GeometryFinding>;
     readonly targets: ReadonlyArray<string>;
+    readonly screenshot?: string | undefined;
     readonly error: string | null;
   },
   string
@@ -98,6 +117,7 @@ export const Reply: Schema.Codec<
   Schema.Struct({
     issues: Schema.Array(Issue),
     targets: Schema.Array(Schema.String),
+    screenshot: Schema.optional(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
 );

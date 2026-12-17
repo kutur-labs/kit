@@ -9,7 +9,8 @@ import {
   type StabilityOptions,
 } from "../geometry.ts";
 import { located, nextFrame, selectorOf } from "./dom.ts";
-import { cornersOf } from "./pixels.ts";
+import { annotate, inspectPaint } from "./geometry-pixels.ts";
+import { cornersOf, type Capture } from "./pixels.ts";
 
 type State = GeometryFinding["state"];
 
@@ -150,7 +151,8 @@ const measure = (options: GeometryOptions, state: State) => {
       const pair = located(other.node) + " / " + at;
 
       if (distance > tolerance) check("Overlap", pair, "intersection", 0, distance);
-      else if (painted > tolerance) check("PaintOverlap", pair, "paint intersection", 0, painted);
+      else if (options.paint !== "pixels" && painted > tolerance)
+        check("PaintOverlap", pair, "paint intersection", 0, painted);
     }
   };
 
@@ -237,6 +239,7 @@ const position = (node: Element) => {
 
 const watch = (options: StabilityOptions, state: State) => {
   const { items } = select(options);
+  const kind = state === "hydrate" ? "Hydration" : "StateGeometry";
   const baseline = items.map((node) => ({ node, at: located(node), before: position(node) }));
   const found = new Map<string, GeometryFinding>();
   let frame = 0;
@@ -254,7 +257,7 @@ const watch = (options: StabilityOptions, state: State) => {
 
         if (delta > (options.tolerance ?? 0) && (!old || delta > Math.abs(old.actual - expected))) {
           found.set(key, {
-            _tag: state === "rest" ? "Stability" : "StateGeometry",
+            _tag: state === "rest" ? "Stability" : kind,
             at,
             property,
             expected,
@@ -273,12 +276,43 @@ const watch = (options: StabilityOptions, state: State) => {
 
   frame = requestAnimationFrame(tick);
 
-  return () => {
-    cancelAnimationFrame(frame);
-    sample();
+  const cancel = () => cancelAnimationFrame(frame);
 
-    return [...found.values()];
+  const finish = async (capture: Capture) => {
+    cancel();
+    sample();
+    const issues = [...found.values()];
+
+    if (state === "hydrate") {
+      const current = select(options).items;
+      const _tag = kind;
+
+      if (current.length !== items.length)
+        issues.push({
+          _tag,
+          at: options.root,
+          property: "item count",
+          expected: items.length,
+          actual: current.length,
+          state,
+        });
+    }
+
+    if (!options.report || !issues[0]) return { issues };
+
+    const rect = {
+      x: 0,
+      y: 0,
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight,
+    };
+
+    const screenshot = await annotate(await capture(rect), rect, items, issues[0]);
+
+    return { issues, screenshot };
   };
+
+  return { cancel, finish, state };
 };
 
 const encode = Schema.encodeSync(Reply);
@@ -286,16 +320,28 @@ const encode = Schema.encodeSync(Reply);
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
 
-  const run = Effect.fn("Audit.geometry.page")(function* (input: string) {
+  const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
     const command = yield* Schema.decodeEffect(Command)(input);
 
+    yield* command.op === "finish" && active.get(command.id)?.state === "hydrate"
+      ? Effect.promise(() => document.fonts.ready)
+      : Effect.void;
     yield* command.op === "finish" || command.op === "measure"
       ? nextFrame.pipe(Effect.andThen(nextFrame))
       : Effect.void;
 
-    return yield* Effect.try(() => {
-      if (command.op === "measure")
-        return encode({ ...measure(command.options, command.state), error: null });
+    return yield* Effect.tryPromise(async () => {
+      if (command.op === "measure") {
+        const { options, state } = command;
+        const result = measure(options, state);
+
+        const screenshot =
+          options.paint === "pixels" || (options.report && result.issues.length)
+            ? await inspectPaint(options, state, select(options).items, result.issues, capture)
+            : undefined;
+
+        return encode({ ...result, screenshot, error: null });
+      }
 
       if (command.op === "start") {
         active.set(command.id, watch(command.options, command.state));
@@ -309,13 +355,17 @@ export const geometryTools = () => {
         throw new Error("The document changed during the stability check");
       active.delete(command.id);
 
-      return encode({ issues: stop?.() ?? [], targets: [], error: null });
+      if (stop && command.op === "finish")
+        return encode({ ...(await stop.finish(capture)), targets: [], error: null });
+      stop?.cancel();
+
+      return encode({ issues: [], targets: [], error: null });
     });
   });
 
   return {
-    run: (input: string) =>
-      run(input).pipe(
+    run: (input: string, capture: Capture) =>
+      run(input, capture).pipe(
         Effect.catch((error) =>
           Effect.succeed(
             encode({
@@ -327,7 +377,7 @@ export const geometryTools = () => {
         ),
       ),
     clear: () => {
-      for (const stop of active.values()) stop();
+      for (const stop of active.values()) stop.cancel();
       active.clear();
     },
   };

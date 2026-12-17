@@ -1324,9 +1324,9 @@ The measurement waits for fonts and two animation frames. It reads the browserâ€
 
 ### Catch movement and overlap in a component
 
-Use `checkStability` when a change must keep specific elements in place. Start before the action. Wait for the result inside the supplied Effect, including any lazy content or transitions. For example, `load` below should scroll the preview into view and wait for its contents to render.
+Use `Css.innerRadius("9px", "4px")` in the style module to derive a 5px inner corner. Pass the full distance between the border boxes, including padding and border. The result stops at zero. The type checker and build reject percentages, negative literals and unitless lengths. Use `"0px"` for zero.
 
-Use `checkGeometry` for one state. With Playwright, `checkInteractions` also hovers, focuses and presses each enabled item. Run it on an isolated page because handlers can change application state. Provide one host per page. If a test already provides the host, omit the `Effect.provide` calls below.
+Use `Audit.checkGroup` to verify the result in a browser. This example assumes a toolbar with text-only buttons, including two toggles with IDs `left` and `right`. Run it on a disposable test page. Clicks can change application state. Provide one host per page. If a test already provides the host, omit the `Effect.provide` calls.
 
 <!-- demo: packages/strict-css/test/guide/audit/geometry.ts -->
 
@@ -1336,29 +1336,48 @@ import type { Page } from "playwright";
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import { Effect } from "effect";
 
+const toolbar = {
+  root: "#bar",
+  items: "button",
+  axis: "row",
+  gap: 2,
+  inset: 4,
+  corners: "concentric",
+} as const satisfies Audit.GroupOptions;
+
 export const checkToolbar = (page: Page) =>
-  Audit.checkInteractions(page, {
-    root: "#bar",
-    items: "button",
-    axis: "row",
-    gap: 2,
-    inset: 4,
-    concentric: true,
+  Effect.gen(function* () {
+    yield* Audit.checkWidths([375, 767, 768, 769], Audit.checkGroup(toolbar));
+    yield* Audit.checkContent({
+      root: toolbar.root,
+      items: toolbar.items,
+      cases: [{ text: "" }, { text: "123456789" }, { text: "Speichern", textScale: 2 }],
+    });
+    yield* Audit.checkGroup({
+      ...toolbar,
+      states: "all",
+      paint: "pixels",
+      sequence: [{ click: "#left" }, { hover: "#right" }, { click: "#left" }],
+    });
   }).pipe(Effect.provide(Audit.layerPlaywright(page)));
 
-export const checkPreview = (page: Page, load: Effect.Effect<void>) =>
-  Audit.checkStability({ root: "main", items: "iframe, h2" }, load).pipe(
+export const checkPreview = (page: Page, hydrate: Effect.Effect<void>) =>
+  Audit.checkHydration({ root: "main", items: "iframe, h2" }, hydrate).pipe(
     Effect.provide(Audit.layerPlaywright(page)),
   );
 ```
 
-- `root` must select one container. `items` selects visible descendants. Stability defaults to the root and all visible descendants. It tracks the original elements on each animation frame, including offscreen changes and movement after input. It measures document coordinates for ordinary elements and viewport coordinates for fixed elements. Use stable wrappers for content that gets replaced. A navigation ends the measurement.
-- Geometry checks sibling boxes for overlap. `PaintOverlap` estimates the reach of outlines and outer shadows from computed styles. Clipping, transparency, rounded edges and blur can affect the visible result. It cannot detect arbitrary paint from pseudo-elements.
+- `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each selector is relative to the group.
+- `checkWidths` runs a check at each listed width and restores the viewport even on failure. Include both sides of each breakpoint. `checkContent` replaces leaf text temporarily, scales the target font and checks for collapsed boxes and overflow. It restores the original child nodes and inline styles. Use Playwright for both checks.
+- `checkStability` tracks original boxes on each animation frame, including offscreen changes and movement after input. It measures document coordinates for ordinary elements and viewport coordinates for fixed elements. Without `items` it watches the root and all visible descendants. Use stable wrappers for replaced content.
+- Start `checkHydration` on server markup before releasing scripts. Wait for the app's ready signal inside the supplied Effect. The check waits for fonts, measures movement and compares visible item counts. A navigation ends the measurement.
+- `paint: "bounds"` estimates the reach of outlines and outer shadows. `paint: "pixels"` compares screenshots with each item temporarily transparent. It can catch pseudo-elements painting into a neighbour. Scroll the whole group into view first. Keep other content still. The check samples inside rounded boxes and ignores channel differences of two levels or less.
+- `checkGroup` includes an annotated viewport PNG as a data URL in `GeometryFailed.screenshot` when it finds a problem. Set `report: false` to omit the image. Other geometry checks opt in with `report: true`. Images can include sensitive page content. A movement report shows the final view and the largest measured change.
 - `axis` orders a row or column visually and checks cross-axis alignment. `align` defaults to `"center"` and also accepts `"start"` or `"end"`. Set `gap` to a distance or `"equal"` to compare with the first gap.
-- `inset` checks the distance between outer and inner border boxes at the ends. `concentric` subtracts the measured inset on each axis from the corresponding outer radius, with a minimum of zero. A 9px corner with a 4px inset needs a 5px inner radius. Omit `axis` for a single nested surface.
+- `inset` checks the distance between outer and inner border boxes at the ends. `corners: "concentric"` in `checkGroup` or `concentric: true` in `checkGeometry` subtracts the measured inset on each axis from the corresponding outer radius, with a minimum of zero. A 9px corner with a 4px inset needs a 5px inner radius. For a single nested surface use `checkGeometry` without `axis`.
 - Distances are CSS pixels. `tolerance` defaults to zero. Use `exclude` to omit a subtree or `allowOverlap` to allow intersections involving a particular item. Both require a matching `selector` and a reason in `because`.
 
-The checks fail with `GeometryFailed` and list the element, state, property, expected value and measurement. Use `geometry`, `interactions` or `stability` to inspect findings directly. Invalid options and missing targets fail with `AuditError`.
+Content failures use `ContentFailed`. Geometry checks fail with `GeometryFailed` and list the element, state, property, expected value and measurement. Use `geometry`, `interactions` or `stability` to inspect findings directly. Invalid options and missing targets fail with `AuditError`.
 
 ### Browser setup
 

@@ -29,9 +29,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 
+import { Content, stress, type ContentOptions } from "./internal/audit/content.ts";
 import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
 import { Finding, RuleName } from "./internal/audit/finding.ts";
 import {
+  GroupContract,
   type GeometryOptions,
   type GeometryFinding,
   type StabilityOptions,
@@ -342,6 +344,7 @@ export class Host extends Context.Service<
   Host,
   {
     readonly name: string;
+    readonly page?: PlaywrightPage;
     /** One run in the page: a JSON request in, a JSON response out. */
     readonly run: (request: string) => Effect.Effect<string, AuditError>;
   }
@@ -502,7 +505,9 @@ export const layerVitest = (
  * @since 0.1.0
  * @category host
  */
-export interface PlaywrightPage {
+export interface PlaywrightPage extends Partial<InteractionPage> {
+  readonly viewportSize?: () => { width: number; height: number } | null;
+  readonly setViewportSize?: (size: { width: number; height: number }) => Promise<void>;
   readonly addInitScript: (script: { readonly content: string }) => Promise<Disposable>;
   readonly evaluate: {
     <R>(expression: string): Promise<R>;
@@ -629,6 +634,7 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
 
       return Host.of({
         name: "playwright",
+        page,
         run: (request) =>
           Effect.tryPromise({
             try: () =>
@@ -843,23 +849,35 @@ export class GeometryFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("GeometryFailed", {
   findings: Schema.Array(Issue),
+  screenshot: Schema.optional(Schema.String),
+  viewportWidth: Schema.optional(Schema.Finite),
 }) {
   override get message() {
-    return this.findings
-      .map(
-        (issue) =>
-          `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} expected ${issue.expected}px, measured ${issue.actual}px`,
-      )
-      .join("\n");
+    const prefix = this.viewportWidth === undefined ? "" : `At ${this.viewportWidth}px: `;
+
+    return (
+      prefix +
+      this.findings
+        .map((issue) => {
+          const unit =
+            issue.property === "item count" || issue.property === "changed pixels" ? "" : "px";
+
+          return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} expected ${issue.expected}${unit}, measured ${issue.actual}${unit}`;
+        })
+        .join("\n")
+    );
   }
 }
 
-const assertGeometry = (findings: Findings) =>
-  findings.length === 0 ? Effect.void : Effect.fail(new GeometryFailed({ findings }));
+const assertGeometry = ({
+  issues: findings,
+  screenshot,
+}: Pick<typeof Reply.Type, "issues" | "screenshot">) =>
+  findings.length === 0 ? Effect.void : Effect.fail(new GeometryFailed({ findings, screenshot }));
 
 /** Fails with GeometryFailed on overlap or an unmet spacing, alignment or corner constraint. */
 export const checkGeometry = (options: GeometryOptions) =>
-  geometry(options).pipe(Effect.flatMap(assertGeometry));
+  requestGeometry({ op: "measure", state: "rest", options }).pipe(Effect.flatMap(assertGeometry));
 
 let recording = 0;
 
@@ -867,33 +885,33 @@ const record = <A, E, R>(
   options: StabilityOptions,
   state: State,
   during: Effect.Effect<A, E, R>,
-): Effect.Effect<Findings, AuditError | E, Host | R> =>
+): Effect.Effect<typeof Reply.Type, AuditError | E, Host | R> =>
   Effect.suspend(() => {
     const id = String(++recording);
 
     return Effect.acquireUseRelease(
       requestGeometry({ op: "start", options, state, id }),
-      () =>
-        during.pipe(
-          Effect.andThen(requestGeometry({ op: "finish", id })),
-          Effect.map((reply) => reply.issues),
-        ),
+      () => during.pipe(Effect.andThen(requestGeometry({ op: "finish", id }))),
       () => requestGeometry({ op: "cancel", id }).pipe(Effect.ignore),
     );
   });
 
 /** Records the largest displacement of each original box during the supplied Effect. */
-export const stability = <A, E, R>(options: StabilityOptions, during: Effect.Effect<A, E, R>) =>
-  record(options, "rest", during);
+export const stability = <A, E, R>(
+  options: StabilityOptions,
+  during: Effect.Effect<A, E, R>,
+): Effect.Effect<Findings, AuditError | E, Host | R> =>
+  record(options, "rest", during).pipe(Effect.map((reply) => reply.issues));
 
 /** Track the original boxes through the supplied action. Wait for lazy content inside the action. */
 export const checkStability = <A, E, R>(
   options: StabilityOptions,
   during: Effect.Effect<A, E, R>,
-) => stability(options, during).pipe(Effect.flatMap(assertGeometry));
+) => record(options, "rest", during).pipe(Effect.flatMap(assertGeometry));
 
 export interface InteractionPage {
   readonly locator: (selector: string) => {
+    readonly click?: () => Promise<void>;
     readonly hover: () => Promise<void>;
     readonly focus: () => Promise<void>;
     readonly blur: () => Promise<void>;
@@ -921,13 +939,16 @@ const transitions = async (node: Element) => {
 };
 
 /** Drives real pointer and focus states on an isolated Playwright test page. */
-export const interactions = (
+const visitStates = (
   page: InteractionPage,
   options: GeometryOptions,
+  onReport: (png: string) => void,
 ): Effect.Effect<Findings, AuditError, Host> =>
   Effect.gen(function* () {
     const first = yield* requestGeometry({ op: "measure", state: "rest", options });
     const findings = [...first.issues];
+
+    if (first.screenshot) onReport(first.screenshot);
 
     yield* first.targets.length
       ? Effect.void
@@ -967,6 +988,8 @@ export const interactions = (
           Effect.tap((reply) =>
             Effect.sync(() => {
               findings.push(...reply.issues);
+
+              if (reply.screenshot) onReport(reply.screenshot);
             }),
           ),
         );
@@ -982,18 +1005,200 @@ export const interactions = (
             items: options.items,
             tolerance: options.tolerance,
             exclude: options.exclude,
+            report: options.report,
           },
           state,
           action.pipe(Effect.andThen(measure)),
         ).pipe(Effect.ensuring(cleanup.pipe(Effect.ignore)));
 
-        findings.push(...changes);
+        findings.push(...changes.issues);
+
+        if (changes.screenshot) onReport(changes.screenshot);
       }
     }
 
     return findings;
   });
 
+export const interactions = (page: InteractionPage, options: GeometryOptions) =>
+  visitStates(page, options, () => undefined);
+
 /** Check enabled items on the same Playwright page as the host. Fails if a state is unreachable. */
 export const checkInteractions = (page: InteractionPage, options: GeometryOptions) =>
-  interactions(page, options).pipe(Effect.flatMap(assertGeometry));
+  Effect.suspend(() => {
+    let screenshot: string | undefined;
+
+    return visitStates(page, options, (png) => {
+      screenshot ??= png;
+    }).pipe(Effect.flatMap((issues) => assertGeometry({ issues, screenshot })));
+  });
+
+export type { ContentOptions } from "./internal/audit/content.ts";
+
+export class ContentFailed extends Schema.TaggedError<
+  ContentFailed,
+  { readonly brand: unique symbol }
+>()("ContentFailed", {
+  issues: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return this.issues.join("\n");
+  }
+}
+
+const browserPage = Effect.gen(function* () {
+  const { page } = yield* Host;
+
+  return yield* page
+    ? Effect.succeed(page)
+    : Effect.fail(invalidGeometry("Requires Audit.layerPlaywright(page)"));
+});
+
+/** Temporarily replace leaf text and check for collapsed or clipped boxes. */
+export const checkContent: (
+  options: ContentOptions,
+) => Effect.Effect<void, AuditError | ContentFailed, Host> = Effect.fn("Audit.checkContent")(
+  function* (options: ContentOptions) {
+    const page = yield* browserPage;
+
+    const input = yield* Schema.decodeEffect(Content)(options, { onExcessProperty: "error" }).pipe(
+      Effect.mapError((error) => invalidGeometry(error.message)),
+    );
+
+    const issues = yield* Effect.tryPromise({
+      try: () => page.evaluate(stress, input, { exposeFunctions: true }),
+      catch: hostFailed("playwright"),
+    });
+
+    yield* issues.length ? Effect.fail(new ContentFailed({ issues })) : Effect.void;
+  },
+);
+
+/** Run the same assertion at each supplied width and restore the original viewport. */
+export const checkWidths = <A, E, R>(
+  widths: readonly [number, ...number[]],
+  check: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const page = yield* browserPage;
+    const size = page.viewportSize?.();
+    const resize = page.setViewportSize?.bind(page);
+
+    const viewport = yield* size &&
+    resize &&
+    widths.length &&
+    widths.every((width) => Number.isSafeInteger(width) && width > 0)
+      ? Effect.succeed({ size, resize })
+      : Effect.fail(invalidGeometry("Expected a resizable viewport and positive integer widths"));
+
+    const change = (width: number) =>
+      Effect.tryPromise({
+        try: () => viewport.resize({ ...viewport.size, width }),
+        catch: hostFailed("playwright"),
+      });
+
+    yield* Effect.forEach(
+      widths,
+      (width) =>
+        change(width).pipe(
+          Effect.andThen(check),
+          Effect.mapError((error) =>
+            error instanceof GeometryFailed
+              ? new GeometryFailed({
+                  findings: error.findings,
+                  screenshot: error.screenshot,
+                  viewportWidth: width,
+                })
+              : error,
+          ),
+        ),
+      { discard: true },
+    ).pipe(Effect.ensuring(change(viewport.size.width).pipe(Effect.orDie)));
+  });
+
+/** Start on server markup before releasing scripts. Wait for the application's ready signal inside hydrate. */
+export const checkHydration = <A, E, R>(
+  options: StabilityOptions,
+  hydrate: Effect.Effect<A, E, R>,
+) => record(options, "hydrate", hydrate).pipe(Effect.flatMap(assertGeometry));
+
+export type GroupOptions = Omit<typeof GroupContract.Type, "concentric">;
+
+type Step = NonNullable<GroupOptions["sequence"]>[number];
+
+const driver = Effect.gen(function* () {
+  const page = yield* browserPage;
+
+  return yield* page.locator && page.mouse
+    ? Effect.succeed({ locator: page.locator.bind(page), mouse: page.mouse })
+    : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
+});
+
+const sequenceStep = (page: InteractionPage, step: Step, options: GeometryOptions) =>
+  Effect.gen(function* () {
+    const selector = step.click ?? step.hover;
+    const state = step.click === undefined ? "hover" : "click";
+    const item = page.locator(`css=${options.root} >> css=${selector}`);
+
+    const action = Effect.tryPromise({
+      try: async () => {
+        if (state === "click") {
+          if (!item.click) throw new Error("The locator cannot click " + selector);
+          await item.click();
+        } else await item.hover();
+
+        await item.evaluate(transitions);
+      },
+      catch: hostFailed("playwright"),
+    });
+
+    const changes = yield* record(
+      {
+        root: options.root,
+        items: options.items,
+        tolerance: options.tolerance,
+        exclude: options.exclude,
+        report: options.report,
+      },
+      state,
+      action,
+    );
+
+    const reply = yield* requestGeometry({ op: "measure", options, state });
+    const findings = [...changes.issues, ...reply.issues];
+
+    yield* findings.length
+      ? Effect.fail(
+          new GeometryFailed({ findings, screenshot: reply.screenshot ?? changes.screenshot }),
+        )
+      : Effect.void;
+  });
+
+const runSequence = (steps: readonly Step[], options: GeometryOptions) =>
+  Effect.gen(function* () {
+    const page = yield* driver;
+
+    yield* Effect.forEach(steps, (step) => sequenceStep(page, step, options), {
+      discard: true,
+    }).pipe(Effect.ensuring(Effect.tryPromise(() => page.mouse.move(-1, -1)).pipe(Effect.ignore)));
+  });
+
+/** Check a row or column. Explicit sequences preserve selection and hover between steps. */
+export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupOptions) {
+  const {
+    corners,
+    states = "rest",
+    sequence,
+    report = true,
+    ...rest
+  } = yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
+    Effect.mapError((error) => invalidGeometry(error.message)),
+  );
+
+  const options = { ...rest, report, concentric: corners === "concentric" };
+
+  yield* states === "all"
+    ? Effect.flatMap(driver, (page) => checkInteractions(page, options))
+    : checkGeometry(options);
+  yield* sequence ? runSequence(sequence, options) : Effect.void;
+});

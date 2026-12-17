@@ -143,6 +143,114 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
   const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
 
+  it.effect("detects paint crossing a sibling only after a click and a pointer move", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      yield* Effect.promise(() =>
+        page.setContent(
+          html(`<style>
+        #bar {display:flex;gap:2px;width:fit-content}
+        button {position:relative;width:60px;height:40px;border:none;outline:none}
+        .chosen:has(+ button:hover)::after {content:"";position:absolute;inset:0 -8px 0 0;background:red;z-index:2}
+        </style><div id="bar"><button id="a" onclick="this.classList.toggle('chosen')">A</button><button id="b">B</button></div>`),
+        ),
+      );
+
+      const group = {
+        root: "#bar",
+        items: "button",
+        axis: "row",
+        gap: 2,
+        paint: "pixels",
+      } as const;
+
+      const run = Effect.gen(function* () {
+        yield* Audit.checkGroup(group);
+
+        const failed = yield* Effect.flip(
+          Audit.checkGroup({ ...group, sequence: [{ click: "#a" }, { hover: "#b" }] }),
+        );
+
+        expect(failed._tag).toBe("GeometryFailed");
+
+        if (Predicate.isTagged(failed, "GeometryFailed")) {
+          expect(failed.findings.some((issue) => Predicate.isTagged(issue, "PaintOverlap"))).toBe(
+            true,
+          );
+          expect(failed.screenshot).toMatch(/^data:image\/png;base64,/);
+        }
+
+        yield* Audit.checkGroup({ ...group, sequence: [{ click: "#a" }, { hover: "#b" }] });
+      });
+
+      yield* run.pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
+  it.effect("detects intermediate widths, clipped translations and hydration drift", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      yield* Effect.promise(() =>
+        page.setContent(
+          html(`<style>
+        #bar {display:flex;gap:2px} @media(width:501px){#bar{gap:0}}
+        button {width:75px;overflow:hidden;white-space:nowrap}
+        </style><main id="bar"><button id="a">Save</button><button>Cancel</button></main>`),
+        ),
+      );
+      const original = page.viewportSize();
+
+      const run = Effect.gen(function* () {
+        const group = { root: "#bar", items: "button", axis: "row", gap: 2 } as const;
+
+        const failed = yield* Effect.flip(
+          Audit.checkWidths([500, 501, 502], Audit.checkGroup(group)),
+        );
+
+        expect(failed.message).toContain("501");
+        expect(page.viewportSize()).toEqual(original);
+
+        const issue = yield* Effect.flip(
+          Audit.checkContent({
+            root: "#bar",
+            items: "button",
+            cases: [{ text: "" }, { text: "Änderungen jetzt speichern", textScale: 2 }],
+          }),
+        );
+
+        expect(issue.message).toContain("Änderungen");
+        expect(yield* Effect.promise(() => page.locator("#a").innerText())).toBe("Save");
+        yield* Audit.checkContent({ root: "#bar", items: "button", cases: [{ text: "1234" }] });
+
+        const changed = yield* Effect.flip(
+          Audit.checkHydration(
+            { root: "main", items: "button" },
+            Effect.promise(() =>
+              page.locator("#a").evaluate((node) => (node.style.width = "120px")),
+            ),
+          ),
+        );
+
+        expect(changed.message).toContain("width");
+
+        const added = yield* Effect.flip(
+          Audit.checkHydration(
+            { root: "main", items: "button" },
+            Effect.promise(() =>
+              page
+                .locator("main")
+                .evaluate((node) => node.append(document.createElement("button"))),
+            ),
+          ),
+        );
+
+        expect(added.message).toContain("item count");
+      });
+
+      yield* run.pipe(Effect.provide(Audit.layerPlaywright(page)));
+    }),
+  );
+
   it.effect("checks the painted edges and corners of sibling controls in each state", () =>
     Effect.gen(function* () {
       const page = yield* opened();

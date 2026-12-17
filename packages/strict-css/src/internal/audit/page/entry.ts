@@ -92,7 +92,7 @@ export const install = (): Registry => {
           request === layoutRequest
             ? layout(where)
             : request.startsWith(prefix)
-              ? geometry.run(request.slice(prefix.length))
+              ? geometry.run(request.slice(prefix.length), capture)
               : once(request, Pixels.make(host, capture), where),
         ),
         signal === undefined ? {} : { signal },

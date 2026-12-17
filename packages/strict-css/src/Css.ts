@@ -1252,6 +1252,41 @@ export const min = least("Css.min", "min");
  */
 export const max = least("Css.max", "max");
 
+type RadiusLength = Exclude<In["length"], 0>;
+
+/** Subtract the entire border-box inset, including padding and border. */
+export const innerRadius = <const A extends RadiusLength, const B extends RadiusLength>(
+  outer: A & Taken<"Css.innerRadius", A, FlatOver>,
+  inset: B & Taken<"Css.innerRadius", B, FlatOver>,
+): Value<"length", MathReads<A> | Negated<MathReads<B>>> => {
+  const length = (input: RadiusLength) => {
+    const part = taking("Css.innerRadius", ["length"], input, { min: 0, percent: false });
+
+    if (Predicate.isNumber(input) || part.kind !== "length")
+      throw new InvalidValue({
+        where: "Css.innerRadius",
+        value: shown(input),
+        takes: "Write lengths with units, including 0px.",
+      });
+
+    return part;
+  };
+
+  const first = length(outer);
+  const second = length(inset);
+
+  return value(
+    "length",
+    ["max(0px,", ...operandOf(first), " - ", ...operandOf(second), ")"],
+    [first, second],
+    {
+      held: [heldOf("calc()", "length")],
+      terms: [first, second],
+      zoom: [...zoomOf(first), ...negated(zoomOf(second))],
+    },
+  );
+};
+
 // A record of a constructor, held to the fields it reads. The types refuse another field of a
 // record written in place; one left unread here would be drawn without what its author wrote.
 const fieldsOf = (
