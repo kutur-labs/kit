@@ -70,6 +70,7 @@ export default defineConfig({
         plugins: [strictCss()],
         test: {
           name: "audit",
+          sequence: { groupOrder: 1 },
           include: ["test/browser/audit/**/*.test.ts", "test/guide/audit/*.test.ts"],
           browser: {
             ...browser,

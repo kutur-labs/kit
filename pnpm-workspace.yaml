@@ -66,7 +66,12 @@ catalogs:
     "@types/react": 19.3.0
     "@types/react-dom": 19.3.0
     tailwindcss: 4.3.5
+    "@changesets/apply-release-plan": 8.1.1
+    "@changesets/assemble-release-plan": 7.0.0
     "@changesets/cli": 3.0.3
+    "@changesets/config": 4.0.1
+    "@changesets/read": 1.0.1
+    "@manypkg/get-packages": 3.1.0
     drizzle-kit: 1.0.0-rc.5
     konsistent: 1.0.0-beta.13
     "@commitlint/cli": 21.2.4

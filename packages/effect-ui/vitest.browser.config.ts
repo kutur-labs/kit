@@ -95,6 +95,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "engines",
+          sequence: { groupOrder: 1 },
           include: ["test/browser/**/*.test.ts"],
           exclude: chromiumOnly,
           browser: {
