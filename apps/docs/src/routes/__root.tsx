@@ -1,4 +1,4 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts, useHydrated } from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
 import { StaticSearchDialog } from "@/components/search";
@@ -35,7 +35,7 @@ function RootComponent() {
       <head>
         <HeadContent />
       </head>
-      <body className="flex flex-col min-h-dvh">
+      <body className="flex flex-col min-h-dvh" data-hydrated={useHydrated()}>
         <RootProvider search={{ SearchDialog: StaticSearchDialog }}>
           <Outlet />
         </RootProvider>
