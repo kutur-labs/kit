@@ -35,6 +35,7 @@ import { Finding, RuleName } from "./internal/audit/finding.ts";
 import {
   GroupContract,
   type GeometryOptions as MeasuredGeometry,
+  type Measurement,
   type GeometryFinding,
   type StabilityOptions,
   Issue,
@@ -808,7 +809,12 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
   return yield* Schema.decodeEffect(LayoutJson)(answer).pipe(Effect.mapError(undecoded));
 });
 
-export type { GeometryFinding, StabilityOptions } from "./internal/audit/geometry.ts";
+export type {
+  GeometryFinding,
+  StabilityOptions,
+  Label,
+  Measurement,
+} from "./internal/audit/geometry.ts";
 
 type PaintOptions = (
   | {
@@ -816,6 +822,7 @@ type PaintOptions = (
       readonly hoverContrast?: undefined;
       readonly selectionContrast?: undefined;
       readonly labelContrast?: undefined;
+      readonly panelContrast?: undefined;
     }
   | { readonly paint: "pixels" }
 ) &
@@ -839,6 +846,13 @@ const invalidGeometry = (issue: string) =>
     }),
   });
 
+const Measurements = Context.Reference<Measurement[] | undefined>(
+  "@kutur-kit/strict-css/Audit/Measurements",
+  {
+    defaultValue: () => undefined,
+  },
+);
+
 const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
   command: typeof Command.Type,
 ) {
@@ -852,6 +866,10 @@ const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
   // releasing the host or restoring a fixture on interruption.
   const answer = yield* Effect.uninterruptible(host.run(geometryPrefix + input));
   const reply = yield* Schema.decodeEffect(Reply)(answer).pipe(Effect.mapError(undecoded));
+
+  const measurements = yield* Measurements;
+
+  if (measurements && reply.measurements) measurements.push(...reply.measurements);
 
   yield* reply.unsupportedPalette
     ? Effect.fail(
@@ -920,6 +938,8 @@ export class GeometryFailed extends Schema.TaggedError<
               "IndicatorVisibility",
               "PanelRelationship",
               "LabelContrast",
+              "LabelVisibility",
+              "PanelContrast",
               "Membership",
               "FocusObscured",
             ].includes(issue._tag) ||
@@ -960,6 +980,19 @@ const record = <A, E, R>(
       requestGeometry({ op: "start", options, state, id, contrast }),
       () => during.pipe(Effect.andThen(requestGeometry({ op: "finish", id }))),
       () => requestGeometry({ op: "cancel", id }).pipe(Effect.ignore),
+    ).pipe(
+      Effect.tap(() =>
+        contrast
+          ? Effect.map(Measurements, (log) =>
+              log?.push({
+                check: "hoverContrast",
+                state,
+                target: contrast.target,
+                status: "checked",
+              }),
+            )
+          : Effect.void,
+      ),
     );
   });
 
@@ -1324,6 +1357,7 @@ type ComponentOptions = Omit<
         readonly hoverContrast?: undefined;
         readonly selectionContrast?: undefined;
         readonly labelContrast?: undefined;
+        readonly panelContrast?: undefined;
       }
   );
 
@@ -1551,6 +1585,8 @@ const sequenceStep = (
           new GeometryFailed({ findings, screenshot: reply.screenshot ?? changes.screenshot }),
         )
       : Effect.void;
+
+    return targets[0] ?? selector;
   });
 
 const runSequence = (
@@ -1567,10 +1603,10 @@ const runSequence = (
       steps,
       (step) =>
         sequenceStep(page, step, options, mode, touch).pipe(
-          Effect.tap(() =>
+          Effect.tap((target) =>
             Effect.sync(() => {
               log.push({
-                target: step.click ?? step.hover,
+                target,
                 input: touch ? "tap" : step.click ? "click" : "hover",
                 status: "checked",
               });
@@ -1727,6 +1763,9 @@ const checkKeyboard = (
         yield* stableMembers(first, after);
         yield* keyFocus(before, after, target, key);
 
+        if (!log.some((event) => event.input === "focus" && event.target === target.selector))
+          log.push({ target: target.selector, input: "focus", status: "checked" });
+
         const redundant =
           activate &&
           !target.disabled &&
@@ -1752,7 +1791,13 @@ const checkKeyboard = (
       await page.locator("css=" + entry.selector).evaluate(focusVisible);
     });
     const entered = yield* crossBoundary(page, options, read, "Shift+Tab", log);
-    const { route, forward, backward } = yield* keyRoute(entered, options, disabledFocus);
+
+    const {
+      route,
+      forward,
+      backward,
+      entry: returned,
+    } = yield* keyRoute(entered, options, disabledFocus);
 
     // A second lap starts each manual activation from a different selected tab.
     const keys = ({ manual: ["Enter", "Space"], toggle: ["Space"], automatic: [""] } as const)[
@@ -1777,9 +1822,29 @@ const checkKeyboard = (
       }
     }
 
-    const last = route.at(-2);
+    // Each direction must wrap and reach every stop, even when an intermediate
+    // item has its own key handler. The last member of route is the entry.
+    const reverse = route.length > 1 ? [...route.slice(0, -1).reverse(), returned] : [];
 
-    yield* last ? step(last, backward, mode === "automatic") : Effect.void;
+    for (const target of reverse) yield* step(target, backward, mode === "automatic");
+
+    if (route.length === 2)
+      log.push({
+        target: options.root,
+        input: "direction",
+        status: "skipped",
+        reason: "With two stops both arrows reach the same neighbour",
+      });
+
+    if (!reverse.length)
+      for (const input of [forward, backward])
+        log.push({
+          target: entry.selector,
+          input,
+          status: "skipped",
+          reason: "Only one keyboard stop",
+        });
+
     yield* crossBoundary(page, options, read, "Tab", log);
   });
 
@@ -1866,7 +1931,16 @@ type GroupKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Enter" |
 
 export type Observation = {
   readonly target: string;
-  readonly input: GroupKey | "keyboard" | "rest" | "focus" | "hover" | "press" | "click" | "tap";
+  readonly input:
+    | "direction"
+    | GroupKey
+    | "keyboard"
+    | "rest"
+    | "focus"
+    | "hover"
+    | "press"
+    | "click"
+    | "tap";
 } & (
   | { readonly status: "checked"; readonly reason?: never }
   | { readonly status: "skipped"; readonly reason: string }
@@ -1876,6 +1950,7 @@ export interface GroupCoverage {
   readonly root: string;
   readonly members: readonly string[];
   readonly observations: readonly Observation[];
+  readonly measurements: readonly Measurement[];
 }
 
 // Chromium's native tap highlight lasts about 200ms and isn't in getAnimations().
@@ -2033,8 +2108,61 @@ const validateInputs = (group: GroupOptions) => {
   return Effect.void;
 };
 
-/** Report the targets and inputs actually visited on a successful run. */
-export const auditGroup = Effect.fn("Audit.auditGroup")(function* (group: GroupOptions) {
+const skippedStates = (observations: Observation[], target: string, reason: string) => {
+  for (const input of ["hover", "press", "focus"] as const) {
+    if (!observations.some((event) => event.target === target && event.input === input))
+      observations.push({ target, input, status: "skipped", reason });
+  }
+};
+
+const excluded = (member: Member, group: GroupOptions) =>
+  group.states === "all" &&
+  group.keyboard &&
+  member.disabled &&
+  (member.unavailable || group.disabledFocus !== "include");
+
+const noteSkipped = (
+  group: GroupOptions,
+  members: Keys["members"],
+  observations: Observation[],
+) => {
+  const { keyboard, clickOutcome, pointer } = group;
+  const all = group.states === "all";
+
+  if (!all) {
+    const reason = 'states: "rest" only runs explicit sequences';
+
+    if (keyboard)
+      observations.push({ target: group.root, input: "keyboard", status: "skipped", reason });
+
+    if (clickOutcome)
+      observations.push({
+        target: group.root,
+        input: pointer === "touch" ? "tap" : "click",
+        status: "skipped",
+        reason,
+      });
+  }
+
+  for (const member of members) {
+    if (!all) skippedStates(observations, member.selector, "Only explicit sequences run at rest");
+    else if (member.disabled) skippedStates(observations, member.selector, "Disabled member");
+    else if (pointer === "touch") skippedStates(observations, member.selector, "Touch input");
+
+    if (excluded(member, group))
+      observations.push({
+        target: member.selector,
+        input: "keyboard",
+        status: "skipped",
+        reason: "Excluded from the keyboard route",
+      });
+  }
+};
+
+const runGroup = Effect.fn("Audit.auditGroup")(function* (
+  group: GroupOptions,
+  measurements: Measurement[],
+) {
   yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidGeometry(error.message)),
   );
@@ -2099,28 +2227,22 @@ export const auditGroup = Effect.fn("Audit.auditGroup")(function* (group: GroupO
       )
     : Effect.void;
 
-  if (!all) {
-    const reason = 'states: "rest" only runs explicit sequences';
-
-    if (keyboard)
-      observations.push({ target: options.root, input: "keyboard", status: "skipped", reason });
-
-    if (clickOutcome)
-      observations.push({
-        target: options.root,
-        input: pointer === "touch" ? "tap" : "click",
-        status: "skipped",
-        reason,
-      });
-  }
-
   const final = yield* readMembers(watchOptions(options), options.distinct ?? "aria-pressed");
   yield* stableMembers(initial, final);
 
-  const coverage: GroupCoverage = { root: options.root, members, observations };
+  noteSkipped(group, initial.members, observations);
+  const coverage: GroupCoverage = { root: options.root, members, observations, measurements };
 
   return coverage;
 });
+
+/** Report the inputs and measurements observed during this run, including missing samples. */
+export const auditGroup = (group: GroupOptions) =>
+  Effect.suspend(() => {
+    const measurements: Measurement[] = [];
+
+    return runGroup(group, measurements).pipe(Effect.provideService(Measurements, measurements));
+  });
 
 /** Check a row or column. Explicit sequences run before the automatic keyboard and pointer checks. */
 export const checkGroup = (group: GroupOptions) => auditGroup(group).pipe(Effect.asVoid);

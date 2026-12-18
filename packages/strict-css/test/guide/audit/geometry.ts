@@ -49,7 +49,14 @@ export const checkTabs = (page: Page) =>
     const tabs = Audit.tabs({
       root: "#settings-tabs",
       activation: "manual",
+      paint: "pixels",
+      labels: [
+        { kind: "text", text: "Profile" },
+        { kind: "text", text: "Security" },
+      ],
+      labelContrast: 4.5,
       panelText: ["Profile settings", "Security settings"],
+      panelContrast: 4.5,
       preserve: ["#page-title"],
       baseline: true,
     });

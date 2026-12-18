@@ -1,3 +1,5 @@
+import type { RecordCheck } from "./group.ts";
+
 import * as Predicate from "effect/Predicate";
 
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
@@ -13,6 +15,7 @@ import {
   type Rect,
 } from "./pixels.ts";
 import { compareSelection } from "./state-paint.ts";
+import { type TextBox, graphics, labelOf, labelKind } from "./text-contract.ts";
 
 const changed = (before: Image, after: Image, box: Box, node?: Element, threshold = 2 / 255) => {
   const corners = node ? cornersOf(node, box.right - box.left, box.bottom - box.top) : undefined;
@@ -292,12 +295,81 @@ const compareItems = async (
   for (const item of checked) await inspect(item);
 };
 
+const checkIconPaint = async (
+  items: readonly Element[],
+  visible: readonly Element[],
+  options: GeometryOptions,
+  state: GeometryFinding["state"],
+  issues: GeometryFinding[],
+  record: RecordCheck,
+  before: Image,
+  capture: Capture,
+  rect: Rect,
+) => {
+  for (const [index, item] of items.entries()) {
+    if (labelKind(labelOf(options, index)) !== "icon") continue;
+
+    if (!visible.includes(item)) {
+      record(item, "iconPaint", "unmeasurable", "Outside the scrollport");
+      continue;
+    }
+
+    const icons = graphics(item);
+
+    if (!icons.length) continue;
+    let painted = false;
+
+    for (const icon of icons) {
+      const hidden = await without(icon, capture, rect);
+
+      if (changed(before, hidden, icon.getBoundingClientRect()) > 0) {
+        painted = true;
+        break;
+      }
+    }
+
+    const _tag = "LabelVisibility";
+
+    if (!painted)
+      issues.push(
+        Issue.make({
+          _tag,
+          at: located(item),
+          state,
+          property: "visible icon pixels",
+          expected: 1,
+          actual: 0,
+        }),
+      );
+    record(item, "iconPaint", "checked");
+  }
+};
+
+const recordPaint = (
+  items: readonly Element[],
+  visible: readonly Element[],
+  options: GeometryOptions,
+  record: RecordCheck,
+) => {
+  for (const item of items) {
+    if (!visible.includes(item)) {
+      record(item, "paint", "unmeasurable", "Outside the scrollport");
+    } else if (options.paint === "pixels") {
+      if (options.allowOverlap && item.matches(options.allowOverlap.selector))
+        record(item, "paint", "skipped", options.allowOverlap.because);
+      else record(item, "paint", "checked");
+    }
+  }
+};
+
 const comparePaint = async (
   options: GeometryOptions,
   state: GeometryFinding["state"],
   items: readonly Element[],
   issues: GeometryFinding[],
   capture: Capture,
+  record: RecordCheck,
+  panel: readonly TextBox[],
 ) => {
   const rect = {
     x: 0,
@@ -323,10 +395,27 @@ const comparePaint = async (
     const palette =
       fallback && !options.selectionContrast ? { ...options, selectionContrast: 1.1 } : options;
 
-    await compareSelection(before, visible, palette, state, issues, capture, rect);
+    recordPaint(items, visible, options, record);
 
-    if (options.paint === "pixels")
+    // Compare siblings before changing text fill. Restoring text can rasterize
+    // antialiased focus rings again, contaminating the comparison with the first shot.
+    if (options.paint === "pixels") {
       await compareItems(options, state, items, visible, issues, capture, rect, before);
+      await checkIconPaint(items, visible, options, state, issues, record, before, capture, rect);
+    }
+
+    await compareSelection(
+      before,
+      visible,
+      palette,
+      state,
+      issues,
+      capture,
+      rect,
+      record,
+      panel,
+      items,
+    );
   }
 
   return issues[0] && options.report ? annotate(png, rect, items, issues[0]) : undefined;
@@ -336,7 +425,7 @@ const comparePaint = async (
 // one or two pixels, repeat on separate layers. Chromium can rasterize a
 // corner or a glyph differently. A real intrusion still fails both passes.
 export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => {
-  const [options, state, items, issues, capture] = args;
+  const [options, state, items, issues, capture, , panel] = args;
   const start = issues.length;
   const screenshot = await comparePaint(...args);
 
@@ -357,7 +446,15 @@ export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => 
   const repeated = issues.filter((issue) => Predicate.isTagged(issue, "Containment"));
 
   try {
-    await comparePaint({ ...options, report: false }, state, items, repeated, capture);
+    await comparePaint(
+      { ...options, report: false },
+      state,
+      items,
+      repeated,
+      capture,
+      () => {},
+      panel,
+    );
   } finally {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
   }

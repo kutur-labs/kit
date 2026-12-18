@@ -344,6 +344,7 @@ it.effect("separates the hovered and selected segments in the ToggleGroup exampl
       ...toggleGroup,
       root: "#demo [role=group]",
       inset: 4,
+      labels: "text",
       selectionContrast: 1.1,
       preserve: ["#example", "#demo"],
       baseline: true,
@@ -362,15 +363,26 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
   Effect.gen(function* () {
     const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=tabs");
     yield* Effect.promise(() => page.locator("#demo [role=tablist]").waitFor());
-    yield* Audit.checkGroup({
+
+    const report = yield* Audit.auditGroup({
       ...segmentedTabs,
       count: 4,
+      labels: "text",
+      labelContrast: 4.5,
+      panelContrast: 4.5,
       panelText: ["128 deployments", "41,200 visitors", "No errors", ""],
       root: "#demo [role=tablist]",
       preserve: ["#example", "#demo"],
       baseline: true,
       sequence: [{ click: "[role=tab]:nth-of-type(2)", expect: { "aria-selected": true } }],
     }).pipe(Effect.provide(host));
+
+    expect(report.measurements.filter((entry) => entry.status === "unmeasurable")).toEqual([]);
+    expect(
+      report.measurements.some(
+        (entry) => entry.check === "panelContrast" && entry.status === "checked",
+      ),
+    ).toBe(true);
   }),
 );
 
@@ -392,6 +404,7 @@ it.effect("catches a clipped panel and faint tab text in the built example", () 
 
     for (const [css, rule] of [
       ["#demo [role=tabpanel]{clip-path:inset(50%)}", "PanelRelationship"],
+      ["#demo [role=tab][aria-selected=true]{opacity:0!important}", "LabelVisibility"],
       [
         "#demo [role=tab][aria-selected=false]{background:linear-gradient(90deg,black,white)!important;color:rgba(0,0,0,.01)!important;transition:none!important}",
         "LabelContrast",

@@ -80,7 +80,7 @@ Run `pnpm exec strict-css check src` to validate style modules without Vite. The
 
 Use `Audit.checkGeometry`, `Audit.checkInteractions` and `Audit.checkStability` to catch overlapping controls, mismatched corner radii and movement during interactions or lazy loading. These checks work with any CSS and require no build statements.
 
-For a toolbar or segmented control, use [`Audit.checkGroup`](./reference.md#catch-movement-and-overlap-in-a-component) to test clipping, click targets and selection. The Playwright presets `Audit.tabs` and `Audit.toggleGroup` exercise keyboard and pointer input on a disposable page. Tabs also check the active panel. Use `Audit.auditGroup` to see which inputs ran and which were skipped. Use `Audit.checkContainerWidths` to test a narrow parent on a wide page.
+For a toolbar or segmented control, use [`Audit.checkGroup`](./reference.md#catch-movement-and-overlap-in-a-component) to test clipping, click targets and selection. The Playwright presets `Audit.tabs` and `Audit.toggleGroup` exercise keyboard and pointer input on a disposable page. Tabs also check the active panel. Set `labels: "text"` to require visible button labels. Use `Audit.auditGroup` to see which inputs ran and which measurements were skipped or unavailable. Use `Audit.checkContainerWidths` to test a narrow parent on a wide page.
 
 `Geometry.group` derives styles and test expectations from shared data. Keep it in style modules and Node tests. `Audit.checkScenarios` runs a fixture across combinations of width, direction, theme, text size, content and pointer. The fixture applies the settings. Use `Audit.verifyScenario` to check the rendered result.
 

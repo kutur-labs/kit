@@ -3,10 +3,11 @@ import type { Rgba } from "./dom.ts";
 import type { Capture, Image } from "./pixels.ts";
 
 import { luminance } from "../../color.ts";
-import { ancestry, colorReader, faded, located, ratio, selectorOf } from "./dom.ts";
-import { disabled, inView } from "./group.ts";
-import { alphaOf, textBoxes } from "./paint.ts";
+import { ancestry, colorReader, located, ratio, selectorOf } from "./dom.ts";
+import { disabled, inView, type RecordCheck } from "./group.ts";
+import { textBoxes } from "./paint.ts";
 import { cornersOf, decode, glyphsOf, isInsideRounded, type Rect } from "./pixels.ts";
+import { fragmentBoxes, helper, labelOf, labelKind, type TextBox } from "./text-contract.ts";
 
 // Sample the most frequent rendered colour inside each rounded control. A label,
 // an icon and antialiasing should not decide which fill the user sees.
@@ -67,26 +68,14 @@ const contrast = (
 export const labelBoxes = (item: Element) =>
   [item, ...item.querySelectorAll("*")].flatMap((node) => {
     if (
-      node.closest("svg,[aria-hidden=true]") ||
+      node.closest("svg,[aria-hidden=true],[inert]") ||
       !node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     )
       return [];
 
     const boxes = textBoxes(node);
 
-    if (
-      !boxes.length ||
-      ancestry(node).some((ancestor) => {
-        const rect = ancestor.getBoundingClientRect();
-
-        return (
-          (rect.width <= 1 || rect.height <= 1) &&
-          (getComputedStyle(ancestor).overflow !== "visible" ||
-            getComputedStyle(ancestor).clipPath !== "none")
-        );
-      })
-    )
-      return [];
+    if (!boxes.length || helper(node)) return [];
 
     return boxes.map((box) => ({ ...box, node }));
   });
@@ -174,25 +163,24 @@ const labelInk = (node: Element, rgba: (color: string) => Rgba) => {
     ancestry(node).some((part) => {
       const style = getComputedStyle(part);
 
-      return style.filter !== "none" || style.mixBlendMode !== "normal";
+      return style.opacity !== "1" || style.filter !== "none" || style.mixBlendMode !== "normal";
     })
   )
     return undefined;
 
-  return faded(rgba(css.getPropertyValue("-webkit-text-fill-color") || css.color), alphaOf(node));
+  return rgba(css.getPropertyValue("-webkit-text-fill-color") || css.color);
 };
 
 const checkInk = async (
   image: Image,
-  items: readonly Element[],
+  boxes: readonly TextBox[],
   minimum: number,
   state: GeometryFinding["state"],
   issues: GeometryFinding[],
   capture: Capture,
   rect: Rect,
+  _tag: "PanelContrast" | "LabelContrast" = "LabelContrast",
 ) => {
-  const boxes = items.filter((item) => !item.closest(disabled)).flatMap(labelBoxes);
-
   if (!boxes.length) return;
   const rgba = colorReader();
 
@@ -200,11 +188,11 @@ const checkInk = async (
   const forced = matchMedia("(forced-colors: active)").matches;
   const labels = new Map<Element, Rgba | undefined>();
 
-  const report = (box: LabelBox, actual: number) => {
-    const _tag = "LabelContrast";
+  const failures = new Map<Element, GeometryFinding>();
 
-    if (actual < minimum)
-      issues.push({
+  const report = (box: LabelBox, actual: number) => {
+    if (actual < (failures.get(box.node)?.actual ?? minimum))
+      failures.set(box.node, {
         _tag,
         at: located(box.node),
         state,
@@ -221,7 +209,12 @@ const checkInk = async (
     else labels.set(box.node, labelInk(box.node, rgba));
   }
 
-  if (!labels.size) return;
+  if (!labels.size) {
+    issues.push(...failures.values());
+
+    return;
+  }
+
   const bare = await labelShot(labels, false, capture, rect);
 
   // A glyph can match part of a patterned background exactly. An opposite
@@ -235,23 +228,93 @@ const checkInk = async (
     const ink = labels.get(box.node);
     report(box, glyphsOf(box, image, bare, ink, probe)?.contrast ?? 1);
   }
+
+  issues.push(...failures.values());
 };
 
-export const compareSelection = async (
+const collectLabel = (
+  item: Element,
+  index: number,
+  visible: boolean,
+  options: GeometryOptions,
+  record: RecordCheck,
+  forced: boolean,
+) => {
+  const kind = labelKind(labelOf(options, index));
+
+  if (item.closest(disabled) || kind === "icon" || kind === "screen-reader") {
+    record(
+      item,
+      "labelContrast",
+      "skipped",
+      item.closest(disabled) ? "Disabled member" : "No visible text required",
+    );
+
+    return [];
+  }
+
+  if (!visible) {
+    record(item, "labelContrast", "unmeasurable", "Outside the scrollport");
+
+    return [];
+  }
+
+  // Keep the original ranges for transparent text so the contrast finding
+  // still explains why the visibility contract failed.
+  const glyphs = fragmentBoxes(item);
+  const parts = glyphs.length ? glyphs : labelBoxes(item);
+
+  if (!parts.length) record(item, "labelContrast", "unmeasurable", "No text to sample");
+  else recordInk(item, "labelContrast", parts, forced, record);
+
+  return parts;
+};
+
+const recordInk = (
+  item: Element,
+  check: "labelContrast" | "panelContrast",
+  parts: readonly TextBox[],
+  forced: boolean,
+  record: RecordCheck,
+) => {
+  const system = parts.some(
+    ({ node }) => forced && getComputedStyle(node).forcedColorAdjust !== "none",
+  );
+
+  const effects = parts.some(({ node }) =>
+    ancestry(node).some((part) => {
+      const css = getComputedStyle(part);
+
+      return (
+        css.opacity !== "1" ||
+        css.filter !== "none" ||
+        css.mixBlendMode !== "normal" ||
+        css.backgroundClip === "text"
+      );
+    }),
+  );
+
+  if (system || effects)
+    record(
+      item,
+      check,
+      "unmeasurable",
+      system
+        ? "System palette. Only peak contrast is available"
+        : "Composited text. Only peak contrast is available",
+    );
+  else record(item, check, "checked");
+};
+
+const compareFills = (
   image: Image,
   items: readonly Element[],
   options: GeometryOptions,
   state: GeometryFinding["state"],
   issues: GeometryFinding[],
-  capture: Capture,
-  rect: Rect,
+  record: RecordCheck,
 ) => {
-  const { distinct, selectionContrast, labelContrast } = options;
-
-  const minimum =
-    labelContrast ?? (matchMedia("(forced-colors: active)").matches ? 1.1 : undefined);
-
-  if (minimum) await checkInk(image, items, minimum, state, issues, capture, rect);
+  const { distinct, selectionContrast } = options;
 
   if (!distinct || !selectionContrast) return;
 
@@ -266,6 +329,18 @@ export const compareSelection = async (
           },
         ],
   );
+
+  for (const sample of samples) {
+    if (samples.some((peer) => peer.selected !== sample.selected))
+      record(sample.node, "selectionContrast", "checked");
+    else
+      record(
+        sample.node,
+        "selectionContrast",
+        "unmeasurable",
+        "No enabled peer in the opposite state",
+      );
+  }
 
   for (const a of samples) {
     if (!a.selected) continue;
@@ -282,6 +357,80 @@ export const compareSelection = async (
         );
     }
   }
+};
+
+const recordMissingFills = (
+  all: readonly Element[],
+  items: readonly Element[],
+  record: RecordCheck,
+) => {
+  for (const item of all) {
+    if (item.closest(disabled)) record(item, "selectionContrast", "skipped", "Disabled member");
+    else if (!items.includes(item))
+      record(item, "selectionContrast", "unmeasurable", "Outside the scrollport");
+  }
+};
+
+export const compareSelection = async (
+  image: Image,
+  items: readonly Element[],
+  options: GeometryOptions,
+  state: GeometryFinding["state"],
+  issues: GeometryFinding[],
+  capture: Capture,
+  rect: Rect,
+  record: RecordCheck,
+  panel: readonly TextBox[],
+  all: readonly Element[],
+) => {
+  const forced = matchMedia("(forced-colors: active)").matches;
+  const minimum = options.labelContrast ?? (forced || options.labels ? 1.1 : undefined);
+
+  if (minimum) {
+    const boxes = all.flatMap((item, index) =>
+      collectLabel(item, index, items.includes(item), options, record, forced),
+    );
+
+    await checkInk(image, boxes, minimum, state, issues, capture, rect);
+  }
+
+  if (panel.length && options.paint === "pixels") {
+    const visible = panel.filter(
+      (box) =>
+        box.left >= 0 && box.top >= 0 && box.right <= rect.width && box.bottom <= rect.height,
+    );
+
+    if (visible[0])
+      await checkInk(
+        image,
+        visible,
+        options.panelContrast ?? 1.1,
+        state,
+        issues,
+        capture,
+        rect,
+        "PanelContrast",
+      );
+
+    if (visible.length < panel.length && panel[0])
+      record(
+        panel[0].node.closest("[role=tabpanel]") ?? panel[0].node,
+        "panelContrast",
+        "unmeasurable",
+        "Text outside the viewport",
+      );
+    else if (visible[0])
+      recordInk(
+        visible[0].node.closest("[role=tabpanel]") ?? visible[0].node,
+        "panelContrast",
+        visible,
+        forced,
+        record,
+      );
+  }
+
+  if (options.selectionContrast) recordMissingFills(all, items, record);
+  compareFills(image, items, options, state, issues, record);
 };
 
 export const hoverContrast = async (

@@ -8,11 +8,12 @@ import {
   type GeometryFinding,
   type GeometryOptions,
   type StabilityOptions,
+  type Measurement as Reading,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { ancestry, located, nextFrame, selectorOf, unsupportedPalette } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
-import { disabled, groupChecks, scrollAxis } from "./group.ts";
+import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
 import { resize } from "./resize.ts";
 import { hoverContrast } from "./state-paint.ts";
@@ -108,8 +109,14 @@ const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
   )
     throw new Error("Contrast checks require pixels");
 
+  if (options.panelContrast && (!options.panelText || options.paint !== "pixels"))
+    throw new Error("panelContrast requires panelText and pixels");
+
   if (options.selectionContrast && !options.distinct)
     throw new Error("selectionContrast requires distinct");
+
+  if (options.labels && Array.isArray(options.labels) && options.labels.length !== items.length)
+    throw new Error("labels requires one entry per member");
 
   if (options.panelText && (!options.panels || options.panelText.length !== items.length))
     throw new Error("panelText requires panels and one entry per tab");
@@ -166,6 +173,7 @@ const measure = (options: GeometryOptions, state: State) => {
       "SelectionIntegrity",
       "Membership",
       "PanelRelationship",
+      "LabelVisibility",
     ].includes(_tag)
       ? 0
       : tolerance;
@@ -294,13 +302,21 @@ const measure = (options: GeometryOptions, state: State) => {
   };
 
   checkRadius();
-  groupChecks(
+  const measurements: Reading[] = [];
+
+  const record: RecordCheck = (node, check, status, reason) => {
+    measurements.push({ target: selectorOf(node), state, check, status, reason });
+  };
+
+  const panel = groupChecks(
     root,
     items,
     boxes.map((item) => item.node),
     options,
     check,
+    record,
   );
+
   let gap = options.gap;
   const first = boxes[0];
 
@@ -343,6 +359,10 @@ const measure = (options: GeometryOptions, state: State) => {
 
   return {
     issues,
+    measurements,
+    record,
+    panel,
+    items,
     targets: items.filter((node) => !node.closest(disabled)).map(selectorOf),
   };
 };
@@ -545,7 +565,7 @@ const interactionTarget = (command: Extract<typeof Command.Type, { op: "target" 
   return encode({ issues: [], targets: [selectorOf(target)], error: null });
 };
 
-const checkOutcome = (command: Measurement, result: ReturnType<typeof measure>) => {
+const checkOutcome = (command: Measurement, result: Pick<ReturnType<typeof measure>, "issues">) => {
   const { options, state } = command;
   const _tag = "InteractionOutcome";
 
@@ -581,14 +601,17 @@ const measured = async (command: Measurement, capture: Capture) => {
   const engine = unsupportedPalette();
 
   if (engine) return encode({ issues: [], targets: [], unsupportedPalette: engine, error: null });
-  const result = measure(options, state);
+  const { record, panel, items, ...result } = measure(options, state);
 
   checkOutcome(command, result);
 
   const screenshot =
     options.paint === "pixels" || options.indicator || (options.report && result.issues.length)
-      ? await inspectPaint(options, state, select(options).items, result.issues, capture)
+      ? await inspectPaint(options, state, items, result.issues, capture, record, panel)
       : undefined;
+
+  if (options.paint !== "pixels")
+    for (const item of items) record(item, "paint", "skipped", "Bounds only");
 
   if (options.name)
     for (const [i, issue] of result.issues.entries())

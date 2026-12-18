@@ -37,9 +37,17 @@ const outcome = Schema.Union([
 
 const ratio = Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 21 })));
 
+const kind = Schema.Literals(["text", "icon", "screen-reader"]);
+
+const label = Schema.Union([kind, Schema.Struct({ kind, text: Schema.NonEmptyString })]);
+
+export type Label = typeof label.Type;
+
 const group = {
+  labels: Schema.optional(Schema.Union([kind, Schema.NonEmptyArray(label)])),
   count: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))),
   panels: Schema.optional(Schema.Union([Schema.Literal(true), selector])),
+  panelContrast: Schema.optional(ratio),
   panelText: Schema.optional(Schema.NonEmptyArray(Schema.String)),
   labelContrast: Schema.optional(ratio),
   hoverContrast: Schema.optional(ratio),
@@ -52,7 +60,6 @@ const group = {
   ...scope,
   items: selector,
   paint: Schema.optional(Schema.Literals(["bounds", "pixels"])),
-  concentric: Schema.optional(Schema.Boolean),
   inset: Schema.optional(distance),
   selection: Schema.optional(Schema.Literals(["single", "optional", "multiple"])),
   focusObscured: Schema.optional(Schema.Boolean),
@@ -61,18 +68,16 @@ const group = {
   selectionContrast: Schema.optional(ratio),
 };
 
-const row = Schema.Struct({
-  ...group,
+const axis = {
   sizing: Schema.optional(Schema.Literal("uniform")),
   visualOrder: Schema.optional(Schema.Boolean),
   clearGap: Schema.optional(Schema.Boolean),
   axis: Schema.Literals(["row", "column"]),
   gap: Schema.optional(Schema.Union([distance, Schema.Literal("equal")])),
   align: Schema.optional(Schema.Literals(["start", "center", "end"])),
-});
+};
 
-export const GroupContract = Schema.Struct({
-  ...row.fields,
+const interaction = {
   concentric: Schema.optional(Schema.Never),
   corners: Schema.optional(Schema.Literal("concentric")),
   states: Schema.optional(Schema.Literals(["rest", "all"])),
@@ -96,20 +101,43 @@ export const GroupContract = Schema.Struct({
       ]),
     ),
   ),
+};
+
+// Name the shared fields once in the declarations for group, row and free layout.
+type AxisFields = typeof group & typeof axis;
+
+export const GroupContract: Schema.Struct<AxisFields & typeof interaction> = Schema.Struct({
+  ...group,
+  ...axis,
+  ...interaction,
 });
 
-const Group = Schema.Union([
-  row,
-  Schema.Struct({
-    ...group,
-    sizing: Schema.optional(Schema.Never),
-    visualOrder: Schema.optional(Schema.Never),
-    clearGap: Schema.optional(Schema.Never),
-    axis: Schema.optional(Schema.Never),
-    gap: Schema.optional(Schema.Never),
-    align: Schema.optional(Schema.Never),
-  }),
-]);
+const concentric = Schema.optional(Schema.Boolean);
+
+const row: Schema.Struct<AxisFields & { readonly concentric: typeof concentric }> = Schema.Struct({
+  ...group,
+  ...axis,
+  concentric,
+});
+
+const noAxis = {
+  sizing: Schema.optional(Schema.Never),
+  visualOrder: Schema.optional(Schema.Never),
+  clearGap: Schema.optional(Schema.Never),
+  axis: Schema.optional(Schema.Never),
+  gap: Schema.optional(Schema.Never),
+  align: Schema.optional(Schema.Never),
+};
+
+const free: Schema.Struct<
+  typeof group & typeof noAxis & { readonly concentric: typeof concentric }
+> = Schema.Struct({
+  ...group,
+  ...noAxis,
+  concentric,
+});
+
+const Group: Schema.Union<readonly [typeof row, typeof free]> = Schema.Union([row, free]);
 
 export type GeometryOptions = typeof Group.Type;
 
@@ -123,7 +151,9 @@ export const Issue = Schema.Struct({
   _tag: Schema.Literals([
     "SelectionIntegrity",
     "PanelRelationship",
+    "PanelContrast",
     "LabelContrast",
+    "LabelVisibility",
     "Membership",
     "IndicatorVisibility",
     "KeyboardNavigation",
@@ -234,10 +264,32 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
   ]),
 );
 
+const measurement = Schema.Struct({
+  target: selector,
+  state: State,
+  check: Schema.Literals([
+    "geometry",
+    "paint",
+    "label",
+    "labelContrast",
+    "iconPaint",
+    "panel",
+    "panelText",
+    "panelContrast",
+    "selectionContrast",
+    "hoverContrast",
+  ]),
+  status: Schema.Literals(["checked", "skipped", "unmeasurable"]),
+  reason: Schema.optional(Schema.NonEmptyString),
+});
+
+export type Measurement = typeof measurement.Type;
+
 export const Reply: Schema.Codec<
   {
     readonly issues: ReadonlyArray<GeometryFinding>;
     readonly targets: ReadonlyArray<string>;
+    readonly measurements?: ReadonlyArray<Measurement> | undefined;
     readonly keys?: typeof keys.Type | undefined;
     readonly content?: ReadonlyArray<string> | undefined;
     readonly screenshot?: string | undefined;
@@ -249,6 +301,7 @@ export const Reply: Schema.Codec<
   Schema.Struct({
     issues: Schema.Array(Issue),
     targets: Schema.Array(Schema.String),
+    measurements: Schema.optional(Schema.Array(measurement)),
     keys: Schema.optional(keys),
     content: Schema.optional(Schema.Array(Schema.String)),
     screenshot: Schema.optional(Schema.String),

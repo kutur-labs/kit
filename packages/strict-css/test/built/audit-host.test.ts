@@ -22,6 +22,14 @@ const hosted = (page: Audit.PlaywrightPage) =>
     Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
   );
 
+const rejected = <A, E, R>(effect: Effect.Effect<A, E, R>, defect: string) =>
+  effect.pipe(
+    Effect.match({
+      onFailure: (failure) => failure,
+      onSuccess: () => expect.fail("Audit missed " + defect),
+    }),
+  );
+
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
 
 const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
@@ -235,6 +243,487 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect("reads composited label ink and reports the estimate", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const run = Audit.auditGroup({ ...group, paint: "pixels", labelContrast: 4.5 }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        yield* fixture(
+          page,
+          "#a{font:bold 20px sans-serif;background:black;color:white;opacity:.6}",
+        );
+        expect((yield* run).measurements).toContainEqual(
+          expect.objectContaining({ target: "#a", check: "labelContrast", status: "unmeasurable" }),
+        );
+        yield* fixture(
+          page,
+          "#a{font:bold 20px sans-serif;background:#333;color:black;opacity:.5}",
+        );
+        expect((yield* rejected(run, "low composited contrast")).message).toContain(
+          "LabelContrast",
+        );
+      }),
+    );
+
+    it.effect("checks exact text and the accessible name of an icon with hidden text", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const run = Audit.auditGroup({
+          ...group,
+          paint: "pixels",
+          labels: [
+            { kind: "text", text: "Save" },
+            { kind: "icon", text: "Undo" },
+          ],
+        }).pipe(Effect.provide(hosted(page)));
+
+        const draw = (change: string) =>
+          fixture(
+            page,
+            ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} svg{clip-path:circle(50%)}",
+            "",
+            `a.textContent='Save';b.innerHTML='<svg width="12" height="12" aria-hidden="true"><rect width="12" height="12"/></svg><span class="sr">Undo</span>';${change}`,
+          );
+
+        yield* draw("");
+        yield* run;
+        yield* draw(
+          "b.innerHTML='<img alt=Undo width=12 height=12 src=\"data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22%3E%3Crect width=%2212%22 height=%2212%22/%3E%3C/svg%3E\">'",
+        );
+        yield* run;
+
+        for (const change of [
+          "a.textContent='Never Save'",
+          "a.innerHTML='Save <span style=opacity:0>now</span>'",
+          "b.append('Extra')",
+          "b.style.opacity='0'",
+          "b.lastChild.remove()",
+        ]) {
+          yield* draw(change);
+          expect((yield* rejected(run, change)).message).toContain("LabelVisibility");
+        }
+      }),
+    );
+
+    it.effect("records a sequence by the resolved target and marks unsupported samples", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(
+          page,
+          "#bar{overflow-x:auto;width:80px}button{flex:none}#a:hover{background:#aaa;color:black}",
+          "<button disabled id=c>Off</button>",
+        );
+
+        const report = yield* Audit.auditGroup({
+          ...group,
+          scrollAxis: "x",
+          paint: "pixels",
+          labelContrast: 3,
+          selectionContrast: 1.1,
+          hoverContrast: 1.1,
+          distinct: "aria-selected",
+          sequence: [{ hover: "button:first-child" }],
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(
+          report.observations.filter((event) => event.input === "hover" && event.target === "#a"),
+        ).toEqual([{ target: "#a", input: "hover", status: "checked" }]);
+        expect(report.measurements).toContainEqual(
+          expect.objectContaining({ target: "#a", check: "hoverContrast", status: "checked" }),
+        );
+
+        for (const check of ["labelContrast", "selectionContrast"]) {
+          expect(report.measurements).toContainEqual(
+            expect.objectContaining({ target: "#b", check, status: "unmeasurable" }),
+          );
+          expect(report.measurements).toContainEqual(
+            expect.objectContaining({ target: "#c", check, status: "skipped" }),
+          );
+        }
+      }),
+    );
+
+    it.effect(
+      "detects an opaque cover over a panel or label without counting a transparent hit area",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          const draw = (target: string, background: string) =>
+            fixture(
+              page,
+              "#cover{position:absolute;pointer-events:none;z-index:5;background:" +
+                background +
+                "}",
+              "",
+              `a.setAttribute('aria-controls','first');
+           document.querySelector("section").outerHTML='<section id=first role=tabpanel aria-labelledby=a>Saved</section>';
+           const box=document.querySelector('${target}').getBoundingClientRect();
+           const cover=document.body.appendChild(document.createElement('div'));
+           cover.id='cover';
+           Object.assign(cover.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'})`,
+            );
+
+          const run = Audit.checkGroup(
+            Audit.tabs({
+              root: "#bar",
+              activation: "manual",
+              states: "rest",
+              report: false,
+              paint: "bounds",
+              labels: "text",
+              panelText: ["Saved", ""],
+            }),
+          ).pipe(Effect.provide(hosted(page)));
+
+          for (const [target, reason] of [
+            ["#first", "PanelRelationship"],
+            ["#b", "LabelVisibility"],
+          ] as const) {
+            yield* draw(target, "transparent");
+            yield* run;
+            yield* draw(target, "black");
+            expect((yield* rejected(run, target)).message).toContain(reason);
+          }
+        }),
+    );
+
+    it.effect("requires visible ink throughout a partially covered button label", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({
+          ...group,
+          paint: "pixels",
+          labels: "text",
+          labelContrast: 4.5,
+        }).pipe(Effect.provide(hosted(page)));
+
+        const draw = (width: number) =>
+          fixture(
+            page,
+            "#b::after{content:'';position:absolute;inset:0 0 0 auto;background:white;pointer-events:none;width:" +
+              width +
+              "%}",
+            "",
+            "b.textContent='Settings'",
+          );
+
+        yield* draw(0);
+        expect(yield* check).toEqual([]);
+        yield* draw(50);
+        expect((yield* check).map((issue) => issue._tag)).toContain("LabelContrast");
+      }),
+    );
+
+    it.effect("reads formatted labels across line breaks and boxless wrappers", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({
+          ...group,
+          paint: "pixels",
+          labels: [{ kind: "text", text: "Save now" }, "text"],
+          labelContrast: 4.5,
+        }).pipe(Effect.provide(hosted(page)));
+
+        for (const label of [
+          "Save<br>now",
+          "S<span style=display:contents>ave</span> now",
+          "Sa&shy;ve n&#8203;ow",
+          "&#8294;Save now&#8297;",
+        ]) {
+          yield* fixture(page, "button{height:60px}", "", "a.innerHTML=" + JSON.stringify(label));
+          expect.soft(yield* check, label).toEqual([]);
+        }
+
+        yield* fixture(page, "", "", "a.innerHTML='&shy;&#8203;'");
+        expect((yield* check).map((issue) => issue._tag)).toContain("LabelVisibility");
+      }),
+    );
+
+    it.effect("rejects a vanished label even when no glyphs remain to sample", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({ ...group, paint: "pixels", labelContrast: 4.5 }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        yield* fixture(page, "", "", "b.innerHTML='<span>Two</span>'");
+        expect(yield* check).toEqual([]);
+
+        for (const style of ["opacity:0", "visibility:hidden", "display:none"]) {
+          yield* fixture(page, "#b span{" + style + "}", "", "b.innerHTML='<span>Two</span>'");
+          expect
+            .soft(
+              (yield* check).map((issue) => issue._tag),
+              style,
+            )
+            .toContain("LabelVisibility");
+        }
+      }),
+    );
+
+    it.effect("requires the declared text, icon or screen-reader label for each member", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const run = Audit.auditGroup({
+          ...group,
+          paint: "pixels",
+          labelContrast: 4.5,
+          labels: ["text", { kind: "icon", text: "Save" }, { kind: "screen-reader", text: "Undo" }],
+        }).pipe(Effect.provide(hosted(page)));
+
+        const draw = (change: string) =>
+          fixture(
+            page,
+            ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}",
+            '<button id="c"><span class="sr">Undo</span></button>',
+            `b.setAttribute("aria-label","Save");b.innerHTML='<svg width="12" height="12" aria-hidden="true"><rect width="12" height="12"/></svg>';${change}`,
+          );
+
+        yield* draw("");
+        const report = yield* run;
+        expect(report.measurements).toContainEqual(
+          expect.objectContaining({ target: "#a", check: "labelContrast", status: "checked" }),
+        );
+        expect(report.measurements).toContainEqual(
+          expect.objectContaining({
+            target: "#b",
+            check: "labelContrast",
+            status: "skipped",
+            reason: "No visible text required",
+          }),
+        );
+
+        for (const change of [
+          "a.textContent=''",
+          "a.style.opacity='0'",
+          "b.removeAttribute('aria-label')",
+          "b.setAttribute('aria-label','Open')",
+          "b.firstChild.remove()",
+          "b.firstChild.innerHTML=''",
+          "b.firstChild.style.fill='transparent'",
+          "b.firstChild.style.opacity='0'",
+          "c.firstChild.hidden=true",
+          "c.firstChild.setAttribute('aria-hidden','true')",
+          "c.firstChild.className=''",
+        ]) {
+          yield* draw(change);
+          expect((yield* rejected(run, change)).message, change).toContain("LabelVisibility");
+        }
+
+        yield* draw("");
+
+        const bad = Audit.checkGroup({ ...group, labels: ["text"] }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        expect((yield* Effect.flip(bad)).message).toContain("one entry per member");
+      }),
+    );
+
+    it.effect("reports unavailable samples separately from disabled and measured text", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page, "", "<button id=c disabled>Off</button>", "b.textContent=''");
+
+        const report = yield* Audit.auditGroup({
+          ...group,
+          paint: "pixels",
+          labelContrast: 4.5,
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(report.measurements.filter((entry) => entry.check === "labelContrast")).toEqual([
+          expect.objectContaining({ target: "#a", state: "rest", status: "checked" }),
+          expect.objectContaining({
+            target: "#b",
+            state: "rest",
+            status: "unmeasurable",
+            reason: "No text to sample",
+          }),
+          expect.objectContaining({
+            target: "#c",
+            state: "rest",
+            status: "skipped",
+            reason: "Disabled member",
+          }),
+        ]);
+      }),
+    );
+
+    it.effect("checks the matched panel fragment across lines, wrappers and ellipses", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const run = Audit.checkGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "manual",
+            states: "rest",
+            paint: "bounds",
+            report: false,
+            panelText: ["Save now", ""],
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const draw = (text: string, css: string) =>
+          fixture(
+            page,
+            "section{font:16px/24px monospace;" + css + "}",
+            "",
+            `a.setAttribute('aria-controls','first');document.querySelector("section").outerHTML='<section id="first" role="tabpanel" aria-labelledby="a">${text}</section>'`,
+          );
+
+        yield* draw("Save <strong>now</strong> later", "width:9ch;height:24px;overflow:hidden");
+        yield* run;
+        yield* draw("Save  now", "width:5ch");
+        yield* run;
+        yield* draw("<div>Save</div><div>now</div>", "");
+        yield* run;
+        yield* draw("Save now", "font:16px/1 sans-serif;height:16px;overflow:hidden");
+        yield* run;
+        yield* draw("Save now", "margin-top:200vh;clip-path:inset(0)");
+        yield* run;
+
+        for (const [text, css] of [
+          ["Visible Save now", "width:8ch;height:24px;overflow:hidden"],
+          ["Save now", "width:5ch;height:24px;overflow:hidden"],
+          ["Save now", "width:5ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"],
+          ["Save now", "clip-path:inset(0 60% 0 0);width:9ch"],
+          ["Save now", "color:transparent"],
+          ["Save now", "color:oklch(0 0 0 / 0)"],
+          ["Save now", "text-indent:-9999px"],
+          [
+            "Save now please",
+            "width:8.5ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis",
+          ],
+          [
+            "Save now please",
+            "width:8.5ch;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1",
+          ],
+          ["Before<br>Save now", "height:24px;overflow:auto"],
+          ["Save now", "width:5ch;white-space:nowrap;overflow:scroll"],
+        ] as const) {
+          yield* draw(text, css);
+          expect((yield* rejected(run, css)).message, css).toContain('panel contains "Save now"');
+        }
+      }),
+    );
+
+    it.effect("measures panel ink and reports when the expected text is outside the viewport", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const run = Audit.auditGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "manual",
+            states: "rest",
+            report: false,
+            paint: "pixels",
+            panelText: ["Saved", ""],
+            panelContrast: 4.5,
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const draw = (css: string) =>
+          fixture(
+            page,
+            "section{background:white;color:black;position:relative;" + css + "}",
+            "",
+            "a.setAttribute('aria-controls','first');document.querySelector('section').outerHTML='<section id=first role=tabpanel aria-labelledby=a>Saved successfully</section>'",
+          );
+
+        yield* draw("");
+        expect((yield* run).measurements).toContainEqual(
+          expect.objectContaining({ check: "panelContrast", status: "checked" }),
+        );
+
+        for (const css of [
+          "color:#ccc",
+          "}section::after{content:'';position:absolute;inset:0;background:white;pointer-events:none",
+        ]) {
+          yield* draw(css);
+          expect((yield* rejected(run, css)).message).toContain("PanelContrast");
+        }
+
+        yield* draw(
+          "width:10ch;font:20px/24px monospace}section::after{content:'';position:absolute;inset:0 0 0 3ch;background:white;pointer-events:none",
+        );
+        expect((yield* rejected(run, "partial occlusion")).message).toContain("PanelContrast");
+
+        for (const position of ["margin-top:200vh", "position:absolute;left:calc(100vw - 3ch)"]) {
+          yield* draw(position);
+
+          const readings = (yield* run).measurements.filter(
+            (entry) => entry.check === "panelContrast",
+          );
+
+          expect(readings).toEqual([
+            expect.objectContaining({ target: "#first", status: "unmeasurable" }),
+          ]);
+        }
+      }),
+    );
+
+    it.effect("checks every reverse arrow edge in RTL rows and vertical groups", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        for (const orientation of ["horizontal", "vertical"] as const) {
+          const vertical = orientation === "vertical";
+          const backward = vertical ? "ArrowUp" : "ArrowRight";
+
+          const run = Audit.auditGroup(
+            Audit.tabs({
+              root: "#bar",
+              activation: "automatic",
+              orientation,
+              paint: "bounds",
+              report: false,
+            }),
+          ).pipe(Effect.provide(hosted(page)));
+
+          const render = (broken: boolean) =>
+            fixture(
+              page,
+              vertical ? "#bar{flex-direction:column}" : "#bar{direction:rtl}",
+              '<button role="tab" id="c" tabindex="-1" aria-selected="false">Three</button>',
+              `const items=[a,b,c],panel=document.querySelector('section');
+            panel.id='panel';panel.setAttribute('role','tabpanel');
+            function pick(el){
+              for(const item of items){item.tabIndex=item===el?0:-1;item.setAttribute('aria-selected',String(item===el));item.setAttribute('aria-controls','panel')}
+              panel.setAttribute('aria-labelledby',el.id)
+            }
+            pick(a);bar.onclick=e=>pick(e.target);
+            bar.onkeydown=e=>{
+              if(!e.key.startsWith('Arrow'))return;
+              e.preventDefault();
+              const reverse=e.key==='${backward}';
+              if(${broken}&&reverse&&e.target===b)return;
+              const next=items[(items.indexOf(e.target)+(reverse?2:1))%3];
+              pick(next);next.focus();
+            }`,
+            );
+
+          yield* render(false);
+          const report = yield* run;
+          expect
+            .soft(report.observations.filter((o) => o.input === backward).map((o) => o.target))
+            .toEqual(["#c", "#b", "#a"]);
+          yield* render(true);
+          expect((yield* rejected(run, backward)).message).toContain(backward + " focus index");
+        }
+      }),
+    );
+
     it.effect("distinguishes hidden helper text from transparent labels on gradients", () =>
       Effect.gen(function* () {
         const page = yield* opened();
@@ -285,6 +774,19 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
         yield* draw("black", "#ccc");
         expect(yield* check).toEqual([]);
+
+        // A whole word can fail even when the probe misses the hidden half
+        // of a single glyph. Only the right stroke is visible on this split.
+        yield* fixture(
+          page,
+          "#b{font:bold 30px/1 monospace;color:black;background:linear-gradient(90deg,black 50%,white 50%)}",
+          "",
+          "b.textContent='H'",
+        );
+        expect(
+          (yield* check).filter(Predicate.isTagged("LabelContrast")).map((issue) => issue.actual),
+          "half of H is black on black",
+        ).toEqual([1]);
 
         for (const [ink, start] of [
           ["rgba(0,0,0,.01)", "black"],
@@ -423,7 +925,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
           for (const pixels of [1, 2]) {
             yield* draw(82, pixels);
-            const failure = yield* Effect.flip(check);
+            const failure = yield* rejected(check, "paint intrusion");
             expect(failure.message).toContain("PaintOverlap");
             expect(failure.message).toContain("measured " + pixels);
             expect(failure).toHaveProperty("screenshot", expect.stringMatching(/^data:image\/png/));
@@ -953,12 +1455,15 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           ],
         ] as const) {
           yield* render(mutation);
-          const failure = yield* Effect.flip(check);
+          const failure = yield* rejected(check, reason);
           expect(failure.message, reason).toContain("KeyboardNavigation");
           expect(failure.message, reason).toContain(reason);
           expect(yield* Effect.promise(() => page.locator("html > [tabindex]").count())).toBe(0);
         }
 
+        expect(report.observations).toContainEqual(
+          expect.objectContaining({ target: "#bar", input: "direction", status: "skipped" }),
+        );
         expect(report.observations).toContainEqual({
           target: "#bar",
           input: "Shift+Tab",
@@ -1004,7 +1509,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           "#first span{opacity:0}",
         ]) {
           yield* render(css);
-          const failure = yield* Effect.flip(check);
+          const failure = yield* rejected(check, css);
           expect(failure.message, css).toContain("PanelRelationship");
           expect(failure.message, css).toContain(
             css.includes("span") ? "panel contains" : "controlled panel visible",
@@ -1017,7 +1522,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       Effect.gen(function* () {
         const page = yield* opened();
 
-        const check = Audit.checkGroup(
+        const check = Audit.auditGroup(
           Audit.tabs({
             root: "#bar",
             activation: "manual",
@@ -1044,7 +1549,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           );
 
         yield* render("");
-        yield* check;
+        const report = yield* check;
+        expect(
+          report.observations.filter((event) => event.target === "#c" && event.input === "focus"),
+        ).toEqual([{ target: "#c", input: "focus", status: "checked" }]);
 
         for (const mutation of ["Enter", " ", "disabled", "click"]) {
           yield* render(mutation);
