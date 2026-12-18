@@ -4,26 +4,11 @@
 
 ### Patch Changes
 
-- 182df9d: Export ToggleGroup and segmented Tabs audit presets. Let segments grow with enlarged text.
-- 182df9d: Keep segments aligned on press, separate adjacent controls and match the inner corner radii to the measured inset in ToggleGroup and Tabs.
-- 182df9d: Check grouped controls for clipping, hit targets, visual order, uniform sizes, state differences, clear gaps and expected click outcomes. Share geometry between styles and audits and exercise combinations of viewport, device and content settings. Validate delegated focus, container queries, aspect ratios and box constraints. Let ToggleGroup wrap long labels on narrow screens.
-- 182df9d: Show how to use Strict CSS with the DOM and explain when to install Kutur UI.
-- 182df9d: Add Playwright checks for tab and toggle group keyboard navigation, selection and focus. Check scroll position, surrounding layout, text collisions, baselines, visible indicators, fill contrast and overlap during animations. Test container widths independently of the viewport. Fix false hit reports on touching edges in Chromium and WebKit.
+- Import `toggleGroup` and `segmentedTabs` from `@kutur-kit/ui/audit` to test keyboard navigation, selection, focus and pointer interactions. The presets can move focus and change selection on the test page.
+- Keep ToggleGroup and segmented Tabs aligned when pressed. Separate adjacent controls and match their inner corner radii to the inset.
+- Let segments grow with enlarged text and wrap long ToggleGroup labels on narrow screens. Keep focused tabs in view and selected labels visible in forced colors.
 
-  Enable keyboard and interaction checks in the Kutur UI ToggleGroup and segmented tabs presets. These checks can change focus and selection on the test page.
-
-- 182df9d: Check clipped focus rings and invisible labels in forced colors. Wait for resize observers before measuring the page. Exercise tabs and toggles by keyboard, mouse or touch, check Tab and Shift+Tab in both directions and report skipped inputs and unavailable measurements. Check every arrow step in both directions. Require visible text, named icons or screen-reader labels with `labels` and check the contrast of matching panel text with `panelContrast`. Detect clipped panels and low contrast where text crosses a gradient. Verify scenario settings in the browser and reduce failures to reproducible cases.
-
-  Keep selected labels visible in contrast themes and focused tabs in view on narrow screens. Catch invalid lengths, incompatible recipe bounds, missing container capabilities and low contrast from relative colors during compilation.
-
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-- Updated dependencies [182df9d]
-  - @kutur-kit/strict-css@0.1.2
+Requires `@kutur-kit/strict-css@^0.1.2`.
 
 ## 0.1.0
 
