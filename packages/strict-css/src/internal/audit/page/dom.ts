@@ -50,6 +50,14 @@ export const style = (element: Element, pseudo?: string): CSSStyleDeclaration =>
 export const ancestry = (element: Element): ReadonlyArray<Element> =>
   element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
 
+// Linux WebKit applies CSS zoom to client rectangles without exposing
+// currentCSSZoom. Each computed zoom covers just one level of the tree.
+export const zoomOf = (element: Element) => {
+  if (Number.isFinite(element.currentCSSZoom)) return element.currentCSSZoom;
+
+  return ancestry(element).reduce((scale, node) => scale * (parseFloat(style(node).zoom) || 1), 1);
+};
+
 /** An element as `button#save "Save"`: its tag, its id or role, and its name. */
 export const describe = (element: Element): string => {
   const role = element.getAttribute("role");

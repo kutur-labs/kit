@@ -3,7 +3,7 @@ import type { Capture, Image, Rect } from "./pixels.ts";
 
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { inputAction, keyLabel } from "./controls.ts";
-import { located, selectorOf } from "./dom.ts";
+import { located, selectorOf, zoomOf } from "./dom.ts";
 import { decode } from "./pixels.ts";
 import { labelShot, withTextPalette } from "./state-paint.ts";
 
@@ -124,7 +124,7 @@ const keyOffset = (item: Element, key: string | undefined) => {
 
   // WebKit clamps negative descents to zero for marks above the baseline.
   // Read the glyph itself so punctuation keeps its natural position.
-  const size = parseFloat(css.fontSize) * item.currentCSSZoom;
+  const size = parseFloat(css.fontSize) * zoomOf(item);
   const sample = Math.min(64, size);
   const scale = size / sample;
   context.font = [css.fontStyle, css.fontWeight, sample + "px", css.fontFamily].join(" ");

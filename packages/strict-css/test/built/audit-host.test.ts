@@ -552,6 +552,31 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect("measures shifted punctuation under nested zoom without currentCSSZoom", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(async () => {
+          await page.setContent(
+            html(`<style>main{zoom:1.25}button{zoom:1.6;display:flex;gap:4px}kbd{display:grid;place-items:center;width:22px;height:22px;font:13px/18px sans-serif}</style>
+          <main><button><kbd><span>&#96;</span></kbd><kbd>,</kbd></button></main>`),
+          );
+          await page.evaluate(() => {
+            Object.defineProperty(Element.prototype, "currentCSSZoom", {
+              value: undefined,
+              configurable: true,
+            });
+          });
+        });
+        const check = Audit.checkControls({ root: "main" }).pipe(Effect.provide(hosted(page)));
+        yield* check;
+        yield* Effect.promise(() =>
+          page.locator("span").evaluate((el) => (el.style.transform = "translateY(4px)")),
+        );
+        const moved = yield* rejected(check, "punctuation shifted under nested zoom");
+        expect(moved.message).toContain("vertical ink offset");
+      }),
+    );
+
     it.effect("accounts for the font and CSS zoom of zoomed shortcuts", () =>
       Effect.gen(function* () {
         const page = yield* opened();
