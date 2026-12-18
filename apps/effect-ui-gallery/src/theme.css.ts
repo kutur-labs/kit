@@ -9,6 +9,9 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { page, themes } from "@kutur-kit/ui/looks";
 import { corners, ground, palette, scale, type } from "@kutur-kit/ui/tokens";
 
+// The full gallery has a sticky header. Embedded examples omit it.
+export const headerSize = "3.5rem";
+
 // Each accent is the color of a fill under its `on` color and of a label on the page, so every
 // pair keeps 4.5:1 both ways, in both schemes.
 const colors = {
@@ -45,6 +48,7 @@ export const html = Recipe.make(Part.make("gallery/html", Part.noFacts, { tokens
     }),
   ),
   variants: {
+    stickyHeader: Recipe.flag(Look.make({ scrollPaddingBlockStart: Css.plus(headerSize, "5px") })),
     // The system's scheme is the build's, which states both on the root.
     scheme: {
       system: Look.empty,

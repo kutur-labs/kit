@@ -190,6 +190,9 @@ describe("the constructors refuse what a browser drops", () => {
     expect(said(() => untyped(Css.inSpace)("srgb", [1, 0.5, 0, 1]))).toBe(
       "Css.inSpace: 4 channels is not taken. It takes three channels, and the alpha after them.",
     );
+    expect(drawn("color", Css.inSpace("srgb", [1, 0.5, 0], Css.plus(0.2, 0.3)))).toBe(
+      "color:color(srgb 1 .5 0/calc(.2 + .3))",
+    );
     expect(drawn("color", Css.inSpace("srgb", [1, 0.5, 0], 0.5))).toBe(
       "color:color(srgb 1 .5 0/.5)",
     );

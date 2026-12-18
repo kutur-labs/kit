@@ -76,15 +76,32 @@ const sizeOf = (page: string) => {
 };
 
 export function GalleryPreview({ page, title }: { page: string; title: string }) {
+  const src = `/examples/?page=${page}`;
+
+  const overlay = [
+    "dialog",
+    "alert-dialog",
+    "drawer",
+    "popover",
+    "tooltip",
+    "preview-card",
+    "toast",
+  ].includes(page);
+
   return (
     <div className="kit-preview not-prose my-5" data-size={sizeOf(page)}>
       <iframe
         className={`block w-full ${ui.card}`}
         title={`${title} examples`}
-        src={`/examples/?page=${page}`}
+        src={src}
         loading="lazy"
         ref={observeExample}
       />
+      {overlay && (
+        <a className={ui.secondary} href={src}>
+          Open {title} in a full page
+        </a>
+      )}
     </div>
   );
 }

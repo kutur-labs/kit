@@ -219,9 +219,10 @@ export class Motion extends Schema.TaggedClass<Motion, { readonly brand: unique 
   },
 ) {}
 
-export const StateReason = Schema.Union([Schema.TaggedStruct("PaintsAlike", {})]).pipe(
-  Schema.toTaggedUnion("_tag"),
-);
+export const StateReason = Schema.Union([
+  Schema.TaggedStruct("PaintsAlike", {}),
+  Schema.TaggedStruct("InvisibleLabel", {}),
+]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 1.4.1 and 1.4.11 under forced colors: a state drawn in colors alone. */
 export class State extends Schema.TaggedClass<State, { readonly brand: unique symbol }>()("State", {

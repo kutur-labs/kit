@@ -9,6 +9,7 @@ const selector = Schema.NonEmptyString;
 const exception = Schema.Struct({ selector, because: Schema.NonEmptyString });
 
 const scope = {
+  scrollAxis: Schema.optional(Schema.Literals(["x", "y"])),
   scroll: Schema.optional(Schema.Boolean),
   preserve: Schema.optional(Schema.NonEmptyArray(selector)),
   transientOverlap: Schema.optional(Schema.Boolean),
@@ -34,7 +35,14 @@ const outcome = Schema.Union([
   Schema.Struct({ "aria-expanded": Schema.Boolean }),
 ]);
 
+const ratio = Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 21 })));
+
 const group = {
+  count: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))),
+  panels: Schema.optional(Schema.Union([Schema.Literal(true), selector])),
+  panelText: Schema.optional(Schema.NonEmptyArray(Schema.String)),
+  labelContrast: Schema.optional(ratio),
+  hoverContrast: Schema.optional(ratio),
   radius: Schema.optional(distance),
   name: Schema.optional(selector),
   containment: Schema.optional(Schema.Boolean),
@@ -50,9 +58,7 @@ const group = {
   focusObscured: Schema.optional(Schema.Boolean),
   textCollision: Schema.optional(Schema.Boolean),
   baseline: Schema.optional(Schema.Boolean),
-  stateContrast: Schema.optional(
-    Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 21 }))),
-  ),
+  selectionContrast: Schema.optional(ratio),
 };
 
 const row = Schema.Struct({
@@ -70,6 +76,7 @@ export const GroupContract = Schema.Struct({
   concentric: Schema.optional(Schema.Never),
   corners: Schema.optional(Schema.Literal("concentric")),
   states: Schema.optional(Schema.Literals(["rest", "all"])),
+  pointer: Schema.optional(Schema.Literals(["mouse", "touch"])),
   keyboard: Schema.optional(Schema.Literals(["automatic", "manual", "toggle"])),
   disabledFocus: Schema.optional(Schema.Literals(["skip", "include"])),
   clickOutcome: Schema.optional(Schema.Literals(["toggle", "select", "press"])),
@@ -115,6 +122,9 @@ const State = Schema.Literals(["rest", "hover", "focus", "press", "click", "hydr
 export const Issue = Schema.Struct({
   _tag: Schema.Literals([
     "SelectionIntegrity",
+    "PanelRelationship",
+    "LabelContrast",
+    "Membership",
     "IndicatorVisibility",
     "KeyboardNavigation",
     "ScrollStability",
@@ -158,6 +168,7 @@ const keys = Schema.Struct({
     Schema.Struct({
       selector,
       disabled: Schema.Boolean,
+      unavailable: Schema.Boolean,
       focused: Schema.Boolean,
       tabIndex: Schema.Int,
       selected: Schema.Boolean,
@@ -192,7 +203,7 @@ type Request =
     }
   | {
       readonly op: "start";
-      readonly contrast?: number | undefined;
+      readonly contrast?: { readonly target: string; readonly minimum: number } | undefined;
       readonly options: StabilityOptions;
       readonly id: string;
       readonly state: GeometryFinding["state"];
@@ -214,7 +225,7 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     }),
     Schema.Struct({
       op: Schema.Literal("start"),
-      contrast: Schema.optional(Schema.Finite),
+      contrast: Schema.optional(Schema.Struct({ target: selector, minimum: ratio })),
       options: Watch,
       state: State,
       id: Schema.String,
@@ -230,6 +241,7 @@ export const Reply: Schema.Codec<
     readonly keys?: typeof keys.Type | undefined;
     readonly content?: ReadonlyArray<string> | undefined;
     readonly screenshot?: string | undefined;
+    readonly unsupportedPalette?: string | undefined;
     readonly error: string | null;
   },
   string
@@ -240,6 +252,7 @@ export const Reply: Schema.Codec<
     keys: Schema.optional(keys),
     content: Schema.optional(Schema.Array(Schema.String)),
     screenshot: Schema.optional(Schema.String),
+    unsupportedPalette: Schema.optional(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
 );

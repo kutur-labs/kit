@@ -29,6 +29,29 @@ layer(audited, { buildPerTest: true })("settling", (it) => {
     }),
   );
 
+  it.effect("waits for a results panel to expand after its first resize observation", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="results" style="height:0;overflow:hidden;transition:height 100ms"><button>Result</button></div>`,
+      );
+      const results = element("#results");
+      const button = element("#results button");
+
+      const observer = new ResizeObserver(() => {
+        results.style.height = button.offsetHeight + "px";
+      });
+
+      observer.observe(button);
+
+      try {
+        expect(yield* audit({ rules: ["Target"] })).toEqual([]);
+        expect(results.offsetHeight).toBeGreaterThanOrEqual(button.offsetHeight);
+      } finally {
+        observer.disconnect();
+      }
+    }),
+  );
+
   it.effect("waits for finite animations and not for infinite ones", () =>
     Effect.gen(function* () {
       render(`<style>
@@ -193,7 +216,7 @@ layer(audited, { buildPerTest: true })("what a run leaves behind", (it) => {
     Effect.gen(function* () {
       render(`
       <input id="name" aria-label="Name" style="height: 44px; border: 1px solid #767676">
-      <div id="scroller" style="height: 100px; overflow: auto"><div style="height: 1000px"></div><button>Far</button></div>
+      <div id="scroller" style="height: 100px; overflow: auto; padding: 6px; scroll-padding: 6px"><div style="height: 1000px"></div><button>Far</button></div>
       <div style="height: 3000px"></div>
     `);
       const scroller = element("#scroller");

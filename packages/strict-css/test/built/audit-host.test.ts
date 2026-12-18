@@ -8,7 +8,7 @@
 import { createServer, type Server } from "node:http";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Layer, Predicate, Scope } from "effect";
+import { Effect, Exit, Fiber, Layer, Predicate, Scope } from "effect";
 import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 
 import * as Audit from "../../src/Audit.ts";
@@ -157,9 +157,447 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         [aria-selected=true] {background:#123;color:white}
         ${css}</style><main id="box"><div id="bar" role="tablist">
         <button id="a" role="tab" aria-selected="true">One</button><button id="b" role="tab" aria-selected="false" tabindex="-1">Two</button>${markup}</div></main><section>Reading anchor</section>
-        <script>${script}</script>`),
+        <script>{${script}}</script>`),
         ),
       );
+
+    it.effect("ignores border colors until a selection border is painted", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({ ...group, distinct: "aria-selected" }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        const same = "#a{color:black;background:white;border:0 solid red}";
+        yield* fixture(page, same);
+        expect((yield* check).map((issue) => issue._tag)).toContain("StateDistinctness");
+        yield* fixture(page, same + "#a{border-bottom-width:2px}");
+        expect(yield* check).toEqual([]);
+      }),
+    );
+
+    it.effect("measures a scrolling well from its border to the actual end items", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({
+          ...group,
+          scrollAxis: "x",
+          inset: 4,
+          concentric: true,
+        }).pipe(Effect.provide(hosted(page)));
+
+        const css =
+          "#bar{width:120px;overflow-x:auto;border-radius:10px;border:2px solid;padding:2px}button{flex:none;border-radius:6px}";
+
+        for (const direction of ["ltr", "rtl"]) {
+          yield* fixture(
+            page,
+            css + "#bar{direction:" + direction + "}",
+            "",
+            "bar.scrollLeft=" + (direction === "rtl" ? -30 : 30),
+          );
+          expect(yield* check).toEqual([]);
+          yield* fixture(
+            page,
+            css +
+              "#bar{padding:4px;border:none;direction:" +
+              direction +
+              "}#a{margin-inline-start:16px}",
+          );
+          expect(
+            (yield* check).filter(Predicate.isTagged("Spacing")).map((issue) => issue.actual),
+          ).toContain(20);
+        }
+      }),
+    );
+
+    it.effect("compares hover to the same item after scrolling it into view", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const hover = Audit.checkGroup({
+          ...group,
+          scrollAxis: "x",
+          paint: "pixels",
+          hoverContrast: 3,
+          sequence: [{ hover: "#b" }],
+        }).pipe(Effect.provide(hosted(page)));
+
+        const css =
+          "body{background:#111}#bar{width:84px;overflow-x:auto;scrollbar-width:none}button{flex:none}";
+
+        yield* fixture(page, css);
+        expect((yield* Effect.flip(hover)).message).toContain("StateContrast");
+        yield* fixture(page, css + "#b:hover{background:#111;color:white}");
+        yield* hover;
+      }),
+    );
+
+    it.effect("distinguishes hidden helper text from transparent labels on gradients", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({ ...group, paint: "pixels", labelContrast: 4.5 }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        yield* fixture(
+          page,
+          ".sr{position:absolute;left:2px;top:2px;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+          "",
+          `const helper = document.createElement("span");
+           helper.className = "sr";
+           helper.textContent = "Helper";
+           const icon = document.createElement("span");
+           icon.setAttribute("aria-hidden", "true");
+           icon.style.opacity = "0";
+           icon.textContent = "X";
+           b.prepend(helper, icon)`,
+        );
+        expect.soft(yield* check).toEqual([]);
+        yield* fixture(
+          page,
+          "#b{background:linear-gradient(90deg,white,black);color:rgba(255,0,0,0);font-size:26px}",
+        );
+        expect(
+          (yield* check).filter(Predicate.isTagged("LabelContrast")).map((issue) => issue.actual),
+        ).toContain(1);
+      }),
+    );
+
+    it.effect("reports a real one-pixel overlap alongside a clipped sibling", () =>
+      Effect.gen(function* () {
+        const page = yield* opened("narrow");
+        yield* fixture(
+          page,
+          "#bar{width:300px}button{flex:none}#a{z-index:2}#a::after{content:'';position:absolute;right:-3px;top:10px;width:1px;height:1px;background:black}",
+          "<button style='width:200px'>Third</button>",
+        );
+
+        const issues = yield* Audit.geometry({ ...group, containment: true, paint: "pixels" }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        expect(issues.map((issue) => issue._tag)).toEqual(
+          expect.arrayContaining(["Containment", "PaintOverlap"]),
+        );
+      }),
+    );
+
+    it.effect("reports a member too wide to ever fit the scrollport", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page, "#bar{width:100px;overflow-x:auto}button{flex:none}#a{width:130px}");
+
+        const issues = yield* Audit.geometry({
+          ...group,
+          scrollAxis: "x",
+          paint: "pixels",
+          containment: true,
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(issues.some(Predicate.isTagged("Containment"))).toBe(true);
+      }),
+    );
+
+    it.effect("checks focus within a clipped tab even after pointer focus", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(
+          page,
+          "#bar{width:84px;overflow-x:auto}button{flex:none}",
+          "",
+          "b.focus({preventScroll:true,focusVisible:false});bar.scrollLeft=0",
+        );
+
+        const issues = yield* Audit.geometry({
+          ...group,
+          scrollAxis: "x",
+          focusObscured: true,
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(issues.some(Predicate.isTagged("FocusObscured"))).toBe(true);
+      }),
+    );
+
+    it.effect("separates coordinate rounding from a real fractional spacing error", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        const check = Audit.checkGroup({ ...group, gap: 2 }).pipe(Effect.provide(hosted(page)));
+
+        const css =
+          "#bar{transform:translateX(10.37px);margin-left:40.333px} button{width:73.333px}";
+
+        yield* fixture(page, css);
+        yield* check;
+        yield* fixture(page, css + "#b{margin-left:0.05px}");
+        expect((yield* Effect.flip(check)).message).toContain("Spacing");
+      }),
+    );
+
+    it.effect("keeps rounded inset rings and reports paint across a gap", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.checkGroup({ ...group, paint: "pixels", clearGap: true }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        const css =
+          "body{margin:0;font:14px/1 Arial} main{padding:40px} #bar{padding:4px;background:#dde;border-radius:9px} #bar button{font:inherit;width:64px;height:32px;border-radius:5px;color:#123;background:white} button:focus-visible{outline:2px solid #06c;outline-offset:-2px}";
+
+        const render = (extra: string) =>
+          fixture(
+            page,
+            css + extra,
+            "<button id=c>Item2</button><button>Item3</button><button>Item4</button>",
+          ).pipe(Effect.andThen(Effect.promise(() => page.locator("#c").focus())));
+
+        yield* render("");
+        yield* check;
+        yield* render("#c:focus-visible{outline-offset:2px}");
+        expect((yield* Effect.flip(check)).message).toContain("PaintOverlap");
+      }),
+    );
+
+    it.effect(
+      "catches a single painted pixel crossing into a sibling under a restrictive CSP",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          const check = Audit.checkGroup({ ...group, paint: "pixels", report: true }).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+          const draw = (x: number) =>
+            fixture(
+              page,
+              "#a{z-index:1}#a::after{content:'';position:absolute;top:10px;width:1px;height:1px;left:" +
+                x +
+                "px;background:red;pointer-events:none}",
+              "",
+              `const meta = document.createElement('meta');meta.httpEquiv = 'Content-Security-Policy';meta.content = "img-src 'none'";document.head.append(meta)`,
+            );
+
+          yield* draw(79);
+          yield* check;
+          yield* draw(82);
+          const failure = yield* Effect.flip(check);
+          expect(failure.message).toContain("PaintOverlap");
+          expect(failure).toHaveProperty("screenshot", expect.stringMatching(/^data:image\/png/));
+        }),
+    );
+
+    it.effect("reports a driver that cannot release the pointer", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page);
+
+        const driver = {
+          locator: page.locator.bind(page),
+          mouse: {
+            move: page.mouse.move.bind(page.mouse),
+            down: page.mouse.down.bind(page.mouse),
+            up: async () => {
+              await page.mouse.up();
+              throw new Error("release failed");
+            },
+          },
+        };
+
+        const error = yield* Effect.flip(
+          Audit.checkInteractions(driver, group).pipe(Effect.provide(hosted(page))),
+        );
+
+        expect(error.message).toContain("release failed");
+      }),
+    );
+
+    it.effect("restores pointer state and both widths when interrupted during a press", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(
+          page,
+          "button:active{transition:color 0.3s;color:red}",
+          "",
+          "bar.onclick=()=>bar.dataset.clicked='yes'",
+        );
+        const original = page.viewportSize();
+
+        const audit = Audit.checkWidths(
+          [480],
+          Audit.checkContainerWidths("#box", [284], Audit.checkGroup({ ...group, states: "all" })),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const fiber = yield* Effect.forkChild(audit);
+        yield* Effect.promise(() =>
+          page.waitForFunction(() => document.querySelector("button:active") !== null, undefined, {
+            timeout: 5000,
+          }),
+        );
+        yield* Fiber.interrupt(fiber);
+        expect(page.viewportSize()).toEqual(original);
+        expect(
+          yield* Effect.promise(() =>
+            page.evaluate(() => [
+              document.querySelector("#box")?.getBoundingClientRect().width,
+              document.querySelector("#bar")?.getAttribute("data-clicked"),
+              document.querySelectorAll("button:active,button:hover,button:focus").length,
+            ]),
+          ),
+        ).toEqual([340, null, 0]);
+      }),
+    );
+
+    it.effect("refuses to credit a touch run that would only measure rest or drive a mouse", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page);
+
+        for (const options of [
+          { states: "all" },
+          { states: "all", sequence: [{ hover: "#a" }], clickOutcome: "select" },
+        ] as const) {
+          const failure = yield* Effect.flip(
+            Audit.auditGroup({ ...group, ...options, pointer: "touch" }).pipe(
+              Effect.provide(hosted(page)),
+            ),
+          );
+
+          expect(failure.message).toContain("touch");
+        }
+      }),
+    );
+
+    it.effect("checks actual scenario settings before crediting a fixture", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page);
+
+        const scenario = {
+          width: page.viewportSize()?.width ?? 0,
+          scheme: "light",
+          direction: "ltr",
+          textScale: 1,
+          pointer: "fine",
+          content: "default",
+        } as const;
+
+        const fixtureOptions = {
+          root: "#bar",
+          items: "button",
+          baseFontSize: 16,
+          labels: ["One", "Two"],
+        } as const;
+
+        const verify = (changes: Partial<Audit.Scenario>) =>
+          Audit.verifyScenario({ ...scenario, ...changes }, fixtureOptions).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+        yield* verify({});
+        yield* Effect.promise(() =>
+          page.locator("#b").evaluate((node) => {
+            const svg = "http://www.w3.org/2000/svg";
+            const icon = document.createElementNS(svg, "svg");
+            const title = document.createElementNS(svg, "title");
+            title.textContent = "Icon";
+            icon.append(title);
+            node.replaceChildren(icon, " Two ");
+          }),
+        );
+        yield* verify({});
+
+        for (const [changes, missing] of [
+          [{ width: 333 }, "width"],
+          [{ direction: "rtl" }, "direction"],
+          [{ scheme: "dark" }, "scheme"],
+          [{ pointer: "coarse" }, "pointer"],
+          [{ textScale: 2 }, "font size"],
+        ] as const) {
+          expect((yield* Effect.flip(verify(changes))).message).toContain(missing);
+        }
+
+        yield* Effect.promise(() =>
+          page.locator("#b").evaluate((node) => {
+            node.textContent = "One";
+          }),
+        );
+        expect((yield* Effect.flip(verify({}))).message).toContain("content");
+      }),
+    );
+
+    it.effect("measures clipped focus rings against the visible perimeter", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        const run = Audit.run({ rules: ["Focus"] }).pipe(Effect.provide(hosted(page)));
+
+        const css =
+          "button:focus-visible{outline:2px solid #0055cc;outline-offset:2px} #bar{gap:12px}";
+
+        yield* fixture(page, css);
+        expect(yield* run).toEqual([]);
+
+        yield* fixture(
+          page,
+          css +
+            "button{border:1px solid #555;clip-path:inset(0)}#a{background:white;color:black}button:focus-visible{outline-offset:-2px}",
+        );
+        expect(yield* run).toEqual([]);
+        yield* fixture(
+          page,
+          css,
+          "",
+          `bar.removeAttribute("role");b.setAttribute("aria-disabled","true");b.style.cssText="outline:none;pointer-events:none"`,
+        );
+        expect(yield* run).toEqual([]);
+        yield* Effect.promise(() =>
+          page.locator("#bar").evaluate((node) => node.setAttribute("role", "tablist")),
+        );
+        expect((yield* run).map((issue) => issue._tag)).toContain("Focus");
+
+        yield* fixture(
+          page,
+          css +
+            "#bar{clip-path:inset(0)}button{border:1px solid #555}#a{background:white;color:black}button:focus-visible{outline-offset:-2px}",
+        );
+        expect(yield* run).toEqual([]);
+
+        yield* fixture(
+          page,
+          css + "#b{pointer-events:none}",
+          "",
+          "b.setAttribute('aria-disabled','true')",
+        );
+        expect(yield* run).toEqual([]);
+        yield* fixture(
+          page,
+          css + "#b{pointer-events:none}",
+          "",
+          "b.setAttribute('aria-disabled','true');document.body.appendChild(document.createElement('header')).style.cssText='position:fixed;inset:0;z-index:10;background:white'",
+        );
+        expect(
+          (yield* run).some(
+            (issue) =>
+              Predicate.isTagged(issue, "Focus") &&
+              issue.at.includes("#b") &&
+              Predicate.isTagged(issue.reason, "Covered"),
+          ),
+        ).toBe(true);
+
+        for (const clip of [
+          "button{clip-path:inset(0)}",
+          "#bar{overflow:hidden}",
+          "#bar{overflow:hidden;border:5px solid white;padding:1px}",
+        ]) {
+          yield* fixture(page, css + clip);
+          expect((yield* run).map((issue) => issue._tag)).toContain("Focus");
+        }
+      }),
+    );
 
     it.effect("accepts touching edges and rejects a one-pixel obstruction", () =>
       Effect.gen(function* () {
@@ -259,9 +697,29 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         const css =
           "#a{background:white;color:black} i{position:absolute;inset:36px auto 0 0;width:80px;pointer-events:none}";
 
+        yield* fixture(page, "#a{color:yellow}");
+        expect((yield* Effect.flip(check)).message).toContain("IndicatorVisibility");
+        yield* fixture(page, css + "i{width:1px;height:1px;background:blue}", "<i></i>");
+        expect((yield* Effect.flip(check)).message).toContain("IndicatorVisibility");
         yield* fixture(page, css, "<i></i>");
         expect((yield* Effect.flip(check)).message).toContain("IndicatorVisibility");
+        yield* fixture(page, css + "i{background:blue;left:30px}", "<i></i>");
+        expect((yield* Effect.flip(check)).message).toContain("IndicatorVisibility");
+        yield* fixture(
+          page,
+          css + "i{left:30px;width:18px;height:2px;background:black}",
+          "<i></i>",
+        );
+        yield* check;
+        yield* fixture(
+          page,
+          css + "#bar{padding-bottom:4px}i{top:auto;bottom:0;height:2px;background:black}",
+          "<i></i>",
+        );
+        yield* check;
         yield* fixture(page, css + "i{background:blue}", "<i></i>");
+        yield* check;
+        yield* fixture(page, css + "#a{width:79.625px}i{background:blue}", "<i></i>");
         yield* check;
       }),
     );
@@ -273,7 +731,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         const check = Audit.checkGroup({
           ...group,
           distinct: "aria-selected",
-          stateContrast: 1.5,
+          selectionContrast: 1.5,
           paint: "pixels",
         }).pipe(Effect.provide(hosted(page)));
 
@@ -282,16 +740,150 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* fixture(page, "#b:hover{background:#fafafa}");
         yield* check;
 
-        const failure = yield* Effect.flip(
-          Audit.checkGroup({
-            ...group,
-            paint: "pixels",
-            stateContrast: 1.5,
-            sequence: [{ hover: "#b" }],
-          }).pipe(Effect.provide(hosted(page))),
-        );
+        const hover = Audit.checkGroup({
+          ...group,
+          paint: "pixels",
+          hoverContrast: 1.5,
+          sequence: [{ hover: "#b" }],
+        }).pipe(Effect.provide(hosted(page)));
 
-        expect(failure.message).toContain("StateContrast");
+        expect((yield* Effect.flip(hover)).message).toContain("StateContrast");
+        yield* Effect.promise(() => page.locator("#b").hover());
+        expect((yield* Effect.flip(hover)).message).toContain("StateContrast");
+
+        yield* fixture(page, "#b:hover{background:#0055cc}");
+        yield* Effect.promise(() => page.locator("#b").hover());
+        yield* hover;
+      }),
+    );
+
+    it.effect("checks mounted panels, their accessible names and the task result", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.checkGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "manual",
+            states: "rest",
+            paint: "bounds",
+            count: 2,
+            panelText: ["Start", "Next"],
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const render = (extra: string) =>
+          fixture(
+            page,
+            "",
+            "",
+            `a.setAttribute('aria-controls','first');document.querySelector('section').outerHTML='<div id="first" role="tabpanel" aria-labelledby="a">Start</div><div hidden id="second" role="tabpanel" aria-labelledby="b">Next</div>';${extra}`,
+          );
+
+        yield* render("");
+        yield* check;
+
+        const relationship = Audit.checkGroup({
+          ...group,
+          panels: true,
+          distinct: "aria-selected",
+        }).pipe(Effect.provide(hosted(page)));
+
+        yield* relationship;
+        yield* render("a.setAttribute('aria-selected','false')");
+        expect((yield* Effect.flip(relationship)).message).toContain("PanelRelationship");
+
+        for (const mutation of [
+          "first.hidden=true",
+          "first.style.cssText='height:0;overflow:hidden'",
+          "first.remove()",
+          "first.textContent='Next'",
+          "first.setAttribute('aria-labelledby','b')",
+          "second.hidden=false",
+          "first.removeAttribute('role')",
+        ]) {
+          yield* render(mutation);
+          expect((yield* Effect.flip(check)).message).toContain("PanelRelationship");
+        }
+      }),
+    );
+
+    it.effect(
+      "checks deselection on each optional toggle and reads radio state from aria-checked",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          const toggles = Audit.checkGroup({
+            ...group,
+            states: "all",
+            clickOutcome: "toggle",
+            distinct: "aria-pressed",
+            selection: "optional",
+          }).pipe(Effect.provide(hosted(page)));
+
+          const setup = `const select=(key,item)=>{for(const node of [a,b])node.setAttribute(key,String(item===node))};`;
+
+          const select =
+            setup + `select("aria-pressed",a);bar.onclick=e=>select("aria-pressed",e.target)`;
+
+          yield* fixture(page, "", "", select);
+          expect((yield* Effect.flip(toggles)).message).toContain("InteractionOutcome");
+          yield* fixture(
+            page,
+            "",
+            "",
+            setup + `select("aria-checked",a);bar.onclick=e=>select("aria-checked",e.target)`,
+          );
+          yield* Audit.checkGroup({
+            ...group,
+            states: "all",
+            clickOutcome: "select",
+            distinct: "aria-checked",
+            selection: "single",
+          }).pipe(Effect.provide(hosted(page)));
+        }),
+    );
+
+    it.effect("audits real clicks, both manual activation keys and the disabled tab", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.checkGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "manual",
+            disabledFocus: "include",
+            paint: "bounds",
+            report: false,
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const render = (broken: string) =>
+          fixture(
+            page,
+            "",
+            "<button role=tab aria-selected=false tabindex=-1 aria-disabled=true id=c>Off</button>",
+            `
+          const tabs=[a,b,c];
+          function focus(tab){for(const each of tabs)each.tabIndex=each===tab?0:-1; tab.focus()}
+          function select(tab){for(const each of tabs)each.setAttribute('aria-selected',String(each===tab));focus(tab);
+            const panel=document.querySelector('section'); panel.id='panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);tab.setAttribute('aria-controls',panel.id);panel.textContent=tab.textContent}
+          select(a);a.blur();
+          bar.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();focus(tabs[(tabs.indexOf(e.target)+(e.key==='ArrowRight'?1:2))%3])}
+          if(e.target===a&&e.key===${JSON.stringify(broken)})e.preventDefault()};
+          bar.onclick=e=>{if(e.target===c?${broken === "disabled"}:!(e.target===a&&e.detail>0&&${broken === "click"}))select(e.target)};`,
+          );
+
+        yield* render("");
+        yield* check;
+
+        for (const mutation of ["Enter", " ", "disabled", "click"]) {
+          yield* render(mutation);
+          expect((yield* Effect.flip(check)).message).toMatch(
+            /InteractionOutcome|KeyboardNavigation|SelectionIntegrity/,
+          );
+        }
       }),
     );
 
@@ -310,10 +902,16 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           }),
         ).pipe(Effect.provide(hosted(page)));
 
-        yield* fixture(page);
+        const setup = `const panel=document.querySelector("section");panel.id="panel";panel.setAttribute("role","tabpanel");
+        function show(next){panel.setAttribute("aria-labelledby",next.id);next.setAttribute("aria-controls","panel")}
+        show(a);bar.onclick=e=>{for(const t of [a,b]){t.setAttribute("aria-selected",String(t===e.target));t.tabIndex=t===e.target?0:-1}show(e.target)};`;
+
+        yield* fixture(page, "", "", setup);
         expect((yield* Effect.flip(check)).message).toContain("KeyboardNavigation");
 
-        const move = `bar.onkeydown=e=>{
+        const move =
+          setup +
+          `bar.onkeydown=e=>{
         if(!e.key.startsWith("Arrow"))return;
         const next=e.target===a?b:a;
         e.target.tabIndex=-1;
@@ -322,7 +920,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       `;
 
         const select =
-          "e.target.setAttribute('aria-selected','false');next.setAttribute('aria-selected','true')}";
+          "e.target.setAttribute('aria-selected','false');next.setAttribute('aria-selected','true');show(next)}";
 
         yield* fixture(
           page,
@@ -334,7 +932,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
         yield* fixture(page, "", "", move + "}");
         expect((yield* Effect.flip(check)).message).toContain("KeyboardNavigation");
-        yield* fixture(page, "", "", "a.tabIndex=1;b.tabIndex=0;" + move + select);
+        yield* fixture(page, "", "", move + select + ";a.tabIndex=1;b.tabIndex=0;");
         expect((yield* Effect.flip(check)).message).toContain("KeyboardNavigation");
         yield* fixture(page, "", "", move + select);
         yield* check;
@@ -922,6 +1520,64 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           Effect.catchTag("AuditError", ({ reason }) => Effect.succeed({ reason })),
         );
 
+        const checked = yield* Audit.checkGroup({
+          root: "body",
+          items: "[role=tab]",
+          axis: "row",
+          states: "rest",
+          paint: "pixels",
+        }).pipe(
+          Effect.provide(hosted(page)),
+          Effect.match({
+            onSuccess: () => undefined,
+            onFailure: (failure) =>
+              Predicate.isTagged(failure, "AuditError") ? failure.reason._tag : failure._tag,
+          }),
+        );
+
+        yield* engine === "webkit"
+          ? Effect.void
+          : Effect.gen(function* () {
+              yield* Effect.promise(() =>
+                page.setContent(
+                  html(`<div id="bar" role="tablist" style="display:flex">
+          <span hidden></span><button role="tab" aria-selected="true">One</button><button role="tab" aria-selected="false">Two</button></div>`),
+                ),
+              );
+
+              const issues = yield* Audit.geometry({
+                root: "#bar",
+                items: "button",
+                axis: "row",
+                paint: "pixels",
+                distinct: "aria-selected",
+                indicator: "span",
+                selectionContrast: 1.5,
+              }).pipe(Effect.provide(hosted(page)));
+
+              expect(issues.filter(Predicate.isTagged("StateContrast"))).toHaveLength(1);
+              yield* Effect.promise(() =>
+                page.setContent(
+                  html(
+                    '<button style="forced-color-adjust:none;background:Highlight;color:Highlight"><span style="color:transparent">Missing</span></button>',
+                  ),
+                ),
+              );
+
+              const standalone = yield* Audit.run({ rules: ["State"] }).pipe(
+                Effect.provide(hosted(page)),
+              );
+
+              expect(
+                standalone.some(
+                  (issue) =>
+                    Predicate.isTagged(issue, "State") &&
+                    Predicate.isTagged(issue.reason, "InvisibleLabel"),
+                ),
+              ).toBe(true);
+            });
+
+        expect(checked).toBe(engine === "webkit" ? "ForcedColorsUnemulated" : undefined);
         expect(ran).toEqual(
           engine === "webkit"
             ? {

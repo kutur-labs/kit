@@ -10,9 +10,9 @@ import {
   type StabilityOptions,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
-import { ancestry, located, nextFrame, selectorOf } from "./dom.ts";
+import { ancestry, located, nextFrame, selectorOf, unsupportedPalette } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
-import { disabled, groupChecks } from "./group.ts";
+import { disabled, groupChecks, scrollAxis } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
 import { resize } from "./resize.ts";
 import { hoverContrast } from "./state-paint.ts";
@@ -102,8 +102,24 @@ const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
   if (options.baseline && options.axis !== "row")
     throw new Error("Baseline alignment requires a row");
 
-  if (options.stateContrast && options.paint !== "pixels")
-    throw new Error("stateContrast requires pixels");
+  if (
+    (options.selectionContrast || options.hoverContrast || options.labelContrast) &&
+    options.paint !== "pixels"
+  )
+    throw new Error("Contrast checks require pixels");
+
+  if (options.selectionContrast && !options.distinct)
+    throw new Error("selectionContrast requires distinct");
+
+  if (options.panelText && (!options.panels || options.panelText.length !== items.length))
+    throw new Error("panelText requires panels and one entry per tab");
+
+  if (options.panels && options.distinct !== "aria-selected")
+    throw new Error("panels requires aria-selected");
+};
+
+const validateGroup = (options: GeometryOptions, items: readonly Element[]) => {
+  validate(options, items);
 
   if (options.clearGap && (options.paint !== "pixels" || items.length < 2))
     throw new Error("clearGap requires pixels and two visible items");
@@ -125,7 +141,9 @@ const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
 
 const measure = (options: GeometryOptions, state: State) => {
   const { root, items } = select(options);
-  const tolerance = options.tolerance ?? 0;
+  // DOMRect edges can be rounded independently to single precision. This is
+  // smaller than a layout unit in all three engines. Semantic checks stay exact.
+  const tolerance = options.tolerance ?? 0.001;
   const issues: GeometryFinding[] = [];
   const outer = root.getBoundingClientRect();
   const corners = cornersOf(root, outer.width, outer.height);
@@ -137,7 +155,7 @@ const measure = (options: GeometryOptions, state: State) => {
 
   const exception = options.allowOverlap?.selector;
 
-  validate(options, items);
+  validateGroup(options, items);
 
   const check = (_tag: Issue, at: string, property: string, expected: number, actual: number) => {
     const limit = [
@@ -146,6 +164,8 @@ const measure = (options: GeometryOptions, state: State) => {
       "VisualOrder",
       "FocusObscured",
       "SelectionIntegrity",
+      "Membership",
+      "PanelRelationship",
     ].includes(_tag)
       ? 0
       : tolerance;
@@ -183,12 +203,43 @@ const measure = (options: GeometryOptions, state: State) => {
     }
   };
 
+  const scrolling = scrollAxis(root, options);
+  const bounds = getComputedStyle(root);
+
+  // Measure in the strip's content coordinates. The far edge is rounded by
+  // scrollWidth/Height, while the origin and item positions stay fractional.
+  const insets = (box: DOMRect, node: Element) => {
+    const rtl = bounds.direction === "rtl";
+    const x = scrolling === "x" ? root.scrollLeft : 0;
+    const y = scrolling === "y" ? root.scrollTop : 0;
+    const width = scrolling === "x" ? root.scrollWidth - root.clientWidth : 0;
+    const height = scrolling === "y" ? root.scrollHeight - root.clientHeight : 0;
+    const css = getComputedStyle(node);
+
+    const end = (distance: number, side: "Left" | "Right" | "Bottom") => {
+      const expected =
+        parseFloat(bounds[`border${side}Width`]) +
+        parseFloat(bounds[`padding${side}`]) +
+        parseFloat(css[`margin${side}`]);
+
+      return Math.abs(distance - expected) < 0.5 ? expected : distance;
+    };
+
+    const left = box.left + x - outer.left;
+    const right = outer.right - box.right - x;
+    const bottom = outer.bottom - box.bottom - y;
+
+    return {
+      left: width && rtl ? end(left + width, "Left") : left,
+      right: width && !rtl ? end(right + width, "Right") : right,
+      top: box.top + y - outer.top,
+      bottom: height ? end(bottom + height, "Bottom") : bottom,
+    };
+  };
+
   const nesting = ({ node, box }: Item, index: number, at: string) => {
     const inner = cornersOf(node, box.width, box.height);
-    const left = box.left - outer.left;
-    const right = outer.right - box.right;
-    const top = box.top - outer.top;
-    const bottom = outer.bottom - box.bottom;
+    const { left, right, top, bottom } = insets(box, node);
 
     for (const [corner, start, upper] of edges) {
       const leading = vertical ? upper : start;
@@ -328,10 +379,24 @@ const watch = (
   const kind = state === "hydrate" ? "Hydration" : "StateGeometry";
   const anchors = surrounding(options.preserve);
 
+  const axis = scrollAxis(root, options);
+
+  const coordinates = (node: Element) => {
+    const box = position(node);
+
+    if (!axis || node === root || !root.contains(node)) return box;
+
+    return {
+      ...box,
+      x: box.x + (axis === "x" ? root.scrollLeft : 0),
+      y: box.y + (axis === "y" ? root.scrollTop : 0),
+    };
+  };
+
   const baseline = [...items, ...anchors].map((node) => ({
     node,
     at: located(node),
-    before: position(node),
+    before: coordinates(node),
   }));
 
   const scrollers = options.scroll
@@ -357,7 +422,7 @@ const watch = (
     const old = found.get(key);
     const delta = Math.abs(actual - expected);
 
-    if (delta > (options.tolerance ?? 0) && (!old || delta > Math.abs(old.actual - expected)))
+    if (delta > (options.tolerance ?? 0.001) && (!old || delta > Math.abs(old.actual - expected)))
       found.set(key, { _tag, at, property, expected, actual, state });
   };
 
@@ -391,7 +456,7 @@ const watch = (
 
   const sample = () => {
     for (const [i, { node, at, before }] of baseline.entries()) {
-      const after = position(node);
+      const after = coordinates(node);
 
       const tag =
         i >= items.length ? "SurroundingStability" : state === "rest" ? "Stability" : kind;
@@ -401,8 +466,11 @@ const watch = (
     }
 
     for (const [i, { node, left, top, at }] of scrollers.entries()) {
-      add("ScrollStability", i + "scrollX", at, "scrollLeft", left, node.scrollLeft);
-      add("ScrollStability", i + "scrollY", at, "scrollTop", top, node.scrollTop);
+      if (node !== root || axis !== "x")
+        add("ScrollStability", i + "scrollX", at, "scrollLeft", left, node.scrollLeft);
+
+      if (node !== root || axis !== "y")
+        add("ScrollStability", i + "scrollY", at, "scrollTop", top, node.scrollTop);
     }
 
     if (options.transientOverlap) sampleOverlap();
@@ -510,6 +578,9 @@ const checkOutcome = (command: Measurement, result: ReturnType<typeof measure>) 
 
 const measured = async (command: Measurement, capture: Capture) => {
   const { options, state } = command;
+  const engine = unsupportedPalette();
+
+  if (engine) return encode({ issues: [], targets: [], unsupportedPalette: engine, error: null });
   const result = measure(options, state);
 
   checkOutcome(command, result);
@@ -569,6 +640,7 @@ export const geometryTools = () => {
         const members = items.map((node) => ({
           selector: selectorOf(node),
           disabled: Boolean(node.closest(disabled)),
+          unavailable: Boolean(node.closest(":disabled,[inert]")),
           focused: node === document.activeElement,
           tabIndex:
             node instanceof HTMLElement && !node.closest(":disabled,[inert]") ? node.tabIndex : -1,
@@ -589,7 +661,7 @@ export const geometryTools = () => {
 
       if (command.op === "start") {
         const compare = command.contrast
-          ? await hoverContrast(select(command.options).items, command.contrast, capture)
+          ? await hoverContrast(select(command.options), command.options, command.contrast, capture)
           : undefined;
 
         active.set(command.id, watch(command.options, command.state, compare));

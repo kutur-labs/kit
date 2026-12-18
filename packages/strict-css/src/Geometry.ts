@@ -8,7 +8,7 @@ import { InvalidValue } from "./internal/errors.ts";
 
 type Length = Exclude<Css.In["length"], 0>;
 
-interface Layout {
+export interface Layout {
   readonly axis: "row" | "column";
   readonly gap: `${number}px`;
   readonly corners: "concentric";
@@ -35,14 +35,15 @@ const pixels = (input: string, name: string) => {
 
 /** Use this subset for an audit preset when the radii and insets come from theme tokens. */
 export const contract = <const L extends Layout>(layout: L & Gap<L>) => ({
-  axis: layout.axis,
+  // SAFETY: Return the supplied axis unchanged, preserving its literal type.
+  axis: layout.axis as L["axis"],
   corners: layout.corners,
   sizing: layout.sizing,
   gap: pixels(layout.gap, layout.name ?? "gap"),
   name: layout.name,
 });
 
-interface Group<A extends Length, B extends Length, L extends Layout> {
+export interface Group<A extends Length, B extends Length, L extends Layout> {
   readonly radius: A;
   readonly inset: B;
   readonly gap: L["gap"];

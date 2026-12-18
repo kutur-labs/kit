@@ -760,7 +760,10 @@ export class ContainerCapability extends Data.TaggedError("ContainerCapability")
   }
 > {
   override get message() {
-    return `${this.element} queries ${this.query}, but no drawing of ${this.mark} supports it. Set containerType to ${this.required} on the marked container.`;
+    if (this.required === "generated name")
+      return `${this.element} queries ${this.query}, but containerName overrides the name of ${this.mark}. Remove containerName from the marked container.`;
+
+    return `${this.element} queries ${this.query} when no known drawing of ${this.mark} supports it. Set containerType to ${this.required} wherever the query runs.`;
   }
 }
 

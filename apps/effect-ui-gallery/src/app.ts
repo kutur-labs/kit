@@ -236,7 +236,7 @@ export const App = Html.component({
     return [
       Head.title(`${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/ui`),
       HtmlHead.lang("en"),
-      Style.htmlClass(html, model.theme),
+      Style.htmlClass(html, { ...model.theme, stickyHeader: true }),
       Style.bodyClass(body),
     ];
   },

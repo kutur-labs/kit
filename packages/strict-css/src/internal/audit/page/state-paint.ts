@@ -1,9 +1,11 @@
-import type { GeometryFinding, GeometryOptions } from "../geometry.ts";
+import type { GeometryFinding, GeometryOptions, StabilityOptions } from "../geometry.ts";
 import type { Rgba } from "./dom.ts";
 import type { Capture, Image } from "./pixels.ts";
 
-import { located, ratio } from "./dom.ts";
-import { disabled } from "./group.ts";
+import { luminance } from "../../color.ts";
+import { ancestry, located, ratio, selectorOf } from "./dom.ts";
+import { disabled, inView } from "./group.ts";
+import { textBoxes } from "./paint.ts";
 import { cornersOf, decode, isInsideRounded } from "./pixels.ts";
 
 // Sample the most frequent rendered colour inside each rounded control. A label,
@@ -60,6 +62,84 @@ const contrast = (
     });
 };
 
+// A screen-reader label can have a full text range even when its wrapper
+// clips it to one pixel. Ignore those ranges and decorative copies.
+export const labelBoxes = (item: Element) =>
+  [item, ...item.querySelectorAll("*")].flatMap((node) => {
+    if (
+      node.closest("svg,[aria-hidden=true]") ||
+      !node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    )
+      return [];
+
+    const boxes = textBoxes(node);
+
+    if (
+      !boxes.length ||
+      ancestry(node).some((ancestor) => {
+        const rect = ancestor.getBoundingClientRect();
+
+        return (
+          (rect.width <= 1 || rect.height <= 1) &&
+          (getComputedStyle(ancestor).overflow !== "visible" ||
+            getComputedStyle(ancestor).clipPath !== "none")
+        );
+      })
+    )
+      return [];
+
+    return boxes.map((box) => ({ ...box, node }));
+  });
+
+export const peakContrast = (image: Image, box: ReturnType<typeof textBoxes>[number]) => {
+  let low = 1;
+  let high = 0;
+
+  for (let y = Math.ceil(box.top); y < Math.floor(box.bottom); y++) {
+    for (let x = Math.ceil(box.left); x < Math.floor(box.right); x++) {
+      const pixel = image.at(x, y);
+
+      if (!pixel) continue;
+      const light = luminance(pixel);
+      low = Math.min(light, low);
+      high = Math.max(light, high);
+    }
+  }
+
+  return (high + 0.05) / (low + 0.05);
+};
+
+// This checks for visible ink in an actual text run. The maximum contrast in
+// the run is an upper bound, so an absent label fails even over a backplate.
+const checkInk = (
+  image: Image,
+  item: Element,
+  minimum: number,
+  state: GeometryFinding["state"],
+  issues: GeometryFinding[],
+) => {
+  for (const box of labelBoxes(item)) {
+    const css = getComputedStyle(box.node);
+    const ink = css.getPropertyValue("-webkit-text-fill-color") || css.color;
+
+    const transparent =
+      /^rgba\(.*?, 0\)$/.test(ink) && css.textShadow === "none" && css.backgroundClip !== "text";
+
+    const actual = transparent ? 1 : peakContrast(image, box);
+    const _tag = "LabelContrast";
+
+    if (actual < minimum)
+      issues.push({
+        _tag,
+        at: located(box.node),
+        state,
+        property: "peak text contrast",
+        expected: minimum,
+        actual,
+      });
+  }
+};
+
 export const compareSelection = (
   image: Image,
   items: readonly Element[],
@@ -67,9 +147,17 @@ export const compareSelection = (
   state: GeometryFinding["state"],
   issues: GeometryFinding[],
 ) => {
-  const { distinct, stateContrast } = options;
+  const { distinct, selectionContrast, labelContrast } = options;
 
-  if (!distinct || !stateContrast) return;
+  const minimum =
+    labelContrast ?? (matchMedia("(forced-colors: active)").matches ? 1.1 : undefined);
+
+  if (minimum)
+    items
+      .filter((item) => !item.closest(disabled))
+      .forEach((item) => checkInk(image, item, minimum, state, issues));
+
+  if (!distinct || !selectionContrast) return;
 
   const samples = items.flatMap((node) =>
     node.closest(disabled)
@@ -90,7 +178,7 @@ export const compareSelection = (
       if (!b.selected)
         contrast(
           located(a.node) + " / " + located(b.node),
-          stateContrast,
+          selectionContrast,
           a.color,
           b.color,
           state,
@@ -101,10 +189,20 @@ export const compareSelection = (
 };
 
 export const hoverContrast = async (
-  items: readonly Element[],
-  expected: number,
+  { root, items }: { root: Element; items: readonly Element[] },
+  options: StabilityOptions,
+  { target, minimum }: { target: string; minimum: number },
   capture: Capture,
 ) => {
+  const node = items.find((item) => selectorOf(item) === target);
+
+  if (!node || node.closest(disabled)) throw new Error("Missing hover target " + target);
+
+  // Playwright scrolls on hover. Sample rest after the same scroll, before
+  // the pointer arrives, so clipped neighbours and the page cannot supply it.
+  node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
   const rect = {
     x: 0,
     y: 0,
@@ -112,24 +210,26 @@ export const hoverContrast = async (
     height: document.documentElement.clientHeight,
   };
 
-  const image = await decode(await capture(rect), rect);
+  const sample = async () => {
+    const box = node.getBoundingClientRect();
 
-  const samples = items.flatMap((node) =>
-    node.matches(":hover") || node.closest(disabled) ? [] : [{ node, color: fill(image, node) }],
-  );
+    if (
+      !inView(root, node, options) ||
+      box.left < 0 ||
+      box.top < 0 ||
+      box.right > rect.width ||
+      box.bottom > rect.height
+    )
+      throw new Error("Cannot see the full hover target " + target);
+
+    return fill(await decode(await capture(rect), rect), node);
+  };
+
+  if (node.matches(":hover")) throw new Error("Hover target is not at rest " + target);
+  const rest = await sample();
 
   return async (issues: GeometryFinding[]) => {
-    const hovered = samples.find((sample) => sample.node.matches(":hover"));
-
-    if (!hovered) return;
-    const after = await decode(await capture(rect), rect);
-    contrast(
-      located(hovered.node) + " rest / hover",
-      expected,
-      hovered.color,
-      fill(after, hovered.node),
-      "hover",
-      issues,
-    );
+    if (!node.matches(":hover")) throw new Error("No enabled item changed from rest to hover");
+    contrast(located(node) + " rest / hover", minimum, rest, await sample(), "hover", issues);
   };
 };

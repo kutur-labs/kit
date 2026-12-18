@@ -6,7 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import { preset, toggleGroup, segmentedTabs } from "@kutur-kit/ui/audit";
 import { Effect, Layer, Schema } from "effect";
-import { chromium, type Browser } from "playwright";
+import { chromium, firefox, webkit, type Browser } from "playwright";
 import { afterAll, beforeAll } from "vitest";
 
 import { entries, families, anchorOf } from "../../effect-ui-gallery/src/catalog.ts";
@@ -43,11 +43,12 @@ const open = (
   variation: Audit.Variation,
   path: string,
   scripts: "normal" | "disabled" | "after-paint" = "normal",
+  engine: Browser = browser,
 ) =>
   Effect.gen(function* () {
     const context = yield* Effect.acquireRelease(
       Effect.promise(() =>
-        browser.newContext({ ...variation.context, javaScriptEnabled: scripts !== "disabled" }),
+        engine.newContext({ ...variation.context, javaScriptEnabled: scripts !== "disabled" }),
       ),
       (current) => Effect.promise(() => current.close()),
     );
@@ -149,6 +150,27 @@ describe.each(Audit.variations)("docs in $name", (variation) => {
     }),
   );
 
+  it.effect("shows the skip link at the first tab stop", () =>
+    Effect.gen(function* () {
+      const { page } = yield* open(variation, "/docs");
+
+      const visible = yield* Effect.promise(async () => {
+        await page.keyboard.press("Tab");
+
+        return page.getByRole("link", { name: "Skip to Content" }).evaluate((link) => {
+          const box = link.getBoundingClientRect();
+
+          return (
+            document.activeElement === link &&
+            link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          );
+        });
+      });
+
+      expect(visible).toBe(true);
+    }),
+  );
+
   it.effect("audits the docs index", () =>
     Effect.gen(function* () {
       const { check } = yield* open(variation, "/docs");
@@ -237,6 +259,36 @@ describe.each(Audit.variations.filter(({ name }) => name === "light" || name ===
   },
 );
 
+it.effect("offers the dialog outside its frame and draws a single picker edge", () =>
+  Effect.gen(function* () {
+    const { page } = yield* open(Audit.variation("light"), "/docs/effect-ui/components/overlays");
+    const example = page.frameLocator('iframe[title="Dialog examples"]');
+    yield* Effect.promise(async () => {
+      await example.getByRole("button", { name: "Delete project…" }).click();
+      await example.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      const picker = example.locator("#example");
+      expect(
+        await picker.evaluate((node) => [
+          getComputedStyle(node).borderTopWidth,
+          getComputedStyle(node).boxShadow,
+        ]),
+      ).toEqual(["1px", "none"]);
+      const link = page.getByRole("link", { name: "Open Dialog in a full page", exact: true });
+      expect(await link.getAttribute("href", { timeout: 2000 })).toBe("/examples/?page=dialog");
+      await link.click();
+      await page.getByRole("button", { name: "Delete project…" }).click();
+      const modal = page.getByRole("dialog");
+      await modal.getByRole("button", { name: "Cancel" }).waitFor();
+      expect(
+        await modal.evaluate(
+          (node) =>
+            node.scrollHeight <= node.clientHeight && node.ownerDocument.defaultView === window.top,
+        ),
+      ).toBe(true);
+    });
+  }),
+);
+
 it.effect("separates the hovered and selected segments in the ToggleGroup example", () =>
   Effect.gen(function* () {
     const { page, host } = yield* open(Audit.variation("dark"), "/examples/?page=toggle-group");
@@ -248,6 +300,7 @@ it.effect("separates the hovered and selected segments in the ToggleGroup exampl
       ...toggleGroup,
       root: "#demo [role=group]",
       inset: 4,
+      selectionContrast: 1.1,
       preserve: ["#example", "#demo"],
       baseline: true,
       sequence: [
@@ -267,6 +320,8 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
     yield* Effect.promise(() => page.locator("#demo [role=tablist]").waitFor());
     yield* Audit.checkGroup({
       ...segmentedTabs,
+      count: 4,
+      panelText: ["128 deployments", "41,200 visitors", "No errors", ""],
       root: "#demo [role=tablist]",
       preserve: ["#example", "#demo"],
       baseline: true,
@@ -275,16 +330,217 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
   }),
 );
 
-it.effect("checks the selected tab when forced colors replace the sliding marker", () =>
+for (const scheme of ["forced-colors-light", "forced-colors-dark"] as const) {
+  for (const [slug, contract] of [
+    ["tabs", segmentedTabs],
+    ["toggle-group", toggleGroup],
+  ] as const) {
+    it.effect(`checks visible ${slug} labels under ${scheme}`, () =>
+      Effect.gen(function* () {
+        const { page, host } = yield* open(Audit.variation(scheme), "/examples/?page=" + slug);
+        const root = slug === "tabs" ? "#demo [role=tablist]" : "#demo [role=group]";
+        yield* Effect.promise(() => page.locator(root).waitFor());
+
+        const check = Audit.checkGroup({
+          ...contract,
+          root,
+          states: "rest",
+          labelContrast: 4.5,
+          report: false,
+        }).pipe(Effect.provide(host));
+
+        yield* check;
+        const state = Audit.run({ root, rules: ["State"] }).pipe(Effect.provide(host));
+        expect(yield* state).toEqual([]);
+        expect(
+          yield* Effect.promise(() =>
+            page
+              .locator(root + " :is([aria-selected=true],[aria-pressed=true])")
+              .first()
+              .evaluate((control) => {
+                const child = document.createElement("input");
+                control.append(child);
+
+                const paint = [
+                  getComputedStyle(control).boxShadow,
+                  getComputedStyle(child).forcedColorAdjust,
+                ];
+
+                child.remove();
+
+                return paint;
+              }),
+          ),
+        ).toEqual(["none", "auto"]);
+        yield* Effect.promise(() =>
+          page
+            .locator(root + " :is([aria-selected=true],[aria-pressed=true])")
+            .first()
+            .evaluate((control) => {
+              const label = document.createElement("span");
+              label.style.display = "flex";
+              label.append(...control.childNodes);
+              control.append(label);
+            }),
+        );
+        yield* check;
+        yield* Effect.promise(() =>
+          page.addStyleTag({
+            content:
+              "#demo button[aria-selected=true], #demo button[aria-pressed=true]{color:Highlight!important;background:Highlight!important;forced-color-adjust:none!important}",
+          }),
+        );
+        expect((yield* Effect.flip(check)).message).toContain("LabelContrast");
+        yield* Effect.promise(() =>
+          page.addStyleTag({
+            content:
+              "#demo button[aria-selected=true], #demo button[aria-pressed=true]{color:HighlightText!important;forced-color-adjust:auto!important}",
+          }),
+        );
+        expect(yield* state).toContainEqual(
+          expect.objectContaining({ reason: Audit.StateReason.cases.InvisibleLabel.make({}) }),
+        );
+      }),
+    );
+  }
+}
+
+for (const engine of [chromium, firefox, webkit]) {
+  it.effect(`keeps long and disabled tabs visible at 320px in ${engine.name()}`, () =>
+    Effect.gen(function* () {
+      const instance = yield* Effect.acquireRelease(
+        Effect.promise(() => engine.launch()),
+        (current) => Effect.promise(() => current.close()),
+      );
+
+      const { page, host } = yield* open(
+        Audit.variation("narrow"),
+        "/examples/?page=tabs",
+        "normal",
+        instance,
+      );
+
+      const root = "#demo [role=tablist]";
+      const tabs = page.locator(root).getByRole("tab");
+      yield* Effect.promise(async () => {
+        await tabs.first().waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => {
+          document.documentElement.dir = "rtl";
+        });
+        await page.waitForFunction(
+          () => {
+            const tab = document.querySelector("#demo [role=tab][aria-selected=true]");
+            const marker = document.querySelector("#demo [role=tablist] > span");
+
+            return (
+              tab &&
+              marker &&
+              Math.abs(tab.getBoundingClientRect().left - marker.getBoundingClientRect().left) <
+                0.01
+            );
+          },
+          undefined,
+          { timeout: 2000 },
+        );
+        await page.evaluate(() => {
+          document.documentElement.dir = "ltr";
+        });
+        await tabs.evaluateAll((nodes) => {
+          nodes.forEach((node, index) => {
+            node.textContent =
+              ["Einstellungen", "Auswertungen", "Protokolle", "Abrechnung"][index] ?? "";
+          });
+          window.dispatchEvent(new Event("resize"));
+        });
+        await tabs.first().focus();
+
+        for (const label of ["Auswertungen", "Protokolle", "Abrechnung", "Einstellungen"]) {
+          await page.keyboard.press("ArrowRight");
+          await page.waitForFunction(
+            (expected) => {
+              const item = document.activeElement;
+              const list = item?.closest("[role=tablist]");
+
+              if (!item || !list || item.textContent !== expected) return false;
+              const box = item.getBoundingClientRect();
+              const parent = list.getBoundingClientRect();
+              const start = list.scrollLeft > 0 ? 24 : 0;
+              const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1 ? 24 : 0;
+
+              return (
+                box.left >= parent.left + start &&
+                box.right <= parent.right - end &&
+                getComputedStyle(item).opacity === "1"
+              );
+            },
+            label,
+            { timeout: 2500 },
+          );
+        }
+      });
+      yield* Audit.checkGroup({ ...segmentedTabs, root, count: 4, states: "rest" }).pipe(
+        Effect.provide(host),
+      );
+      yield* Effect.promise(async () => {
+        const list = page.locator(root);
+        await tabs.first().focus();
+        await list.evaluate((node) => node.scrollTo({ left: 0, behavior: "instant" }));
+        await list.hover();
+        await page.mouse.wheel(80, 0);
+        await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(40);
+        expect(await tabs.first().evaluate((tab) => tab === document.activeElement)).toBe(true);
+      });
+    }),
+  );
+}
+
+it.effect("operates the segmented tabs by touch at 320px", () =>
   Effect.gen(function* () {
+    const touch = Audit.variation("touch");
+
     const { page, host } = yield* open(
-      Audit.variation("forced-colors-light"),
+      { ...touch, context: { ...touch.context, viewport: { width: 320, height: 720 } } },
       "/examples/?page=tabs",
     );
 
     const root = "#demo [role=tablist]";
     yield* Effect.promise(() => page.locator(root).waitFor());
-    yield* Audit.checkGroup({ ...segmentedTabs, root, states: "rest" }).pipe(Effect.provide(host));
+
+    const report = yield* Audit.auditGroup({
+      ...segmentedTabs,
+      root,
+      pointer: "touch",
+      count: 4,
+      panelText: ["128 deployments", "41,200 visitors", "No errors", ""],
+    }).pipe(Effect.provide(host));
+
+    expect(
+      report.observations.filter((event) => event.input === "tap" && event.status === "checked")
+        .length,
+    ).toBeGreaterThanOrEqual(3);
+  }),
+);
+
+it.effect("operates each toggle by touch and reports each observed tap", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("touch"), "/examples/?page=toggle-group");
+    const root = "#demo [role=group]";
+    yield* Effect.promise(() => page.locator(root).waitFor());
+
+    const report = yield* Audit.auditGroup({
+      ...toggleGroup,
+      root,
+      count: 3,
+      pointer: "touch",
+    }).pipe(Effect.provide(host));
+
+    expect(
+      report.observations
+        .filter((event) => event.input === "tap" && event.status === "checked")
+        .map((event) => event.target)
+        .sort(),
+    ).toEqual(report.members.flatMap((member) => [member, member]).sort());
   }),
 );
 
@@ -375,6 +631,13 @@ it.effect("checks ToggleGroup geometry with combined content and device settings
           }, scenario);
           await page.evaluate(() => document.fonts.ready);
         });
+        const text = scenario.content;
+        yield* Audit.verifyScenario(scenario, {
+          root,
+          items: toggleGroup.items,
+          baseFontSize: 14,
+          labels: text === "default" ? ["Left", "Centre", "Right"] : [text, text, text],
+        }).pipe(Effect.provide(host));
         yield* Audit.checkGroup({
           ...toggleGroup,
           root,
@@ -389,6 +652,8 @@ it.effect("checks ToggleGroup geometry with combined content and device settings
               .evaluate((node) =>
                 [...node.querySelectorAll("button")].every(
                   (button) =>
+                    parseFloat(getComputedStyle(button).paddingInlineStart) >= 4 &&
+                    parseFloat(getComputedStyle(button).paddingBlockStart) >= 2 &&
                     button.scrollWidth <= button.clientWidth &&
                     button.scrollHeight <= button.clientHeight,
                 ),

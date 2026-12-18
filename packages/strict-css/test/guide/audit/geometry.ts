@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import * as Geometry from "@kutur-kit/strict-css/Geometry";
-import { Effect, type Scope } from "effect";
+import { Effect, Match, type Scope } from "effect";
 
 const alignment = Geometry.group({
   name: "Alignment",
@@ -17,7 +17,8 @@ const alignment = Geometry.group({
 const toolbar = {
   ...alignment.audit,
   root: "#bar",
-  items: "button",
+  items: ":scope > button",
+  count: 2,
   distinct: "aria-pressed",
 } as const satisfies Audit.GroupOptions;
 
@@ -48,6 +49,7 @@ export const checkTabs = (page: Page) =>
     const tabs = Audit.tabs({
       root: "#settings-tabs",
       activation: "manual",
+      panelText: ["Profile settings", "Security settings"],
       preserve: ["#page-title"],
       baseline: true,
     });
@@ -78,6 +80,22 @@ export const checkVariations = (
     check: (scenario) =>
       Effect.gen(function* () {
         const page = yield* open(scenario);
-        yield* Audit.checkGroup(toolbar).pipe(Effect.provide(Audit.layerPlaywright(page)));
+        const text = scenario.content;
+
+        const labels = Match.value(text).pipe(
+          Match.when("default", () => ["Left", "Right"] as const),
+          Match.when("long", () => ["Align left", "Align right"] as const),
+          Match.orElse(() => ["", ""] as const),
+        );
+
+        yield* Audit.verifyScenario(scenario, {
+          root: toolbar.root,
+          items: toolbar.items,
+          baseFontSize: 16,
+          labels,
+        }).pipe(
+          Effect.andThen(Audit.checkGroup(toolbar)),
+          Effect.provide(Audit.layerPlaywright(page)),
+        );
       }),
   });

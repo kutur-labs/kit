@@ -137,7 +137,11 @@ const sizeOf = (where: string, given: Loose): Loose => {
     Predicate.isString(given) &&
     ((literal.test(given) && Number.parseFloat(given) > 0) || keywords.includes(given))
   ) {
-    return compose("length", [given], { zoom: ["scaled"], sized: true });
+    return compose("length", [given], {
+      zoom: ["scaled"],
+      sized: true,
+      percent: given.endsWith("%"),
+    });
   }
 
   // SAFETY: what is no string is asked whether it is a value `Css.fluid` made.
@@ -147,6 +151,7 @@ const sizeOf = (where: string, given: Loose): Loose => {
   if (isComposed(made) && kindOf(made) === "length" && made.reads.length === 0 && !unzoomed(made)) {
     return compose("length", made.tree, {
       math: made.math,
+      percent: made.percent,
       reads: made.reads,
       held: made.held,
       zoom: made.zoom,

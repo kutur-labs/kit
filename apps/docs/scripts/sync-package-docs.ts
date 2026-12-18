@@ -54,7 +54,7 @@ for (const { name, title, description } of pages) {
   // Keep the published section links stable when the package splits its reference out.
   const readme =
     name === "strict-css"
-      ? intro.replace("./reference.md", "#modules") +
+      ? intro.replaceAll("./reference.md#", "#").replaceAll("./reference.md", "#modules") +
         "\n" +
         (await readFile(new URL("packages/strict-css/reference.md", root), "utf8")).replace(
           /^# [^\n]+\n/,

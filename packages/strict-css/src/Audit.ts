@@ -53,7 +53,12 @@ import {
   ResponseJson,
   StatementsRead,
 } from "./internal/audit/protocol.ts";
-import { boundaries } from "./internal/audit/scenarios.ts";
+import {
+  boundaries,
+  readScenario,
+  type Scenario,
+  type ScenarioFixture,
+} from "./internal/audit/scenarios.ts";
 
 /**
  * The finding classes, one per rule, and their union `Finding`: a tagged union of Schema, so
@@ -806,7 +811,12 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
 export type { GeometryFinding, StabilityOptions } from "./internal/audit/geometry.ts";
 
 type PaintOptions = (
-  | { readonly clearGap?: false | undefined; readonly stateContrast?: undefined }
+  | {
+      readonly clearGap?: false | undefined;
+      readonly hoverContrast?: undefined;
+      readonly selectionContrast?: undefined;
+      readonly labelContrast?: undefined;
+    }
   | { readonly paint: "pixels" }
 ) &
   (
@@ -838,8 +848,20 @@ const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
     Effect.mapError((error) => invalidGeometry(error.message)),
   );
 
-  const answer = yield* host.run(geometryPrefix + input);
+  // Playwright cannot abort an evaluation. Wait for its finally blocks before
+  // releasing the host or restoring a fixture on interruption.
+  const answer = yield* Effect.uninterruptible(host.run(geometryPrefix + input));
   const reply = yield* Schema.decodeEffect(Reply)(answer).pipe(Effect.mapError(undecoded));
+
+  yield* reply.unsupportedPalette
+    ? Effect.fail(
+        new AuditError({
+          reason: AuditErrorReason.cases.ForcedColorsUnemulated.make({
+            engine: reply.unsupportedPalette,
+          }),
+        }),
+      )
+    : Effect.void;
 
   return yield* reply.error === null
     ? Effect.succeed(reply)
@@ -896,6 +918,9 @@ export class GeometryFailed extends Schema.TaggedError<
               "StateContrast",
               "SelectionIntegrity",
               "IndicatorVisibility",
+              "PanelRelationship",
+              "LabelContrast",
+              "Membership",
               "FocusObscured",
             ].includes(issue._tag) ||
             issue.property === "item count" ||
@@ -926,7 +951,7 @@ const record = <A, E, R>(
   options: StabilityOptions,
   state: State,
   during: Effect.Effect<A, E, R>,
-  contrast?: number,
+  contrast?: { readonly target: string; readonly minimum: number },
 ): Effect.Effect<typeof Reply.Type, AuditError | E, Host | R> =>
   Effect.suspend(() => {
     const id = String(++recording);
@@ -954,20 +979,27 @@ export const checkStability = <A, E, R>(
 export interface InteractionPage {
   readonly locator: (selector: string) => {
     readonly click?: () => Promise<void>;
+    readonly tap?: () => Promise<void>;
     readonly press?: (key: string) => Promise<void>;
     readonly hover: () => Promise<void>;
     readonly focus: () => Promise<void>;
     readonly blur: () => Promise<void>;
     readonly evaluate: <A>(fn: (node: Element) => A | Promise<A>) => Promise<A>;
   };
+  readonly touchscreen?: { readonly tap: (x: number, y: number) => Promise<void> } | undefined;
   readonly mouse: {
+    readonly click?: (x: number, y: number) => Promise<void>;
     readonly down: () => Promise<void>;
     readonly up: () => Promise<void>;
     readonly move: (x: number, y: number) => Promise<void>;
   };
 }
 
-const hasFocus = (node: Element) => node.matches(":focus");
+const focusVisible = (node: Element) => {
+  if (node instanceof HTMLElement || node instanceof SVGElement) node.focus({ focusVisible: true });
+};
+
+const hasFocus = (node: Element) => node.matches(":focus-visible");
 
 const hovered = (node: Element) => node.matches(":hover");
 
@@ -985,6 +1017,7 @@ const transitions = async (node: Element) => {
 };
 
 const watchOptions = ({
+  scrollAxis,
   root,
   items,
   tolerance,
@@ -995,6 +1028,7 @@ const watchOptions = ({
   transientOverlap,
   allowOverlap,
 }: StabilityOptions): StabilityOptions => ({
+  scrollAxis,
   root,
   items,
   tolerance,
@@ -1024,13 +1058,31 @@ const motion = async (node: Element) => {
 const settleGroup = (page: InteractionPage, options: GeometryOptions) =>
   page.locator(options.root).evaluate(options.transientOverlap ? motion : transitions);
 
+const leaveGroup = (page: InteractionPage) =>
+  Effect.tryPromise({ try: () => page.mouse.move(-1, -1), catch: hostFailed("playwright") });
+
+const restBeforeHover = (page: InteractionPage, options: GeometryOptions) =>
+  options.hoverContrast
+    ? leaveGroup(page).pipe(
+        Effect.andThen(
+          Effect.tryPromise({
+            try: () => settleGroup(page, options),
+            catch: hostFailed("playwright"),
+          }),
+        ),
+        Effect.uninterruptible,
+      )
+    : Effect.void;
+
 /** Drives real pointer and focus states on an isolated Playwright test page. */
 const visitStates = (
   page: InteractionPage,
   options: GeometryOptions,
   onReport: (png: string) => void,
+  log?: Observation[],
 ): Effect.Effect<Findings, AuditError, Host> =>
   Effect.gen(function* () {
+    yield* restBeforeHover(page, options);
     const first = yield* requestGeometry({ op: "measure", state: "rest", options });
     const findings = [...first.issues];
 
@@ -1044,21 +1096,44 @@ const visitStates = (
       : Effect.fail(invalidGeometry("No enabled interaction targets"));
 
     const drive = (action: () => Promise<void>) =>
-      Effect.tryPromise({ try: action, catch: hostFailed("playwright") });
+      Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(
+        Effect.uninterruptible,
+      );
 
     for (const target of first.targets) {
       const item = page.locator(target);
 
-      const reset = drive(async () => {
-        await page.mouse.move(-1, -1);
-        await item.blur();
-        await item.evaluate(transitions);
-      });
+      const reset = (pressed: boolean) =>
+        drive(async () => {
+          if (pressed) {
+            // Firefox retains :active when the button is released outside the viewport.
+            // Move inside the document, off the item, to avoid activating it on release.
+            try {
+              const point = await item.evaluate((node) => {
+                const box = node.getBoundingClientRect();
+
+                return {
+                  x: box.left > 0 ? 0 : innerWidth - 1,
+                  y: box.top > 0 ? 0 : innerHeight - 1,
+                };
+              });
+
+              await page.mouse.move(point.x, point.y);
+            } finally {
+              await page.mouse.up();
+            }
+          }
+
+          await page.mouse.move(-1, -1);
+          await item.blur();
+          await settleGroup(page, options);
+        });
 
       for (const state of ["hover", "focus", "press"] as const) {
         const action = drive(async () => {
-          if (state === "focus") await item.focus();
-          else {
+          if (state === "focus") {
+            await item.evaluate(focusVisible);
+          } else {
             await item.hover();
 
             if (state === "press") await page.mouse.down();
@@ -1083,18 +1158,18 @@ const visitStates = (
           ),
         );
 
-        const cleanup =
-          state === "press"
-            ? reset.pipe(Effect.ensuring(drive(() => page.mouse.up()).pipe(Effect.ignore)))
-            : reset;
+        const cleanup = reset(state === "press");
 
         const changes = yield* record(
           watchOptions(options),
           state,
           action.pipe(Effect.andThen(measure)),
-          state === "hover" ? options.stateContrast : undefined,
-        ).pipe(Effect.ensuring(cleanup.pipe(Effect.ignore)));
+          state === "hover" && options.hoverContrast
+            ? { target, minimum: options.hoverContrast }
+            : undefined,
+        ).pipe(Effect.onExit(() => cleanup));
 
+        log?.push({ target, input: state, status: "checked" });
         findings.push(...changes.issues);
 
         if (changes.screenshot) onReport(changes.screenshot);
@@ -1169,7 +1244,7 @@ export const checkWidths = <A, E, R>(
       Effect.tryPromise({
         try: () => viewport.resize({ ...viewport.size, width }),
         catch: hostFailed("playwright"),
-      });
+      }).pipe(Effect.uninterruptible);
 
     yield* Effect.forEach(
       widths,
@@ -1243,7 +1318,12 @@ type ComponentOptions = Omit<
   readonly items?: string;
 } & (
     | { readonly paint: "pixels" }
-    | { readonly clearGap?: false; readonly stateContrast?: undefined }
+    | {
+        readonly clearGap?: false;
+        readonly hoverContrast?: undefined;
+        readonly selectionContrast?: undefined;
+        readonly labelContrast?: undefined;
+      }
   );
 
 export type TabsOptions = ComponentOptions & {
@@ -1272,6 +1352,7 @@ export const tabs = ({
   axis: orientation === "horizontal" ? "row" : "column",
   distinct: "aria-selected",
   selection: "single",
+  panels: options.panels ?? true,
   clickOutcome: "select",
   keyboard: activation,
 });
@@ -1279,7 +1360,7 @@ export const tabs = ({
 /** A group of toggle buttons with roving focus. Optional selection allows zero or one. */
 export const toggleGroup = ({
   orientation = "horizontal",
-  items = "button[aria-pressed]",
+  items = ":scope > button",
   ...options
 }: ToggleGroupOptions): GroupOptions => ({
   states: "all",
@@ -1301,22 +1382,41 @@ const driver = Effect.gen(function* () {
   const page = yield* browserPage;
 
   return yield* page.locator && page.mouse
-    ? Effect.succeed({ locator: page.locator.bind(page), mouse: page.mouse })
+    ? Effect.succeed({
+        locator: page.locator.bind(page),
+        mouse: page.mouse,
+        touchscreen: page.touchscreen,
+      })
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
 });
 
 type ClickOutcome = GroupOptions["clickOutcome"];
 
+const selectedOutcome = (attribute: GeometryOptions["distinct"]) => {
+  switch (attribute) {
+    case "aria-checked":
+      return { "aria-checked": true };
+    case "aria-expanded":
+      return { "aria-expanded": true };
+    case "aria-pressed":
+      return { "aria-pressed": true };
+    case undefined:
+    case "aria-selected":
+      return { "aria-selected": true };
+  }
+};
+
 const expectedAfter = (
   item: ReturnType<InteractionPage["locator"]>,
   step: Step,
   mode: ClickOutcome,
+  attribute: GeometryOptions["distinct"],
 ) => {
   if (step.click === undefined || step.expect || !mode) return Effect.succeed(step.expect);
 
   if (mode === "press") return Effect.succeed({ "aria-pressed": true });
 
-  if (mode === "select") return Effect.succeed({ "aria-selected": true });
+  if (mode === "select") return Effect.succeed(selectedOutcome(attribute));
 
   return Effect.tryPromise({
     try: async () => {
@@ -1340,6 +1440,23 @@ const readMembers = (
       keys ? Effect.succeed(keys) : Effect.fail(invalidGeometry("Missing group state")),
     ),
   );
+
+const stableMembers = (before: Keys, after: Keys) => {
+  const changed = before.members.find((member, index) => {
+    const current = after.members[index];
+
+    return member.selector !== current?.selector || member.disabled !== current.disabled;
+  });
+
+  return changed || before.members.length !== after.members.length
+    ? Effect.fail(
+        invalidGeometry(
+          "Group membership, order or disabled state changed during the audit at " +
+            (changed?.selector ?? "a new member"),
+        ),
+      )
+    : Effect.void;
+};
 
 const changedPeers = (before: Keys, after: Keys, target: string | undefined) => {
   const _tag = "SelectionIntegrity";
@@ -1368,6 +1485,7 @@ const sequenceStep = (
   step: Step,
   options: GeometryOptions,
   mode: ClickOutcome,
+  touch: boolean,
 ) =>
   Effect.gen(function* () {
     const selector = step.click ?? step.hover;
@@ -1375,7 +1493,8 @@ const sequenceStep = (
     const scope = { root: options.root, items: options.items, exclude: options.exclude };
     const { targets } = yield* requestGeometry({ op: "target", options: scope, selector });
     const item = page.locator("css=" + targets[0]);
-    const expected = yield* expectedAfter(item, step, mode);
+    const expected = yield* expectedAfter(item, step, mode, options.distinct);
+    yield* state === "hover" ? restBeforeHover(page, options) : Effect.void;
 
     const peers =
       state === "click" && options.selection === "multiple" && options.distinct
@@ -1386,21 +1505,28 @@ const sequenceStep = (
 
     const action = Effect.tryPromise({
       try: async () => {
-        if (state === "click") {
+        if (touch) {
+          if (!item.tap) throw new Error("The locator cannot tap " + selector);
+          await item.tap();
+        } else if (state === "click") {
           if (!item.click) throw new Error("The locator cannot click " + selector);
           await item.click();
         } else await item.hover();
 
         await settleGroup(page, options);
+
+        if (touch && options.paint === "pixels") await item.evaluate(settleTap);
       },
       catch: hostFailed("playwright"),
-    });
+    }).pipe(Effect.uninterruptible);
 
     const changes = yield* record(
       watchOptions(options),
       state,
       action,
-      state === "hover" ? options.stateContrast : undefined,
+      state === "hover" && options.hoverContrast
+        ? { target: targets[0] ?? selector, minimum: options.hoverContrast }
+        : undefined,
     );
 
     const reply = yield* requestGeometry({
@@ -1425,13 +1551,34 @@ const sequenceStep = (
       : Effect.void;
   });
 
-const runSequence = (steps: readonly Step[], options: GeometryOptions, mode: ClickOutcome) =>
+const runSequence = (
+  steps: readonly Step[],
+  options: GeometryOptions,
+  mode: ClickOutcome,
+  log: Observation[],
+  touch: boolean,
+) =>
   Effect.gen(function* () {
     const page = yield* driver;
 
-    yield* Effect.forEach(steps, (step) => sequenceStep(page, step, options, mode), {
-      discard: true,
-    }).pipe(Effect.ensuring(Effect.tryPromise(() => page.mouse.move(-1, -1)).pipe(Effect.ignore)));
+    yield* Effect.forEach(
+      steps,
+      (step) =>
+        sequenceStep(page, step, options, mode, touch).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              log.push({
+                target: step.click ?? step.hover,
+                input: touch ? "tap" : step.click ? "click" : "hover",
+                status: "checked",
+              });
+            }),
+          ),
+        ),
+      {
+        discard: true,
+      },
+    ).pipe(Effect.onExit(() => leaveGroup(page)));
   });
 
 type Keys = NonNullable<(typeof Reply.Type)["keys"]>;
@@ -1519,7 +1666,11 @@ const keyRoute = (
     return keyboardFailure(options.root, "tab stops", 1, stops.length);
 
   if (entry.tabIndex !== 0) return keyboardFailure(entry.selector, "tabindex", 0, entry.tabIndex);
-  const members = first.members.filter((item) => !item.disabled || disabledFocus === "include");
+
+  const members = first.members.filter(
+    (item) => !item.disabled || (disabledFocus === "include" && !item.unavailable),
+  );
+
   const start = members.indexOf(entry);
 
   if (start < 0) return keyboardFailure(entry.selector, "enabled entry", 1, 0);
@@ -1531,13 +1682,14 @@ const keyRoute = (
     forward,
     backward,
     route: [...members.slice(start + 1), ...members.slice(0, start + 1)],
-  });
+  } as const);
 };
 
 const checkKeyboard = (
   options: GeometryOptions,
   mode: NonNullable<GroupOptions["keyboard"]>,
   disabledFocus: GroupOptions["disabledFocus"],
+  log: Observation[],
 ) =>
   Effect.gen(function* () {
     const page = yield* driver;
@@ -1552,12 +1704,12 @@ const checkKeyboard = (
     const first = yield* read;
     const { entry, route, forward, backward } = yield* keyRoute(first, options, disabledFocus);
 
-    if (route.length < 2) return;
-
     const drive = (action: () => Promise<void>) =>
-      Effect.tryPromise({ try: action, catch: hostFailed("playwright") });
+      Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(
+        Effect.uninterruptible,
+      );
 
-    const step = (current: Member, target: Member, key: string, activate: boolean) =>
+    const step = (current: Member, target: Member, key: GroupKey, activate: boolean) =>
       Effect.gen(function* () {
         const before = yield* read;
         const item = page.locator("css=" + current.selector);
@@ -1571,7 +1723,16 @@ const checkKeyboard = (
         const changes = yield* record(scope, "keyboard", action);
         yield* assertGeometry(changes);
         const after = yield* read;
+        yield* stableMembers(first, after);
         yield* keyFocus(before, after, target, key);
+
+        const redundant =
+          activate &&
+          !target.disabled &&
+          (mode !== "toggle" || options.selection === "single") &&
+          before.members.some((item) => item.selector === target.selector && item.selected);
+
+        observeActivation(log, target.selector, key, redundant);
         yield* keySelection(
           before,
           after,
@@ -1586,29 +1747,241 @@ const checkKeyboard = (
         );
       });
 
-    yield* drive(() => page.locator("css=" + entry.selector).focus());
+    yield* drive(async () => {
+      await page.locator("css=" + entry.selector).evaluate(focusVisible);
+    });
     let current = entry;
-    let activated = false;
 
-    for (const target of route) {
-      yield* step(current, target, forward, mode === "automatic");
-      const activate: boolean = mode !== "automatic" && !activated && !target.disabled;
-      yield* activate
-        ? step(target, target, mode === "manual" ? "Enter" : "Space", true)
-        : Effect.void;
-      activated ||= activate;
-      current = target;
+    // A second lap starts each manual activation from a different selected tab.
+    const keys = ({ manual: ["Enter", "Space"], toggle: ["Space"], automatic: [""] } as const)[
+      mode
+    ];
+
+    const activations = (target: Member, key: "Enter" | "Space" | ""): readonly GroupKey[] => {
+      if (!key) return [];
+
+      return mode === "toggle" && options.selection !== "single" && !target.disabled
+        ? [key, key]
+        : [key];
+    };
+
+    for (const key of keys) {
+      for (const target of route) {
+        yield* route.length > 1
+          ? step(current, target, forward, mode === "automatic")
+          : Effect.void;
+
+        yield* Effect.forEach(
+          activations(target, key),
+          (input) => step(target, target, input, true),
+          { discard: true },
+        );
+        current = target;
+      }
     }
 
     const last = route.at(-2);
+
     yield* last ? step(current, last, backward, mode === "automatic") : Effect.void;
+    yield* options.panels ? checkExit(page, options.root, last ?? current, log) : Effect.void;
   });
 
-/** Check a row or column. Explicit sequences preserve selection and hover between steps. */
-export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupOptions) {
+const checkExit = (page: InteractionPage, root: string, current: Member, log: Observation[]) =>
+  Effect.gen(function* () {
+    const trapped = yield* Effect.tryPromise({
+      try: async () => {
+        const item = page.locator("css=" + current.selector);
+
+        if (!item.press) throw new Error("Keyboard checks require Playwright locator.press");
+        await item.press("Tab");
+
+        return page.locator(root).evaluate((node) => node.contains(document.activeElement));
+      },
+      catch: hostFailed("playwright"),
+    }).pipe(Effect.uninterruptible);
+
+    yield* trapped ? keyboardFailure(root, "Tab leaves the tablist", 1, 0) : Effect.void;
+    log.push({ target: root, input: "Tab", status: "checked" });
+  });
+
+type GroupKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Enter" | "Space" | "Tab";
+
+export type Observation = {
+  readonly target: string;
+  readonly input: GroupKey | "keyboard" | "rest" | "focus" | "hover" | "press" | "click" | "tap";
+} & (
+  | { readonly status: "checked"; readonly reason?: never }
+  | { readonly status: "skipped"; readonly reason: string }
+);
+
+export interface GroupCoverage {
+  readonly root: string;
+  readonly members: readonly string[];
+  readonly observations: readonly Observation[];
+}
+
+// Chromium's native tap highlight lasts about 200ms and isn't in getAnimations().
+// Let it fade before isolating neighbouring paint.
+const settleTap = () =>
+  new Promise<void>((resolve) => {
+    const end = performance.now() + 250;
+
+    const frame = () => {
+      if (performance.now() >= end) resolve();
+      else requestAnimationFrame(frame);
+    };
+
+    requestAnimationFrame(frame);
+  });
+
+const observeActivation = (
+  log: Observation[],
+  target: string,
+  input: Observation["input"],
+  redundant: boolean,
+) => {
+  log.push(
+    redundant
+      ? {
+          target,
+          input,
+          status: "skipped",
+          reason: "Already selected. Activation cannot be distinguished from a no-op.",
+        }
+      : { target, input, status: "checked" },
+  );
+};
+
+const pressDisabled = async (page: InteractionPage, target: string, touch: boolean) => {
+  const point = await page.locator("css=" + target).evaluate((node) => {
+    node.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    const box = node.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+
+    return node.contains(document.elementFromPoint(x, y)) ? { x, y } : undefined;
+  });
+
+  if (!point) return false;
+
+  if (touch && page.touchscreen) await page.touchscreen.tap(point.x, point.y);
+  else if (!touch && page.mouse.click) await page.mouse.click(point.x, point.y);
+  else throw new Error("Missing Playwright input for disabled item");
+
+  return true;
+};
+
+const checkPointer = (
+  page: InteractionPage,
+  options: GeometryOptions,
+  mode: NonNullable<ClickOutcome>,
+  touch: boolean,
+  log: Observation[],
+) =>
+  Effect.gen(function* () {
+    const read = readMembers(
+      watchOptions(options),
+      options.distinct ?? (mode === "select" ? "aria-selected" : "aria-pressed"),
+    );
+
+    const first = yield* read;
+    const input = touch ? "tap" : "click";
+    const members = [...first.members].sort((a, b) => Number(a.selected) - Number(b.selected));
+
+    const steps = members.flatMap((member) =>
+      mode === "toggle" && !member.disabled ? [member, member] : [member],
+    );
+
+    for (const member of steps) {
+      const target = member.selector;
+      const item = page.locator("css=" + target);
+      const before = yield* read;
+      const selected = before.members.find((peer) => peer.selector === target)?.selected;
+
+      const expect =
+        mode === "select"
+          ? selectedOutcome(options.distinct)
+          : { "aria-pressed": mode === "press" || !selected };
+
+      const action = Effect.tryPromise({
+        try: async () => {
+          if (member.disabled) {
+            const sent = await pressDisabled(page, target, touch);
+
+            if (!sent) {
+              log.push({
+                target,
+                input,
+                status: "skipped",
+                reason: "disabled item receives no pointer events",
+              });
+
+              return;
+            }
+          } else if (touch && item.tap) await item.tap();
+          else if (!touch && item.click) await item.click();
+          else throw new Error("Missing Playwright locator." + input);
+          await settleGroup(page, options);
+
+          if (touch && options.paint === "pixels") await item.evaluate(settleTap);
+          observeActivation(
+            log,
+            target,
+            input,
+            !member.disabled && mode !== "toggle" && selected === true,
+          );
+        },
+        catch: hostFailed("playwright"),
+      }).pipe(Effect.uninterruptible);
+
+      const change = yield* record(watchOptions(options), "click", action);
+      yield* assertGeometry(change);
+      const after = yield* read;
+      yield* stableMembers(first, after);
+
+      const reply = yield* requestGeometry({
+        op: "measure",
+        state: "click",
+        options,
+        outcome: member.disabled ? undefined : { selector: target, expect },
+      });
+
+      const peers =
+        member.disabled || options.selection === "multiple"
+          ? changedPeers(before, after, member.disabled ? undefined : target)
+          : [];
+
+      yield* assertGeometry({ ...reply, issues: [...peers, ...reply.issues] });
+    }
+  }).pipe(Effect.onExit(() => leaveGroup(page)));
+
+const validateInputs = (group: GroupOptions) => {
+  const full = group.states === "all";
+  const hover = group.sequence?.some((step) => step.hover !== undefined);
+
+  if (group.pointer === "touch") {
+    if (hover || group.hoverContrast)
+      return Effect.fail(invalidGeometry("A touch run cannot measure hover"));
+
+    if (!(full && group.clickOutcome) && !group.sequence?.length)
+      return Effect.fail(
+        invalidGeometry("A touch run requires a click sequence or states: all with clickOutcome"),
+      );
+  }
+
+  if (group.hoverContrast && !full && !hover)
+    return Effect.fail(invalidGeometry("hoverContrast requires a hover sequence or states: all"));
+
+  return Effect.void;
+};
+
+/** Report the targets and inputs actually visited on a successful run. */
+export const auditGroup = Effect.fn("Audit.auditGroup")(function* (group: GroupOptions) {
   yield* Schema.decodeEffect(GroupContract)(group, { onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidGeometry(error.message)),
   );
+
+  yield* validateInputs(group);
 
   const {
     corners,
@@ -1617,6 +1990,7 @@ export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupO
     clickOutcome,
     keyboard,
     disabledFocus,
+    pointer = "mouse",
     report = true,
     ...rest
   } = group;
@@ -1631,22 +2005,92 @@ export const checkGroup = Effect.fn("Audit.checkGroup")(function* (group: GroupO
     concentric: corners === "concentric",
   };
 
-  yield* states === "all"
-    ? Effect.flatMap(driver, (page) => checkInteractions(page, options))
-    : checkGeometry(options);
-  yield* sequence ? runSequence(sequence, options, clickOutcome) : Effect.void;
-  yield* keyboard && states === "all"
-    ? checkKeyboard(options, keyboard, disabledFocus)
+  const observations: Observation[] = [];
+  const initial = yield* readMembers(watchOptions(options), options.distinct ?? "aria-pressed");
+  const members = initial.members.map((member) => member.selector);
+
+  const all = states === "all";
+
+  const mouse = Effect.gen(function* () {
+    const page = yield* driver;
+    let screenshot: string | undefined;
+
+    const findings = yield* visitStates(
+      page,
+      options,
+      (png) => {
+        screenshot ??= png;
+      },
+      observations,
+    );
+
+    yield* assertGeometry({ issues: findings, screenshot });
+  });
+
+  yield* all && pointer === "mouse" ? mouse : checkGeometry(options);
+  observations.push({ target: options.root, input: "rest", status: "checked" });
+  yield* sequence
+    ? runSequence(sequence, options, clickOutcome, observations, pointer === "touch")
     : Effect.void;
+  yield* all && keyboard
+    ? checkKeyboard(options, keyboard, disabledFocus, observations)
+    : Effect.void;
+  yield* all && clickOutcome
+    ? Effect.flatMap(driver, (page) =>
+        checkPointer(page, options, clickOutcome, pointer === "touch", observations),
+      )
+    : Effect.void;
+
+  if (!all) {
+    const reason = 'states: "rest" only runs explicit sequences';
+
+    if (keyboard)
+      observations.push({ target: options.root, input: "keyboard", status: "skipped", reason });
+
+    if (clickOutcome)
+      observations.push({
+        target: options.root,
+        input: pointer === "touch" ? "tap" : "click",
+        status: "skipped",
+        reason,
+      });
+  }
+
+  const final = yield* readMembers(watchOptions(options), options.distinct ?? "aria-pressed");
+  yield* stableMembers(initial, final);
+
+  const coverage: GroupCoverage = { root: options.root, members, observations };
+
+  return coverage;
 });
+
+/** Check a row or column. Explicit sequences run before the automatic keyboard and pointer checks. */
+export const checkGroup = (group: GroupOptions) => auditGroup(group).pipe(Effect.asVoid);
 
 export {
   checkScenarios,
+  exploreScenarios,
+  replayScenario,
+  type Exploration,
+  type ScenarioFixture,
   scenarios,
   ScenarioFailed,
   type Scenario,
   type Scenarios,
 } from "./internal/audit/scenarios.ts";
+
+/** Check the rendered fixture before crediting a scenario as covered. */
+export const verifyScenario = (scenario: Scenario, fixture: ScenarioFixture) =>
+  Effect.gen(function* () {
+    const page = yield* browserPage;
+
+    const issues = yield* Effect.tryPromise({
+      try: () => page.evaluate(readScenario, { scenario, fixture }, { exposeFunctions: true }),
+      catch: hostFailed("playwright"),
+    });
+
+    yield* issues.length ? Effect.fail(invalidGeometry(issues.join("\n"))) : Effect.void;
+  });
 
 /** Integer viewport widths on either side of readable CSS media queries. */
 export const breakpoints = (initialFontSize = 16) =>

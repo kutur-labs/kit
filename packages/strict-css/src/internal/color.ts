@@ -679,6 +679,16 @@ const scopeOf = (
 
 const unit = (a: number): number => Math.min(1, Math.max(0, a));
 
+// CSS Color 4 clamps Lab and OKLab lightness before conversion, including
+// relative values and the inputs to interpolation in the same color space.
+const channel = (own: Channelled, index: 0 | 1 | 2, value: number) => {
+  const max = own.percent[index];
+
+  return index === 0 && own.names[0] === "l"
+    ? Math.max(0, Math.min(max, value))
+    : value / own.scale;
+};
+
 // A color function's channels in its own space, then the color in sRGB. The legacy form with
 // commas has each channel an argument.
 const channelled = (own: Channelled, args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
@@ -696,7 +706,7 @@ const channelled = (own: Channelled, args: ReadonlyArray<ReadonlyArray<Node>>, e
   const at = (index: 0 | 1 | 2): number => {
     const node = read[index];
 
-    return number(node, env, scope, own.percent[index]) / own.scale;
+    return channel(own, index, number(node, env, scope, own.percent[index]));
   };
 
   const v: V3 = [at(0), at(1), at(2)];
@@ -812,7 +822,7 @@ const channelsIn = (
   );
 
   const at = (index: 0 | 1 | 2): number =>
-    number(read[index], env, scope, own.percent[index]) / own.scale;
+    channel(own, index, number(read[index], env, scope, own.percent[index]));
 
   return { v: [at(0), at(1), at(2)], missing };
 };

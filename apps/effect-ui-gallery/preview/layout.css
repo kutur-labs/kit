@@ -16,6 +16,7 @@ body {
 }
 #example {
   appearance: none;
+  box-shadow: none;
   border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
   inline-size: 100%;
   padding-inline: 0.75rem 2.125rem;

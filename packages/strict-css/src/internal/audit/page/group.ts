@@ -1,7 +1,10 @@
 import type { GeometryFinding, GeometryOptions } from "../geometry.ts";
 
-import { ancestry, located } from "./dom.ts";
+import * as Predicate from "effect/Predicate";
+
+import { ancestry, located, scrollport } from "./dom.ts";
 import { labels } from "./labels.ts";
+import { borderPaint } from "./paint.ts";
 import { cornersOf, isInsideRounded } from "./pixels.ts";
 
 export type Report = (
@@ -14,7 +17,12 @@ export type Report = (
 
 // A group must fit its containing box and its members must fit the group, even
 // when overflow is visible. Inline ancestors may span multiple unrelated boxes.
-export const containment = (root: Element, node: Element, report: Report) => {
+export const containment = (
+  root: Element,
+  node: Element,
+  report: Report,
+  options?: GeometryOptions,
+) => {
   const box = node.getBoundingClientRect();
   const at = located(node);
 
@@ -35,7 +43,7 @@ export const containment = (root: Element, node: Element, report: Report) => {
       : root;
 
   for (const parent of parents) {
-    checkAncestor(parent, boundary, box, compare);
+    checkAncestor(parent, boundary, box, compare, parent === root ? options : undefined);
   }
 };
 
@@ -44,6 +52,7 @@ const checkAncestor = (
   root: Element | undefined,
   box: DOMRect,
   compare: (edge: string, distance: number) => void,
+  options?: GeometryOptions,
 ) => {
   const css = getComputedStyle(parent);
   const own = parent === root;
@@ -53,27 +62,50 @@ const checkAncestor = (
   if (!parent.getClientRects().length) return;
   const bounds = parent.getBoundingClientRect();
   const label = located(parent);
-  const left = bounds.left + parent.clientLeft;
-  const top = bounds.top + parent.clientTop;
+
+  const { left, top, right, bottom } = scrollport(parent, options && scrollAxis(parent, options));
 
   if (own || css.overflowX !== "visible") {
     compare(label + " left", (css.overflowX === "visible" ? bounds.left : left) - box.left);
-    compare(
-      label + " right",
-      box.right - (css.overflowX === "visible" ? bounds.right : left + parent.clientWidth),
-    );
+    compare(label + " right", box.right - (css.overflowX === "visible" ? bounds.right : right));
   }
 
   if (own || css.overflowY !== "visible") {
     compare(label + " top", (css.overflowY === "visible" ? bounds.top : top) - box.top);
-    compare(
-      label + " bottom",
-      box.bottom - (css.overflowY === "visible" ? bounds.bottom : top + parent.clientHeight),
-    );
+    compare(label + " bottom", box.bottom - (css.overflowY === "visible" ? bounds.bottom : bottom));
   }
 };
 
 export const disabled = ":disabled,[aria-disabled=true],[inert]";
+
+export const scrollAxis = (root: Element, options: Pick<GeometryOptions, "scrollAxis">) => {
+  const { scrollAxis: axis } = options;
+
+  if (!axis) return undefined;
+  const css = getComputedStyle(root);
+  const overflow = axis === "x" ? css.overflowX : css.overflowY;
+
+  const excess =
+    axis === "x" ? root.scrollWidth - root.clientWidth : root.scrollHeight - root.clientHeight;
+
+  return excess > 0 && ["auto", "scroll"].includes(overflow) ? axis : undefined;
+};
+
+export const inView = (
+  root: Element,
+  node: Element,
+  options: Pick<GeometryOptions, "scrollAxis">,
+) => {
+  const axis = scrollAxis(root, options);
+
+  if (!axis) return true;
+  const box = node.getBoundingClientRect();
+  const bounds = scrollport(root, axis);
+
+  return axis === "x"
+    ? box.left >= bounds.left && box.right <= bounds.right
+    : box.top >= bounds.top && box.bottom <= bounds.bottom;
+};
 
 // A fractional query can hit the next CSS pixel in Chromium and WebKit. Confirm
 // at the integer coordinate before blaming a neighbour that only touches the edge.
@@ -117,10 +149,10 @@ const paintKey = (node: Element) => {
       style.color,
       style.boxShadow,
       style.fontWeight,
-      style.textDecoration,
+      style.textDecorationLine === "none" ? "" : style.textDecoration,
       style.opacity,
       style.outlineStyle === "none" ? "" : style.outline,
-      ...["top", "right", "bottom", "left"].map((edge) => style.getPropertyValue("border-" + edge)),
+      ...borderPaint(style),
     ].join("|");
 
   const parts = [node, ...node.querySelectorAll("*")].filter((part) =>
@@ -173,21 +205,38 @@ const checkOrder = (
   }
 };
 
-export const indicators = (root: Element, node: Element, marker: string) =>
+export const indicators = (root: Element, node: Element, marker: string, tolerance = 0.001) =>
   [...root.querySelectorAll(marker)].filter((part) => {
     const box = part.getBoundingClientRect();
     const target = node.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
+
+    if (
+      !box.width ||
+      !box.height ||
+      !part.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    )
+      return false;
+
+    const strip = root.getBoundingClientRect();
+
+    // offsetWidth rounds fractional CSS pixels. A line marker can sit on
+    // the strip's border outside its tab, but must still line up with that tab.
+    const fits = (a: number, b: number, lo: number, hi: number) => {
+      const rounding = Number.isInteger(b - a) && !Number.isInteger(hi - lo) ? 0.5 : 0;
+      const limit = Math.max(tolerance, rounding);
+
+      return a >= lo - limit && b <= hi + limit;
+    };
+
+    const x = fits(box.left, box.right, target.left, target.right);
+    const y = fits(box.top, box.bottom, target.top, target.bottom);
 
     return (
-      box.width > 0 &&
-      box.height > 0 &&
-      part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      x >= target.left &&
-      x <= target.right &&
-      y >= target.top &&
-      y <= target.bottom
+      (x && y) ||
+      (x &&
+        box.height <= target.height / 4 &&
+        fits(box.top, box.bottom, strip.top, strip.bottom)) ||
+      (y && box.width <= target.width / 4 && fits(box.left, box.right, strip.left, strip.right))
     );
   });
 
@@ -241,7 +290,8 @@ const distinct = (
 
     if (!twin) continue;
 
-    if (options.indicator && indicators(root, node, options.indicator).length) continue;
+    if (options.indicator && indicators(root, node, options.indicator, options.tolerance).length)
+      continue;
     report(
       "StateDistinctness",
       located(node) + " / " + located(twin),
@@ -256,15 +306,19 @@ const checkTarget = (root: Element, node: Element, options: GeometryOptions, rep
   const focused = options.focusObscured && node.matches(":focus-within");
 
   if (focused) {
-    containment(root, node, (_, at, property, expected, actual) =>
-      report("FocusObscured", at, property, expected, actual),
+    containment(
+      root,
+      node,
+      (_, at, property, expected, actual) =>
+        report("FocusObscured", at, property, expected, actual),
+      options,
     );
 
     if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       report("FocusObscured", located(node), "visible focus", 1, 0);
   }
 
-  if (options.hitOwnership || focused) {
+  if ((options.hitOwnership || focused) && !node.closest(disabled)) {
     const hit = stolen(node);
 
     if (hit)
@@ -278,6 +332,95 @@ const checkTarget = (root: Element, node: Element, options: GeometryOptions, rep
   }
 };
 
+const checkPanels = (
+  root: Element,
+  items: readonly Element[],
+  options: GeometryOptions,
+  report: Report,
+) => {
+  const selected = items.filter((item) => item.getAttribute("aria-selected") === "true");
+  const [active] = selected;
+
+  if (options.selection !== "single")
+    report("PanelRelationship", located(root), "active tabs", 1, selected.length);
+
+  if (!active) return;
+  const id = active.getAttribute("aria-controls");
+  const targets = id ? document.querySelectorAll("#" + CSS.escape(id)) : [];
+  const panel = targets[0];
+  const at = located(active);
+  report("PanelRelationship", at, "unique aria-controls target", 1, targets.length);
+
+  if (!panel) return;
+
+  const linked =
+    active.id !== "" &&
+    document.querySelectorAll("#" + CSS.escape(active.id)).length === 1 &&
+    panel.getAttribute("role") === "tabpanel" &&
+    panel.getAttribute("aria-labelledby")?.split(/\s+/).includes(active.id);
+
+  report("PanelRelationship", at, "tabpanel labelled by active tab", 1, Number(Boolean(linked)));
+
+  const visible = (node: Element) =>
+    node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    !node.closest("[inert],[aria-hidden=true]") &&
+    [...node.getClientRects()].some((box) => box.width > 0 && box.height > 0);
+
+  const scope = Predicate.isString(options.panels)
+    ? [...document.querySelectorAll(options.panels)]
+    : [...document.querySelectorAll("[role=tabpanel]")].filter((node) =>
+        items.some(
+          (tab) =>
+            (tab.id && node.getAttribute("aria-labelledby")?.split(/\s+/).includes(tab.id)) ||
+            (node.id && tab.getAttribute("aria-controls") === node.id),
+        ),
+      );
+
+  const shown = scope.filter(visible);
+  report("PanelRelationship", located(root), "visible panels", 1, shown.length);
+  report("PanelRelationship", at, "controlled panel visible", 1, Number(shown.includes(panel)));
+  const expected = options.panelText?.[items.indexOf(active)];
+
+  if (expected)
+    report(
+      "PanelRelationship",
+      at,
+      "panel contains " + JSON.stringify(expected),
+      1,
+      Number(panel instanceof HTMLElement && panel.innerText.includes(expected)),
+    );
+};
+
+const checkMemberBounds = (
+  root: Element,
+  node: Element,
+  visible: boolean,
+  options: GeometryOptions,
+  report: Report,
+) => {
+  if (!visible && (options.containment || options.paint === "pixels")) {
+    const horizontal = options.scrollAxis === "x";
+    const available = horizontal ? root.clientWidth : root.clientHeight;
+    const box = node.getBoundingClientRect();
+    const extent = horizontal ? box.width : box.height;
+
+    if (extent > available + 0.5)
+      report("Containment", located(node), "item fits scrollport", available, extent);
+  }
+
+  if (options.containment)
+    containment(
+      root,
+      node,
+      (tag, at, edge, expected, actual) => {
+        const along = options.scrollAxis === "x" ? / (left|right)$/ : / (top|bottom)$/;
+
+        if (visible || !along.test(edge)) report(tag, at, edge, expected, actual);
+      },
+      options,
+    );
+};
+
 export const groupChecks = (
   root: Element,
   items: readonly Element[],
@@ -285,6 +428,11 @@ export const groupChecks = (
   options: GeometryOptions,
   report: Report,
 ) => {
+  if (options.count)
+    report("Membership", located(root), "visible members", options.count, items.length);
+
+  if (options.panels) checkPanels(root, items, options, report);
+
   if (options.containment) containment(root, root, report);
 
   if (options.visualOrder) checkOrder(root, items, visual, options, report);
@@ -294,9 +442,13 @@ export const groupChecks = (
   if (options.textCollision || options.baseline) labels(items, options, report);
 
   for (const node of items) {
-    if (options.containment) containment(root, node, report);
+    const visible = inView(root, node, options);
 
-    if (node.closest(disabled)) continue;
+    checkMemberBounds(root, node, visible, options, report);
+
+    if (!visible && !node.matches(":focus-within")) continue;
+
+    if (node.closest(disabled) && !node.matches(":focus-within")) continue;
 
     checkTarget(root, node, options, report);
   }

@@ -9,12 +9,12 @@ See [the component list](#a-component) for imports and [the gallery](https://git
 ## Requirements
 
 - Use Effect 4.2.0 or a later 4.x release. Effect UI ships as `effect/ui`. Its APIs are unstable. This release is tested with effect 4.2.0.
-- Install `@kutur-kit/strict-css` 0.1.1 or a compatible 0.1.x release. Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
+- Install `@kutur-kit/strict-css` 0.1.2 or a compatible 0.1.x release. Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
 - Vite 8.3.6 or a later 8.x release for the Vite preset. It is an optional peer.
 - Run browser audits in Vitest browser mode or Playwright 1.65 or newer.
 
 ```sh
-pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'
+pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.2 'effect@^4.2.0'
 ```
 
 ## Usage
@@ -480,7 +480,9 @@ export const Actions = <Msg>(
 
 ### Elements that share a variant
 
-A list of tabs, its tabs and its indicator are drawn in one of two looks, and the list and its tabs at one size. `TabsElements` takes both once and gives a function for each element, so a list and a tab of two variants cannot be written.
+Pass `variant` and `size` to `TabsElements` once for the list, tabs and indicator. Choose `"segment"` for a raised selection or `"line"` for an underline.
+
+Keyboard focus scrolls a partially hidden tab clear of the faded edges. Wheel and touch scrolling remain independent of selection. The tab uses its single Effect UI `onMount` slot for focus handling. Attach any additional mount to a wrapper.
 
 <!-- demo: packages/effect-ui/test/usage/tabs.ts -->
 
@@ -925,7 +927,7 @@ Run the [Strict CSS browser audit](https://kit.kuturlabs.com/docs/packages/stric
 | `hairline`         | The package's text fields, which rest at a faint edge on a fill of their own: outside forced colors the `Edge` rule asks them for a fill, not a 3:1 edge          |
 | `settling`         | `data-starting-style` and `data-ending-style`, which effect/ui/kit puts on a popup or a panel while it enters or leaves: a run waits until neither is on the page |
 | `states`           | `data-active`, `data-focused` and `data-today`, effect/ui/kit's states beside ARIA's, which forced colors must show                                               |
-| `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
+| `disabled`         | `[data-disabled]` marks an inactive part. Focus still checks reachable ARIA-disabled controls.                                                                    |
 | `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
 Create one host per page. Pass shared defaults in order, as in `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })` or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Shared selectors may match nothing. Selectors in a page-specific call such as `Audit.check({ root })` must match. Combining two host layers raises `SecondHost`. Providing `Audit.Defaults` directly replaces the preset.
@@ -1095,9 +1097,11 @@ export const audited = (
 
 For a single ToggleGroup, import `toggleGroup` from `@kutur-kit/ui/audit` and run `yield* Audit.checkGroup(toggleGroup)` with a Playwright host. Use `segmentedTabs` for a segmented tab list. Both check corners, gaps and painted overlap at rest and during hover, focus and press. Scroll the controls into view first. Run the audit on an isolated page because it changes focus and selection.
 
-Both presets check arrow keys, the active tab stop, scroll position, text collisions and overlap during animations. Segmented tabs use Enter to activate a focused tab and allow focus on disabled tabs. ToggleGroup uses Space and allows zero or one pressed button. For independent toggles, use `Audit.checkGroup({ ...toggleGroup, selection: "multiple" })`. Set `preserve: ["#title"]` to catch a nearby heading moving during an interaction. For a static layout check, use `states: "rest"` and omit the click sequence.
+Both presets check the tab stop, arrow keys, selection, text collisions and movement during interactions. They click each member after the keyboard checks. Use `pointer: "touch"` with a touch-enabled context for taps. Call `Audit.auditGroup` to see which inputs ran, including any skipped disabled targets. Set `states: "rest"` and omit `sequence` for a static check.
 
-If the page has several groups, narrow the selector with `Audit.checkGroup({ ...toggleGroup, root: "#alignment" })`. Set `axis: "column"` for a vertical group. Supply a `sequence` of clicks and hovers to check selection. For example, `sequence: [{ click: "#centre" }, { hover: "#left" }]` checks that Centre changes its pressed state and still looks different from Left when selected. The tabs preset requires the clicked tab to become selected. Both presets check uniform cross-axis sizing, clipping, hit targets and visual order, including RTL rows.
+- Segmented tabs support Enter and Space and allow arrow keys to reach disabled tabs. The list can scroll horizontally to reveal the focused tab. The selected tab must control a visible panel labelled by that tab. Supply `panelText` in tab order to verify its content.
+- ToggleGroup uses Space and allows zero or one pressed button. For independent toggles, use `Audit.checkGroup({ ...toggleGroup, selection: "multiple" })`.
+- Use `root: "#alignment"` to select one group, `count: 3` to require three members, `axis: "column"` for vertical controls and `preserve: ["#title"]` to catch a nearby heading moving. A sequence such as `[{ click: "#centre" }, { hover: "#left" }]` checks a particular path before the keyboard and click checks.
 
 Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 

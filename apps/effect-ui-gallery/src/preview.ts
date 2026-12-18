@@ -24,7 +24,7 @@ const Preview = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  head: () => [Style.htmlClass(html, initial), Style.bodyClass(body)],
+  head: () => [Style.htmlClass(html, { ...initial, stickyHeader: false }), Style.bodyClass(body)],
   view: (h) => componentPage(h, page),
 });
 

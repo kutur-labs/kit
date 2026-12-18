@@ -196,7 +196,7 @@ Audit.tabs({ root: "#tabs", activation: "manual", selection: "multiple" });
 // @ts-expect-error -- A measured fill ratio requires pixels.
 export const contrastWithoutPixels = Audit.checkGroup({
   ...controls,
-  stateContrast: 1.5,
+  hoverContrast: 1.5,
   paint: "bounds",
 });
 

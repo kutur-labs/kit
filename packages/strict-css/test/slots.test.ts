@@ -9,8 +9,11 @@ import * as CustomFunction from "../src/CustomFunction.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
+import * as TypeScale from "../src/TypeScale.ts";
 import { fresh } from "./fresh.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -306,19 +309,27 @@ it("refuses contradictory sizes only where both constraints hold", () => {
   expect(thrown(() => make({ minInlineSize: "10rem", maxInlineSize: "20px" }))).toBe("nothing");
 });
 
-it("checks explicit design policies on the composed look", () => {
-  const moving = Motion.transitions(Motion.move("blockSize", Motion.calmed("200ms")));
-  expect(thrown(() => Look.enforce(moving, "LayoutTransition"))).toContain("LayoutTransition");
-  const fixed = Look.make({ blockSize: "30px", transformOrigin: "left" });
-  expect(thrown(() => Look.enforce(fixed, "IntrinsicSizing"))).toContain("IntrinsicSizing");
-  expect(thrown(() => Look.enforce(fixed, "LogicalDirection"))).toContain("LogicalDirection");
+it("checks minimum and maximum sizes across recipe variants", () => {
+  const part = Part.make("slots/Box", Part.noFacts);
+  const base = Look.make({ minInlineSize: "200px" });
   expect(
     thrown(() =>
-      Look.enforce(
-        Look.make({ minBlockSize: "30px", textAlign: "start" }),
-        "IntrinsicSizing",
-        "LogicalDirection",
-      ),
+      Recipe.make(part, {
+        base,
+        variants: { tight: { on: Look.make({ maxInlineSize: "100px" }) } },
+      }),
     ),
-  ).toBe("nothing");
+  ).toContain("BoxConstraints");
+  expect(() =>
+    Recipe.make(part, {
+      base,
+      variants: { tight: { on: Look.make({ minInlineSize: "40px", maxInlineSize: "100px" }) } },
+    }),
+  ).not.toThrow();
+});
+
+it("retains percentage restrictions through a type scale", () => {
+  const size = TypeScale.make({ pct: "120%", fixed: "12px" });
+  expect(thrown(() => make({ borderSpacing: size.pct }))).toContain("percentage");
+  expect(css({ borderSpacing: size.fixed })).toContain("border-spacing:12px");
 });

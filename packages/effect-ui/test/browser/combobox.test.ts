@@ -313,6 +313,12 @@ describe("Combobox", () => {
 
         expect([(chip?.left ?? 0) - field.left, (chip?.top ?? 0) - field.top]).toEqual([4, 4]);
         expect(chip?.height).toBe(height - 8);
+        const first = root.querySelector("[data-combobox-chip]");
+
+        if (!first) throw new Error("Missing chip");
+        expect(parseFloat(getComputedStyle(first).borderTopLeftRadius)).toBeCloseTo(
+          Math.max(0, parseFloat(getComputedStyle(frameOf(root)).borderTopLeftRadius) - 4),
+        );
         // As tall as any field while the input fits beside the chip, which a narrow page has no
         // room for.
         const beside = input.element().getBoundingClientRect().top === chip?.top;

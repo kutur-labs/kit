@@ -2,6 +2,7 @@ import type * as Scope from "effect/Scope";
 
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 
 export interface Scenario {
   readonly width: number;
@@ -125,18 +126,171 @@ export class ScenarioFailed<E> extends Data.TaggedError("ScenarioFailed")<{
   }
 }
 
+/** Run a saved case in a fresh scope, closing it before returning. */
+export const replayScenario = <A, E, R>(
+  scenario: Scenario,
+  check: (scenario: Scenario) => Effect.Effect<A, E, R>,
+) =>
+  Effect.scoped(Effect.suspend(() => check(scenario))).pipe(
+    Effect.mapError((cause) => new ScenarioFailed({ scenario, cause })),
+  );
+
+export interface Exploration<E> {
+  readonly cases: readonly {
+    readonly scenario: Scenario;
+    readonly status: "passed" | "failed";
+    readonly signature?: string;
+  }[];
+  readonly failures: readonly {
+    readonly original: Scenario;
+    readonly scenario: Scenario;
+    readonly signature: string;
+    readonly cause: E;
+    readonly attempts: number;
+    readonly reproduced: boolean;
+  }[];
+}
+
+const dimensions = ["width", "scheme", "direction", "textScale", "content", "pointer"] as const;
+
+type Check<A, E, R> = (scenario: Scenario) => Effect.Effect<A, E, R>;
+
+/** Revert one dimension at a time to the first value on each axis. Retest until
+ * no individual change preserves the failure. A different failure never counts. */
+const reduceFailure = <A, E, R>(
+  failure: ScenarioFailed<E>,
+  baseline: Scenario,
+  check: Check<A, E, R>,
+  signature: (error: E) => string,
+) =>
+  Effect.gen(function* () {
+    const original = failure.scenario;
+    const key = signature(failure.cause);
+    let current = failure;
+    let attempts = 0;
+    let changed = true;
+
+    while (changed) {
+      changed = false;
+
+      for (const axis of dimensions) {
+        if (current.scenario[axis] === baseline[axis]) continue;
+        const candidate = { ...current.scenario, [axis]: baseline[axis] };
+        const result = yield* Effect.result(replayScenario(candidate, check));
+        attempts++;
+
+        if (Result.isFailure(result) && signature(result.failure.cause) === key) {
+          current = result.failure;
+          changed = true;
+        }
+      }
+    }
+
+    const repeat = yield* Effect.result(replayScenario(current.scenario, check));
+
+    return {
+      original,
+      scenario: current.scenario,
+      signature: key,
+      cause: current.cause,
+      attempts: attempts + 1,
+      reproduced: Result.isFailure(repeat) && signature(repeat.failure.cause) === key,
+    };
+  });
+
+/** Explore all scheduled cases. Keep one reduced counterexample per failure signature. */
+export const exploreScenarios = <A, E, R>(
+  options: Scenarios & { readonly check: Check<A, E, R>; readonly signature: (error: E) => string },
+): Effect.Effect<Exploration<E>, never, Exclude<R, Scope.Scope>> =>
+  Effect.gen(function* () {
+    const rows = scenarios(options);
+    const baseline = rows[0];
+
+    if (!baseline) throw new RangeError("No scenarios");
+    const failures = new Map<string, ScenarioFailed<E>>();
+
+    const cases = yield* Effect.forEach(rows, (scenario) =>
+      Effect.match(replayScenario(scenario, options.check), {
+        onSuccess: () => ({ scenario, status: "passed" as const }),
+        onFailure: (failure) => {
+          const signature = options.signature(failure.cause);
+
+          if (!failures.has(signature)) failures.set(signature, failure);
+
+          return { scenario, status: "failed" as const, signature };
+        },
+      }),
+    );
+
+    const reduced = yield* Effect.forEach([...failures.values()], (failure) =>
+      reduceFailure(failure, baseline, options.check, options.signature),
+    );
+
+    return { cases, failures: reduced };
+  });
+
+export interface ScenarioFixture {
+  readonly root: string;
+  readonly items: string;
+  /** Font size in CSS pixels before applying the requested scale. */
+  readonly baseFontSize: number;
+  /** Actual expected labels for this case, in DOM order. */
+  readonly labels: Choices<string>;
+}
+
+// Playwright serializes this function into the document.
+export const readScenario = ({
+  scenario,
+  fixture,
+}: {
+  scenario: Scenario;
+  fixture: ScenarioFixture;
+}) => {
+  const roots = document.querySelectorAll(fixture.root);
+  const root = roots[0];
+
+  if (roots.length !== 1 || !root) return ["Expected one " + fixture.root];
+  const issues: string[] = [];
+
+  const compare = (key: string, expected: string | number, actual: string | number) => {
+    if (expected !== actual)
+      issues.push(
+        key + " expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual),
+      );
+  };
+
+  compare("width", scenario.width, innerWidth);
+  compare("direction", scenario.direction, getComputedStyle(root).direction);
+
+  if (!matchMedia("(prefers-color-scheme: " + scenario.scheme + ")").matches)
+    issues.push("Missing scheme " + scenario.scheme);
+
+  if (!matchMedia("(pointer: " + scenario.pointer + ")").matches)
+    issues.push("Missing pointer " + scenario.pointer);
+  const nodes = [...root.querySelectorAll(fixture.items)];
+  compare("label count", fixture.labels.length, nodes.length);
+  nodes.forEach((node, index) => {
+    const rendered = node instanceof HTMLElement ? node.innerText : (node.textContent ?? "");
+    compare("content " + index, fixture.labels[index] ?? "", rendered.trim());
+    const expected = fixture.baseFontSize * scenario.textScale;
+    const actual = parseFloat(getComputedStyle(node).fontSize);
+
+    if (!(Math.abs(expected - actual) < 0.01)) compare("font size " + index, expected, actual);
+
+    if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      issues.push("Hidden label " + index);
+  });
+
+  return issues;
+};
+
 /** Open the fixture inside check. Its scope is closed before the next case starts. */
 export const checkScenarios = <A, E, R>(
   options: Scenarios & { readonly check: (scenario: Scenario) => Effect.Effect<A, E, R> },
 ): Effect.Effect<void, ScenarioFailed<E>, Exclude<R, Scope.Scope>> =>
-  Effect.forEach(
-    scenarios(options),
-    (scenario) =>
-      Effect.scoped(Effect.suspend(() => options.check(scenario))).pipe(
-        Effect.mapError((cause) => new ScenarioFailed({ scenario, cause })),
-      ),
-    { discard: true },
-  );
+  Effect.forEach(scenarios(options), (scenario) => replayScenario(scenario, options.check), {
+    discard: true,
+  });
 
 // Playwright serializes this function into the document.
 export const boundaries = (initialFontSize: number) => {

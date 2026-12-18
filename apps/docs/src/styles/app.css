@@ -66,6 +66,7 @@ a[href="#nd-page"]:focus {
   pointer-events: auto;
   outline-width: 3px;
   clip: auto;
+  clip-path: none;
 }
 :is(a, button, input, textarea, select, [tabindex]):focus-visible {
   outline: 2px solid var(--color-fd-ring);
@@ -74,10 +75,16 @@ a[href="#nd-page"]:focus {
 :is(
   .fd-scroll-container,
   [data-toc-popover-trigger],
-  #nd-sidebar a,
-  #nd-sidebar button
+  :is(#nd-sidebar, #nd-sidebar-mobile) :is(a, button, [tabindex])
 ):focus-visible {
   outline-offset: -3px;
+}
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-id$="-viewport"] {
+  scroll-padding-block: 1rem;
+}
+:is(#nd-sidebar, #nd-sidebar-mobile) [tabindex="0"]:focus-visible {
+  mask-image: none;
+  outline-offset: -4px;
 }
 #nd-sidebar-mobile [data-theme-toggle] {
   border-radius: 0.5rem;

@@ -26,13 +26,21 @@ for (const [page, html] of pages) {
     failures.push(`${page}: the HTML ends before </html>, after ${html.length} characters`);
   }
 
+  for (const [, asset] of html.matchAll(
+    /<(?:link|script)\s[^>]*?(?:href|src)="(\/assets\/[^"?#]+)/g,
+  )) {
+    if (asset && !existsSync(output + asset))
+      failures.push(page + " references missing asset " + asset);
+  }
+
   for (const [, href = ""] of html.matchAll(/<a\s[^>]*href="([^"]+)"/g)) {
     if (!href.startsWith("/") && !href.startsWith("#")) continue;
 
-    const [path = "", fragment] = href.split("#");
-    const target = path === "" ? page : path.replace(/\/$/, "") || "/";
+    const [path = "", fragment] = href.split(/#(.*)/);
+    const pathname = path.split("?")[0] ?? "";
+    const target = pathname === "" ? page : pathname.replace(/\/$/, "") || "/";
 
-    if (!pages.has(target) && !existsSync(`${output}${path}`)) {
+    if (!pages.has(target) && !existsSync(`${output}${pathname}`)) {
       failures.push(`${page}: ${href} has no page`);
     } else if (
       fragment &&

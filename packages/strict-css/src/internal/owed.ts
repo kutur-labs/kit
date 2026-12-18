@@ -1489,9 +1489,9 @@ const factorIn = (text: string | undefined): number | undefined => {
     .trim()
     .split(/\s+/)
     .map((each) => {
-      const found = /^(\d*\.?\d+(?:e-?\d+)?)(%?)$/.exec(each);
+      const found = /^(-?\d*\.?\d+(?:e-?\d+)?)(%?)$/.exec(each);
 
-      return found === null ? undefined : Number(found[1]) / (found[2] === "%" ? 100 : 1);
+      return found === null ? undefined : Math.abs(Number(found[1])) / (found[2] === "%" ? 100 : 1);
     });
 
   return factors.some((factor) => factor === undefined)
@@ -1553,10 +1553,11 @@ const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] |
 
   const fluid = /^clamp\((\d*\.?\d+)(px|rem|em|pt),.*,(\d*\.?\d+)(px|rem|em|pt)\)$/.exec(text);
 
-  if (fluid !== null) {
-    const unit = worths.get(fluid[2] ?? "") ?? 1;
+  if (fluid !== null && viewportText.test(text)) {
+    const low = Number(fluid[1]) * (worths.get(fluid[2] ?? "") ?? 1);
+    const high = Number(fluid[3]) * (worths.get(fluid[4] ?? "") ?? 1);
 
-    return [Number(fluid[1]) * unit, Number(fluid[3]) * unit];
+    return [low, Math.max(low, high)];
   }
 
   const size = evaluate(text, sized(1280, 1));

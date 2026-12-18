@@ -294,7 +294,7 @@ const statementsPath = "@strict-css/statements.json";
 
 // The authoring modules, by file: an import that resolves to one is an authoring import however
 // it is spelled, and whichever copy of the package it is in.
-const authoringNames = ["Css", "Cond", "Token", "Look", "Part", "Recipe"];
+const authoringNames = ["Css", "Cond", "Token", "Look", "Part", "Recipe", "Geometry"];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -394,7 +394,7 @@ const discovered = (root: string): ReadonlyArray<string> => {
 };
 
 // A specifier that may name an authoring module: the package's, or a path that ends as one does.
-const mayBeAuthoring = /strict-css|(?:Css|Cond|Token|Look|Part|Recipe)(?:\.[jt]s)?$/;
+const mayBeAuthoring = /strict-css|(?:Css|Cond|Token|Look|Part|Recipe|Geometry)(?:\.[jt]s)?$/;
 
 const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
 
@@ -433,7 +433,7 @@ adopt("strict-css:schemes", ${JSON.stringify(root)});
 
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
-const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part|Recipe)\b/;
+const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part|Recipe|Geometry)\b/;
 
 // Vitest's hook for a plugin, as much of it as is used here: Vitest is no dependency of this
 // package.

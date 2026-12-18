@@ -14,13 +14,15 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
+import { hashed, render } from "../../src/internal/emit.ts";
+import { store } from "../../src/internal/registry.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Reveal from "../../src/Reveal.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
-import { animated, scaled } from "../animated.ts";
+import { animated, looked, scaled } from "../animated.ts";
 import { classOf } from "../untyped.ts";
 
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
@@ -241,6 +243,96 @@ describe("Focus constructors under forced colors (F1, F4)", () => {
 });
 
 describe("Forced.as and a surface's pair under forced colors (X1, X3)", () => {
+  it.each(["chromium", "firefox"] as const)(
+    "uses the highlight palette on hover and inside colored labels in %s",
+    async (engine) => {
+      const pair = Surface.own({
+        label: "builtPairHover",
+        fill: "#0068d6",
+        ink: "#ffffff",
+        forced: Forced.pair("highlight"),
+      });
+
+      const decoration = looked({
+        borderStyle: "solid",
+        borderWidth: "4px",
+        borderColor: { rest: "#00ff00", [Cond.hover]: "#00ff01" },
+        textDecorationLine: "underline",
+        textDecorationColor: { rest: "#00ff00", [Cond.hover]: "#00ff01" },
+      });
+
+      const label = looked({ color: "#b00020" });
+      const muted = looked({ color: Forced.as("#b00020", "currentColor") });
+
+      for (const naming of [{ ...hashed }, hashed]) {
+        const page = await opened(
+          engine,
+          { forcedColors: "active" },
+          `<style>${render(store(), naming)}</style><div id="p" class="${classOf(pair)} ${classOf(decoration)}">
+          <span id="t" class="${classOf(label)}" style="display:flex">Label</span>
+          <span id="status" role="status" style="display:block;column-rule-color:#00ff00">Label</span>
+          <span id="raw" style="color:#b00020;-webkit-text-fill-color:#b00020">Label</span>
+          <span id="muted" role="presentation" class="${classOf(muted)}" style="display:flex">Label</span>
+          <svg width="20" height="20" fill="none" stroke="currentColor">
+            <rect id="solid" width="10" height="10" fill="#b00020"/>
+            <path id="line" d="M0 0L10 10"/>
+          </svg>
+          <button id="child">Action</button></div>`,
+        );
+
+        await page.hover("#p");
+
+        const ink = await systemColor(page, "HighlightText");
+
+        expect(await computed(page, "#p", "border-top-color")).toBe(ink);
+        expect(await computed(page, "#p", "text-decoration-color")).toBe(ink);
+        expect(await computed(page, "#t", "color")).toBe(ink);
+        expect(await computed(page, "#raw", "color")).toBe(ink);
+        expect.soft(await computed(page, "#status", "forced-color-adjust")).toBe("none");
+        expect.soft(await computed(page, "#status", "column-rule-color")).toBe(ink);
+        expect.soft(await computed(page, "#raw", "-webkit-text-fill-color")).toBe(ink);
+        expect.soft(await computed(page, "#muted", "forced-color-adjust")).toBe("none");
+        expect.soft(await computed(page, "#solid", "fill")).toBe(ink);
+        expect.soft(await computed(page, "#line", "fill")).toBe("none");
+        expect.soft(await computed(page, "#line", "stroke")).toBe(ink);
+        expect(await computed(page, "#child", "forced-color-adjust")).toBe("auto");
+        await page.close();
+      }
+    },
+  );
+
+  it.each(["chromium", "firefox"] as const)(
+    "limits label resets to the matching media query and respects a named border in %s",
+    async (engine) => {
+      const pair = Surface.own({
+        label: "builtPairMedia",
+        fill: "#0068d6",
+        ink: "#ffffff",
+        forced: { rest: Forced.pair("canvas"), [Cond.minWidth("50rem")]: Forced.pair("highlight") },
+      });
+
+      const line = looked({
+        borderStyle: "solid",
+        borderWidth: "2px",
+        borderColor: Forced.as("#cccccc", "GrayText"),
+      });
+
+      const page = await opened(
+        engine,
+        { forcedColors: "active", viewport: { width: 640, height: 480 } },
+        `<style>${Sheet.css(pair, line)}</style><div id="p" class="${classOf(pair)} ${classOf(line)}">
+          <span id="t" style="background-image:url(data:,icon)">Label</span></div>`,
+      );
+
+      expect.soft(await computed(page, "#t", "background-image")).toContain("data:,icon");
+      await page.setViewportSize({ width: 960, height: 480 });
+      expect(await computed(page, "#t", "background-image")).toBe("none");
+      expect(await computed(page, "#p", "border-top-color")).toBe(
+        await systemColor(page, "GrayText"),
+      );
+    },
+  );
+
   it.each(["chromium", "firefox"] as const)(
     "draws Forced.as as its name in %s, and the author's value where forced colors are off",
     async (engine) => {

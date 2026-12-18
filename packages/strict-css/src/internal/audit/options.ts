@@ -56,8 +56,8 @@ export const OptionsSchema = Schema.Struct({
  *   its own.
  * - `disabled`: selector of elements a state marks disabled, beside a form control's
  *   `:disabled` and `aria-disabled="true"` on an element whose role supports it, with what each
- *   holds. On a box with no role, `disabled` and `aria-disabled` disable nothing. No rule checks
- *   them.
+ *   holds. Focus still checks ARIA-disabled controls in the tab order or a composite
+ *   widget with roving focus.
  * - `inline.sometimes`: properties a class may declare on the elements a selector matches,
  *   although their style attribute declares them now, because it does so in some states only:
  *   `{ "[role=listbox]": ["max-block-size"] }`, one or more. Named as the class declares them.

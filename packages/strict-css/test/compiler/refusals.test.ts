@@ -591,7 +591,7 @@ describe("an ordinary module", () => {
     expect((await page(moved)).get("index.html")).toContain('<link rel="stylesheet"');
   });
 
-  it.each(["Recipe", "Part", "Token", "Cond", "Css"])(
+  it.each(["Recipe", "Part", "Token", "Cond", "Css", "Geometry"])(
     "that imports %s as a value is refused, as one that imports Look is",
     async (name) => {
       const root = await copied("authoring-module", {

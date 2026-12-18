@@ -53,6 +53,11 @@ const pending = (scoped: Scoped) => {
 export const settle = Effect.fn("Audit.settle")(function* (scoped: Scoped) {
   const deadline = performance.now() + limit;
 
+  // ResizeObserver runs after animation frame callbacks. Let it size newly
+  // mounted content and start any resulting transition before we check for rest.
+  yield* nextFrame;
+  yield* nextFrame;
+
   for (;;) {
     const found = pending(scoped);
 

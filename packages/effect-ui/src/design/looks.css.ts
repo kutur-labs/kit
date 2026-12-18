@@ -101,7 +101,10 @@ const cornered = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
 
 // A control that takes no input, by opacity, and what its colors draw then. A control takes focus,
 // so what fades it is `Focus.shown`'s, which the build reads in each cell of focus.
-const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEvents: "none" }));
+const dimmed = Look.merge(
+  Focus.shown({ opacity: { rest: 0.5, [Cond.focusVisible]: 1 } }),
+  Look.make({ pointerEvents: "none" }),
+);
 
 const inactive = Look.make({ contrast: Contrast.inactive });
 
@@ -729,9 +732,17 @@ export const choice = {
 
 const well = device.segment;
 
-const geometry = Geometry.group({ ...segmentLayout, radius: radius.control, inset: well });
+const geometry = Geometry.group({
+  ...segmentLayout,
+  gap: `${segmentLayout.gap}px`,
+  radius: radius.control,
+  inset: well,
+});
 
 const segmentCorner = geometry.innerRadius;
+
+// Leave room for the inset focus ring when enlarged text consumes the padding.
+const segmentPad = Css.max("4px", Css.minus(size.pad, well));
 
 const segmentCornerSmooth = Css.innerRadius(radius.controlSmooth, well);
 
@@ -778,7 +789,12 @@ export const segments = {
       lineHeight: Css.round("1.25em", "1px"),
       minInlineSize: Css.minus(size.height, Css.times(well, 2)),
       minBlockSize: Css.minus(size.height, Css.times(well, 2)),
-      paddingInline: Css.minus(size.pad, well),
+      paddingInline: segmentPad,
+      paddingBlock: Css.clamp(
+        "0px",
+        Css.max(Css.minus(size.cap, well), Css.minus("1em", box.font)),
+        "2px",
+      ),
     }),
   ),
   corner: cornered(segmentCorner, segmentCornerSmooth),
@@ -786,7 +802,7 @@ export const segments = {
     fills.ghost,
     Surface.own({
       label: "segmentOff",
-      fill: { rest: "transparent", [hover]: color.toneSoft },
+      fill: { rest: "transparent", [hover]: color.segmentHover },
       ink: { rest: color.fgMuted, [hover]: color.fg },
     }),
   ),
@@ -837,10 +853,10 @@ export const toggled = {
 export const segmentCaps = {
   start: Look.make({
     paddingInlineStart: Css.minus(size.cap, well),
-    paddingInlineEnd: Css.minus(size.pad, well),
+    paddingInlineEnd: segmentPad,
   }),
   end: Look.make({
-    paddingInlineStart: Css.minus(size.pad, well),
+    paddingInlineStart: segmentPad,
     paddingInlineEnd: Css.minus(size.cap, well),
   }),
   both: Look.make({ paddingInline: Css.minus(size.cap, well) }),
