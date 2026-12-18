@@ -399,7 +399,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
     );
 
     it.effect(
-      "catches a single painted pixel crossing into a sibling under a restrictive CSP",
+      "catches one or two painted pixels crossing into a sibling under a restrictive CSP",
       () =>
         Effect.gen(function* () {
           const page = yield* opened();
@@ -408,10 +408,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
             Effect.provide(hosted(page)),
           );
 
-          const draw = (x: number) =>
+          const draw = (x: number, height = 1) =>
             fixture(
               page,
-              "#a{z-index:1}#a::after{content:'';position:absolute;top:10px;width:1px;height:1px;left:" +
+              `#a{z-index:1}#a::after{content:'';position:absolute;top:10px;width:1px;height:${height}px;left:` +
                 x +
                 "px;background:red;pointer-events:none}",
               "",
@@ -420,10 +420,14 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
 
           yield* draw(79);
           yield* check;
-          yield* draw(82);
-          const failure = yield* Effect.flip(check);
-          expect(failure.message).toContain("PaintOverlap");
-          expect(failure).toHaveProperty("screenshot", expect.stringMatching(/^data:image\/png/));
+
+          for (const pixels of [1, 2]) {
+            yield* draw(82, pixels);
+            const failure = yield* Effect.flip(check);
+            expect(failure.message).toContain("PaintOverlap");
+            expect(failure.message).toContain("measured " + pixels);
+            expect(failure).toHaveProperty("screenshot", expect.stringMatching(/^data:image\/png/));
+          }
         }),
     );
 
@@ -1576,6 +1580,26 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
     }),
   );
 
+  it.effect("measures small page overflow beside reserved scrollbar gutters", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const measure = Audit.layout.pipe(Effect.provide(hosted(page)));
+
+      for (const gutter of ["stable", "stable both-edges"]) {
+        for (const extra of [0, 5]) {
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(
+                `<style>html{scrollbar-gutter:${gutter}}body{margin:0}main{width:calc(100% + ${extra}px);height:10px}</style><main></main>`,
+              ),
+            ),
+          );
+          expect((yield* measure).overflowX, gutter).toBe(extra);
+        }
+      }
+    }),
+  );
+
   it.effect("measures shifts and overflow without statements and resets on navigation", () =>
     Effect.gen(function* () {
       const page = yield* opened();
@@ -1702,6 +1726,23 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* engine === "webkit"
           ? Effect.void
           : Effect.gen(function* () {
+              const selection = Audit.run({ rules: ["State"] }).pipe(Effect.provide(hosted(page)));
+
+              for (const id of ["#overview", "#notes"]) {
+                yield* Effect.promise(() => page.locator(id).hover());
+                expect((yield* selection).map((issue) => issue.at)).toEqual([
+                  'button#notes "Notes"',
+                ]);
+              }
+
+              yield* Effect.promise(() =>
+                page.addStyleTag({
+                  content:
+                    "#notes{background:Highlight!important;color:HighlightText!important;forced-color-adjust:none}",
+                }),
+              );
+              expect(yield* selection).toEqual([]);
+
               yield* Effect.promise(() =>
                 page.setContent(
                   html(`<div id="bar" role="tablist" style="display:flex">

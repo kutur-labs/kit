@@ -333,15 +333,15 @@ const comparePaint = async (
 };
 
 // Read the page in its original stacking order. If hiding a neighbour changes
-// just one pixel, repeat on separate layers: Chromium can rerasterize an
-// antialiased corner. A real single-pixel intrusion still fails on both passes.
+// one or two pixels, repeat on separate layers. Chromium can rasterize a
+// corner or a glyph differently. A real intrusion still fails both passes.
 export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => {
   const [options, state, items, issues, capture] = args;
   const start = issues.length;
   const screenshot = await comparePaint(...args);
 
   const suspect = (issue: GeometryFinding) =>
-    Predicate.isTagged(issue, "PaintOverlap") && issue.actual === 1;
+    Predicate.isTagged(issue, "PaintOverlap") && issue.actual <= 2;
 
   if (!issues.slice(start).some(suspect)) return screenshot;
   const root = document.querySelector(options.root);

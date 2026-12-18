@@ -55,6 +55,22 @@ const read = () => {
 const isShift = (entry: PerformanceEntry): entry is ShiftEntry =>
   entry.entryType === "layout-shift";
 
+// Chromium can include reserved scrollbar gutters in clientWidth but exclude
+// them from scrollWidth. A fixed box spans the available layout viewport even
+// when the page gives the root an explicit width.
+const viewportWidth = (root: HTMLElement) => {
+  if (!getComputedStyle(root).scrollbarGutter.includes("stable")) return root.clientWidth;
+  const probe = document.createElement("div");
+  probe.style.cssText = "all:initial;position:fixed;inset:0 0 auto;height:0;pointer-events:none";
+  root.append(probe);
+
+  try {
+    return probe.offsetWidth;
+  } finally {
+    probe.remove();
+  }
+};
+
 export const layout = Effect.fn("Audit.page.layout")(function* (where: string | undefined) {
   yield* Effect.promise(() => document.fonts.ready);
   yield* nextFrame;
@@ -63,7 +79,7 @@ export const layout = Effect.fn("Audit.page.layout")(function* (where: string | 
 
   return encode({
     page: audited(where),
-    overflowX: root.scrollWidth - root.clientWidth,
+    overflowX: Math.max(0, root.scrollWidth - viewportWidth(root)),
     stability: read(),
   });
 });
