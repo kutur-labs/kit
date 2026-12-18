@@ -40,7 +40,7 @@ function DemoFrame({
 
   return (
     <div className={`not-prose my-6 p-5 ${ui.card}`}>
-      <fieldset disabled={!hydrated || pending} className="flex flex-col gap-4">
+      <fieldset disabled={!hydrated || pending} className="flex min-w-0 flex-col gap-4">
         <legend className="mb-4 text-sm font-medium">Try it in your browser</legend>
         {children}
         <button
@@ -77,7 +77,8 @@ export function PermissionPlayground() {
   return (
     <DemoFrame {...runner} run={() => runner.run(permissionDemo({ userId, mode, restricted }))}>
       <p className="text-sm">
-        Ada owns note-1. Try editing as Bo, removing the token scope or switching to check.
+        Ada owns note-1. Choose <code>require</code> to save if allowed or <code>check</code> to see
+        the decision without saving.
       </p>
       <label className="flex flex-col gap-1 text-sm">
         Caller
@@ -87,7 +88,7 @@ export function PermissionPlayground() {
           className={inputClass}
         >
           <option value="ada">Ada (owner)</option>
-          <option value="bo">Bo (not the owner)</option>
+          <option value="bo">Bo</option>
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -97,8 +98,8 @@ export function PermissionPlayground() {
           onChange={(event) => setMode(event.target.value === "check" ? "check" : "require")}
           className={inputClass}
         >
-          <option value="require">require: enforce, then save</option>
-          <option value="check">check: ask without saving</option>
+          <option value="require">require</option>
+          <option value="check">check</option>
         </select>
       </label>
       <label className="flex items-center gap-2 text-sm">
@@ -140,7 +141,7 @@ export function StoragePlayground() {
         onClick={() => setText("é".repeat(33))}
         className={`self-start ${ui.secondary}`}
       >
-        Try 66 bytes (33 characters)
+        Try 66 bytes
       </button>
     </DemoFrame>
   );
