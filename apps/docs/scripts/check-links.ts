@@ -52,6 +52,10 @@ for (const [page, html] of pages) {
   }
 }
 
+if (pages.get("/examples") !== readFileSync("public/examples/index.html", "utf8")) {
+  failures.push("/examples: the build changed the gallery HTML");
+}
+
 const componentPages = [...pages.entries()].filter(([path]) =>
   path.startsWith("/docs/effect-ui/components/"),
 );
@@ -59,11 +63,7 @@ const componentPages = [...pages.entries()].filter(([path]) =>
 for (const { page, title } of entries) {
   const match = componentPages.find(([, html]) => html.includes(`src="/examples/?page=${page}"`));
 
-  if (
-    !match ||
-    !match[1].includes(`title="${title} examples"`) ||
-    !existsSync(`${output}/examples/index.html`)
-  ) {
+  if (!match || !match[1].includes(`title="${title} examples"`)) {
     failures.push(`Missing live example for ${title}`);
   }
 }
