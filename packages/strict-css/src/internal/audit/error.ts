@@ -38,6 +38,10 @@ export const InvalidOption = Schema.TaggedStruct("InvalidOption", {
   expected: Schema.String,
 });
 
+export const ControlDiscoveryFailed = Schema.TaggedStruct("ControlDiscoveryFailed", {
+  issue: Schema.String,
+});
+
 /** The `root` option matches no element. */
 export const RootNotFound = Schema.TaggedStruct("RootNotFound", { root: Schema.String });
 
@@ -125,6 +129,7 @@ export const AuditErrorReason = Schema.Union([
   ScriptMismatch,
   ResultUndecoded,
   InvalidOption,
+  ControlDiscoveryFailed,
   RootNotFound,
   MatchesNothing,
   NothingRendered,
@@ -158,6 +163,7 @@ const sentence = (reason: AuditErrorReason): string =>
     ScriptMismatch: ({ host, page }) =>
       `The page holds the audit program of another build of @kutur-kit/strict-css (${page.join(", ")}) than the host's (${host}). Install one copy of the package.`,
     ResultUndecoded: ({ issue }) => `The page's answer did not decode: ${issue}`,
+    ControlDiscoveryFailed: ({ issue }) => `Cannot identify control groups. ${issue}`,
     InvalidOption: ({ option, value, expected }) =>
       `The option ${option} is ${value}, where the audit expects ${expected}.`,
     MatchesNothing: ({ option, selector }) =>

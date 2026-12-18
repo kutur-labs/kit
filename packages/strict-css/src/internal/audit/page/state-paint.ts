@@ -98,15 +98,187 @@ export const peakContrast = (image: Image, box: ReturnType<typeof textBoxes>[num
   return Math.max(1, (high + 0.05) / (low + 0.05));
 };
 
+type InkStyles = Map<Element, Record<string, string>>;
+
+const transparent = "rgba(0, 0, 0, 0)";
+
+const decorations = (colors: readonly { node: Element }[]) => {
+  // Transparent text still reveals a background clipped to its glyphs.
+  // Decorations can cross those same glyphs and contaminate the bare shot.
+  const overlays = new Set(colors.flatMap(({ node }) => ancestry(node)));
+
+  const styles = new Map<Element, Record<string, string>>();
+
+  for (const node of overlays) {
+    const css = getComputedStyle(node);
+    const props: Record<string, string> = {};
+
+    if (css.backgroundClip === "text") {
+      props["background-image"] = "none";
+      props["background-color"] = transparent;
+    }
+
+    if (css.textDecorationLine !== "none") props["text-decoration-color"] = transparent;
+
+    if (Object.keys(props).length) styles.set(node, props);
+  }
+
+  return styles;
+};
+
+const inkStyles = (colors: readonly { node: Element; color: string }[]) => {
+  const styles = decorations(colors);
+
+  for (const { node, color } of colors) {
+    const props = styles.get(node) ?? {};
+    const css = getComputedStyle(node);
+
+    // Native action labels live in the browser's shadow tree. Moving the
+    // text inside its clipped box keeps the native button face unchanged.
+    if (node instanceof HTMLInputElement) {
+      props["inline-size"] = css.inlineSize;
+      props["text-indent"] = "-100000px";
+      styles.set(node, props);
+      continue;
+    }
+
+    props["-webkit-text-fill-color"] = color;
+    props["text-shadow"] = "none";
+
+    if (parseFloat(css.getPropertyValue("-webkit-text-stroke-width")) > 0)
+      props["-webkit-text-stroke-color"] = transparent;
+    styles.set(node, props);
+  }
+
+  return styles;
+};
+
+const overrideInk = (styles: InkStyles, restore: Map<HTMLElement, string | null>) => {
+  // Layered important declarations outrank an adopted, unlayered rule.
+  for (const [node, props] of styles) {
+    if (!(node instanceof HTMLElement)) continue;
+    const actual = getComputedStyle(node);
+
+    for (const [name, value] of Object.entries(props)) {
+      if (actual.getPropertyValue(name) === value) continue;
+
+      if (!restore.has(node)) restore.set(node, node.getAttribute("style"));
+      node.style.setProperty("transition", "none", "important");
+      node.style.setProperty(name, value, "important");
+    }
+  }
+};
+
+const withInkStyles = async <A>(styles: InkStyles, capture: () => Promise<A>, pseudo = "") => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(
+    pseudo +
+      [...styles]
+        .map(
+          ([node, props]) =>
+            selectorOf(node) +
+            "{transition:none!important;" +
+            Object.entries(props)
+              .map(([name, value]) => name + ":" + value + "!important")
+              .join(";") +
+            "}",
+        )
+        .join(""),
+  );
+  document.adoptedStyleSheets.push(sheet);
+  const restore = new Map<HTMLElement, string | null>();
+
+  try {
+    overrideInk(styles, restore);
+
+    return await capture();
+  } finally {
+    for (const [node, original] of restore) {
+      if (original !== null) node.setAttribute("style", original);
+      else if (node.hasAttribute("style")) node.removeAttribute("style");
+    }
+
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
+};
+
+const pseudoPalette = (node: Element) =>
+  ["::before", "::after"]
+    .map((pseudo) => {
+      const css = getComputedStyle(node, pseudo);
+
+      return css.content === "none"
+        ? ""
+        : selectorOf(node) +
+            pseudo +
+            "{forced-color-adjust:" +
+            css.forcedColorAdjust +
+            "!important}";
+    })
+    .join("");
+
+const systemInk = (css: CSSStyleDeclaration) => {
+  const props: Record<string, string> = {};
+  props["forced-color-adjust"] = "none";
+  props["-webkit-text-fill-color"] = css.color;
+  props["text-shadow"] = css.textShadow;
+
+  if (parseFloat(css.getPropertyValue("-webkit-text-stroke-width")) > 0)
+    props["-webkit-text-stroke-color"] = css.color;
+
+  for (const property of [
+    "color",
+    "background-color",
+    "background-image",
+    "border-top-color",
+    "border-right-color",
+    "border-bottom-color",
+    "border-left-color",
+    "outline-color",
+    "box-shadow",
+  ]) {
+    props[property] = css.getPropertyValue(property);
+  }
+
+  return props;
+};
+
+// Forced colors can override transparent text fill. Freeze the system
+// palette for both shots since styling a native border changes its paint.
+export const withTextPalette = async <A>(
+  nodes: Iterable<Element>,
+  capture: (pinned: boolean) => Promise<A>,
+) => {
+  if (!matchMedia("(forced-colors: active)").matches) return capture(false);
+  const styles: InkStyles = new Map();
+  let pseudo = "";
+
+  for (const node of nodes) {
+    if (node instanceof HTMLInputElement) continue;
+    const css = getComputedStyle(node);
+
+    if (css.forcedColorAdjust === "none") continue;
+    pseudo += pseudoPalette(node);
+
+    // Keep an unrelated child surface in its original palette.
+    for (const child of node.children) {
+      if (!styles.has(child))
+        styles.set(child, { "forced-color-adjust": getComputedStyle(child).forcedColorAdjust });
+    }
+
+    styles.set(node, systemInk(css));
+  }
+
+  return styles.size ? withInkStyles(styles, () => capture(true), pseudo) : capture(false);
+};
+
 // Changing color would recolor currentColor borders and icons too.
-const labelShot = async (
+export const labelShot = async (
   labels: ReadonlyMap<Element, Rgba | undefined>,
   probe: boolean,
   capture: Capture,
   rect: Rect,
 ) => {
-  const sheet = new CSSStyleSheet();
-
   const colors = [...labels].map(([node, ink]) => ({
     node,
     color: probe
@@ -116,64 +288,9 @@ const labelShot = async (
       : "rgba(0, 0, 0, 0)",
   }));
 
-  // Transparent text still reveals a background clipped to its glyphs.
-  // Decorations can cross those same glyphs and contaminate the bare shot.
-  const overlays = new Set(colors.flatMap(({ node }) => ancestry(node)));
+  const styles = inkStyles(colors);
 
-  const clean = [...overlays]
-    .map((node) => {
-      const css = getComputedStyle(node);
-
-      const background =
-        css.backgroundClip === "text"
-          ? "background-image:none!important;background-color:transparent!important;"
-          : "";
-
-      const line =
-        css.textDecorationLine !== "none" ? "text-decoration-color:transparent!important;" : "";
-
-      return background || line
-        ? selectorOf(node) + "{transition:none!important;" + background + line + "}"
-        : "";
-    })
-    .join("");
-
-  sheet.replaceSync(
-    clean +
-      colors
-        .map(
-          ({ node, color }) =>
-            selectorOf(node) +
-            "{transition:none!important;-webkit-text-fill-color:" +
-            color +
-            "!important;text-shadow:none!important}",
-        )
-        .join(""),
-  );
-  document.adoptedStyleSheets.push(sheet);
-  const restore = new Map<HTMLElement, string | null>();
-
-  try {
-    // Layered important declarations outrank an adopted, unlayered rule.
-    // Override only labels that still paint ink and restore their exact markup.
-    for (const { node, color } of colors) {
-      if (!(node instanceof HTMLElement)) continue;
-      const actual = getComputedStyle(node).getPropertyValue("-webkit-text-fill-color");
-
-      if (actual === color) continue;
-      restore.set(node, node.getAttribute("style"));
-      node.style.setProperty("-webkit-text-fill-color", color, "important");
-    }
-
-    return await decode(await capture(rect), rect);
-  } finally {
-    for (const [node, original] of restore) {
-      if (original === null) node.removeAttribute("style");
-      else node.setAttribute("style", original);
-    }
-
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
-  }
+  return withInkStyles(styles, async () => decode(await capture(rect), rect));
 };
 
 const labelInk = (node: Element, rgba: (color: string) => Rgba) => {

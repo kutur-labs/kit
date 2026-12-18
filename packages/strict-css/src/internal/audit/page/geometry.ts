@@ -11,6 +11,7 @@ import {
   type Measurement as Reading,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
+import { discoverControls, checkKeycaps } from "./controls.ts";
 import { ancestry, located, nextFrame, selectorOf, unsupportedPalette } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
@@ -30,11 +31,13 @@ const select = (options: StabilityOptions) => {
     throw new Error(`Expected one ${options.root}, found ${roots.length}`);
   const omitted = options.exclude?.selector;
 
-  if (omitted && !root.querySelector(omitted)) throw new Error(`No exclusion matches ${omitted}`);
+  const excluded = omitted ? [...root.querySelectorAll(omitted)] : [];
+
+  if (omitted && !excluded.length) throw new Error(`No exclusion matches ${omitted}`);
 
   const items = [...root.querySelectorAll(options.items ?? "*")].filter(
     (node) =>
-      (!omitted || !node.closest(omitted)) &&
+      !excluded.some((part) => part.contains(node)) &&
       node.getClientRects().length > 0 &&
       node.getBoundingClientRect().width > 0 &&
       node.getBoundingClientRect().height > 0 &&
@@ -99,7 +102,18 @@ const overlap = (a: Bounds, b: Bounds) =>
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
   );
 
+const validateOptical = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
+  if (options.optical && options.paint !== "pixels")
+    throw new Error("Optical checks require pixels");
+  const targets = options.optical?.items;
+
+  if (targets && !items.some((node) => node.matches(targets)))
+    throw new Error("No optical target matches " + targets);
+};
+
 const validate = (options: GeometryOptions, items: ReadonlyArray<Element>) => {
+  validateOptical(options, items);
+
   if (options.baseline && options.axis !== "row")
     throw new Error("Baseline alignment requires a row");
 
@@ -307,6 +321,8 @@ const measure = (options: GeometryOptions, state: State) => {
   const record: RecordCheck = (node, check, status, reason) => {
     measurements.push({ target: selectorOf(node), state, check, status, reason });
   };
+
+  checkKeycaps(options, items, state, issues, record);
 
   const panel = groupChecks(
     root,
@@ -635,6 +651,14 @@ export const geometryTools = () => {
       : Effect.void;
 
     return yield* Effect.tryPromise(async () => {
+      if (command.op === "controls")
+        return encode({
+          issues: [],
+          targets: [],
+          error: null,
+          controls: discoverControls(command, select),
+        });
+
       if (command.op === "content")
         return encode({
           content: await stress(command.options),

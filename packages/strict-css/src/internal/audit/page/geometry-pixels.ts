@@ -5,6 +5,7 @@ import * as Predicate from "effect/Predicate";
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { located, selectorOf } from "./dom.ts";
 import { indicators as markersFor, inView } from "./group.ts";
+import { checkOptical, withoutGraphics } from "./optical.ts";
 import {
   type Box,
   type Capture,
@@ -43,20 +44,8 @@ const changed = (before: Image, after: Image, box: Box, node?: Element, threshol
   return count;
 };
 
-// Opacity keeps hit testing and sibling layout intact, including :hover and :has().
-const without = async (item: Element, capture: Capture, rect: Rect) => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`${selectorOf(item)} { transition:none!important;opacity:0!important }`);
-  document.adoptedStyleSheets.push(sheet);
-
-  try {
-    if (getComputedStyle(item).opacity !== "0") throw new Error("Cannot isolate " + located(item));
-
-    return await decode(await capture(rect), rect);
-  } finally {
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
-  }
-};
+const without = (item: Element, capture: Capture, rect: Rect) =>
+  withoutGraphics([item], () => capture(rect).then((png) => decode(png, rect)));
 
 export const annotate = async (
   png: string,
@@ -402,6 +391,9 @@ const comparePaint = async (
     if (options.paint === "pixels") {
       await compareItems(options, state, items, visible, issues, capture, rect, before);
       await checkIconPaint(items, visible, options, state, issues, record, before, capture, rect);
+
+      if (options.optical)
+        await checkOptical(options, items, visible, state, issues, record, before, capture, rect);
     }
 
     await compareSelection(
@@ -424,7 +416,7 @@ const comparePaint = async (
 // Read the page in its original stacking order. If hiding a neighbour changes
 // one or two pixels, repeat on separate layers. Chromium can rasterize a
 // corner or a glyph differently. A real intrusion still fails both passes.
-export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => {
+const compareLayers = async (...args: Parameters<typeof comparePaint>) => {
   const [options, state, items, issues, capture, , panel] = args;
   const start = issues.length;
   const screenshot = await comparePaint(...args);
@@ -482,4 +474,21 @@ export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => 
   };
 
   return annotate(await capture(rect), rect, items, issues[0]);
+};
+
+// Forced colors can override the screenshot driver's transparent caret.
+// Freeze it for the entire comparison without blurring the field.
+export const inspectPaint = async (...args: Parameters<typeof comparePaint>) => {
+  if (!document.activeElement?.matches("input,textarea,[contenteditable]"))
+    return compareLayers(...args);
+
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(":focus{caret-animation:manual!important;caret-color:transparent!important}");
+  document.adoptedStyleSheets.push(sheet);
+
+  try {
+    return await compareLayers(...args);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
 };

@@ -3,7 +3,7 @@ import type { Report } from "./group.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { ancestry, colorReader, located, scrollport, selectorOf } from "./dom.ts";
+import { ancestry, colorReader, located, scrollport, selectorOf, zoomOf } from "./dom.ts";
 import { type Box, meet, viewportBox } from "./pixels.ts";
 
 const area = (box: Box) => box.right > box.left && box.bottom > box.top;
@@ -142,10 +142,10 @@ export const helper = (node: Element) =>
       return true;
 
     return (
-      (box.width <= 1 || box.height <= 1) &&
       (css.overflow !== "visible" ||
         css.clipPath !== "none" ||
-        css.getPropertyValue("clip") !== "auto")
+        css.getPropertyValue("clip") !== "auto") &&
+      Math.min(box.width, box.height) <= zoomOf(ancestor)
     );
   });
 

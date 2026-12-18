@@ -3,6 +3,7 @@ import type { Report } from "./group.ts";
 
 import { located } from "./dom.ts";
 import { textBoxes, type Box } from "./paint.ts";
+import { helper } from "./text-contract.ts";
 
 interface Fragment {
   readonly node: Element;
@@ -13,6 +14,7 @@ interface Fragment {
 const fragments = (item: Element): Fragment[] =>
   [item, ...item.querySelectorAll("*")].flatMap<Fragment>((node) => {
     if (
+      helper(node) ||
       !node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
       (node.closest("svg") !== null && !node.matches("svg"))
     )

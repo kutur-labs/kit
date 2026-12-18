@@ -23,10 +23,10 @@ export function StaticSearchDialog(props: SharedProps) {
     <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
       <SearchDialogContent className={ui.modal}>
-        <SearchDialogHeader>
+        <SearchDialogHeader data-search-controls="">
           <SearchDialogIcon />
           <SearchDialogInput className={`min-w-0 px-3 ${ui.field}`} />
-          <SearchDialogClose className={ui.action} />
+          <SearchDialogClose className={ui.secondary}>Esc</SearchDialogClose>
         </SearchDialogHeader>
         <SearchDialogList />
       </SearchDialogContent>

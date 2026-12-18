@@ -226,13 +226,50 @@ describe.each(Audit.variations)("docs in $name", (variation) => {
 
   it.effect("audits search results", () =>
     Effect.gen(function* () {
-      const { page, check } = yield* open(variation, "/docs");
+      const { page, check, host } = yield* open(variation, "/docs");
+
+      const full = yield* Effect.promise(() => page.locator("[data-search-full]").isVisible());
+      yield* full
+        ? Audit.checkControls({ root: "[data-search-full]" }).pipe(Effect.provide(host))
+        : Effect.void;
+
+      const inspect = Effect.gen(function* () {
+        const close = page.getByRole("dialog").getByRole("button", { name: /Close Search/ });
+
+        expect(yield* Effect.promise(() => close.innerText())).toMatch(/^Esc\b/);
+        yield* Audit.checkControls({
+          root: '[role="dialog"]',
+          groups: [
+            Audit.controlRow({
+              root: "[data-search-controls]",
+              paint: "pixels",
+              optical: { items: "button", minWidthRatio: 0.25, minHeightRatio: 0.2 },
+            }),
+          ],
+        }).pipe(Effect.provide(host));
+      });
+
       yield* Effect.promise(async () => {
         await page.keyboard.press("Control+k");
+        await page.locator('[role="dialog"] input').waitFor();
+        await page.getByRole("dialog").evaluate(async (node) => {
+          await Promise.all(node.getAnimations().map((animation) => animation.finished));
+        });
+      });
+      yield* inspect;
+      yield* Effect.promise(async () => {
         await page.locator('[role="dialog"] input').fill("strict-css");
         await page.getByRole("option").first().waitFor();
       });
+      yield* inspect;
       yield* check('[role="dialog"]');
+      yield* Effect.promise(async () => {
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: /Close Search/ })
+          .click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      });
     }),
   );
 });
@@ -270,21 +307,48 @@ it.effect("holds the article in place while the table of contents arrives", () =
   }),
 );
 
-it.effect("keeps the search shortcut in place when hydration switches to Ctrl", () =>
-  Effect.gen(function* () {
-    const light = Audit.variation("light");
+it.effect.each(["Macintosh", "Windows NT 10.0", "X11; Linux x86_64"])(
+  "keeps shortcut keys compact and stable on %s",
+  (platform) =>
+    Effect.gen(function* () {
+      const light = Audit.variation("light");
 
-    const linux = {
-      ...light,
-      context: { ...light.context, userAgent: "Mozilla/5.0 (X11; Linux x86_64)" },
-    };
+      const variation = {
+        ...light,
+        context: { ...light.context, userAgent: "Mozilla/5.0 (" + platform + ")" },
+      };
 
-    const { page, layout } = yield* open(linux, "/docs", "after-paint");
-    const modifier = page.locator("[data-search-full] kbd").first();
+      const { page, layout, host } = yield* open(variation, "/docs", "after-paint");
+      const keys = page.locator("[data-search-full] kbd");
+      const mac = platform === "Macintosh";
+      expect(yield* Effect.promise(() => keys.allInnerTexts())).toEqual([mac ? "⌘" : "Ctrl", "K"]);
 
-    expect(yield* Effect.promise(() => modifier.innerText())).toBe("Ctrl");
-    expect((yield* layout).stability).toEqual({ cls: 0, shifts: [] });
-  }),
+      const sizes = yield* Effect.promise(() =>
+        keys.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().width)),
+      );
+
+      if (mac) expect(sizes[0]).toBe(sizes[1]);
+      expect((yield* layout).stability).toEqual({ cls: 0, shifts: [] });
+      const audit = Audit.checkControls({ root: "[data-search-full]" }).pipe(Effect.provide(host));
+      yield* audit;
+      yield* Effect.promise(() =>
+        page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        }),
+      );
+      yield* audit;
+      yield* Effect.promise(() =>
+        page.evaluate(() => {
+          document.documentElement.style.removeProperty("font-size");
+        }),
+      );
+      yield* Effect.promise(async () => {
+        await page.keyboard.press(mac ? "Meta+k" : "Control+k");
+        await page.getByRole("combobox").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      });
+    }),
 );
 
 describe.each(Audit.variations.filter(({ name }) => name === "light" || name === "touch"))(

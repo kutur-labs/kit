@@ -101,7 +101,12 @@ const waivedBy =
     );
   };
 
-export const program = Effect.fn("Audit.page")(function* (
+type Program = (
+  request: Request,
+  recorder: Recorder | undefined,
+) => Effect.Effect<readonly Finding[], AuditError, Pixels.Pixels>;
+
+export const program: Program = Effect.fn("Audit.page")(function* (
   { options, statements, own }: Request,
   recorder: Recorder | undefined,
 ) {

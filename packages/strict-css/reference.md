@@ -1333,6 +1333,20 @@ Use `Forced.pair("highlight")` for text on a system highlight. Chromium can pain
 
 The browser audit checks `Focus.delegated` against the rendered ancestors in the build manifest. A missing visible `Focus.within` ancestor produces a `Statement` finding with reason `FocusDelegation`.
 
+### Check control rows and shortcuts
+
+Run `Audit.auditControls({ root: "main" })` after the controls appear. It returns `automatic` and `declared` group reports plus `uncovered` groups with selectors for their roots and members. A failed geometry check raises `GeometryFailed`. Use `Audit.checkControls` to fail on uncovered groups or an empty inventory. Both work with plain HTML and any CSS. Run them separately from `Audit.check`, which checks accessibility.
+
+- A single-line flex row with a direct input, textarea or select and a button gets `Audit.controlRow`. It checks alignment, equal height, top inset and text collisions. The preset expects two members by default. Set `count` and `items` for longer or wrapped structures.
+- Sibling `kbd` elements in a button, link, menu item or enclosing `kbd` get `Audit.keycaps`. A single character, including a combined Unicode character, must be square within 2 CSS pixels by default. Set `tolerance` to change this limit and the row alignment tolerance. A multi-character key such as Ctrl can grow. For multi-character labels and icons, the ink must span at least 16% of the width and 20% of the height. Icon keys must also be square. Narrow characters such as I have no default density threshold. For punctuation, symbols and lowercase letters, the default vertical check accounts for the glyph’s position relative to a capital H in the same font. Set an explicit `optical.tolerance` to compare the ink directly to the key center.
+- Other sibling controls, controls inside nested single-control wrappers in a flex or grid layout and groups such as forms, fieldsets, toolbars and tab lists need a contract. Pass `groups` to check them. One contract must cover every visible member together. Separate checks on each member cannot detect differences between them. A declared `exclude` accounts for matching members without measuring them. The scan stops at nested composites and wrappers with several controls.
+
+Discovery ignores isolated controls and clipped screen-reader helpers. Controls with `aria-hidden` or zero opacity can still occupy space and receive clicks, so discovery includes them. Specify `count` when a missing control should fail the test.
+
+For centered labels and icons, set `paint: "pixels"` and `optical: {}`. The audit compares screenshots with and without text and graphics. It checks the center of the changed pixels' bounding box against the center of the control on both axes. `optical.tolerance` defaults to 2 CSS pixels. `minWidthRatio` and `minHeightRatio` specify the minimum fraction of each dimension the ink must span, from above 0 to 1. Narrow the check with `optical.items`, for example to check only the button beside a left-aligned text field.
+
+Keep the measured controls fully in view and pause animation. Missing ink and offscreen controls fail the optical check. In a declared scrolling group, partially or fully clipped items are reported as `unmeasurable`. Scroll them into view and check again. It measures text, including native button, submit and reset labels, inline SVG and images. A background icon or generated content alone needs a different check. The measured center can differ from the perceived center of asymmetric artwork. Set a tolerance appropriate to your design. The `checkControls` example below checks two shortcut keys and a search row.
+
 ### Catch movement and overlap in a component
 
 Use `Css.innerRadius("9px", "4px")` in the style module to derive a 5px inner corner. Pass the full distance between the border boxes, including padding and border. The result stops at zero. The type checker and build reject percentages, negative literals and unitless lengths. Use `"0px"` for zero.
@@ -1450,6 +1464,20 @@ export const checkVariations = (
         );
       }),
   });
+
+export const checkControls = (page: Page) =>
+  Audit.checkControls({
+    root: "main",
+    groups: [
+      Audit.keycaps({ root: "#shortcut", count: 2, gap: 3 }),
+      Audit.controlRow({
+        root: "#search",
+        gap: 8,
+        paint: "pixels",
+        optical: { items: "button", tolerance: 2, minWidthRatio: 0.25 },
+      }),
+    ],
+  }).pipe(Effect.provide(Audit.layerPlaywright(page)));
 ```
 
 Keep shared layout data in a plain module. Call `Geometry.group` separately in a style module and a Node test. Use `radius`, `inset`, `gap` and `innerRadius` in the styles and spread `audit` into the test. The gap uses px. Pixel radii and insets give exact expectations. For tokens and relative lengths, the audit checks the measured relationship between corners. Add independent expectations such as `count`, a measured gap or a particular theme's inset to catch mistakes in the shared data.
