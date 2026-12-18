@@ -2,7 +2,7 @@ import type { RecordCheck } from "./group.ts";
 import type { Capture, Image, Rect } from "./pixels.ts";
 
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
-import { keyLabel } from "./controls.ts";
+import { inputAction, keyLabel } from "./controls.ts";
 import { located, selectorOf } from "./dom.ts";
 import { labelShot } from "./state-paint.ts";
 
@@ -45,25 +45,11 @@ export const withoutGraphics = async (
     return await capture();
   } finally {
     for (const [node, original] of restore) {
-      if (original === null) node.removeAttribute("style");
-      else node.setAttribute("style", original);
+      if (original !== null) node.setAttribute("style", original);
+      else if (node.hasAttribute("style")) node.removeAttribute("style");
     }
 
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
-  }
-};
-
-// Forced colors can override transparent text fill. Hide only the text nodes,
-// preserving the original boxes, system colors and text node identities.
-const hideForcedText = (node: Element, wrappers: HTMLElement[]) => {
-  for (const child of node.childNodes) {
-    if (child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim()) continue;
-    const wrapper = document.createElement("auditink");
-    wrapper.style.cssText =
-      "all:unset!important;display:contents!important;visibility:hidden!important";
-    child.replaceWith(wrapper);
-    wrappers.push(wrapper);
-    wrapper.append(child);
   }
 };
 
@@ -72,31 +58,23 @@ const bareControls = async (items: readonly Element[], capture: Capture, rect: R
   const icons = nodes.filter((node) => node.matches("svg > *,i:empty") && !items.includes(node));
   const images = nodes.filter((node) => node.matches("img,canvas,video"));
   const text = new Map<Element, undefined>();
-  const wrappers: HTMLElement[] = [];
-  const forced = matchMedia("(forced-colors: active)").matches;
 
-  try {
-    for (const node of nodes) {
-      if (
-        node.closest("svg") ||
-        ![...node.childNodes].some(
-          (child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
-        )
+  for (const node of nodes) {
+    if (node.closest("svg")) continue;
+
+    if (
+      node.matches(inputAction) ||
+      [...node.childNodes].some(
+        (child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
       )
-        continue;
-
-      if (forced && getComputedStyle(node).forcedColorAdjust !== "none")
-        hideForcedText(node, wrappers);
-      else text.set(node, undefined);
-    }
-
-    // Shift only the replaced content, leaving the image border and fill intact.
-    const bare = () => labelShot(text, false, capture, rect);
-
-    return await withoutGraphics(icons, () => withoutGraphics(images, bare, "object-position"));
-  } finally {
-    for (const wrapper of wrappers) wrapper.replaceWith(...wrapper.childNodes);
+    )
+      text.set(node, undefined);
   }
+
+  // Shift only the replaced content, leaving the image border and fill intact.
+  const bare = () => labelShot(text, false, capture, rect);
+
+  return withoutGraphics(icons, () => withoutGraphics(images, bare, "object-position"));
 };
 
 const bounds = (box: DOMRect, before: Image, bare: Image) => {
@@ -129,7 +107,7 @@ const bounds = (box: DOMRect, before: Image, bare: Image) => {
 // A comma and a lowercase descender sit below the center of capital letters.
 // Compare their expected position in this font to the same baseline as H.
 const keyOffset = (item: Element, key: string | undefined) => {
-  if (!key || !/^[\p{P}\p{Sk}\p{Ll}]$/u.test(key)) return 0;
+  if (!key || !/^[\p{P}\p{Sk}\p{Sm}\p{Ll}]$/u.test(key)) return 0;
   const context = document.createElement("canvas").getContext("2d");
 
   if (!context) throw new Error("Cannot measure shortcut font");
@@ -137,8 +115,10 @@ const keyOffset = (item: Element, key: string | undefined) => {
 
   // WebKit clamps negative descents to zero for marks above the baseline.
   // Read the glyph itself so punctuation keeps its natural position.
-  const scale = parseFloat(css.fontSize) / 48;
-  context.font = [css.fontStyle, css.fontWeight, "48px", css.fontFamily].join(" ");
+  const size = parseFloat(css.fontSize) * item.currentCSSZoom;
+  const sample = Math.min(64, size);
+  const scale = size / sample;
+  context.font = [css.fontStyle, css.fontWeight, sample + "px", css.fontFamily].join(" ");
   context.textAlign = "center";
 
   const center = (glyph: string) => {

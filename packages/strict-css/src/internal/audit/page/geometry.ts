@@ -31,11 +31,13 @@ const select = (options: StabilityOptions) => {
     throw new Error(`Expected one ${options.root}, found ${roots.length}`);
   const omitted = options.exclude?.selector;
 
-  if (omitted && !root.querySelector(omitted)) throw new Error(`No exclusion matches ${omitted}`);
+  const excluded = omitted ? [...root.querySelectorAll(omitted)] : [];
+
+  if (omitted && !excluded.length) throw new Error(`No exclusion matches ${omitted}`);
 
   const items = [...root.querySelectorAll(options.items ?? "*")].filter(
     (node) =>
-      (!omitted || !node.closest(omitted)) &&
+      !excluded.some((part) => part.contains(node)) &&
       node.getClientRects().length > 0 &&
       node.getBoundingClientRect().width > 0 &&
       node.getBoundingClientRect().height > 0 &&

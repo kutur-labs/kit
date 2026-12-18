@@ -265,6 +265,73 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect("reports deeply wrapped actions even beside a covered row", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>section{display:flex;gap:8px}input,button{box-sizing:border-box;height:32px}</style>
+          <main>
+            <section id="ok"><input><button>Search</button></section>
+            <section id="deep"><input id="field"><div><div><button id="action" style="height:48px">Go</button></div></div></section>
+          </main>`),
+          ),
+        );
+
+        const report = yield* Audit.auditControls({ root: "main" }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        expect(report.uncovered.map((g) => g.members)).toEqual([["#field", "#action"]]);
+
+        const failure = yield* rejected(
+          Audit.checkControls({
+            root: "main",
+            groups: [Audit.controlRow({ root: "#deep", items: "input,button" })],
+          }).pipe(Effect.provide(hosted(page))),
+          "deep action height",
+        );
+
+        expect(failure.message).toContain("height expected 32px, measured 48px");
+      }),
+    );
+
+    it.effect("honors exclusions only for members of the declared contract", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>section{display:flex;gap:8px}input,button{box-sizing:border-box;height:32px}</style>
+          <main><section id="row"><input id="field"><button id="go">Go</button><button id="decor" style="height:20px">X</button></section></main>`),
+          ),
+        );
+
+        const exclude = {
+          selector: ":scope > #decor",
+          because: "The toolbar overflow control has a separate layout",
+        };
+
+        const row = Audit.controlRow({ root: "#row", exclude });
+
+        const report = yield* Audit.auditControls({ root: "main", groups: [row] }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        expect(report.declared[0]?.members).toEqual(["#field", "#go"]);
+        expect(report.uncovered).toEqual([]);
+
+        const missing = yield* rejected(
+          Audit.checkControls({
+            root: "main",
+            groups: [{ ...row, items: "input", count: 1 }],
+          }).pipe(Effect.provide(hosted(page))),
+          "undeclared action",
+        );
+
+        expect(missing.message).toContain("#go");
+      }),
+    );
+
     it.effect("rejects ambiguous, empty and out-of-scope control inventories", () =>
       Effect.gen(function* () {
         const page = yield* opened();
@@ -311,7 +378,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
               yield* Effect.promise(() =>
                 page.addStyleTag({
                   content:
-                    "kbd:first-child:has(> span) {width:48px} kbd:first-child span{font-size:30px}",
+                    "kbd:first-child:has(> *) {width:48px} kbd:first-child span{font-size:30px}",
                 }),
               );
               const check = Audit.checkControls({ root: "#keys" });
@@ -444,7 +511,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* Effect.promise(() =>
           page.setContent(
             html(`<style>#bar{display:flex;gap:4px}kbd{display:grid;place-items:center;width:22px;height:22px;font:13px/18px sans-serif}</style>
-          <button id="bar"><kbd>I</kbd><kbd>-</kbd><kbd>,</kbd><kbd><span id="accent">&#96;</span></kbd><kbd>g</kbd><kbd>y</kbd><kbd id="symbol"><svg width="14" height="14"><rect width="14" height="14"/></svg></kbd></button>`),
+          <button id="bar"><kbd>I</kbd><kbd>-</kbd><kbd>,</kbd><kbd><span id="accent">&#96;</span></kbd><kbd>g</kbd><kbd>y</kbd><kbd id="symbol"><svg width="14" height="14"><rect width="14" height="14"/></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Command</span></kbd></button>`),
           ),
         );
         const check = Audit.checkControls({ root: "#bar" }).pipe(Effect.provide(hosted(page)));
@@ -460,6 +527,75 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         });
         const stretched = yield* rejected(check, "stretched icon key");
         expect(stretched.message).toContain("Keycap");
+      }),
+    );
+
+    it.effect("accounts for the font and CSS zoom of zoomed shortcuts", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>#bar{zoom:2;display:flex;gap:4px}kbd{display:grid;place-items:center;width:22px;height:22px;font:13px/18px sans-serif}</style>
+          <button id="bar"><kbd>,</kbd><kbd>~</kbd><kbd>&#96;</kbd></button>`),
+          ),
+        );
+        yield* Audit.checkControls({ root: "#bar" }).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
+    it.effect.each(
+      engine === "webkit" ? (["light"] as const) : (["light", "forced-colors-light"] as const),
+    )("checks native action input ink in %s", (scheme) =>
+      Effect.gen(function* () {
+        const page = yield* opened(scheme);
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>#bar{display:flex;gap:4px}input{box-sizing:border-box;height:36px;font:14px/1 sans-serif;padding:0 12px}</style>
+          <div id="bar"><input type="search"><input type="submit" value="Go"></div>`),
+          ),
+        );
+
+        const check = Audit.checkGroup(
+          Audit.controlRow({
+            root: "#bar",
+            paint: "pixels",
+            optical: { items: "input[type=submit]" },
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        yield* check;
+        yield* Effect.promise(() =>
+          page.locator("[type=submit]").evaluate((el) => (el.style.paddingLeft = "24px")),
+        );
+        const moved = yield* rejected(check, "shifted submit label");
+        expect(moved.message).toContain("horizontal ink offset");
+        expect(yield* Effect.promise(() => page.locator("[type=submit]").inputValue())).toBe("Go");
+      }),
+    );
+
+    it.effect("isolates layered ink, strokes and shadows and restores styles", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>
+          #bar{display:flex;gap:4px}button{display:grid;place-items:center;width:80px;height:40px;padding:0;font:700 18px/1 sans-serif;background:white}
+          @layer app{span{color:transparent;background-clip:text;background-image:linear-gradient(black,#333)!important} .shift{text-shadow:12px 0 black!important}}
+          </style><div id="bar"><button><span>GO</span></button><button style="color:transparent;-webkit-text-stroke:1px black!important">GO</button><button id="word">GO</button></div>`),
+          ),
+        );
+
+        const check = Audit.checkGroup({ ...group, paint: "pixels", optical: {} }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        yield* check;
+        expect(yield* Effect.promise(() => page.locator("span").getAttribute("style"))).toBeNull();
+        yield* Effect.promise(() =>
+          page.locator("#word").evaluate((el) => el.classList.add("shift")),
+        );
+        const moved = yield* rejected(check, "shifted shadow");
+        expect(moved.message).toContain("horizontal ink offset");
       }),
     );
 

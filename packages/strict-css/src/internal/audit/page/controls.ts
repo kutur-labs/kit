@@ -9,8 +9,11 @@ import {
   type StabilityOptions,
 } from "../geometry.ts";
 import { located, selectorOf } from "./dom.ts";
+import { helper } from "./text-contract.ts";
 
-const action = "button,[role=button],input:is([type=button],[type=submit],[type=reset])";
+export const inputAction = "input:is([type=button],[type=submit],[type=reset])";
+
+const action = "button,[role=button]," + inputAction;
 
 const field =
   "input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password],[type=number]),select,textarea,[role=combobox]";
@@ -65,33 +68,30 @@ const isRow = (parent: Element, items: Element[]) => {
   );
 };
 
-const layoutParent = (scope: Element, parent: Element) => {
-  const outer = parent.parentElement;
-
-  return outer &&
-    scope.contains(outer) &&
-    !parent.matches(control + "," + composite) &&
-    /flex|grid/.test(getComputedStyle(outer).display)
-    ? outer
-    : undefined;
-};
-
 const add = (map: Map<Element, Element[]>, root: Element, item: Element) => {
   const list = map.get(root) ?? [];
   list.push(item);
   map.set(root, list);
 };
 
-const includeWrapped = (scope: Element, groups: Map<Element, Element[]>) => {
-  // Only a single-control wrapper is transparent. Two independent field
-  // rows in a grid do not form a third group of four controls.
-  for (const [parent, members] of groups) {
-    const [item] = members;
+// A wrapper may contain other wrappers. Stop at a semantic boundary or
+// a second control so that a grid of independent rows stays independent.
+const includeWrapped = (scope: Element, groups: Map<Element, Element[]>, controls: Element[]) => {
+  const single = new Map<Element, Element | null>();
 
-    if (!item || members.length !== 1 || item.parentElement !== parent) continue;
-    const outer = layoutParent(scope, parent);
+  for (const item of controls) {
+    for (let node = item.parentElement; node && node !== scope; node = node.parentElement) {
+      if (node.matches(control + "," + composite)) break;
+      single.set(node, single.has(node) ? null : item);
+    }
+  }
 
-    if (outer && !outer.matches(composite)) add(groups, outer, item);
+  for (const [wrapper, item] of single) {
+    const outer = wrapper.parentElement;
+
+    if (!item || !outer || outer.matches(composite)) continue;
+
+    if (/flex|grid/.test(getComputedStyle(outer).display)) add(groups, outer, item);
   }
 };
 
@@ -105,10 +105,12 @@ const groupsIn = (scope: Element) => {
     if (parent?.closest(shortcut) && visible(item)) add(keys, parent, item);
   }
 
-  for (const item of scope.querySelectorAll(control)) {
+  const controls = [...scope.querySelectorAll(control)].filter(visible);
+
+  for (const item of controls) {
     const parent = item.parentElement;
 
-    if (!parent || !visible(item)) continue;
+    if (!parent) continue;
 
     const owner = item.closest(composite);
 
@@ -117,7 +119,7 @@ const groupsIn = (scope: Element) => {
     if (owner !== parent) add(groups, parent, item);
   }
 
-  includeWrapped(scope, groups);
+  includeWrapped(scope, groups, controls);
 
   return { groups, keys };
 };
@@ -136,7 +138,9 @@ export const discoverControls = (
 
     if (!scope.contains(root)) throw new Error(group.root + " is outside " + command.root);
 
-    return new Set(items);
+    // An exclusion accounts for only the members selected by this contract.
+    // The group itself still validates and measures the remaining members.
+    return new Set(group.exclude ? root.querySelectorAll(group.items) : items);
   });
 
   const result: ControlGroup[] = [];
@@ -168,7 +172,26 @@ export const discoverControls = (
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export const keyLabel = (item: Element) => {
-  const text = (item instanceof HTMLElement ? item.innerText : item.textContent).trim();
+  const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let label = "";
+
+  for (let part = walker.nextNode(); part; part = walker.nextNode()) {
+    const parent = part.parentElement;
+
+    if (
+      !parent ||
+      parent.closest("svg") ||
+      helper(parent) ||
+      getComputedStyle(parent).visibility !== "visible"
+    )
+      continue;
+    range.selectNodeContents(part);
+
+    if (range.getClientRects().length) label += part.textContent;
+  }
+
+  const text = label.trim();
 
   return [...segmenter.segment(text)].length > 1 ? undefined : text;
 };
