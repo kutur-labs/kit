@@ -446,6 +446,148 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect(
+      "checks responsive labels and clipped backgrounds without counting hidden alternatives",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          const check = (paint: "pixels" | "bounds") =>
+            Audit.geometry({ ...group, paint, labels: ["text", "text"] }).pipe(
+              Effect.provide(hosted(page)),
+            );
+
+          const draw = (body: string, css: string) =>
+            fixture(page, "#b{width:180px;" + css + "}", "", "b.innerHTML=" + JSON.stringify(body));
+
+          for (const [text, style] of [
+            ["Save<span hidden> later</span>", ""],
+            ["Save<span style=display:none> later</span>", ""],
+            ["S<span style=display:contents>ave</span>", "clip-path:inset(0)"],
+            [
+              '<span style="position:absolute;inset:0;background:white;z-index:-1"></span>Save',
+              "isolation:isolate",
+            ],
+            [
+              "Save",
+              "background:linear-gradient(black,#123);background-clip:text;color:transparent",
+            ],
+            [
+              "<span>Save</span>",
+              "background:linear-gradient(black,#123);background-clip:text;color:transparent",
+            ],
+          ] as const) {
+            yield* draw(text, style);
+
+            for (const paint of ["bounds", "pixels"] as const)
+              expect.soft(yield* check(paint), text + " " + paint).toEqual([]);
+          }
+
+          yield* draw(
+            "<span>Save</span>",
+            "background:transparent;background-clip:text;color:transparent",
+          );
+          expect((yield* check("bounds")).map((issue) => issue._tag)).toContain("LabelVisibility");
+        }),
+    );
+
+    it.effect("separates antialiasing and text decorations from low contrast", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({ ...group, paint: "pixels", labelContrast: 4.5 }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        for (const [text, style] of [
+          ["Save.", "opacity:.6;font:14px Arial"],
+          ["Don't. i|l", "opacity:.6;font:14px Arial"],
+          [
+            "Typography",
+            "text-decoration:underline black;text-decoration-skip-ink:none;font:20px Arial",
+          ],
+          [
+            "<span>Save</span>",
+            "background:linear-gradient(black,#123);background-clip:text;color:transparent",
+          ],
+        ] as const) {
+          yield* fixture(
+            page,
+            "#b{width:180px;" + style + "}",
+            "",
+            "b.innerHTML=" + JSON.stringify(text),
+          );
+          expect.soft(yield* check, text).toEqual([]);
+        }
+      }),
+    );
+
+    it.effect("detects covered disabled labels and boxless text", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        for (const paint of ["bounds", "pixels"] as const) {
+          const check = Audit.geometry({ ...group, paint, labels: "text" }).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+          for (const fill of ["transparent", "black"]) {
+            yield* fixture(
+              page,
+              "#cover{position:absolute;inset:0;pointer-events:none;background:" +
+                fill +
+                ";z-index:5}",
+              "",
+              "b.disabled=true;b.innerHTML='<span style=display:contents>Save</span><span id=cover></span>'",
+            );
+            expect
+              .soft(
+                (yield* check).map((issue) => issue._tag),
+                paint + fill,
+              )
+              .toEqual(fill === "black" ? ["LabelVisibility"] : []);
+          }
+        }
+      }),
+    );
+
+    if (engine !== "webkit")
+      it.effect("marks narrow forced-color text as an estimate for labels and panels", () =>
+        Effect.gen(function* () {
+          const page = yield* opened("forced-colors-light");
+          yield* fixture(
+            page,
+            "button,section{font:12px Times;padding-left:12.3px}#a{border:2px solid ButtonBorder}",
+            "",
+            `a.textContent="Don't";a.setAttribute("aria-controls","first");document.querySelector("section").outerHTML="<section id=first role=tabpanel aria-labelledby=a>Don't</section>"`,
+          );
+
+          const report = yield* Audit.auditGroup({
+            ...group,
+            paint: "pixels",
+            panels: true,
+            distinct: "aria-selected",
+            labelContrast: 4.5,
+            panelContrast: 4.5,
+            panelText: ["Don't", ""],
+          }).pipe(Effect.provide(hosted(page)));
+
+          for (const [target, check] of [
+            ["#a", "labelContrast"],
+            ["#first", "panelContrast"],
+          ]) {
+            expect(
+              report.measurements.filter((row) => row.target === target && row.check === check),
+            ).toEqual([
+              expect.objectContaining({
+                status: "unmeasurable",
+                reason: "System palette. Only peak contrast is available",
+              }),
+            ]);
+          }
+        }),
+      );
+
     it.effect("rejects a vanished label even when no glyphs remain to sample", () =>
       Effect.gen(function* () {
         const page = yield* opened();
@@ -587,6 +729,11 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* run;
         yield* draw("<div>Save</div><div>now</div>", "");
         yield* run;
+        yield* draw(
+          '<div>Save now</div><div style="width:300px"></div>',
+          "width:8ch;overflow:hidden;text-overflow:ellipsis",
+        );
+        yield* run;
         yield* draw("Save now", "font:16px/1 sans-serif;height:16px;overflow:hidden");
         yield* run;
         yield* draw("Save now", "margin-top:200vh;clip-path:inset(0)");
@@ -597,6 +744,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
           ["Save now", "width:5ch;height:24px;overflow:hidden"],
           ["Save now", "width:5ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"],
           ["Save now", "clip-path:inset(0 60% 0 0);width:9ch"],
+          [
+            "Save now please",
+            "width:8.5ch;padding-right:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
+          ],
           ["Save now", "color:transparent"],
           ["Save now", "color:oklch(0 0 0 / 0)"],
           ["Save now", "text-indent:-9999px"],

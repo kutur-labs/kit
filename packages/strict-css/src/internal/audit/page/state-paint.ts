@@ -95,10 +95,8 @@ export const peakContrast = (image: Image, box: ReturnType<typeof textBoxes>[num
     }
   }
 
-  return (high + 0.05) / (low + 0.05);
+  return Math.max(1, (high + 0.05) / (low + 0.05));
 };
-
-type LabelBox = ReturnType<typeof labelBoxes>[number];
 
 // Changing color would recolor currentColor borders and icons too.
 const labelShot = async (
@@ -118,16 +116,39 @@ const labelShot = async (
       : "rgba(0, 0, 0, 0)",
   }));
 
+  // Transparent text still reveals a background clipped to its glyphs.
+  // Decorations can cross those same glyphs and contaminate the bare shot.
+  const overlays = new Set(colors.flatMap(({ node }) => ancestry(node)));
+
+  const clean = [...overlays]
+    .map((node) => {
+      const css = getComputedStyle(node);
+
+      const background =
+        css.backgroundClip === "text"
+          ? "background-image:none!important;background-color:transparent!important;"
+          : "";
+
+      const line =
+        css.textDecorationLine !== "none" ? "text-decoration-color:transparent!important;" : "";
+
+      return background || line
+        ? selectorOf(node) + "{transition:none!important;" + background + line + "}"
+        : "";
+    })
+    .join("");
+
   sheet.replaceSync(
-    colors
-      .map(
-        ({ node, color }) =>
-          selectorOf(node) +
-          "{transition:none!important;-webkit-text-fill-color:" +
-          color +
-          "!important;text-shadow:none!important}",
-      )
-      .join(""),
+    clean +
+      colors
+        .map(
+          ({ node, color }) =>
+            selectorOf(node) +
+            "{transition:none!important;-webkit-text-fill-color:" +
+            color +
+            "!important;text-shadow:none!important}",
+        )
+        .join(""),
   );
   document.adoptedStyleSheets.push(sheet);
   const restore = new Map<HTMLElement, string | null>();
@@ -159,16 +180,47 @@ const labelInk = (node: Element, rgba: (color: string) => Rgba) => {
   const css = getComputedStyle(node);
 
   if (
-    css.backgroundClip === "text" ||
     ancestry(node).some((part) => {
       const style = getComputedStyle(part);
 
-      return style.opacity !== "1" || style.filter !== "none" || style.mixBlendMode !== "normal";
+      return (
+        style.backgroundClip === "text" ||
+        style.opacity !== "1" ||
+        style.filter !== "none" ||
+        style.mixBlendMode !== "normal"
+      );
     })
   )
     return undefined;
 
   return rgba(css.getPropertyValue("-webkit-text-fill-color") || css.color);
+};
+
+const compareInk = async (
+  labels: ReadonlyMap<Element, Rgba | undefined>,
+  boxes: readonly TextBox[],
+  image: Image,
+  capture: Capture,
+  rect: Rect,
+  estimate: (box: TextBox, actual: number) => void,
+  report: (box: TextBox, actual: number) => void,
+) => {
+  const bare = await labelShot(labels, false, capture, rect);
+
+  // A glyph can match part of a patterned background exactly. An opposite
+  // fill locates even the strokes that disappear against that part.
+  const probe = boxes.some((box) => labels.has(box.node) && peakContrast(bare, box) > 1.01)
+    ? await labelShot(labels, true, capture, rect)
+    : undefined;
+
+  for (const box of boxes) {
+    if (!labels.has(box.node)) continue;
+    const ink = labels.get(box.node);
+    const actual = glyphsOf(box, image, bare, ink, probe)?.contrast ?? 1;
+
+    if (ink === undefined && actual > 1) estimate(box, actual);
+    else report(box, actual);
+  }
 };
 
 const checkInk = async (
@@ -190,7 +242,7 @@ const checkInk = async (
 
   const failures = new Map<Element, GeometryFinding>();
 
-  const report = (box: LabelBox, actual: number) => {
+  const report = (box: Pick<TextBox, "node">, actual: number) => {
     if (actual < (failures.get(box.node)?.actual ?? minimum))
       failures.set(box.node, {
         _tag,
@@ -202,32 +254,31 @@ const checkInk = async (
       });
   };
 
+  // Thin glyphs may never contain a fully covered pixel. Keep the best
+  // estimate per text owner but still reject a completely missing glyph.
+  const estimates = new Map<Element, number>();
+
+  const estimate = (box: TextBox, actual: number) => {
+    estimates.set(box.node, Math.max(estimates.get(box.node) ?? 1, actual));
+  };
+
   for (const box of boxes) {
-    // System text can stay opaque even when its computed fill is transparent.
     if (forced && getComputedStyle(box.node).forcedColorAdjust !== "none")
-      report(box, peakContrast(image, box));
-    else labels.set(box.node, labelInk(box.node, rgba));
+      estimate(
+        box,
+        peakContrast(image, {
+          left: Math.floor(box.left),
+          top: Math.floor(box.top),
+          right: Math.ceil(box.right),
+          bottom: Math.ceil(box.bottom),
+        }),
+      );
+    else if (!labels.has(box.node)) labels.set(box.node, labelInk(box.node, rgba));
   }
 
-  if (!labels.size) {
-    issues.push(...failures.values());
+  if (labels.size) await compareInk(labels, boxes, image, capture, rect, estimate, report);
 
-    return;
-  }
-
-  const bare = await labelShot(labels, false, capture, rect);
-
-  // A glyph can match part of a patterned background exactly. An opposite
-  // fill locates even the strokes that disappear against that part.
-  const probe = boxes.some((box) => labels.has(box.node) && peakContrast(bare, box) > 1.01)
-    ? await labelShot(labels, true, capture, rect)
-    : undefined;
-
-  for (const box of boxes) {
-    if (!labels.has(box.node)) continue;
-    const ink = labels.get(box.node);
-    report(box, glyphsOf(box, image, bare, ink, probe)?.contrast ?? 1);
-  }
+  for (const [node, actual] of estimates) report({ node }, actual);
 
   issues.push(...failures.values());
 };

@@ -8,9 +8,14 @@ import { type Box, meet, viewportBox } from "./pixels.ts";
 
 const area = (box: Box) => box.right > box.left && box.bottom > box.top;
 
+// A display:contents wrapper owns the ink style but has no hit-test box.
+const boxOwner = (node: Element) =>
+  ancestry(node).find((part) => getComputedStyle(part).display !== "contents") ?? node;
+
 // A clip path can hide a nonempty layout box. Let the browser resolve the
 // shape. Include elements behind overlays and labels that ignore the pointer.
-const reachesPath = (node: Element, box: Box, full: boolean) => {
+const reachesPath = (source: Element, box: Box, full: boolean) => {
+  const node = boxOwner(source);
   const view = meet(box, viewportBox());
 
   if (!area(view)) return true;
@@ -70,8 +75,8 @@ const ellipsis = (node: Element, css: CSSStyleDeclaration, box: Box, bounds: Box
   const width = ctx.measureText("…").width;
 
   return css.direction === "rtl"
-    ? { ...bounds, left: bounds.left + width }
-    : { ...bounds, right: bounds.right - width };
+    ? { ...bounds, left: bounds.left + parseFloat(css.paddingLeft) + width }
+    : { ...bounds, right: bounds.right - parseFloat(css.paddingRight) - width };
 };
 
 const clipBox = (ancestor: Element, css: CSSStyleDeclaration, box: Box, full: boolean) => {
@@ -96,12 +101,13 @@ export const visiblePanelBox = (node: Element, box: Box, full = false) => {
   if (box.right + scrollX <= 0 || box.bottom + scrollY <= 0) return false;
   let shown = box;
   let path = false;
+  const block = full ? blockOf(node) : undefined;
 
   for (const ancestor of ancestry(node)) {
     const css = getComputedStyle(ancestor);
 
     if (css.clipPath !== "none") path = true;
-    shown = clipBox(ancestor, css, shown, full);
+    shown = clipBox(ancestor, css, shown, ancestor === block);
   }
 
   if (full && clipped(shown, box)) return false;
@@ -174,10 +180,14 @@ const hasInk = (node: Element) => {
 
   if (read(fill)[3] > 0) return true;
 
-  return (
-    css.backgroundClip === "text" &&
-    (css.backgroundImage !== "none" || read(css.backgroundColor)[3] > 0)
-  );
+  return ancestry(node).some((part) => {
+    const style = getComputedStyle(part);
+
+    return (
+      style.backgroundClip === "text" &&
+      (style.backgroundImage !== "none" || read(style.backgroundColor)[3] > 0)
+    );
+  });
 };
 
 const blockOf = (node: Element) =>
@@ -291,9 +301,18 @@ const uncovered = (boxes: readonly TextBox[]) => {
       (view.top + view.bottom) / 2,
     );
 
-    const index = stack.indexOf(box.node);
+    const owner = boxOwner(box.node);
+    const index = stack.indexOf(owner);
 
-    return index < 0 || !stack.slice(0, index).some(opaque);
+    return (
+      index < 0 ||
+      !stack.slice(0, index).some((part) => {
+        // Negative layers inside the control paint behind its own inline text.
+        if (owner.contains(part) && parseFloat(getComputedStyle(part).zIndex) < 0) return false;
+
+        return opaque(part);
+      })
+    );
   };
 
   const sheet = new CSSStyleSheet();
@@ -394,7 +413,15 @@ const matchesLabel = (
   if (!panelVisible(item)) return false;
 
   if (kind === "text" || !kind) {
-    if (nodes.some((part) => part.parentElement && !textVisible(part.parentElement))) return false;
+    if (
+      nodes.some(
+        (part) =>
+          part.parentElement &&
+          !textVisible(part.parentElement) &&
+          !ancestry(part.parentElement).some((el) => getComputedStyle(el).display === "none"),
+      )
+    )
+      return false;
 
     return matches(normalize(runs(item).text)) && fragmentBoxes(item, undefined, bounds).length > 0;
   }

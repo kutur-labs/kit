@@ -460,7 +460,13 @@ const checkMemberLabel = (
 
   if (label || (options.labelContrast && !node.closest(disabled))) {
     if (!visible) return record(node, "label", "unmeasurable", "Outside the scrollport");
-    const checked = checkLabel(node, label, report, options.paint !== "pixels");
+
+    const checked = checkLabel(
+      node,
+      label,
+      report,
+      options.paint !== "pixels" || !!node.closest(disabled),
+    );
 
     if (checked) record(node, "label", "checked");
     else record(node, "label", "unmeasurable", "No label contract or text");
