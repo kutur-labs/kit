@@ -31,6 +31,28 @@ const gradient = "rejects faint ink";
 
 const mutations = [
   [
+    "nested action",
+    "deeply wrapped actions",
+    page + "controls.ts",
+    "includeWrapped(scope, groups, controls);",
+    "",
+  ],
+  [
+    "excluded member",
+    "honors exclusions",
+    page + "controls.ts",
+    "group.exclude ? root.querySelectorAll(group.items) : items",
+    "items",
+  ],
+  [
+    "native label",
+    "native action input ink in light",
+    page + "optical.ts",
+    "node.matches(inputAction) ||",
+    "",
+  ],
+  ["icon key", "narrow shortcut glyphs", page + "controls.ts", "helper(parent) ||", ""],
+  [
     "key width",
     "discovers shortcut keys",
     page + "controls.ts",
@@ -120,6 +142,10 @@ const mutations = [
 ] as const;
 
 const expected: Record<(typeof mutations)[number][0], RegExp> = {
+  "nested action": /expected .*to deeply equal .*#field/,
+  "excluded member": /expected .*kind: .group.*to deeply equal/,
+  "native label": /visible ink expected 1, measured 0/,
+  "icon key": /Audit missed stretched icon key/,
   "key width": /Audit missed stretched keycap|to contain .Keycap./,
   coverage: /Audit missed undeclared toolbar/,
   "ink center": /Audit missed off-center icon ink/,
