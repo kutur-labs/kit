@@ -205,6 +205,7 @@
     "prepack": "pnpm run build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "test:mutation": "node scripts/mutations.ts",
     "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },

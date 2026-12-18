@@ -109,6 +109,10 @@ jobs:
       - uses: ./.github/actions/browsers
       - run: pnpm exec turbo run test:browser test:packed --concurrency=1 ${{ matrix.filter }}
 
+      - name: Check Strict CSS audit mutations
+        if: matrix.suite == 'strict-css'
+        run: pnpm --filter @kutur-kit/strict-css test:mutation
+
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
     # real R2 and destroys both. The token can create Workers and API tokens,
