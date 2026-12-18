@@ -1,5 +1,16 @@
 # @kutur-kit/strict-css
 
+## 0.1.2
+
+### Patch Changes
+
+- Use `Audit.layout` to measure horizontal overflow and cumulative layout shift. Check which elements moved during hydration, resizing or content changes.
+- Use `Css.innerRadius` to derive nested corners. Check alignment, spacing, overlap and corner radii in the browser, including during hover, focus and press.
+- Use `Audit.auditGroup` to test tabs and toggles with a keyboard, mouse or touch. Check focus, selection, scroll position and panel content. The report lists skipped inputs and measurements the browser could not make.
+- Declare visible text, named icons or screen-reader labels with `labels`. Check matching panel text with `panelContrast`. Pixel checks catch clipped focus rings, missing labels and low contrast across gradients.
+- Test container widths independently of the viewport. Verify scenario settings in the browser and reduce failures to reproducible cases.
+- Catch invalid lengths, incompatible recipe bounds, missing container capabilities and low contrast from relative colors at compile time.
+
 ## 0.1.1
 
 ### Patch Changes

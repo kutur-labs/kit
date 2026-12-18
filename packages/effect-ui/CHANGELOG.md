@@ -1,5 +1,15 @@
 # @kutur-kit/ui
 
+## 0.1.1
+
+### Patch Changes
+
+- Import `toggleGroup` and `segmentedTabs` from `@kutur-kit/ui/audit` to test keyboard navigation, selection, focus and pointer interactions. The presets can move focus and change selection on the test page.
+- Keep ToggleGroup and segmented Tabs aligned when pressed. Separate adjacent controls and match their inner corner radii to the inset.
+- Let segments grow with enlarged text and wrap long ToggleGroup labels on narrow screens. Keep focused tabs in view and selected labels visible in forced colors.
+
+Requires `@kutur-kit/strict-css@^0.1.2`.
+
 ## 0.1.0
 
 ### Minor Changes
