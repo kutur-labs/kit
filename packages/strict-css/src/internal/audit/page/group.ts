@@ -2,10 +2,10 @@ import type { GeometryFinding, GeometryOptions } from "../geometry.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { ancestry, located, scrollport } from "./dom.ts";
+import { ancestry, located, scrollport, selectorOf } from "./dom.ts";
 import { labels } from "./labels.ts";
 import { borderPaint } from "./paint.ts";
-import { cornersOf, isInsideRounded } from "./pixels.ts";
+import { type Box, cornersOf, isInsideRounded, meet, viewportBox } from "./pixels.ts";
 
 export type Report = (
   tag: GeometryFinding["_tag"],
@@ -332,6 +332,87 @@ const checkTarget = (root: Element, node: Element, options: GeometryOptions, rep
   }
 };
 
+const area = (box: Box) => box.right > box.left && box.bottom > box.top;
+
+// A clip path can hide a nonempty layout box. Let the browser resolve the
+// shape. Include elements behind overlays and labels that ignore the pointer.
+const reachesPath = (node: Element, box: Box) => {
+  const view = meet(box, viewportBox());
+
+  if (!area(view)) return true;
+
+  const sheet = new CSSStyleSheet();
+
+  if (getComputedStyle(node).pointerEvents === "none") {
+    sheet.replaceSync(selectorOf(node) + "{pointer-events:auto!important}");
+    document.adoptedStyleSheets.push(sheet);
+  }
+
+  try {
+    const samples = [0.5, 0.1, 0.9, 0.25, 0.75];
+
+    return samples.some((x) =>
+      samples.some((y) =>
+        document
+          .elementsFromPoint(
+            view.left + (view.right - view.left) * x,
+            view.top + (view.bottom - view.top) * y,
+          )
+          .includes(node),
+      ),
+    );
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
+};
+
+const visiblePanelBox = (node: Element, box: Box) => {
+  let shown = box;
+  let path = false;
+
+  for (const ancestor of ancestry(node)) {
+    const css = getComputedStyle(ancestor);
+
+    if (css.clipPath !== "none") path = true;
+    const paint = /\b(paint|strict|content)\b/.test(css.contain);
+    const x = paint || css.overflowX === "hidden" || css.overflowX === "clip";
+    const y = paint || css.overflowY === "hidden" || css.overflowY === "clip";
+
+    if (!x && !y) continue;
+    const bounds = scrollport(ancestor, undefined);
+    shown = meet(shown, {
+      left: x ? bounds.left : shown.left,
+      right: x ? bounds.right : shown.right,
+      top: y ? bounds.top : shown.top,
+      bottom: y ? bounds.bottom : shown.bottom,
+    });
+  }
+
+  return area(shown) && (!path || reachesPath(node, shown));
+};
+
+const panelVisible = (node: Element) =>
+  node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+  !node.closest("[inert],[aria-hidden=true]");
+
+const panelContains = (panel: Element, expected: string) => {
+  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let text = "";
+
+  for (let part = walker.nextNode(); part; part = walker.nextNode()) {
+    const node = part.parentElement;
+
+    if (!node || !panelVisible(node)) continue;
+    range.selectNodeContents(part);
+
+    if ([...range.getClientRects()].some((box) => visiblePanelBox(node, box)))
+      text += part.textContent;
+  }
+
+  return text.replaceAll(/\s+/g, " ").includes(expected.replaceAll(/\s+/g, " "));
+};
+
 const checkPanels = (
   root: Element,
   items: readonly Element[],
@@ -362,9 +443,7 @@ const checkPanels = (
   report("PanelRelationship", at, "tabpanel labelled by active tab", 1, Number(Boolean(linked)));
 
   const visible = (node: Element) =>
-    node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
-    !node.closest("[inert],[aria-hidden=true]") &&
-    [...node.getClientRects()].some((box) => box.width > 0 && box.height > 0);
+    panelVisible(node) && [...node.getClientRects()].some((box) => visiblePanelBox(node, box));
 
   const scope = Predicate.isString(options.panels)
     ? [...document.querySelectorAll(options.panels)]
@@ -387,7 +466,7 @@ const checkPanels = (
       at,
       "panel contains " + JSON.stringify(expected),
       1,
-      Number(panel instanceof HTMLElement && panel.innerText.includes(expected)),
+      Number(panelContains(panel, expected)),
     );
 };
 

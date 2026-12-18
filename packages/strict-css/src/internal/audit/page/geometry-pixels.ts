@@ -323,7 +323,7 @@ const comparePaint = async (
     const palette =
       fallback && !options.selectionContrast ? { ...options, selectionContrast: 1.1 } : options;
 
-    compareSelection(before, visible, palette, state, issues);
+    await compareSelection(before, visible, palette, state, issues, capture, rect);
 
     if (options.paint === "pixels")
       await compareItems(options, state, items, visible, issues, capture, rect, before);

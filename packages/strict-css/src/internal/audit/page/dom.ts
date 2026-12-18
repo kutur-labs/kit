@@ -424,28 +424,34 @@ export const unsupportedPalette = () => {
   }
 };
 
+export const colorReader = () => {
+  // Colors, read through a canvas, which parses every syntax a computed style may hold.
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+
+  if (!context) return undefined;
+
+  return (color: string): Rgba => {
+    context.clearRect(0, 0, 1, 1);
+    // A color the canvas cannot parse leaves the previous fill in place.
+    context.fillStyle = "transparent";
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
+
+    return [r / 255, g / 255, b / 255, a / 255];
+  };
+};
+
 /** The page a run measures: fails with `NoCanvas` where colors cannot be read. */
 export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
   Effect.suspend(() => {
-    // Colors, read through a canvas, which parses every syntax a computed style may hold.
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const rgba = colorReader();
 
-    if (context === null)
+    if (!rgba)
       return Effect.fail(new AuditError({ reason: AuditErrorReason.cases.NoCanvas.make({}) }));
-
-    const rgba = (color: string): Rgba => {
-      context.clearRect(0, 0, 1, 1);
-      // A color the canvas cannot parse leaves the previous fill in place.
-      context.fillStyle = "transparent";
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
-
-      return [r / 255, g / 255, b / 255, a / 255];
-    };
 
     const probe = document.body.appendChild(document.createElement("div"));
     probe.style.backgroundColor = "Canvas";

@@ -977,6 +977,7 @@ export const checkStability = <A, E, R>(
 ) => record(options, "rest", during).pipe(Effect.flatMap(assertGeometry));
 
 export interface InteractionPage {
+  readonly keyboard?: { readonly press: (key: string) => Promise<void> } | undefined;
   readonly locator: (selector: string) => {
     readonly click?: () => Promise<void>;
     readonly tap?: () => Promise<void>;
@@ -1385,6 +1386,7 @@ const driver = Effect.gen(function* () {
     ? Effect.succeed({
         locator: page.locator.bind(page),
         mouse: page.mouse,
+        keyboard: page.keyboard,
         touchscreen: page.touchscreen,
       })
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
@@ -1702,21 +1704,20 @@ const checkKeyboard = (
 
     const read = readMembers(scope, attribute);
     const first = yield* read;
-    const { entry, route, forward, backward } = yield* keyRoute(first, options, disabledFocus);
+    const { entry } = yield* keyRoute(first, options, disabledFocus);
 
     const drive = (action: () => Promise<void>) =>
       Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(
         Effect.uninterruptible,
       );
 
-    const step = (current: Member, target: Member, key: GroupKey, activate: boolean) =>
+    const step = (target: Member, key: GroupKey, activate: boolean) =>
       Effect.gen(function* () {
         const before = yield* read;
-        const item = page.locator("css=" + current.selector);
 
         const action = drive(async () => {
-          if (!item.press) throw new Error("Keyboard checks require Playwright locator.press");
-          await item.press(key);
+          if (!page.keyboard) throw new Error("Keyboard checks require Playwright keyboard.press");
+          await page.keyboard.press(key);
           await settleGroup(page, options);
         });
 
@@ -1750,7 +1751,8 @@ const checkKeyboard = (
     yield* drive(async () => {
       await page.locator("css=" + entry.selector).evaluate(focusVisible);
     });
-    let current = entry;
+    const entered = yield* crossBoundary(page, options, read, "Shift+Tab", log);
+    const { route, forward, backward } = yield* keyRoute(entered, options, disabledFocus);
 
     // A second lap starts each manual activation from a different selected tab.
     const keys = ({ manual: ["Enter", "Space"], toggle: ["Space"], automatic: [""] } as const)[
@@ -1767,44 +1769,100 @@ const checkKeyboard = (
 
     for (const key of keys) {
       for (const target of route) {
-        yield* route.length > 1
-          ? step(current, target, forward, mode === "automatic")
-          : Effect.void;
+        yield* route.length > 1 ? step(target, forward, mode === "automatic") : Effect.void;
 
-        yield* Effect.forEach(
-          activations(target, key),
-          (input) => step(target, target, input, true),
-          { discard: true },
-        );
-        current = target;
+        yield* Effect.forEach(activations(target, key), (input) => step(target, input, true), {
+          discard: true,
+        });
       }
     }
 
     const last = route.at(-2);
 
-    yield* last ? step(current, last, backward, mode === "automatic") : Effect.void;
-    yield* options.panels ? checkExit(page, options.root, last ?? current, log) : Effect.void;
+    yield* last ? step(last, backward, mode === "automatic") : Effect.void;
+    yield* crossBoundary(page, options, read, "Tab", log);
   });
 
-const checkExit = (page: InteractionPage, root: string, current: Member, log: Observation[]) =>
+type TabKey = "Tab" | "Shift+Tab";
+
+// Keep Tab in the document even when the group is its only stop. Siblings of
+// body leave the application's child indices and the audit selectors intact.
+const addStops = () => {
+  const stop = () => {
+    const node = document.createElement("span");
+    node.tabIndex = 0;
+    node.dataset["kuturAuditStop"] = "";
+    node.style.cssText = "position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none";
+
+    return node;
+  };
+
+  if (document.querySelector("html > [data-kutur-audit-stop]"))
+    throw new Error("Keyboard audit already active");
+  document.body.before(stop());
+  document.body.after(stop());
+
+  // Option+Tab includes native controls on WebKit with partial keyboard access.
+  return /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)/.test(navigator.userAgent);
+};
+
+const removeStops = () => {
+  for (const stop of document.querySelectorAll("html > [data-kutur-audit-stop]")) stop.remove();
+};
+
+const crossBoundary = (
+  page: InteractionPage,
+  options: GeometryOptions,
+  read: ReturnType<typeof readMembers>,
+  exit: TabKey,
+  log: Observation[],
+) =>
   Effect.gen(function* () {
+    const before = yield* read;
+    const enter = exit === "Tab" ? "Shift+Tab" : "Tab";
+    const root = options.root;
+
     const trapped = yield* Effect.tryPromise({
       try: async () => {
-        const item = page.locator("css=" + current.selector);
+        if (!page.keyboard) throw new Error("Keyboard checks require Playwright keyboard.press");
+        const documentRoot = page.locator("html");
+        const prefix = (await documentRoot.evaluate(addStops)) ? "Alt+" : "";
 
-        if (!item.press) throw new Error("Keyboard checks require Playwright locator.press");
-        await item.press("Tab");
+        try {
+          await page.keyboard.press(prefix + exit);
+          await settleGroup(page, options);
 
-        return page.locator(root).evaluate((node) => node.contains(document.activeElement));
+          if (await page.locator(root).evaluate((node) => node.contains(document.activeElement)))
+            return true;
+          await page.keyboard.press(prefix + enter);
+          await settleGroup(page, options);
+
+          return false;
+        } finally {
+          await documentRoot.evaluate(removeStops);
+        }
       },
       catch: hostFailed("playwright"),
     }).pipe(Effect.uninterruptible);
 
-    yield* trapped ? keyboardFailure(root, "Tab leaves the tablist", 1, 0) : Effect.void;
-    log.push({ target: root, input: "Tab", status: "checked" });
+    yield* trapped ? keyboardFailure(root, exit + " leaves the group", 1, 0) : Effect.void;
+    const after = yield* read;
+    const entry = after.members.find((member) => member.tabIndex === 0);
+
+    const stop = yield* entry?.focused &&
+    after.members.filter((member) => member.tabIndex >= 0).length === 1
+      ? Effect.succeed(entry)
+      : keyboardFailure(root, enter + " enters the group at its tab stop", 1, 0);
+
+    yield* stableMembers(before, after);
+    yield* keySelection(before, after, stop, false, false, false, enter);
+    log.push({ target: root, input: exit, status: "checked" });
+    log.push({ target: stop.selector, input: enter, status: "checked" });
+
+    return after;
   });
 
-type GroupKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Enter" | "Space" | "Tab";
+type GroupKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Enter" | "Space" | TabKey;
 
 export type Observation = {
   readonly target: string;

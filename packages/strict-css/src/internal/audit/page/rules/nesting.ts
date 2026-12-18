@@ -7,28 +7,16 @@
 // a fill no surface paints. Text on a background image or gradient is read in pixels: its ink
 // over what lies behind its glyphs, or, where a filter or a blend changes its ink, its glyphs.
 
-import type { Page, Rgba } from "../dom.ts";
+import type { Page } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
 import type { Ask, Image } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Nesting, NestingReason, type Unmeasured } from "../../finding.ts";
-import {
-  ancestry,
-  backdropName,
-  describe,
-  Dom,
-  faded,
-  hex,
-  over,
-  ratio,
-  shown,
-  style,
-  toward,
-} from "../dom.ts";
+import { ancestry, backdropName, describe, Dom, faded, hex, shown, style, toward } from "../dom.ts";
 import { alphaOf, behind } from "../paint.ts";
-import { ask, differs, isReachable, pointsIn } from "../pixels.ts";
+import { ask, glyphsOf, type InkRead, isReachable } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
 
 /** What an element lies on: a surface by id, or else a fill no surface paints. */
@@ -175,46 +163,8 @@ const isInkUnknown = (element: Element): boolean => {
   );
 };
 
-interface Read {
-  readonly contrast: number;
-  readonly ink: Rgba;
-  readonly backdrop: Rgba;
-}
-
-/**
- * The glyphs of an element's text, where the two screenshots differ, against what lies behind
- * each: `ink` over it at its least, or, where the ink is unknown (`undefined`), the drawn pixel
- * at its most.
- */
-const glyphsOf = (
-  element: Element,
-  drawn: Image,
-  bare: Image,
-  ink: Rgba | undefined,
-): Read | undefined => {
-  let read: Read | undefined;
-
-  for (const [x, y] of pointsIn(element.getBoundingClientRect())) {
-    const first = drawn.at(x, y);
-    const second = bare.at(x, y);
-
-    if (first === undefined || second === undefined || !differs(first, second)) continue;
-    const shownInk = ink === undefined ? first : over(ink, second);
-    const contrast = ratio(shownInk, second);
-
-    const isFurther =
-      ink === undefined
-        ? contrast > (read?.contrast ?? 0)
-        : contrast < (read?.contrast ?? Infinity);
-
-    if (isFurther) read = { contrast, ink: shownInk, backdrop: second };
-  }
-
-  return read;
-};
-
 // Text that shows no glyph, read at its box's centre: its ink is what lies behind it.
-const vanished = (element: Element, drawn: Image): Read | undefined => {
+const vanished = (element: Element, drawn: Image): InkRead | undefined => {
   const { left, top, width, height } = element.getBoundingClientRect();
   const color = drawn.at(left + width / 2, top + height / 2);
 
@@ -268,7 +218,13 @@ const sampledText = (
       ([drawn, bare]) => {
         const computed = style(element);
         const ink = faded(page.rgba(computed.color), alphaOf(element));
-        const glyphs = glyphsOf(element, drawn, bare, isDrawn ? undefined : ink);
+
+        const glyphs = glyphsOf(
+          element.getBoundingClientRect(),
+          drawn,
+          bare,
+          isDrawn ? undefined : ink,
+        );
 
         // Where people see it, text whose glyphs change no pixel shows nothing: it reads 1:1, as
         // through a blend that turns it the color of what lies behind it. Where another box

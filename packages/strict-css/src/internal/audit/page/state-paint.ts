@@ -3,10 +3,10 @@ import type { Rgba } from "./dom.ts";
 import type { Capture, Image } from "./pixels.ts";
 
 import { luminance } from "../../color.ts";
-import { ancestry, located, ratio, selectorOf } from "./dom.ts";
+import { ancestry, colorReader, faded, located, ratio, selectorOf } from "./dom.ts";
 import { disabled, inView } from "./group.ts";
-import { textBoxes } from "./paint.ts";
-import { cornersOf, decode, isInsideRounded } from "./pixels.ts";
+import { alphaOf, textBoxes } from "./paint.ts";
+import { cornersOf, decode, glyphsOf, isInsideRounded, type Rect } from "./pixels.ts";
 
 // Sample the most frequent rendered colour inside each rounded control. A label,
 // an icon and antialiasing should not decide which fill the user sees.
@@ -109,23 +109,98 @@ export const peakContrast = (image: Image, box: ReturnType<typeof textBoxes>[num
   return (high + 0.05) / (low + 0.05);
 };
 
-// This checks for visible ink in an actual text run. The maximum contrast in
-// the run is an upper bound, so an absent label fails even over a backplate.
-const checkInk = (
+type LabelBox = ReturnType<typeof labelBoxes>[number];
+
+// Changing color would recolor currentColor borders and icons too.
+const labelShot = async (
+  labels: ReadonlyMap<Element, Rgba | undefined>,
+  probe: boolean,
+  capture: Capture,
+  rect: Rect,
+) => {
+  const sheet = new CSSStyleSheet();
+
+  const colors = [...labels].map(([node, ink]) => ({
+    node,
+    color: probe
+      ? ink && luminance(ink) > 0.18
+        ? "rgb(0, 0, 0)"
+        : "rgb(255, 255, 255)"
+      : "rgba(0, 0, 0, 0)",
+  }));
+
+  sheet.replaceSync(
+    colors
+      .map(
+        ({ node, color }) =>
+          selectorOf(node) +
+          "{transition:none!important;-webkit-text-fill-color:" +
+          color +
+          "!important;text-shadow:none!important}",
+      )
+      .join(""),
+  );
+  document.adoptedStyleSheets.push(sheet);
+  const restore = new Map<HTMLElement, string | null>();
+
+  try {
+    // Layered important declarations outrank an adopted, unlayered rule.
+    // Override only labels that still paint ink and restore their exact markup.
+    for (const { node, color } of colors) {
+      if (!(node instanceof HTMLElement)) continue;
+      const actual = getComputedStyle(node).getPropertyValue("-webkit-text-fill-color");
+
+      if (actual === color) continue;
+      restore.set(node, node.getAttribute("style"));
+      node.style.setProperty("-webkit-text-fill-color", color, "important");
+    }
+
+    return await decode(await capture(rect), rect);
+  } finally {
+    for (const [node, original] of restore) {
+      if (original === null) node.removeAttribute("style");
+      else node.setAttribute("style", original);
+    }
+
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
+};
+
+const labelInk = (node: Element, rgba: (color: string) => Rgba) => {
+  const css = getComputedStyle(node);
+
+  if (
+    css.backgroundClip === "text" ||
+    ancestry(node).some((part) => {
+      const style = getComputedStyle(part);
+
+      return style.filter !== "none" || style.mixBlendMode !== "normal";
+    })
+  )
+    return undefined;
+
+  return faded(rgba(css.getPropertyValue("-webkit-text-fill-color") || css.color), alphaOf(node));
+};
+
+const checkInk = async (
   image: Image,
-  item: Element,
+  items: readonly Element[],
   minimum: number,
   state: GeometryFinding["state"],
   issues: GeometryFinding[],
+  capture: Capture,
+  rect: Rect,
 ) => {
-  for (const box of labelBoxes(item)) {
-    const css = getComputedStyle(box.node);
-    const ink = css.getPropertyValue("-webkit-text-fill-color") || css.color;
+  const boxes = items.filter((item) => !item.closest(disabled)).flatMap(labelBoxes);
 
-    const transparent =
-      /^rgba\(.*?, 0\)$/.test(ink) && css.textShadow === "none" && css.backgroundClip !== "text";
+  if (!boxes.length) return;
+  const rgba = colorReader();
 
-    const actual = transparent ? 1 : peakContrast(image, box);
+  if (!rgba) throw new Error("Cannot read label colors");
+  const forced = matchMedia("(forced-colors: active)").matches;
+  const labels = new Map<Element, Rgba | undefined>();
+
+  const report = (box: LabelBox, actual: number) => {
     const _tag = "LabelContrast";
 
     if (actual < minimum)
@@ -133,29 +208,50 @@ const checkInk = (
         _tag,
         at: located(box.node),
         state,
-        property: "peak text contrast",
+        property: "text contrast against its backdrop",
         expected: minimum,
         actual,
       });
+  };
+
+  for (const box of boxes) {
+    // System text can stay opaque even when its computed fill is transparent.
+    if (forced && getComputedStyle(box.node).forcedColorAdjust !== "none")
+      report(box, peakContrast(image, box));
+    else labels.set(box.node, labelInk(box.node, rgba));
+  }
+
+  if (!labels.size) return;
+  const bare = await labelShot(labels, false, capture, rect);
+
+  // A glyph can match part of a patterned background exactly. An opposite
+  // fill locates even the strokes that disappear against that part.
+  const probe = boxes.some((box) => labels.has(box.node) && peakContrast(bare, box) > 1.01)
+    ? await labelShot(labels, true, capture, rect)
+    : undefined;
+
+  for (const box of boxes) {
+    if (!labels.has(box.node)) continue;
+    const ink = labels.get(box.node);
+    report(box, glyphsOf(box, image, bare, ink, probe)?.contrast ?? 1);
   }
 };
 
-export const compareSelection = (
+export const compareSelection = async (
   image: Image,
   items: readonly Element[],
   options: GeometryOptions,
   state: GeometryFinding["state"],
   issues: GeometryFinding[],
+  capture: Capture,
+  rect: Rect,
 ) => {
   const { distinct, selectionContrast, labelContrast } = options;
 
   const minimum =
     labelContrast ?? (matchMedia("(forced-colors: active)").matches ? 1.1 : undefined);
 
-  if (minimum)
-    items
-      .filter((item) => !item.closest(disabled))
-      .forEach((item) => checkInk(image, item, minimum, state, issues));
+  if (minimum) await checkInk(image, items, minimum, state, issues, capture, rect);
 
   if (!distinct || !selectionContrast) return;
 

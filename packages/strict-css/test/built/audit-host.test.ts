@@ -267,6 +267,42 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect("rejects faint ink and local contrast loss on a gradient", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.geometry({ ...group, paint: "pixels", labelContrast: 4.5 }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        const draw = (ink: string, start: string) =>
+          fixture(
+            page,
+            `#b{width:240px;background:linear-gradient(90deg,${start},white);color:${ink};font:24px/1 sans-serif}`,
+            "",
+            "b.innerHTML='<span>Account settings</span>'",
+          );
+
+        yield* draw("black", "#ccc");
+        expect(yield* check).toEqual([]);
+
+        for (const [ink, start] of [
+          ["rgba(0,0,0,.01)", "black"],
+          ["black", "black"],
+          ["black", "black 50%, white 50%"],
+        ] as const) {
+          yield* draw(ink, start);
+          const failures = (yield* check).filter(Predicate.isTagged("LabelContrast"));
+          expect
+            .soft(
+              failures.map((issue) => issue.at),
+              ink + " over " + start,
+            )
+            .toEqual(['span "Account settings"']);
+        }
+      }),
+    );
+
     it.effect("reports a real one-pixel overlap alongside a clipped sibling", () =>
       Effect.gen(function* () {
         const page = yield* opened("narrow");
@@ -843,6 +879,134 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
             selection: "single",
           }).pipe(Effect.provide(hosted(page)));
         }),
+    );
+
+    it.effect("checks both directions across the tablist boundary with real key presses", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.auditGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "automatic",
+            paint: "bounds",
+            report: false,
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const render = (mutation: string) =>
+          fixture(
+            page,
+            "",
+            "",
+            `
+          const prior = document.createElement('input');
+          document.body.prepend(prior);
+          const panel = document.querySelector('section');
+          panel.id='panel'; panel.tabIndex=0; panel.setAttribute('role','tabpanel');
+          function pick(tab){
+            for(const item of [a,b]){
+              item.tabIndex = item===tab ? 0 : -1;
+              item.setAttribute('aria-selected',String(item===tab));
+              item.setAttribute('aria-controls','panel')
+            }
+            panel.setAttribute('aria-labelledby',tab.id)
+          }
+          pick(a);
+          bar.onclick=e=>pick(e.target);
+          bar.onkeydown=e=>{
+            if(!e.key.startsWith('Arrow'))return;
+            const next=e.target===a?b:a;
+            pick(next);next.focus();
+          };
+          ${mutation}
+        `,
+          );
+
+        yield* render("");
+        const report = yield* check;
+
+        for (const [mutation, reason] of [
+          [
+            "prior.onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();panel.focus()}}",
+            "Tab enters",
+          ],
+          [
+            "prior.onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();pick(b);b.focus()}}",
+            "Tab selection",
+          ],
+          [
+            "panel.onkeydown=e=>{if(e.shiftKey&&e.key==='Tab'){e.preventDefault();prior.focus()}}",
+            "Shift+Tab enters",
+          ],
+          [
+            "bar.addEventListener('keydown',e=>{if(e.key==='Tab'&&e.shiftKey)e.preventDefault()})",
+            "Shift+Tab leaves",
+          ],
+          [
+            "bar.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey)e.preventDefault()})",
+            "Tab leaves",
+          ],
+        ] as const) {
+          yield* render(mutation);
+          const failure = yield* Effect.flip(check);
+          expect(failure.message, reason).toContain("KeyboardNavigation");
+          expect(failure.message, reason).toContain(reason);
+          expect(yield* Effect.promise(() => page.locator("html > [tabindex]").count())).toBe(0);
+        }
+
+        expect(report.observations).toContainEqual({
+          target: "#bar",
+          input: "Shift+Tab",
+          status: "checked",
+        });
+      }),
+    );
+
+    it.effect("rejects clipped panels and clipped expected content", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const check = Audit.checkGroup(
+          Audit.tabs({
+            root: "#bar",
+            activation: "manual",
+            states: "rest",
+            paint: "bounds",
+            report: false,
+            panelText: ["Start", "Next"],
+          }),
+        ).pipe(Effect.provide(hosted(page)));
+
+        const render = (css: string) =>
+          fixture(
+            page,
+            css,
+            "",
+            `
+          a.setAttribute("aria-controls","first");
+          document.querySelector("section").innerHTML='<div id="first" role="tabpanel" aria-labelledby="a">Welcome <span>Start</span></div>';
+        `,
+          );
+
+        yield* render("section{overflow:hidden} #first{clip-path:inset(0);pointer-events:none}");
+        yield* check;
+
+        for (const css of [
+          "#first{clip-path:inset(50%)}",
+          "section{clip-path:circle(0)}",
+          "section{overflow:hidden;height:0}",
+          "#first span{display:inline-block;clip-path:inset(50%)}",
+          "#first span{opacity:0}",
+        ]) {
+          yield* render(css);
+          const failure = yield* Effect.flip(check);
+          expect(failure.message, css).toContain("PanelRelationship");
+          expect(failure.message, css).toContain(
+            css.includes("span") ? "panel contains" : "controlled panel visible",
+          );
+        }
+      }),
     );
 
     it.effect("audits real clicks, both manual activation keys and the disabled tab", () =>

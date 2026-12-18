@@ -330,6 +330,43 @@ it.effect("checks segmented tabs through the Kutur UI contract", () =>
   }),
 );
 
+it.effect("catches a clipped panel and faint tab text in the built example", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(Audit.variation("light"), "/examples/?page=tabs");
+    const root = "#demo [role=tablist]";
+    yield* Effect.promise(() => page.locator(root).waitFor());
+
+    const check = Audit.checkGroup({
+      ...segmentedTabs,
+      root,
+      states: "rest",
+      labelContrast: 4.5,
+      report: false,
+    }).pipe(Effect.provide(host));
+
+    yield* check;
+
+    for (const [css, rule] of [
+      ["#demo [role=tabpanel]{clip-path:inset(50%)}", "PanelRelationship"],
+      [
+        "#demo [role=tab][aria-selected=false]{background:linear-gradient(90deg,black,white)!important;color:rgba(0,0,0,.01)!important;transition:none!important}",
+        "LabelContrast",
+      ],
+    ] as const) {
+      const style = yield* Effect.promise(() => page.addStyleTag({ content: css }));
+      const failure = yield* Effect.flip(check);
+      expect(failure.message).toContain(rule);
+      yield* Effect.promise(() =>
+        style.evaluate((node) => {
+          node.parentNode?.removeChild(node);
+        }),
+      );
+    }
+
+    yield* check;
+  }),
+);
+
 for (const scheme of ["forced-colors-light", "forced-colors-dark"] as const) {
   for (const [slug, contract] of [
     ["tabs", segmentedTabs],
