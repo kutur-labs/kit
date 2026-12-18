@@ -98,7 +98,13 @@ function Page() {
   const { path, pageTree, markdownUrl } = useFumadocsLoader(Route.useLoaderData());
 
   return (
-    <DocsLayout {...baseOptions()} tree={pageTree} sidebar={{ components: sidebar }}>
+    // Reserve the column before the parser reaches the table of contents after the article.
+    <DocsLayout
+      {...baseOptions()}
+      tree={pageTree}
+      sidebar={{ components: sidebar }}
+      containerProps={{ className: "xl:[--fd-toc-width:268px]" }}
+    >
       <Suspense>
         <Content path={path} markdownUrl={markdownUrl} />
       </Suspense>

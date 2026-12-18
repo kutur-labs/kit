@@ -14,6 +14,14 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Fumadocs replaces ⌘ with Ctrl after the first paint on Windows and Linux. */
+[data-search-full] kbd:first-child {
+  box-sizing: content-box;
+  display: grid;
+  place-items: center;
+  min-inline-size: calc(4ch + 1px);
+}
+
 html > body[data-scroll-locked] {
   margin-right: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;

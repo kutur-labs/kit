@@ -243,6 +243,50 @@ const routes = globSync("**/*.html", { cwd: files })
   .map((file) => "/" + file.replace(/(?:^|\/)index\.html$/, "").replace(/\.html$/, ""))
   .toArray();
 
+it.effect("holds the article in place while the table of contents arrives", () =>
+  Effect.gen(function* () {
+    const { page, host } = yield* open(
+      Audit.variation("light"),
+      "/docs/effect-ui/components/forms",
+    );
+
+    // A long article can paint before the parser reaches the table of contents.
+    const toc = yield* Effect.promise(() =>
+      page.locator("#nd-toc").evaluateHandle((node) => {
+        node.remove();
+
+        return node;
+      }),
+    );
+
+    yield* Audit.checkStability(
+      { root: "#nd-docs-layout", items: "#nd-page, h1" },
+      Effect.promise(() =>
+        page.locator("#nd-docs-layout").evaluate((root, node) => {
+          root.append(node);
+        }, toc),
+      ),
+    ).pipe(Effect.provide(host));
+  }),
+);
+
+it.effect("keeps the search shortcut in place when hydration switches to Ctrl", () =>
+  Effect.gen(function* () {
+    const light = Audit.variation("light");
+
+    const linux = {
+      ...light,
+      context: { ...light.context, userAgent: "Mozilla/5.0 (X11; Linux x86_64)" },
+    };
+
+    const { page, layout } = yield* open(linux, "/docs", "after-paint");
+    const modifier = page.locator("[data-search-full] kbd").first();
+
+    expect(yield* Effect.promise(() => modifier.innerText())).toBe("Ctrl");
+    expect((yield* layout).stability).toEqual({ cls: 0, shifts: [] });
+  }),
+);
+
 describe.each(Audit.variations.filter(({ name }) => name === "light" || name === "touch"))(
   "page layout in $name",
   (variation) => {
