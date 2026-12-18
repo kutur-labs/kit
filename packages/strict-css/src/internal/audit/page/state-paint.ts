@@ -217,6 +217,13 @@ export const withTextPalette = async <A>(
     if (css.forcedColorAdjust === "none") continue;
     const props: Record<string, string> = {};
     props["forced-color-adjust"] = "none";
+    props["-webkit-text-fill-color"] = css.color;
+
+    // Keep an unrelated child surface in its original palette.
+    for (const child of node.children) {
+      if (!styles.has(child))
+        styles.set(child, { "forced-color-adjust": getComputedStyle(child).forcedColorAdjust });
+    }
 
     for (const property of [
       "color",

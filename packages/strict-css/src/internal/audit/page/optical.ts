@@ -116,7 +116,7 @@ const bounds = (box: DOMRect, before: Image, bare: Image) => {
 // A comma and a lowercase descender sit below the center of capital letters.
 // Compare their expected position in this font to the same baseline as H.
 const keyOffset = (item: Element, key: string | undefined) => {
-  if (!key || !/^[\p{P}\p{Sk}\p{Sm}\p{Ll}]$/u.test(key)) return 0;
+  if (!key || !/^[\p{P}\p{S}\p{Ll}]$/u.test(key)) return 0;
   const context = document.createElement("canvas").getContext("2d");
 
   if (!context) throw new Error("Cannot measure shortcut font");

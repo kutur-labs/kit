@@ -558,7 +558,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* Effect.promise(() =>
           page.setContent(
             html(`<style>#bar{zoom:2;display:flex;gap:4px}kbd{display:grid;place-items:center;width:22px;height:22px;font:13px/18px sans-serif}</style>
-          <button id="bar"><kbd>,</kbd><kbd>~</kbd><kbd>&#96;</kbd></button>`),
+          <button id="bar"><kbd>,</kbd><kbd>~</kbd><kbd>&#96;</kbd><kbd>⌃</kbd><kbd>␣</kbd></button>`),
           ),
         );
         yield* Audit.checkControls({ root: "#bar" }).pipe(Effect.provide(hosted(page)));
@@ -615,6 +615,35 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
             page.locator("button").evaluate((el) => (el.style.paddingLeft = "24px")),
           );
           const moved = yield* rejected(check, "shifted native button");
+          expect(moved.message).toContain("horizontal ink offset");
+        }),
+      );
+
+    if (engine !== "webkit")
+      it.effect("keeps the system fill of styled labels in forced colors", () =>
+        Effect.gen(function* () {
+          const page = yield* opened("forced-colors-light");
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`<style>#bar{display:flex;gap:4px}button{width:88px;height:36px;font:16px/1 sans-serif;padding:0;background:#2563eb;color:#fff;position:relative}
+            #layer{isolation:isolate}#layer b{position:absolute;inset:0;z-index:-1;background:black}#fill{-webkit-text-fill-color:#fff!important}span{background:linear-gradient(blue,purple);background-clip:text;color:transparent}</style>
+            <div id="bar"><button id="layer"><b></b>Esc</button><button id="fill">Esc</button><button id="gradient"><span>Esc</span></button></div>`),
+            ),
+          );
+
+          const inspect = (items: string) =>
+            Audit.checkGroup({ ...group, items, paint: "pixels", optical: {} }).pipe(
+              Effect.provide(hosted(page)),
+            );
+
+          yield* inspect("#layer");
+          yield* inspect("#fill");
+
+          yield* engine === "chromium" ? inspect("#gradient") : Effect.void;
+          yield* Effect.promise(() =>
+            page.locator("#fill").evaluate((el) => (el.style.paddingLeft = "24px")),
+          );
+          const moved = yield* rejected(inspect("#fill"), "shifted styled button");
           expect(moved.message).toContain("horizontal ink offset");
         }),
       );
