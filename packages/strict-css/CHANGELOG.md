@@ -4,7 +4,8 @@
 
 ### Patch Changes
 
-- 317e57d: Check the height and alignment of fields and actions, shortcut key proportions and the position and size of painted labels and icons. Report control groups that need explicit layout checks.
+- Use `Audit.checkControls` to check shortcut keys and field rows in pages built with any CSS. Use `Audit.auditControls` to find groups that still need a layout contract.
+- Check field and button heights with `Audit.controlRow` and shortcut key proportions with `Audit.keycaps`. Set `optical` with `paint: "pixels"` to check the position and size of painted labels and icons.
 
 ## 0.1.2
 
