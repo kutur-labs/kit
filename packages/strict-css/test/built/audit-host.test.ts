@@ -648,6 +648,32 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         }),
       );
 
+    if (engine !== "webkit")
+      it.effect("keeps forced colors on pseudo-elements, text shadows and strokes", () =>
+        Effect.gen(function* () {
+          const page = yield* opened("forced-colors-light");
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`<style>#bar{display:flex;gap:4px}button{width:88px;height:36px;font:16px/1 sans-serif;padding:0;background:#2563eb;color:#fff;position:relative;isolation:isolate}
+            #before::before,#after::after{content:"";position:absolute;inset:0;z-index:-1;background:black}
+            #shadow{text-shadow:14px 0 black!important}#stroke{-webkit-text-stroke:2px white}
+            </style><div id="bar"><button id="before">Esc</button><button id="after">Esc</button><button id="shadow">Esc</button><button id="stroke">Esc</button></div>`),
+            ),
+          );
+
+          const inspect = Audit.checkGroup({ ...group, paint: "pixels", optical: {} }).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+          yield* inspect;
+          yield* Effect.promise(() =>
+            page.locator("#before").evaluate((el) => (el.style.paddingLeft = "24px")),
+          );
+          const moved = yield* rejected(inspect, "shifted text above a pseudo-element");
+          expect(moved.message).toContain("horizontal ink offset");
+        }),
+      );
+
     it.effect("isolates layered ink, strokes and shadows and restores styles", () =>
       Effect.gen(function* () {
         const page = yield* opened();

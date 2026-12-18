@@ -169,20 +169,21 @@ const overrideInk = (styles: InkStyles, restore: Map<HTMLElement, string | null>
   }
 };
 
-const withInkStyles = async <A>(styles: InkStyles, capture: () => Promise<A>) => {
+const withInkStyles = async <A>(styles: InkStyles, capture: () => Promise<A>, pseudo = "") => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(
-    [...styles]
-      .map(
-        ([node, props]) =>
-          selectorOf(node) +
-          "{transition:none!important;" +
-          Object.entries(props)
-            .map(([name, value]) => name + ":" + value + "!important")
-            .join(";") +
-          "}",
-      )
-      .join(""),
+    pseudo +
+      [...styles]
+        .map(
+          ([node, props]) =>
+            selectorOf(node) +
+            "{transition:none!important;" +
+            Object.entries(props)
+              .map(([name, value]) => name + ":" + value + "!important")
+              .join(";") +
+            "}",
+        )
+        .join(""),
   );
   document.adoptedStyleSheets.push(sheet);
   const restore = new Map<HTMLElement, string | null>();
@@ -201,6 +202,47 @@ const withInkStyles = async <A>(styles: InkStyles, capture: () => Promise<A>) =>
   }
 };
 
+const pseudoPalette = (node: Element) =>
+  ["::before", "::after"]
+    .map((pseudo) => {
+      const css = getComputedStyle(node, pseudo);
+
+      return css.content === "none"
+        ? ""
+        : selectorOf(node) +
+            pseudo +
+            "{forced-color-adjust:" +
+            css.forcedColorAdjust +
+            "!important}";
+    })
+    .join("");
+
+const systemInk = (css: CSSStyleDeclaration) => {
+  const props: Record<string, string> = {};
+  props["forced-color-adjust"] = "none";
+  props["-webkit-text-fill-color"] = css.color;
+  props["text-shadow"] = css.textShadow;
+
+  if (parseFloat(css.getPropertyValue("-webkit-text-stroke-width")) > 0)
+    props["-webkit-text-stroke-color"] = css.color;
+
+  for (const property of [
+    "color",
+    "background-color",
+    "background-image",
+    "border-top-color",
+    "border-right-color",
+    "border-bottom-color",
+    "border-left-color",
+    "outline-color",
+    "box-shadow",
+  ]) {
+    props[property] = css.getPropertyValue(property);
+  }
+
+  return props;
+};
+
 // Forced colors can override transparent text fill. Freeze the system
 // palette for both shots since styling a native border changes its paint.
 export const withTextPalette = async <A>(
@@ -209,15 +251,14 @@ export const withTextPalette = async <A>(
 ) => {
   if (!matchMedia("(forced-colors: active)").matches) return capture(false);
   const styles: InkStyles = new Map();
+  let pseudo = "";
 
   for (const node of nodes) {
     if (node instanceof HTMLInputElement) continue;
     const css = getComputedStyle(node);
 
     if (css.forcedColorAdjust === "none") continue;
-    const props: Record<string, string> = {};
-    props["forced-color-adjust"] = "none";
-    props["-webkit-text-fill-color"] = css.color;
+    pseudo += pseudoPalette(node);
 
     // Keep an unrelated child surface in its original palette.
     for (const child of node.children) {
@@ -225,24 +266,10 @@ export const withTextPalette = async <A>(
         styles.set(child, { "forced-color-adjust": getComputedStyle(child).forcedColorAdjust });
     }
 
-    for (const property of [
-      "color",
-      "background-color",
-      "background-image",
-      "border-top-color",
-      "border-right-color",
-      "border-bottom-color",
-      "border-left-color",
-      "outline-color",
-      "box-shadow",
-    ]) {
-      props[property] = css.getPropertyValue(property);
-    }
-
-    styles.set(node, props);
+    styles.set(node, systemInk(css));
   }
 
-  return styles.size ? withInkStyles(styles, () => capture(true)) : capture(false);
+  return styles.size ? withInkStyles(styles, () => capture(true), pseudo) : capture(false);
 };
 
 // Changing color would recolor currentColor borders and icons too.
