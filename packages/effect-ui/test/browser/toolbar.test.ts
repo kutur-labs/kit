@@ -80,10 +80,11 @@ it.live("takes one tab stop, which the arrow keys move, past a disabled item tha
 
     expect(ringOf(button("Bold"))).toBe("outside");
 
-    yield* Effect.promise(() => userEvent.keyboard("{ArrowRight}"));
-    // A disabled item stays in the arrow keys' order, dimmed.
-    yield* eventually(() => document.activeElement === button("Undo"), true);
     expect(getComputedStyle(button("Undo")).opacity).toBe("0.5");
+    yield* Effect.promise(() => userEvent.keyboard("{ArrowRight}"));
+    yield* eventually(() => document.activeElement === button("Undo"), true);
+    expect(getComputedStyle(button("Undo")).opacity).toBe("1");
+    expect(ringOf(button("Undo"))).toBe("outside");
 
     yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
     expect(root.querySelector("output")?.textContent).toBe("Nothing yet");
@@ -93,6 +94,7 @@ it.live("takes one tab stop, which the arrow keys move, past a disabled item tha
       () => document.activeElement === page.getByRole("textbox", { name: "Find" }).element(),
       true,
     );
+    expect(getComputedStyle(button("Undo")).opacity).toBe("0.5");
     // From the start of the empty input's text, Left leaves it for the link.
     yield* Effect.promise(() => userEvent.keyboard("{ArrowLeft}"));
     yield* eventually(

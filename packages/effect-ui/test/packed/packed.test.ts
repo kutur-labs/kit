@@ -25,7 +25,7 @@ const kit = path.join(packageRoot, "../..");
 const Versions = Schema.Record(Schema.String, Schema.String);
 
 const Catalogs = Schema.fromJsonString(
-  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions }),
+  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions, peers: Versions }),
 );
 
 const Built = Schema.Struct({ types: Schema.String, default: Schema.String });
@@ -35,6 +35,8 @@ const Exports = Schema.Record(Schema.String, Schema.Union([Schema.String, Built]
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
     packageManager: Schema.optional(Schema.String),
+    version: Schema.optional(Schema.String),
+    peerDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     exports: Schema.optional(Exports),
     publishConfig: Schema.optional(Schema.Struct({ exports: Schema.optional(Exports) })),
   }),
@@ -232,6 +234,15 @@ beforeAll(async () => {
     execFileSync("pnpm", ["config", "get", "catalogs", "--json"], { cwd: kit, encoding: "utf8" }),
   );
 
+  // Exercise the minimum advertised peer versions in a real consumer install.
+  const minimum = (name: string) => {
+    const version = /^(?:>=|\^)?(\d+\.\d+\.\d+)/.exec(catalogs.peers[name] ?? "")?.[1];
+
+    if (!version) throw new Error("Missing peer floor for " + name);
+
+    return version;
+  };
+
   const { packageManager } = Schema.decodeSync(Manifest)(
     await readFile(path.join(kit, "package.json"), "utf8"),
   );
@@ -303,12 +314,14 @@ beforeAll(async () => {
       type: "module",
       packageManager,
       dependencies: {
-        ...pinned(catalogs.runtime, ["effect", "@effect/platform-node"]),
+        effect: minimum("effect"),
+        "@effect/platform-node": minimum("@effect/platform-node"),
         "@kutur-kit/ui": `file:${effectUi}`,
         "@kutur-kit/strict-css": `file:${strictCss}`,
       },
       devDependencies: {
-        ...pinned(catalogs.tooling, ["tsrs", "vite", "@types/node"]),
+        vite: minimum("vite"),
+        ...pinned(catalogs.tooling, ["tsrs", "@types/node"]),
         ...pinned(catalogs.testing, [
           "playwright",
           "vitest",
@@ -356,6 +369,14 @@ describe("the packed package, installed outside the workspace", () => {
     const published = Schema.decodeSync(Manifest)(
       await readFile(path.join(inside, "package.json"), "utf8"),
     );
+
+    const css = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ version: Schema.String })))(
+      await readFile(path.join(inside, "../strict-css/package.json"), "utf8"),
+    );
+
+    expect(published.peerDependencies?.["@kutur-kit/strict-css"]).toBe("^" + css.version);
+    const audit = await run("node", ["--eval", 'await import("@kutur-kit/ui/audit")'], app);
+    expect(audit.code, audit.errors).toBe(0);
 
     const named = Object.values(publishConfig?.exports ?? {}).flatMap((entry) =>
       (Schema.is(Built)(entry) ? [entry.types, entry.default] : [entry]).map((file) =>

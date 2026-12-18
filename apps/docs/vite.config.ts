@@ -34,9 +34,9 @@ export default defineConfig({
       prerender: {
         enabled: true,
         crawlLinks: true,
-        // The crawler queues a link per fragment and writes each to the page's one file. With
-        // several at once, a slow runner read a file another task had just truncated.
-        filter: ({ path }) => !path.includes("#"),
+        // The crawler queues each URL but strips fragments and queries when writing.
+        // The gallery already supplies the shared HTML for every /examples/?page= link.
+        filter: ({ path }) => !path.includes("#") && !/^\/examples(?:\/|\?|$)/.test(path),
       },
       pages,
     }),

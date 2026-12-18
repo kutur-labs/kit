@@ -32,6 +32,18 @@ const scaleIn = Effect.gen(function* () {
   yield* Effect.promise(() => afterFrames(2));
 });
 
+it.effect("distinguishes a scrollable region from page overflow", () =>
+  Effect.gen(function* () {
+    render('<div id="region" style="overflow:auto"><div style="width:150vw">Table</div></div>');
+    const contained = yield* Audit.layout;
+    expect(contained.overflowX).toBe(0);
+
+    element("#region").style.overflow = "visible";
+    const exposed = yield* Audit.layout;
+    expect(exposed.overflowX).toBeGreaterThan(0);
+  }).pipe(Effect.provide(Audit.layerVitest(page))),
+);
+
 layer(audited, { buildPerTest: true })("findings", (it) => {
   it.effect("are instances of their classes, with the measures beside the message", () =>
     Effect.gen(function* () {

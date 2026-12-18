@@ -24,13 +24,10 @@ import {
 } from "@kutur-kit/ui/tokens";
 
 import { roomy, wide } from "./kit.css.ts";
-import { swatches } from "./theme.css.ts";
+import { headerSize, swatches } from "./theme.css.ts";
 
 import { parts as buttonParts } from "@kutur-kit/ui/button.css";
 import { parts as dialogParts } from "@kutur-kit/ui/dialog.css";
-
-// Where the sticky header ends, which the theme panel's offset counts on.
-const headerSize = "3.5rem";
 
 const outdent = (length: "0.5rem" | "1rem" | "1.5rem") => Css.times(length, -1);
 
@@ -150,11 +147,15 @@ export const looks = {
     marginInlineStart: {
       rest: outdent(space.x4),
       [roomy]: outdent(space.x6),
-      [wide]: outdent(space.x2),
+      [wide]: Css.minus(outdent(space.x2), "4px"),
     },
-    marginInlineEnd: { rest: outdent(space.x4), [roomy]: outdent(space.x6), [wide]: 0 },
+    marginInlineEnd: { rest: outdent(space.x4), [roomy]: outdent(space.x6), [wide]: "-4px" },
     paddingBlock: { rest: space.x3, [wide]: "3rem" },
-    paddingInline: { rest: space.x4, [roomy]: space.x6, [wide]: 0 },
+    paddingInline: { rest: space.x4, [roomy]: space.x6, [wide]: "4px" },
+    scrollPaddingInlineStart: "4px",
+    scrollPaddingInlineEnd: "4px",
+    scrollPaddingBlockStart: "4px",
+    scrollPaddingBlockEnd: "4px",
     overflowInline: { rest: "auto", [wide]: "visible" },
     overflowBlock: { rest: "visible", [wide]: "auto" },
     scrollbarWidth: "none",
@@ -190,6 +191,11 @@ export const looks = {
     boxSizing: "border-box",
     maxBlockSize: Css.minus("100dvh", headerSize),
     paddingBlock: "3rem",
+    // The scroller clips both axes. Leave room for the picker buttons' outer rings.
+    paddingInline: "4px",
+    marginInline: "-4px",
+    scrollPaddingBlockStart: "4px",
+    scrollPaddingBlockEnd: "4px",
     overflowBlock: "auto",
   }),
   panel: Look.make({ display: "grid", gap: space.x5 }),
@@ -216,8 +222,11 @@ export const looks = {
       paddingBlock: "2px",
       paddingInline: "2px",
       borderRadius: {
-        rest: Css.plus(radius.control, "2px"),
-        [squircle]: Css.plus(radius.controlSmooth, "2px"),
+        rest: Css.min(Css.plus(radius.control, "2px"), Css.times(radius.control, 2)),
+        [squircle]: Css.min(
+          Css.plus(radius.controlSmooth, "2px"),
+          Css.times(radius.controlSmooth, 2),
+        ),
       },
       cornerShape: radius.curve,
     }),

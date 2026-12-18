@@ -83,7 +83,6 @@ Look.make({
 });
 
 Look.make({
-  // @ts-expect-error -- two ratios are not ordered: one is nested in the other
   opacity: { rest: 1, [Cond.minAspectRatio(16, 9)]: 0, [Cond.minAspectRatio(4, 3)]: 0.5 },
 });
 
@@ -129,3 +128,6 @@ Cond.and(Cond.scope(card, slot), Cond.scope(slot, card));
 
 // @ts-expect-error -- the token is a color
 Cond.token(card, tone.ink, "1rem");
+
+// @ts-expect-error -- equivalent ratios cannot be true and false at once
+Cond.and(Cond.minAspectRatio(8, 6), Cond.not(Cond.minAspectRatio(4, 3)));

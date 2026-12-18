@@ -11,7 +11,8 @@ import { Manifest } from "./manifest.ts";
 import { OptionsSchema } from "./options.ts";
 
 /** The build's statements as a run has them: read, or left unread for a reason. */
-const Read = Schema.TaggedStruct("Read", { manifest: Manifest });
+const Read: Schema.TaggedStruct<"Read", { readonly manifest: typeof Manifest }> =
+  Schema.TaggedStruct("Read", { manifest: Manifest });
 
 const Unread = Schema.TaggedStruct("Unread", { because: Schema.String });
 
@@ -61,12 +62,16 @@ export const AuditedPage = Schema.Struct({
 
 export interface AuditedPage extends Schema.Schema.Type<typeof AuditedPage> {}
 
-const Measured = Schema.TaggedStruct("Measured", {
+const Measured: Schema.TaggedStruct<
+  "Measured",
+  { readonly findings: Schema.$Array<typeof Finding>; readonly page: typeof AuditedPage }
+> = Schema.TaggedStruct("Measured", {
   findings: Schema.Array(Finding),
   page: AuditedPage,
 });
 
-const Refused = Schema.TaggedStruct("Refused", { reason: AuditErrorReason });
+const Refused: Schema.TaggedStruct<"Refused", { readonly reason: typeof AuditErrorReason }> =
+  Schema.TaggedStruct("Refused", { reason: AuditErrorReason });
 
 export const Response: Schema.toTaggedUnion<"_tag", readonly [typeof Measured, typeof Refused]> =
   Schema.Union([Measured, Refused]).pipe(Schema.toTaggedUnion("_tag"));

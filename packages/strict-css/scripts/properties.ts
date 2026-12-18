@@ -1662,13 +1662,54 @@ const quote = (word: string): string => JSON.stringify(word);
 const union = (members: ReadonlyArray<string>): string =>
   members.length === 0 ? "never" : [...new Set(members)].join(" | ");
 
+// Factor only heads with exactly the same set of tails. Each template literal
+// expands to an existing subset of the grammar, including the permitted word order.
+const keywords = (words: readonly string[]): readonly string[] => {
+  const plain = words.map(quote);
+
+  if (words.length < 8 || !words.every((word) => /^[\w -]+$/.test(word))) return plain;
+  const singles: string[] = [];
+  const tails = new Map<string, string[]>();
+
+  for (const word of words) {
+    const index = word.indexOf(" ");
+
+    if (index < 0) {
+      singles.push(quote(word));
+      continue;
+    }
+
+    const head = word.slice(0, index);
+    tails.set(head, [...(tails.get(head) ?? []), word.slice(index + 1)]);
+  }
+
+  const groups = new Map<string, { heads: string[]; rest: string[] }>();
+
+  for (const [head, rest] of tails) {
+    const key = rest.sort().join("|");
+    const group = groups.get(key) ?? { heads: [], rest };
+    group.heads.push(head);
+    groups.set(key, group);
+  }
+
+  const packed = [...singles];
+
+  for (const { heads, rest } of groups.values()) {
+    const literal = heads.length === 1 ? heads[0] : "${" + union(heads.map(quote)) + "}";
+    const suffix = rest.length === 1 ? rest[0] : "${" + union(keywords(rest)) + "}";
+    packed.push("`" + literal + " " + suffix + "`");
+  }
+
+  return union(packed).length < union(plain).length ? packed : plain;
+};
+
 // `In["length" | "number"]`, and no union of the two: the text forms of one kind are among
 // those of another, which a union written out says twice.
 const taking = (slot: Slot): ReadonlyArray<string> => [
   ...(slot.kinds.length === 0 ? [] : [`In[${slot.kinds.map(quote).join(" | ")}]`]),
   // The one text form of tracks: a share, which the run reads as it reads a length.
   ...(slot.kinds.includes("tracks") ? ["Fr"] : []),
-  ...slot.words.map(quote),
+  ...keywords(slot.words),
 ];
 
 const sequences = (all: ReadonlyArray<Sequence> | undefined): ReadonlyArray<string> =>
@@ -1931,7 +1972,7 @@ ${rows.flatMap(physicalTypeOf).join("\n")}
 
 /** The keywords a specification gives a longhand that no engine reads. */
 export interface UnreadWords {
-${rows.flatMap((row) => (row.unread === undefined ? [] : [`  readonly ${row.name}: ${union(row.unread.map(quote))};`])).join("\n")}
+${rows.flatMap((row) => (row.unread === undefined ? [] : [`  readonly ${row.name}: ${union(keywords(row.unread))};`])).join("\n")}
 }
 
 export const longhands: Readonly<Record<keyof Props, Spec>> = {

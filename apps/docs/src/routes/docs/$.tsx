@@ -14,10 +14,12 @@ import {
 import { Suspense, use } from "react";
 
 import { useMDXComponents } from "@/components/mdx";
+import { sidebar } from "@/components/sidebar";
 import { baseOptions } from "@/lib/layout-shared";
 import { pageMeta } from "@/lib/meta";
 import { getPageMarkdownUrl, getPageSourceUrl } from "@/lib/shared";
 import { docs, source } from "@/lib/source";
+import ui from "@/styles/ui.gen.json";
 
 export const Route = createFileRoute("/docs/$")({
   component: Page,
@@ -70,12 +72,20 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
   const MDX = page.body;
 
   return (
-    <DocsPage toc={toc}>
+    <DocsPage
+      toc={toc}
+      tableOfContent={{ style: "block" }}
+      tableOfContentPopover={{ style: "block", trigger: { "aria-label": "On this page" } }}
+    >
       <DocsTitle>{page.title}</DocsTitle>
       <DocsDescription>{page.description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
-        <MarkdownCopyButton markdownUrl={markdownUrl} />
-        <ViewOptionsPopover markdownUrl={markdownUrl} githubUrl={getPageSourceUrl(path)} />
+      <div className="flex flex-wrap gap-2 items-center border-b -mt-4 pb-6">
+        <MarkdownCopyButton className={ui.action} markdownUrl={markdownUrl} />
+        <ViewOptionsPopover
+          className={ui.action}
+          markdownUrl={markdownUrl}
+          githubUrl={getPageSourceUrl(path)}
+        />
       </div>
       <DocsBody>
         <MDX components={useMDXComponents()} />
@@ -88,7 +98,13 @@ function Page() {
   const { path, pageTree, markdownUrl } = useFumadocsLoader(Route.useLoaderData());
 
   return (
-    <DocsLayout {...baseOptions()} tree={pageTree}>
+    // Reserve the column before the parser reaches the table of contents after the article.
+    <DocsLayout
+      {...baseOptions()}
+      tree={pageTree}
+      sidebar={{ components: sidebar }}
+      containerProps={{ className: "xl:[--fd-toc-width:268px]" }}
+    >
       <Suspense>
         <Content path={path} markdownUrl={markdownUrl} />
       </Suspense>

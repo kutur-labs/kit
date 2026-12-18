@@ -18,7 +18,7 @@ const kit = path.join(packageRoot, "../..");
 const Versions = Schema.Record(Schema.String, Schema.String);
 
 const Catalogs = Schema.fromJsonString(
-  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions }),
+  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions, peers: Versions }),
 );
 
 const Manifest = Schema.fromJsonString(
@@ -89,6 +89,15 @@ beforeAll(async () => {
     execFileSync("pnpm", ["config", "get", "catalogs", "--json"], { cwd: kit, encoding: "utf8" }),
   );
 
+  // Exercise the minimum advertised peer versions in a real consumer install.
+  const minimum = (name: string) => {
+    const version = /^(?:>=|\^)?(\d+\.\d+\.\d+)/.exec(catalogs.peers[name] ?? "")?.[1];
+
+    if (!version) throw new Error("Missing peer floor for " + name);
+
+    return version;
+  };
+
   const { packageManager } = Schema.decodeSync(Manifest)(
     await readFile(path.join(kit, "package.json"), "utf8"),
   );
@@ -155,11 +164,13 @@ beforeAll(async () => {
       type: "module",
       packageManager,
       dependencies: {
-        ...pinned(catalogs.runtime, ["effect", "@effect/platform-node"]),
+        effect: minimum("effect"),
+        "@effect/platform-node": minimum("@effect/platform-node"),
         "@kutur-kit/strict-css": `file:${filename}`,
       },
       devDependencies: {
-        ...pinned(catalogs.tooling, ["tsrs", "vite"]),
+        vite: minimum("vite"),
+        ...pinned(catalogs.tooling, ["tsrs"]),
         // The audit's examples: Vitest browser mode and Playwright.
         ...pinned(catalogs.testing, [
           "@effect/vitest",
@@ -247,6 +258,9 @@ describe("the packed package, installed outside the workspace", () => {
 
     expect(emitted).toEqual({ code: 0, output: "" });
 
+    const geometry = await readFile(path.join(app, "types/declared/geometry.d.ts"), "utf8");
+    expect(geometry).toContain("Geometry.Group<");
+    expect(geometry).not.toMatch(/internal\/|dist\//);
     const styles = await readFile(path.join(app, "types/declared/declared.css.d.ts"), "utf8");
     const views = await readFile(path.join(app, "types/declared/declared.d.ts"), "utf8");
 

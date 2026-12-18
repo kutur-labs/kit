@@ -163,3 +163,42 @@ export const none: Audit.Statement["statement"] = "none";
 export const unmeasuredToo: ReadonlyArray<Audit.Edge | Audit.Unmeasured> = findings.filter(
   Audit.Finding.isAnyOf(["Edge", "Unmeasured"]),
 );
+
+const controls = { root: "#group", items: "button", axis: "row" } as const;
+
+export const pixelGap = Audit.checkGroup({ ...controls, clearGap: true, paint: "pixels" });
+
+// @ts-expect-error -- A clear gap needs actual paint samples.
+export const boundsGap = Audit.checkGroup({ ...controls, clearGap: true, paint: "bounds" });
+
+// @ts-expect-error -- Bounds are the default.
+export const implicitGap = Audit.checkGeometry({ ...controls, clearGap: true });
+
+// @ts-expect-error -- The selected state must be named to check its indicator.
+export const unpairedIndicator = Audit.checkGroup({ ...controls, indicator: ".selection" });
+
+export const tabsContract = Audit.tabs({
+  root: "#tabs",
+  selection: "single",
+  activation: "manual",
+  preserve: ["header"],
+});
+
+export const toggleContract = Audit.toggleGroup({
+  root: "#tools",
+  selection: "multiple",
+  orientation: "vertical",
+});
+
+// @ts-expect-error -- A tab list has one selected tab.
+Audit.tabs({ root: "#tabs", activation: "manual", selection: "multiple" });
+
+// @ts-expect-error -- A measured fill ratio requires pixels.
+export const contrastWithoutPixels = Audit.checkGroup({
+  ...controls,
+  hoverContrast: 1.5,
+  paint: "bounds",
+});
+
+// @ts-expect-error -- A selection count needs a state attribute.
+export const unnamedSelection = Audit.checkGroup({ ...controls, selection: "single" });

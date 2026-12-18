@@ -16,7 +16,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { nextFrame, ratio, selectorOf } from "./dom.ts";
+import { nextFrame, over, ratio, selectorOf } from "./dom.ts";
 import * as Still from "./still.ts";
 
 /** A rectangle of the viewport, in CSS px. */
@@ -68,7 +68,7 @@ const viewport = (): Rect => {
 
 // A PNG in base64 as colors by point. The image may be larger than the rectangle in CSS px,
 // where the host could not take it at CSS scale: each point reads the pixel under it.
-const decode = async (base64: string, rect: Rect): Promise<Image> => {
+export const decode = async (base64: string, rect: Rect): Promise<Image> => {
   const bytes = Uint8Array.from(atob(base64), (character) => character.codePointAt(0) ?? 0);
 
   const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }), {
@@ -404,6 +404,48 @@ export const differs = (first: Rgba, second: Rgba): boolean =>
   Math.abs(first[0] - second[0]) > 2 / 255 ||
   Math.abs(first[1] - second[1]) > 2 / 255 ||
   Math.abs(first[2] - second[2]) > 2 / 255;
+
+export interface InkRead {
+  readonly contrast: number;
+  readonly ink: Rgba;
+  readonly backdrop: Rgba;
+}
+
+/**
+ * The glyphs of an element's text, where the two screenshots differ, against what lies behind
+ * each: `ink` over it at its least, or, where the ink is unknown (`undefined`), the drawn pixel
+ * at its most.
+ */
+export const glyphsOf = (
+  box: Box,
+  drawn: Image,
+  bare: Image,
+  ink: Rgba | undefined,
+  probe?: Image,
+): InkRead | undefined => {
+  let read: InkRead | undefined;
+
+  for (const [x, y] of pointsIn(box)) {
+    const first = drawn.at(x, y);
+    const second = bare.at(x, y);
+
+    if (!first || !second) continue;
+    const alternate = probe?.at(x, y);
+
+    if (!differs(first, second) && (!alternate || !differs(alternate, second))) continue;
+    const shownInk = ink === undefined ? first : over(ink, second);
+    const contrast = ratio(shownInk, second);
+
+    const isFurther =
+      ink === undefined
+        ? contrast > (read?.contrast ?? 0)
+        : contrast < (read?.contrast ?? Infinity);
+
+    if (isFurther) read = { contrast, ink: shownInk, backdrop: second };
+  }
+
+  return read;
+};
 
 /** The viewport less its scrollbars, as a box in CSS px. */
 export const viewportBox = (): Box => ({

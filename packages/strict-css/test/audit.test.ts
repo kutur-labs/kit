@@ -9,6 +9,7 @@ import * as Audit from "../src/Audit.ts";
 import * as Cond from "../src/Cond.ts";
 import * as Contrast from "../src/Contrast.ts";
 import { manifestOf } from "../src/internal/audit-manifest.ts";
+import { sessionScore } from "../src/internal/audit/layout.ts";
 import { drawablesOf } from "../src/internal/contrast.ts";
 import { hashed } from "../src/internal/emit.ts";
 import { store } from "../src/internal/registry.ts";
@@ -275,5 +276,25 @@ describe("the manifest of a build's statements", () => {
       { chosen: { shown: "mark" }, statements: [["mark"]] },
       { chosen: { shown: "text" }, statements: [["text"]] },
     ]);
+  });
+});
+
+describe("layout shift sessions", () => {
+  const shift = (time: number, score: number, hadRecentInput = false) => ({
+    time,
+    score,
+    hadRecentInput,
+  });
+
+  it("reports the worst burst and excludes recent input from scores and gaps", () => {
+    expect(
+      sessionScore([shift(0, 0.125), shift(999, 0.25), shift(1200, 1, true), shift(1999, 0.25)]),
+    ).toBe(0.375);
+  });
+
+  it("starts a new window at five seconds even with consecutive shifts", () => {
+    expect(
+      sessionScore([0, 900, 1800, 2700, 3600, 4500, 5000].map((time) => shift(time, 0.125))),
+    ).toBe(0.75);
   });
 });

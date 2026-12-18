@@ -1,7 +1,9 @@
+import type * as Audit from "@kutur-kit/strict-css/Audit";
+
 // What the audit of @kutur-kit/strict-css needs to know of this package's pages: its fields,
 // the attributes effect/ui/kit marks an entry, a state and a disabled part with, and the inline
 // styles it writes in some states only. Data for `Audit.Options`: the checks are strict-css's.
-import type * as Audit from "@kutur-kit/strict-css/Audit";
+import { segmentLayout } from "./segment-layout.ts";
 
 /**
  * The text fields this package draws, for the audit's `hairline` option: each rests at a
@@ -20,7 +22,7 @@ export const hairline = "input, textarea, [data-combobox-group]";
  *   frame and with `data-ending-style` while it leaves. A run waits until neither is on the page.
  * - `states`: the states effect/ui/kit writes beside ARIA's: a pressed control, a focused field's
  *   parts and today's date. Under forced colors each needs a look of its own.
- * - `disabled`: a part effect/ui/kit marks disabled, which no rule checks.
+ * - `disabled`: a part marked inactive. Focus still checks reachable ARIA-disabled controls.
  * - `inline.sometimes`: what effect/ui/kit writes inline in some states only and the look sets
  *   for the others. A part's facts list every other property it writes inline, which no look
  *   then sets, so a release of effect that writes one more is an `Inline` finding.
@@ -49,3 +51,36 @@ export const preset: Audit.Options = {
     },
   },
 };
+
+/** Override root when the page contains more than one segmented control of this kind. */
+export const toggleGroup = {
+  root: "[role=group]:has(> button[aria-pressed])",
+  items: ":scope > button",
+  ...segmentLayout,
+  name: "ToggleGroup",
+  selection: "optional",
+  keyboard: "toggle",
+  scroll: true,
+  textCollision: true,
+  transientOverlap: true,
+  distinct: "aria-pressed",
+  clickOutcome: "toggle",
+  states: "all",
+  paint: "pixels",
+} as const satisfies Audit.GroupOptions;
+
+/** For segmented tabs. Line tabs have no surrounding well. */
+export const segmentedTabs = {
+  ...toggleGroup,
+  name: "Tabs",
+  panels: true,
+  scrollAxis: "x",
+  selection: "single",
+  keyboard: "manual",
+  disabledFocus: "include",
+  distinct: "aria-selected",
+  clickOutcome: "select",
+  indicator: ":scope > span",
+  root: "[role=tablist]",
+  items: ":scope > button",
+} as const satisfies Audit.GroupOptions;

@@ -927,3 +927,35 @@ describe("a size zoom does not double (SC118), as verified", () => {
     }),
   );
 });
+
+it.effect(
+  "uses the actual size of fixed mixed-unit clamps and the magnitude of a mirrored scale",
+  () =>
+    Effect.gen(function* () {
+      const read = (end: Css.Value<"length", "~zoom:scaled">) =>
+        app(() => {
+          const sizes = TypeScale.make({ small: "1rem", large: end });
+
+          return {
+            a: Look.make({
+              fontSize: { rest: sizes.small, [Cond.minWidth("40rem")]: sizes.large },
+            }),
+          };
+        });
+
+      expect(yield* read(Css.clamp("1rem", "24px", "32px"))).toEqual([]);
+      expect((yield* read(Css.clamp("16px", "10rem", "20rem"))).join(" ")).toContain("SC118");
+      expect(
+        yield* app(() => {
+          const sizes = TypeScale.make({ small: "1rem", large: "1.25rem" });
+
+          return {
+            a: Look.make({
+              fontSize: { rest: sizes.small, [Cond.minWidth("40rem")]: sizes.large },
+              scale: Css.factors(-1, 1),
+            }),
+          };
+        }),
+      ).toEqual([]);
+    }),
+);

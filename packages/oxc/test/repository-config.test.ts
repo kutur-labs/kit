@@ -24,7 +24,51 @@ type Case = Readonly<{
   clean?: ReadonlyArray<string>;
 }>;
 
+const docsRules = [
+  "jsx-a11y(no-aria-hidden-on-focusable)",
+  "docs(minmax-fr-tracks)",
+  "docs(dynamic-viewport)",
+  "docs(visible-focus)",
+  "docs(reduced-motion-scroll)",
+  "docs(label-in-name)",
+  "docs(stable-live-region)",
+  "docs(no-paste-block)",
+];
+
 const cases: ReadonlyArray<Case> = [
+  {
+    file: "apps/docs/src/broken.tsx",
+    code: `export const page = (ready) => <main className="min-h-screen scroll-smooth">
+      <Link className="grid sm:grid-cols-[10rem_1fr]">Packages</Link>
+      <button aria-hidden="true">Hidden</button>
+      <button aria-label="Close" className="focus:outline-none">Cancel</button>
+      <input onPaste={event => event.preventDefault()} />
+      {ready && <div role="status">Done</div>}
+    </main>;`,
+    reported: docsRules,
+  },
+  {
+    file: "apps/docs/src/result.tsx",
+    code: `export const result = (ready) => <div>{ready && <output>Done</output>}</div>;`,
+    reported: ["docs(stable-live-region)"],
+  },
+  {
+    file: "apps/docs/src/valid.tsx",
+    code: `export const page = (ready, props) => <main className="min-h-dvh sm:grid-cols-[10rem_minmax(0,1fr)] motion-safe:scroll-smooth">
+      <button aria-label="Cancel edit" className="focus:outline-none focus-visible:ring-2">Cancel</button>
+      <button {...props} aria-label="Close">{props.label}</button>
+      <input onPaste={event => { event.preventDefault(); props.insert(event); }} />
+      <div role="status">{ready && "Done"}</div>
+    </main>;`,
+    reported: [],
+    clean: docsRules,
+  },
+  {
+    file: "apps/other/src/page.tsx",
+    code: `export const page = <button aria-hidden="true" className="min-h-screen">Hidden</button>;`,
+    reported: [],
+    clean: docsRules,
+  },
   {
     // The preset draws nothing: it takes effect/ui's types alone.
     file: `${library}/src/vite.ts`,

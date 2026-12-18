@@ -7,6 +7,7 @@ import { KuturLabsLogo } from "@/components/kutur-labs-logo";
 import { baseOptions } from "@/lib/layout-shared";
 import { pageMeta } from "@/lib/meta";
 import { source } from "@/lib/source";
+import ui from "@/styles/ui.gen.json";
 
 const loadPackages = createServerFn({ method: "GET" })
   .middleware([staticFunctionMiddleware])
@@ -21,7 +22,13 @@ const loadPackages = createServerFn({ method: "GET" })
         const page = node.type === "page" ? source.getNodePage(node) : undefined;
 
         return page
-          ? [{ name: page.slugs[1] ?? "", description: page.data.description ?? "" }]
+          ? [
+              {
+                slug: page.slugs[1] ?? "",
+                name: page.data.title.replace(/^@kutur-kit\//, ""),
+                description: page.data.description ?? "",
+              },
+            ]
           : [];
       }),
   );
@@ -48,11 +55,11 @@ function HomePage() {
           <p className="mt-5 max-w-xl leading-relaxed text-fd-muted-foreground">
             Open-source Effect libraries and tools from Kutur Labs.
           </p>
-          <div className="mt-6 flex gap-6 text-sm">
-            <Link to="/docs/$" params={{ _splat: "" }} className="underline underline-offset-4">
+          <div className="mt-6 flex flex-wrap gap-3 text-sm">
+            <Link to="/docs/$" params={{ _splat: "" }} className={ui.primary}>
               Documentation
             </Link>
-            <a href="https://github.com/kutur-labs/kit" className="underline underline-offset-4">
+            <a href="https://github.com/kutur-labs/kit" className={ui.secondary}>
               GitHub
             </a>
           </div>
@@ -85,8 +92,8 @@ function HomePage() {
               <Link
                 key={pkg.name}
                 to="/docs/$"
-                params={{ _splat: `packages/${pkg.name}` }}
-                className="grid gap-2 py-4 sm:grid-cols-[10rem_1fr] sm:gap-6 hover:text-fd-muted-foreground"
+                params={{ _splat: `packages/${pkg.slug}` }}
+                className="grid gap-2 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6 hover:text-fd-muted-foreground"
               >
                 <h3 className="font-mono text-sm">{pkg.name}</h3>
                 <p className="text-sm leading-relaxed text-fd-muted-foreground">
@@ -96,7 +103,7 @@ function HomePage() {
             ))}
           </div>
           <p className="mt-5 text-xs text-fd-muted-foreground">
-            Alpha. APIs may change between releases.
+            Check each package’s install instructions for its release channel.
           </p>
         </section>
         <section aria-labelledby="examples" className="mt-14">
@@ -107,6 +114,15 @@ function HomePage() {
             Try selected packages in your browser.
           </p>
           <ul className="mt-5 space-y-3 text-sm">
+            <li>
+              <Link
+                to="/docs/$"
+                params={{ _splat: "effect-ui/components" }}
+                className="underline underline-offset-4"
+              >
+                Try all 43 Kutur UI components
+              </Link>
+            </li>
             <li>
               <Link
                 to="/docs/$"

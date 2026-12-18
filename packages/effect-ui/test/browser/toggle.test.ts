@@ -79,7 +79,7 @@ it.live("draws the group as a well a control tall, its segments inside it and co
     ]);
     // The control's corner less the inset.
     expect(getComputedStyle(segment("Left")).borderTopLeftRadius).toBe(
-      cornerOf(Math.max(0, radiusOf("md") - inset)),
+      Math.max(0, Number.parseFloat(getComputedStyle(well()).borderTopLeftRadius) - inset) + "px",
     );
     expect(getComputedStyle(well()).borderTopLeftRadius).toBe(cornerOf(radiusOf("md")));
     expect(getComputedStyle(well()).borderTopWidth).toBe("0px");

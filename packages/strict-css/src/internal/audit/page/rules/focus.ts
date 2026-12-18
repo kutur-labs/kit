@@ -22,6 +22,7 @@ import {
   nextFrame,
   over,
   ratio,
+  scrollport,
   shown,
   style,
   towardAtStart,
@@ -213,20 +214,7 @@ const clipperOfRing = (member: Element, pseudo: Pseudo): Element | undefined => 
   let shownBox: Edges = box;
 
   for (const clipper of clippersOf(member)) {
-    const rect = clipper.getBoundingClientRect();
-    const left = rect.left + clipper.clientLeft;
-    const top = rect.top + clipper.clientTop;
-
-    // `overflow: clip` and paint containment draw past the padding box by their clip margin.
-    const padding = grown(
-      {
-        left,
-        top,
-        right: left + clipper.clientWidth,
-        bottom: top + clipper.clientHeight,
-      },
-      clipMarginOf(clipper),
-    );
+    const padding = grown(scrollport(clipper, "both"), clipMarginOf(clipper));
 
     clip = meet(clip, padding);
     shownBox = meet(shownBox, padding);
@@ -747,6 +735,33 @@ const thinOutline = (page: Page, element: Focusable, outlineWidth: string) => {
     : [];
 };
 
+const mayClipRing = (member: Element, outlineOffset: string, outlineWidth: string) => {
+  // A bounding box cannot tell how much of an outline a path or a partial
+  // overflow clip leaves. Measure the actual change when the ring reaches it.
+  const reach = grown(
+    member.getBoundingClientRect(),
+    parseFloat(outlineOffset) + parseFloat(outlineWidth),
+  );
+
+  const clipsPath = (element: Element) => {
+    const path = style(element).clipPath;
+
+    return (
+      path !== "none" &&
+      !(/^inset\(0(?:px|%)?\)$/.test(path) && isWithin(reach, element.getBoundingClientRect()))
+    );
+  };
+
+  return (
+    clipsPath(member) ||
+    clippersOf(member).some(
+      (ancestor) =>
+        clipsPath(ancestor) ||
+        !isWithin(reach, grown(scrollport(ancestor, "both"), clipMarginOf(ancestor))),
+    )
+  );
+};
+
 const checkRing = (
   page: Page,
   element: Focusable,
@@ -801,6 +816,9 @@ const checkRing = (
       ),
     ];
   }
+
+  if (mayClipRing(member, outlineOffset, outlineWidth))
+    return [sampledFocus(page, element, changed, heard, member, isWaived)];
 
   // The engine's own ring of style auto, in its own colors, one of which contrasts. An author's
   // color of style auto is drawn in that color, by Chromium, and is held to it as a solid one.
@@ -884,11 +902,13 @@ const shownAt = (
 
 // Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
 const isCovered = (page: Page, element: Element, target: Element): boolean => {
-  target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  const ignoresPointer = page.isDisabled(element) && style(element).pointerEvents === "none";
 
   return !isReachable(
     target,
-    (hit) => reaches(page, element, hit) || (hit !== null && target.contains(hit)),
+    (hit) =>
+      reaches(page, element, hit) ||
+      (hit !== null && (target.contains(hit) || (ignoresPointer && hit.contains(target)))),
   );
 };
 
@@ -962,7 +982,23 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
   blur();
   const autoColors = autoRingColors();
 
-  for (const element of [...page.elements, ...page.faded].filter(isFocusTarget)) {
+  // ARIA-disabled widgets can still participate in a roving focus order.
+  const disabled = page.regions
+    .flatMap((region) => [region, ...region.querySelectorAll("[aria-disabled=true]")])
+    .filter(
+      (node) =>
+        node.matches("[aria-disabled=true]") &&
+        ((node instanceof HTMLElement && node.tabIndex >= 0) ||
+          node.closest(
+            "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]",
+          ) !== null) &&
+        !page.isExcluded(node) &&
+        node.checkVisibility({ visibilityProperty: true }),
+    );
+
+  for (const element of [...new Set([...page.elements, ...page.faded, ...disabled])].filter(
+    isFocusTarget,
+  )) {
     // The ring of an input clipped away over its box is clipped away with it: the box must change.
     const family = familyOf(element).filter(
       (member) => member !== element || boxOf(element) === undefined,
@@ -992,6 +1028,11 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
         (member === element && placeOf(element) !== rest),
     );
 
+    // Focus uses preventScroll so the audit can follow a proxy such as a file
+    // input's label. Measure clipping only after that target scrolls into view.
+    const target = shownAt(page, element, changed);
+    target?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+
     if (changed.length > 0) {
       found.push(...checkRing(page, element, changed, before, false, isWaived, autoColors));
     } else if (element.hasAttribute("aria-activedescendant")) {
@@ -999,8 +1040,6 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
     } else if (!isWaived(element)) {
       found.push(unchanged(element));
     }
-
-    const target = shownAt(page, element, changed);
 
     if (target !== undefined && isCovered(page, element, target)) {
       found.push(covered(element));

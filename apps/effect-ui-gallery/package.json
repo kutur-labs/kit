@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:examples": "vite build --config vite.preview.config.ts",
     "dev": "vite dev",
     "preview": "vite preview",
     "test": "vitest run",

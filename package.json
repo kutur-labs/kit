@@ -41,6 +41,7 @@
     "@kutur-kit/oxc": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@manypkg/get-packages": "catalog:tooling",
+    "@oxlint/plugins": "catalog:runtime",
     "@types/node": "catalog:tooling",
     "effect": "catalog:runtime",
     "husky": "catalog:tooling",

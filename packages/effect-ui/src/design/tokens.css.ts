@@ -210,6 +210,7 @@ export const color = {
   // An outlined control's fill under the pointer.
   toneWash: Css.lightDark(Css.mix(tone.base, 5, palette.bg), Css.mix(tone.base, 13, "transparent")),
   // A tint of the tone over anything: soft controls, the hover of a ghost one.
+  segmentHover: tint(8, 3),
   toneSoft: tint(8, 10),
   toneSoftHover: tint(14, 17),
 };
@@ -251,17 +252,17 @@ export const radius = {
   labelSmooth: Css.times(label, smooth),
   // A box 4px inside a control, such as a chip in a field: concentric with the control's corner.
   inset: Css.max("0px", Css.minus(control, "0.25rem")),
-  insetSmooth: Css.max("0px", Css.times(Css.minus(control, "0.25rem"), smooth)),
+  insetSmooth: Css.innerRadius(Css.times(control, smooth), "0.25rem"),
   // A box 4px around a control, such as a bar of small buttons: concentric with the control's
   // corner, and square where the control is.
   outset: Css.min(Css.plus(control, "0.25rem"), Css.times(control, 2)),
   outsetSmooth: Css.min(
-    Css.times(Css.plus(control, "0.25rem"), smooth),
+    Css.plus(Css.times(control, smooth), "0.25rem"),
     Css.times(Css.times(control, 2), smooth),
   ),
   // An item in a popup: concentric with the popup's corner across its 4px padding.
-  item: Css.minus(popup, "0.25rem"),
-  itemSmooth: Css.times(Css.minus(popup, "0.25rem"), smooth),
+  item: Css.innerRadius(popup, "0.25rem"),
+  itemSmooth: Css.innerRadius(Css.times(popup, smooth), "0.25rem"),
   // A checkbox's box, the line square: 3/8 of the theme's radius, so it squares off with the
   // controls, and no rounder than 3/10 of the line, so a round theme does not turn it into a radio.
   mark: Css.min(Css.times(corners.radius, 0.375), Css.times("1lh", 0.3)),

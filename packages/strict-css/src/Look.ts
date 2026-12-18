@@ -279,7 +279,8 @@ type Nested<
   ? '. A color by scheme needs no "@dark" branch: Css.lightDark(light, dark) is one value'
   : ""}`;
 
-type Clashes<U, A = U, B = U> =
+// Every condition is more specific than rest. Only compare conditional branches.
+type Clashes<U, A = Exclude<U, Branch<"", unknown>>, B = A> =
   A extends Branch<infer PA, infer VA>
     ? B extends Branch<infer PB, infer VB>
       ? Between<U, PA, VA, PB, VB>

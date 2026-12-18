@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 
+import { useHydrated } from "@tanstack/react-router";
 import { Cause, Effect, Exit } from "effect";
 import { useState } from "react";
 
 import { permissionDemo } from "@/demos/permission";
 import { storageDemo } from "@/demos/storage";
+import ui from "@/styles/ui.gen.json";
 
 function useRun() {
   const [output, setOutput] = useState("Choose inputs, then run the example.");
@@ -34,15 +36,17 @@ function DemoFrame({
   pending: boolean;
   run: () => void;
 }) {
+  const hydrated = useHydrated();
+
   return (
-    <div className="not-prose my-6 rounded-xl border bg-fd-card p-5">
-      <fieldset disabled={pending} className="flex flex-col gap-4">
+    <div className={`not-prose my-6 p-5 ${ui.card}`}>
+      <fieldset disabled={!hydrated || pending} className="flex min-w-0 flex-col gap-4">
         <legend className="mb-4 text-sm font-medium">Try it in your browser</legend>
         {children}
         <button
           type="button"
           onClick={run}
-          className="self-start rounded-lg bg-fd-primary px-4 py-2 text-sm font-medium text-fd-primary-foreground disabled:opacity-50"
+          className={`self-start disabled:opacity-50 ${ui.primary}`}
         >
           {pending ? "Running…" : "Run example"}
         </button>
@@ -50,17 +54,19 @@ function DemoFrame({
       <p className="mt-4 text-xs text-fd-muted-foreground">
         Each run starts fresh. Nothing is sent to a storage service.
       </p>
-      <div role="status" aria-live="polite" aria-atomic="true" className="mt-4">
+      <div className="mt-4">
         <p className="mb-2 text-sm font-medium">Result</p>
         <pre className="max-h-96 overflow-auto rounded-lg bg-fd-muted p-4 text-xs leading-relaxed">
-          <code>{output}</code>
+          <output aria-label="Result">
+            <code>{output}</code>
+          </output>
         </pre>
       </div>
     </div>
   );
 }
 
-const inputClass = "rounded-md border bg-fd-background p-2 text-sm";
+const inputClass = `px-3 py-2 ${ui.field}`;
 
 export function PermissionPlayground() {
   const [userId, setUserId] = useState<"ada" | "bo">("ada");
@@ -71,7 +77,8 @@ export function PermissionPlayground() {
   return (
     <DemoFrame {...runner} run={() => runner.run(permissionDemo({ userId, mode, restricted }))}>
       <p className="text-sm">
-        Ada owns note-1. Try editing as Bo, removing the token scope or switching to check.
+        Ada owns note-1. Choose <code>require</code> to save if allowed or <code>check</code> to see
+        the decision without saving.
       </p>
       <label className="flex flex-col gap-1 text-sm">
         Caller
@@ -81,7 +88,7 @@ export function PermissionPlayground() {
           className={inputClass}
         >
           <option value="ada">Ada (owner)</option>
-          <option value="bo">Bo (not the owner)</option>
+          <option value="bo">Bo</option>
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -91,8 +98,8 @@ export function PermissionPlayground() {
           onChange={(event) => setMode(event.target.value === "check" ? "check" : "require")}
           className={inputClass}
         >
-          <option value="require">require: enforce, then save</option>
-          <option value="check">check: ask without saving</option>
+          <option value="require">require</option>
+          <option value="check">check</option>
         </select>
       </label>
       <label className="flex items-center gap-2 text-sm">
@@ -132,9 +139,9 @@ export function StoragePlayground() {
       <button
         type="button"
         onClick={() => setText("é".repeat(33))}
-        className="self-start text-sm underline underline-offset-4"
+        className={`self-start ${ui.secondary}`}
       >
-        Try 66 bytes (33 characters)
+        Try 66 bytes
       </button>
     </DemoFrame>
   );

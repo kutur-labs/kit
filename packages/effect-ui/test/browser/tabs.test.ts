@@ -112,7 +112,8 @@ describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
       // The tab's corner is the list's less its inset: the two are concentric.
       expect(getComputedStyle(listOf(root)).borderTopLeftRadius).toBe(cornerOf(radiusOf(size)));
       expect(getComputedStyle(tab("Overview")).borderTopLeftRadius).toBe(
-        cornerOf(Math.max(0, radiusOf(size) - inset)),
+        Math.max(0, Number.parseFloat(getComputedStyle(listOf(root)).borderTopLeftRadius) - inset) +
+          "px",
       );
     }),
   );

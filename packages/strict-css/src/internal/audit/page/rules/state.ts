@@ -4,8 +4,10 @@
 import * as Effect from "effect/Effect";
 
 import { State, StateReason } from "../../finding.ts";
-import { describe, Dom } from "../dom.ts";
+import { describe, Dom, type Page, selectorOf } from "../dom.ts";
 import { paintOf } from "../paint.ts";
+import { ask, type Ask } from "../pixels.ts";
+import { labelBoxes, peakContrast } from "../state-paint.ts";
 
 const aria = ["aria-checked", "aria-selected", "aria-pressed", "aria-current"];
 
@@ -33,6 +35,72 @@ const outlineOf = (element: Element) => {
   return [x, y, width, height, element.getTotalLength()].map((value) => value.toFixed(2)).join(",");
 };
 
+// Forced colors can place a backplate behind text even when the computed
+// system colors form a valid pair. A flat text rectangle has no visible glyphs.
+const label = (element: Element, peer: Element | undefined, current: string) =>
+  ask(element, (shoot) =>
+    Effect.map(shoot({}), (image) => {
+      const at = describe(element);
+
+      const missing = labelBoxes(element).some(
+        (box) =>
+          box.right - box.left >= 4 &&
+          box.bottom - box.top >= 4 &&
+          box.left >= 0 &&
+          box.top >= 0 &&
+          box.bottom <= innerHeight &&
+          box.right <= innerWidth &&
+          element.contains(
+            document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2),
+          ) &&
+          peakContrast(image, box) < 1.1,
+      );
+
+      return missing
+        ? [
+            new State({
+              at,
+              pseudo: null,
+              wcag: ["1.4.3"],
+              state: current,
+              twin: peer ? describe(peer) : "",
+              reason: StateReason.cases.InvisibleLabel.make({}),
+              message:
+                at +
+                " has no visible text under forced colors. Check the rendered text against its backplate.",
+            }),
+          ]
+        : [];
+    }),
+  );
+
+// Firefox changes ButtonFace under the pointer in some system themes. Count
+// only persistent selection cues. A named highlight or kept fill stays as drawn.
+const selectionPaint = (page: Page, element: Element) => {
+  const css = getComputedStyle(element);
+
+  if (!element.matches("button:hover") || css.forcedColorAdjust !== "auto")
+    return paintOf(page, element);
+  const background = css.backgroundColor;
+  const sheet = new CSSStyleSheet();
+
+  const set = (color: string) =>
+    sheet.replaceSync(selectorOf(element) + "{background-color:" + color + "!important}");
+
+  document.adoptedStyleSheets.push(sheet);
+
+  try {
+    set("revert");
+
+    if (css.backgroundColor === background) set("ButtonFace");
+    else sheet.replaceSync("");
+
+    return paintOf(page, element);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
+};
+
 export const state = Effect.fn("Audit.rule.State")(function* () {
   const page = yield* Dom;
 
@@ -50,30 +118,40 @@ export const state = Effect.fn("Audit.rule.State")(function* () {
 
   const lookOf = (element: Element) =>
     [element, ...element.querySelectorAll("*")]
-      .map((part) => `${paintOf(page, part)}${outlineOf(part)}`)
+      .map((part) => `${selectionPaint(page, part)}${outlineOf(part)}`)
       .join("/");
 
   const selector = attributes.map((attribute) => `[${attribute}]`).join(", ");
 
+  const ownsPalette = (element: Element) =>
+    element.matches(
+      "button,input,select,textarea,:any-link,[role=button],[role=tab],[role=option]",
+    ) && getComputedStyle(element).forcedColorAdjust === "none";
+
   return page.elements
-    .filter((element) => element.matches(selector))
-    .flatMap((element) => {
+    .filter((element) => element.matches(selector) || ownsPalette(element))
+    .flatMap<State | Ask>((element) => {
       const current = stateOf(element);
       const peers = peersOf(element);
       const container = containerOf(element, peers);
 
-      if (current === "" || container === null) return [];
+      if (current === "" || container === null)
+        return ownsPalette(element) && labelBoxes(element).length
+          ? [label(element, undefined, current || "forced colors")]
+          : [];
       const look = lookOf(element);
 
-      const twin = [...container.querySelectorAll(peers)].find(
-        (peer) =>
-          peer !== element &&
-          page.elements.includes(peer) &&
-          stateOf(peer) !== current &&
-          lookOf(peer) === look,
+      const others = [...container.querySelectorAll(peers)].filter(
+        (peer) => peer !== element && page.elements.includes(peer) && stateOf(peer) !== current,
       );
 
-      if (twin === undefined) return [];
+      const twin = others.find((peer) => lookOf(peer) === look);
+      const peer = others[0];
+
+      if (!twin)
+        return (peer || ownsPalette(element)) && labelBoxes(element).length
+          ? [label(element, peer, current)]
+          : [];
       const at = describe(element);
       const other = describe(twin);
 

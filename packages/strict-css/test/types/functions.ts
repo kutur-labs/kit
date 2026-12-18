@@ -3,6 +3,7 @@
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
+import * as Geometry from "../../src/Geometry.ts";
 import * as Look from "../../src/Look.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
@@ -409,3 +410,26 @@ Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px
 Look.make({
   inlineSize: { rest: "1px", [Cond.dark]: Css.when([[Cond.minWidth("48rem"), "2px"]], "3px") },
 });
+
+// @ts-expect-error -- A percentage resolves against a different box.
+Css.innerRadius("50%", "4px");
+
+// @ts-expect-error -- An inset cannot be negative.
+Css.innerRadius("9px", "-1px");
+
+// @ts-expect-error -- A duration is not a radius.
+Css.innerRadius("1s", "4px");
+
+const group = {
+  axis: "row",
+  corners: "concentric",
+  gap: "2px",
+  inset: "4px",
+  radius: "9px",
+} as const;
+
+// @ts-expect-error -- A negative gap cannot separate controls.
+Geometry.group({ ...group, gap: "-1px" });
+
+// @ts-expect-error -- A percentage does not resolve against the same box.
+Geometry.group({ ...group, inset: "15%" });

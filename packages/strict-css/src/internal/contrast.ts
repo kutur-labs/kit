@@ -32,6 +32,7 @@ import {
 } from "./color.ts";
 import { excludes, inconsistent } from "./cond.ts";
 import {
+  ContainerCapability,
   FocusUnseen,
   LowContrast,
   SchemeUndrawn,
@@ -2269,8 +2270,6 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
 const shownAway = (say: (id: string) => string | undefined): string | undefined => {
   const clip = say("clipPath");
   const mask = say("maskImage");
-  const turn = say("rotate");
-  const path = say("offsetPath");
 
   if (clip !== undefined && clip !== "none") {
     return `clipped by clipPath ${clip}, which cuts the browser's ring around it`;
@@ -2280,9 +2279,35 @@ const shownAway = (say: (id: string) => string | undefined): string | undefined 
     return `masked by maskImage ${mask}, which cuts the browser's ring around it`;
   }
 
-  if (turn !== undefined && !/^(?:none|-?\d*\.?\d+(?:deg|turn|rad|grad)|0)$/.test(turn.trim())) {
-    return `turned by rotate ${turn}, out of the plane or by an angle the build cannot read`;
-  }
+  return undefined;
+};
+
+// An orthographic turn around x or y projects one dimension by |cos(angle)|.
+const projection = (turn: string) => {
+  const match = /^(?:(x|y|z|0\s+0\s+1)\s+)?(-?\d*\.?\d+)(deg|turn|rad|grad)$/.exec(turn.trim());
+
+  if (!match) return turn === "none" || turn === "0" ? 1 : undefined;
+
+  if (match[1] !== "x" && match[1] !== "y") return 1;
+
+  const radians = new Map([
+    ["deg", Math.PI / 180],
+    ["rad", 1],
+    ["grad", Math.PI / 200],
+    ["turn", 2 * Math.PI],
+  ]);
+
+  return Math.abs(Math.cos(Number(match[2]) * (radians.get(match[3] ?? "") ?? 1)));
+};
+
+const outOfPlane = (say: (id: string) => string | undefined) => {
+  const turn = say("rotate");
+  const path = say("offsetPath");
+
+  const scale = projection(turn ?? "none");
+
+  if (scale === undefined || scale < leastFactor - 1e-9)
+    return `turned by rotate ${turn ?? ""}, projecting it below half size or by an angle the build cannot read`;
 
   return path !== undefined && path !== "none"
     ? `moved along offsetPath ${path}, which the build does not read`
@@ -2300,7 +2325,7 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
   if (![...row.slots.values()].some((slot) => slot.shown === true)) return;
 
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
-  const shownKeys = [...hidingKeys, "rotate", "clipPath", "offsetPath", "maskImage", "contrast"];
+  const shownKeys = [...hidingKeys, "clipPath", "maskImage", "contrast"];
   const fields = fieldsOf([...shownKeys, ...animationKeys].map(fieldAt));
 
   const atoms = [
@@ -2341,7 +2366,8 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
       continue;
     }
 
-    const own = ringHidden("ring", cell, say) ?? shownAway(say);
+    const own =
+      focusHides(fieldAt("visibility"), cell) ?? ringHidden("ring", cell, say) ?? shownAway(say);
 
     const held = frames.flatMap((frame) => {
       const framed = (id: string): string | undefined => frame.get(id) ?? say(id);
@@ -2680,6 +2706,9 @@ const ringClipped = (
 // The keys a ringed element is hidden by in a cell of its focus, as `ringHidden` reads them.
 const hidingKeys = [
   "position",
+  "visibility",
+  "rotate",
+  "offsetPath",
   "opacity",
   "scale",
   "zoom",
@@ -2771,19 +2800,24 @@ const pastWindow = (text: string | undefined): boolean =>
 
 // The moves of a `transform` across and down, as `translate` writes them: each translate function
 // in it, which the factors of `transformOf` read as a scale of 1.
+const transformCalls = (text: string) =>
+  items(text, " ")
+    .filter(Boolean)
+    .map((part) => /^([a-z0-9]+)\((.*)\)$/i.exec(part));
+
 const translatesOf = (text: string | undefined): ReadonlyArray<string> =>
-  [...(text ?? "").matchAll(/(translate(?:x|y|3d)?)\(([^()]*)\)/gi)].flatMap(
-    ([, name = "", inner = ""]) => {
-      const [x = "0", y = "0"] = argumentsOf(inner).map((each) => each.trim());
+  transformCalls(text ?? "").flatMap((call) => {
+    const name = call?.[1]?.toLowerCase();
 
-      const axes = new Map([
-        ["translatex", x],
-        ["translatey", `0 ${x}`],
-      ]);
+    if (!name) return [];
+    const [x = "0", y = "0", , , tx, ty] = argumentsOf(call?.[2] ?? "").map((each) => each.trim());
 
-      return [axes.get(name.toLowerCase()) ?? `${x} ${y}`];
-    },
-  );
+    if (name === "matrix") return [tx + "px " + ty + "px"];
+
+    if (name === "translatex" || name === "translatey") return [x];
+
+    return name === "translate" || name === "translate3d" ? [x + " " + y] : [];
+  });
 
 // The least factor a ringed element is drawn at: below it, a ring of 2px is drawn under 1px and the
 // box at under half its size (round c3 F4: a scale of 0.001 drew no pixel).
@@ -2806,7 +2840,7 @@ const ringHidden = (
   // A disabled cell: of a condition of it, or one the row states Contrast.inactive in (S15: the
   // element is disabled there, as a recipe's case that disables it says).
   const disabled =
-    [...cell].some((literal) => literal.includes("disabled")) || say("contrast") === "inactive";
+    cell.has(":disabled") || cell.has("[aria-disabled=true]") || say("contrast") === "inactive";
 
   if (opacity !== undefined && (Number(opacity) === 0 || (!disabled && Number(opacity) !== 1))) {
     return `of opacity ${opacity}`;
@@ -2835,7 +2869,7 @@ const ringHidden = (
     return `of ${empty} 0 whose overflow is hidden`;
   }
 
-  return placedAway(say);
+  return outOfPlane(say) ?? placedAway(say);
 };
 
 // The insets of a box, read for one fixed to the window.
@@ -2881,6 +2915,21 @@ const placedAway = (say: (id: string) => string | undefined): string | undefined
   return away === undefined ? undefined : `moved off the page by ${away} ${say(away) ?? ""}`;
 };
 
+// An element already hidden cannot receive focus. A focus rule that hides it
+// after Tab, however, makes focus disappear.
+const focusHides = (field: Field | undefined, cell: Cell) => {
+  const hidden = (at: Cell) => {
+    const value = pick(field, at)?.[0];
+
+    return value === "hidden" || value === "collapse";
+  };
+
+  return hidden(cell) &&
+    !hidden(new Set([...cell].filter((literal) => !focusLiterals.has(literal))))
+    ? "hidden by visibility on focus"
+    : undefined;
+};
+
 // An element that takes focus and draws nothing in a cell of it (`ringHidden`).
 const ringUnseen = (
   ring: RingRead,
@@ -2888,7 +2937,7 @@ const ringUnseen = (
   ringTree: Tree,
   say: (id: string) => string | undefined,
 ): boolean => {
-  const hidden = ringHidden(ring.facet, cell, say);
+  const hidden = focusHides(ring.fieldAt("visibility"), cell) ?? ringHidden(ring.facet, cell, say);
 
   if (hidden === undefined) return false;
 
@@ -3551,12 +3600,12 @@ const stepOf = (name: string, inner: string): readonly [number, number] | undefi
 export const transformOf = (text: string | undefined): number | undefined => {
   if (text === undefined || text.trim() === "none") return 1;
 
-  const calls = [...text.trim().matchAll(/([a-z0-9]+)\(([^()]*)\)|(\S+)/gi)];
+  const calls = transformCalls(text);
   let x = 1;
   let y = 1;
 
-  for (const [, name = "", inner = "", stray] of calls) {
-    const step = stray === undefined ? stepOf(name, inner) : undefined;
+  for (const call of calls) {
+    const step = call ? stepOf(call[1] ?? "", call[2] ?? "") : undefined;
 
     if (step === undefined) return undefined;
 
@@ -6143,19 +6192,27 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
 // a condition or in a variant's case, which a prop chooses.
 const restInactive = (element: Drawable, root: string): Draft | undefined => {
   const field = element.base?.get("contrast")?.field;
-  const rest = field?.branches.find((branch) => branch.lits.length === 0);
 
-  return rest === undefined || rest.value[0] !== "inactive"
+  const invalid = field?.branches.find(
+    (branch) =>
+      branch.value[0] === "inactive" &&
+      (branch.lits.length === 0 ||
+        branch.lits.some((lit) => lit === ":enabled" || lit === "[aria-disabled=false]")),
+  );
+
+  return invalid === undefined
     ? undefined
     : draft(
         placeOfField(field),
         (at) =>
           new Unresolved({
             element: nameOf(element, root),
-            branch: "at rest",
+            branch: invalid.lits.length === 0 ? "at rest" : "under " + invalid.lits.join(" and "),
             pair: "Contrast.inactive",
             unknown:
-              "whether the element is disabled: at rest it exempts an element that is never disabled",
+              invalid.lits.length === 0
+                ? "whether the element is disabled: at rest it exempts an element that is never disabled"
+                : "an inactive exemption on an explicitly enabled element",
             fix: "Put Contrast.inactive under Cond.disabled, or in the variant that disables it.",
             ...at,
           }),
@@ -6386,6 +6443,155 @@ export const check = (
   ...drawables.flatMap((element) => repainted(app, element, root) ?? []),
   ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
   ...elementRefusals(drawables, root),
+  ...containerCapabilities(drawables, root),
   ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];
+
+// A query and its container share the page's media conditions. They can have
+// different local states and can come from different modules.
+const markedTypes = (drawables: readonly Drawable[]) => {
+  const marks = new Map<string, Row[]>();
+
+  for (const element of drawables) {
+    for (const row of element.rowsOf(
+      (id) => id === "mark" || id === "containerType" || id === "containerName",
+    )) {
+      const mark = row.slots.get("mark")?.mark;
+
+      if (!mark) continue;
+      const rows = marks.get(mark) ?? [];
+      rows.push(row);
+      marks.set(mark, rows);
+    }
+  }
+
+  return marks;
+};
+
+const containerRequirement = (row: Row, field: Field, query: string, feature: string) => {
+  const type = row.slots.get("containerType")?.field;
+  const name = row.slots.get("containerName")?.field;
+
+  const local = [
+    ...new Set(
+      fieldsOf([type, name]).flatMap((slot) =>
+        slot.branches.flatMap((branch) => branch.lits.map(atomOf)),
+      ),
+    ),
+  ];
+
+  const requiredIn = (parent: Cell) => {
+    if (pick(name, parent)) return "generated name";
+    const words = pick(type, parent)?.filter(Predicate.isString).join("").split(" ");
+
+    return missingCapability(new Set(words), feature);
+  };
+
+  if (!local.length) return requiredIn(new Set());
+
+  const queries = [
+    ...new Set([
+      ...local.filter(isPageLiteral),
+      ...field.branches.flatMap((branch) => branch.lits.map(atomOf)),
+    ]),
+  ];
+
+  const states = local.filter((literal) => !isPageLiteral(literal));
+
+  for (const child of cellsOf(queries)) {
+    if (!pickedBranch(field, child)?.lits.includes(query)) continue;
+    const page = [...child].filter(isPageLiteral);
+
+    const needed = carried.flatMap(([from, to]) =>
+      states.includes(to) && from.some((literal) => child.has(literal)) ? [to] : [],
+    );
+
+    for (const own of cellsOf(states)) {
+      if (!needed.every((literal) => own.has(literal))) continue;
+      const parent = new Set([...page, ...own]);
+
+      const required = requiredIn(parent);
+
+      if (required) return required;
+    }
+  }
+
+  return undefined;
+};
+
+// Each drawing can be used on its own. A size container in a different
+// recipe or variant cannot supply a missing capability on this one.
+const requirementAcross = (rows: readonly Row[], field: Field, query: string, feature: string) => {
+  for (const row of rows) {
+    const required = containerRequirement(row, field, query, feature);
+
+    if (required) return required;
+  }
+
+  return undefined;
+};
+
+const containerCapabilities = (drawables: readonly Drawable[], root: string) => {
+  const marks = markedTypes(drawables);
+
+  if (!marks.size) return [];
+  const seen = new Set<Field>();
+  const issues: Draft[] = [];
+
+  const read = (element: Drawable, field: Field) => {
+    if (seen.has(field)) return;
+    seen.add(field);
+
+    for (const query of field.branches.flatMap((branch) => branch.lits)) {
+      const match =
+        /^!?~(min-inline-size|min-block-size|min-aspect-ratio|portrait|stuck|snapped|scrollable|scrolled)\(([^)]+)\)/.exec(
+          query,
+        );
+
+      if (!match) continue;
+      const [, feature = "", mark = ""] = match;
+      const rows = marks.get(mark);
+
+      if (!rows) continue;
+      const required = requirementAcross(rows, field, query, feature);
+
+      if (required)
+        issues.push(
+          draft(
+            placeOfField(field),
+            (at) =>
+              new ContainerCapability({
+                element: nameOf(element, root),
+                query,
+                mark,
+                required,
+                ...at,
+              }),
+          ),
+        );
+    }
+  };
+
+  for (const element of drawables) {
+    for (const row of element.rowsOf(() => true)) {
+      for (const { field } of row.slots.values()) read(element, field);
+    }
+  }
+
+  return issues;
+};
+
+const missingCapability = (types: ReadonlySet<string>, feature: string) => {
+  if (["inherit", "revert", "revert-layer"].some((word) => types.has(word))) return undefined;
+
+  if (!feature.startsWith("min-") && feature !== "portrait")
+    return types.has("scroll-state") ? undefined : "scroll-state";
+
+  if (types.has("size")) return undefined;
+
+  if (feature === "min-inline-size")
+    return types.has("inline-size") ? undefined : "inline-size or size";
+
+  return "size";
+};

@@ -57,7 +57,7 @@ it.live("is a medium control tall, its triggers small, quiet and concentric with
 
     expect(getComputedStyle(file).borderTopLeftRadius).toBe(cornerOf(small));
     expect(getComputedStyle(bar).borderTopLeftRadius).toBe(
-      cornerOf(Math.min(small + 4, small * 2)),
+      parseFloat(getComputedStyle(file).borderTopLeftRadius) + 4 + "px",
     );
     expect(isClear(getComputedStyle(file).backgroundColor)).toBe(true);
     expect(getComputedStyle(bar).borderTopWidth).toBe("0px");

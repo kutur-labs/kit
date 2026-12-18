@@ -9,10 +9,38 @@ import type * as Html from "effect/ui/html/Html";
 import type * as UiTabs from "effect/ui/kit/Tabs";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Effect from "effect/Effect";
+import * as Mount from "effect/ui/Mount";
 
 import { indicator, list, panel, root, tab } from "./tabs.css.ts";
 
 export { Tabs } from "effect/ui/kit/Tabs";
+
+// A partly visible tab can receive keyboard focus behind the scroll fade.
+// Move only the list and only on focus, so wheel scrolling stays independent.
+const revealTab = Mount.make("RevealFocusedTab", {}, (node: HTMLElement) =>
+  Effect.callback<never>((_, signal) => {
+    node.addEventListener(
+      "focus",
+      () => {
+        const list = node.closest('[role="tablist"]');
+
+        if (!list || !node.matches(":focus-visible") || list.scrollWidth <= list.clientWidth)
+          return;
+        const bounds = list.getBoundingClientRect();
+        const tab = node.getBoundingClientRect();
+        const fade = parseFloat(getComputedStyle(list).scrollPaddingInlineStart);
+
+        if (tab.left < bounds.left + fade || tab.right > bounds.right - fade)
+          list.scrollBy({
+            left: (tab.left + tab.right - bounds.left - bounds.right) / 2,
+            behavior: "instant",
+          });
+      },
+      { signal },
+    );
+  }),
+);
 
 /** What `Tabs`' view gets: its parts, and its state as plain values. */
 export type TabsParts = Component.Headless.Parts<typeof UiTabs.Tabs>;
@@ -89,7 +117,7 @@ export const TabsElements = <Msg>(
         },
         override: options.style,
         part: (element) => tabs.tab({ element, value: item.value }),
-      }),
+      }).onMount(revealTab()),
 
     indicator: (options: Styled<typeof indicator> = {}) =>
       Style.on(h, "span", indicator, {

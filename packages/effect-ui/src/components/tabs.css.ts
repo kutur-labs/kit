@@ -43,6 +43,10 @@ const bar = "2px";
 
 const fade = "1.5rem";
 
+const activeTab = Css.anchorName("active-tab");
+
+const anchors = Cond.supports("anchorScope", "all");
+
 /**
  * On a Tabs indicator, so the active tab leaves its mark to the indicator once effect/ui/kit has
  * measured it and shows it.
@@ -136,6 +140,9 @@ export const list = Recipe.make(parts.list, {
       minInlineSize: 0,
       maxInlineSize: "100%",
       scrollbarWidth: "none",
+      anchorScope: activeTab,
+      scrollPaddingInlineStart: fade,
+      scrollPaddingInlineEnd: fade,
     }),
   ),
   variants: {
@@ -192,13 +199,13 @@ export const tab = Recipe.make(parts.tab, {
       // cover one outside. Its fill and color are the compounds' below, by whether it is
       // active, and set here too: the types ask them of a case and read no compound.
       segment: Look.merge(segments.item, focus.inset, Look.make({ flexGrow: 1 }), segments.clear),
-      // A line tab is a ghost button with its ring around it.
-      line: segments.off,
+      // The scrolling list clips an outer ring at either end.
+      line: Look.merge(segments.off, focus.inset),
     }),
     orientation,
     icon,
     size,
-    active: Recipe.flag(),
+    active: Recipe.flag(Look.make({ anchorName: activeTab })),
     disabled: disabled,
   },
   compound: {
@@ -278,11 +285,15 @@ export const tab = Recipe.make(parts.tab, {
 
 // --- Indicator ---------------------------------------------------------------------------------
 
-// effect/ui/kit measures `--active-tab-left` and `-top` from the list's physical edges. The left
-// edge is the inline start, and on a right-to-left page the inline end: `left`, in logical names.
+// A direction change can move a tab without resizing it. Track the tab
+// directly, falling back to the physical offset measured by effect/ui.
 const fromLeft = Look.make({
-  insetInlineStart: { rest: measured.activeTabLeft, [rtl]: "auto" },
-  insetInlineEnd: { [rtl]: measured.activeTabLeft },
+  insetInlineStart: {
+    rest: measured.activeTabLeft,
+    [Cond.and(rtl, Cond.not(anchors))]: "auto",
+    [anchors]: Css.anchor("start", { of: activeTab, otherwise: measured.activeTabLeft }),
+  },
+  insetInlineEnd: { [Cond.and(rtl, Cond.not(anchors))]: measured.activeTabLeft },
 });
 
 export const indicator = Recipe.make(parts.indicator, {

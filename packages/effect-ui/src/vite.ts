@@ -60,21 +60,17 @@ const uiKitModules = (root: string) => {
         .sort();
 };
 
-// The modules a view module of this package imports beside effect/ui/kit's: the runtime of
-// @kutur-kit/strict-css, which seals every element and joins a wrapper's override with its
-// caller's, and effect's DateTime, which the calendars read. Vite serves an installed copy of this package as it is, so it finds them only as a
-// page loads, and pre-bundles a second time: the page then holds two builds of effect/ui.
+// A linked package uses the workspace's Strict CSS source. Pre-bundle the
+// calendars' and tabs' Effect imports before the first page loads so Vite
+// doesn't reload it when a component first appears.
+const linkedRuntime = ["effect/DateTime", "effect/Effect", "effect/ui/Mount"];
+
+// Installed components also need the same Strict CSS runtime as the app.
 const runtime = [
   "@kutur-kit/strict-css/Override",
   "@kutur-kit/strict-css/effect-ui/Style",
-  "effect/DateTime",
+  ...linkedRuntime,
 ];
-
-// What a linked copy imports from node_modules: effect's modules alone. Vite finds them only as
-// a page loads its source, pre-bundles them then and reloads the page, which Vitest takes for a
-// failure of every file on a cold cache. The runtime of @kutur-kit/strict-css is linked beside
-// it in a workspace, and served as source.
-const linkedRuntime = ["effect/DateTime"];
 
 /**
  * `@kutur-kit/strict-css` for an Effect UI app that draws this package, in dev, build and

@@ -100,9 +100,10 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // Contracts per component (packages/strict-css/scratchpad/design/contracts/SPEC.md): 60,583 /
 // 10,916 of CSS. The shell's resting buttons and the Button page's link draw their own fill with
 // their text, as an override is read over every variant of the button (size is no constraint now).
+// Forced colors, scrollable tabs and header clearance bring CSS to 60,612 bytes, 11,437 gzipped.
 const held = {
   cssBytes: 60_700,
-  cssGzip: 11_000,
+  cssGzip: 11_500,
   jsBytes: 941_600,
   jsGzip: 314_600,
   classBytes: 805_000,

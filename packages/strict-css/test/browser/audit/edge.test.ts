@@ -39,7 +39,8 @@ layer(audited, { buildPerTest: true })("edge", (it) => {
   it.effect("measures a visually hidden input through its label", () =>
     Effect.gen(function* () {
       render(
-        `<div class="own-colors"><input type="file" id="upload" class="visually-hidden"><label for="upload" style="display: inline-block; padding: 12px; border: 1px dashed #c8c8c8">Drop a file</label></div>`,
+        `<style>#upload:focus-visible + label {outline:2px solid black;outline-offset:2px}</style>
+         <div class="own-colors" style="padding:6px"><input type="file" id="upload" class="visually-hidden"><label for="upload" style="display: inline-block; padding: 12px; border: 1px dashed #c8c8c8">Drop a file</label></div>`,
       );
 
       expect(yield* audit()).toEqual([

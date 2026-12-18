@@ -431,6 +431,12 @@ describe.each(schemes)("the gallery in the $name scheme", (scheme) => {
     const { page } = await open("/", scheme);
 
     await picker(page, "Radius", "0").click();
+    expect(
+      await computed(
+        page.getByRole("complementary").getByRole("group", { name: "Radius" }),
+        "border-radius",
+      ),
+    ).toBe("0px");
     await page.evaluate(() => {
       document.documentElement.dataset["kept"] = "";
     });
@@ -451,7 +457,20 @@ describe.each(schemes)("the gallery in the $name scheme", (scheme) => {
     const fruit = page.locator("#placement").getByRole("combobox", { name: "Fruit" });
 
     await expect.poll(() => fruit.textContent()).toBe("Cherry");
-    await listOf(page, "#placement", "Fruit");
+    const list = await listOf(page, "#placement", "Fruit");
+    const first = list.getByRole("option").first();
+
+    const inset = await first.evaluate((node) => {
+      const parent = node.closest('[role="listbox"]');
+
+      if (!parent) throw new Error("Missing listbox");
+
+      return node.getBoundingClientRect().left - parent.getBoundingClientRect().left;
+    });
+
+    expect(parseFloat(await computed(first, "border-top-left-radius"))).toBeCloseTo(
+      Math.max(0, parseFloat(await computed(list, "border-top-left-radius")) - inset),
+    );
     await page.getByRole("option", { name: "Plum" }).click();
     await expect.poll(() => fruit.textContent()).toBe("Plum");
     await expect.poll(() => page.getByRole("listbox").isVisible()).toBe(false);

@@ -911,6 +911,20 @@ export const factsOf = (lits: ReadonlyArray<string>): ReadonlyArray<string> =>
 export const isPage = (lits: ReadonlyArray<string>): boolean =>
   lits.every((literal) => /^!?@/.test(literal) && !literal.endsWith("@starting-style"));
 
+// A ratio can have two spellings. Cross products retain exact order even at large counts.
+const ratioOrder = (a: string, b: string) => {
+  const pattern = /^(!?(?:@min-aspect-ratio|~min-aspect-ratio\([^)]*\))):(\d+):(\d+)$/;
+  const first = pattern.exec(a);
+  const second = pattern.exec(b);
+
+  if (!first || !second || first[1] !== second[1]) return undefined;
+
+  return (
+    BigInt(first[2] ?? "0") * BigInt(second[3] ?? "0") -
+    BigInt(second[2] ?? "0") * BigInt(first[3] ?? "0")
+  );
+};
+
 const sizeOf = (
   literal: string,
 ): { readonly head: string; readonly size: number; readonly unit: string } | undefined => {
@@ -1167,6 +1181,12 @@ const implies = (a: string, b: string): boolean => {
     return true;
   }
 
+  if (a.includes("aspect-ratio")) {
+    const order = ratioOrder(a, b);
+
+    if (order !== undefined) return a.startsWith("!") ? order <= 0n : order >= 0n;
+  }
+
   const sizeA = sizeOf(a);
   const sizeB = sizeOf(b);
 
@@ -1193,6 +1213,8 @@ const valued = (literal: string): readonly [string, string] | undefined => {
 };
 
 const apart = (a: string, b: string): boolean => {
+  if (a.includes("aspect-ratio") && b.startsWith("!") && !a.startsWith("!"))
+    return (ratioOrder(a, b.slice(1)) ?? -1n) >= 0n;
   const least = sizeOf(a);
   const under = sizeOf(b);
 

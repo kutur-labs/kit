@@ -1,24 +1,24 @@
 ---
 title: The design system
-description: The tokens, the variant, tone and size every control takes, and the geometry they share.
+description: Choose control variants, sizes and tones. Reuse component styles in your own recipes.
 ---
 
-Every component draws from the same tokens and the same shared looks, so a control's height, its icon, its padding, its edge and its focus ring are decided once.
+Kutur UI uses shared tokens for control height, icon size, padding, edges and focus rings.
 
 ## Tokens
 
-`@kutur-kit/ui/tokens` holds two kinds of token, for an app's style modules.
+Import tokens from `@kutur-kit/ui/tokens` in a `*.css.ts` file.
 
-Knobs are custom properties, which an app themes with `Token.theme`:
+Use `Token.theme` to change these CSS custom properties.
 
-| Group     | Knobs                                                            | Default                                 |
+| Group     | Properties                                                       | Default                                 |
 | --------- | ---------------------------------------------------------------- | --------------------------------------- |
 | `palette` | `bg`, `fg`, `accent`, `onAccent`, `danger`, `onDanger`, `shadow` | A neutral page with a blue accent       |
 | `corners` | `radius`, the corner of a control                                | `0.375rem`                              |
 | `scale`   | `density` for control heights, `motion` for durations            | `0.875` and `1`                         |
 | `type`    | `sans`, `mono`, and the weights `text` and `quiet`               | The system's typefaces, `380` and `360` |
 
-Formulas are values composed over the knobs. A formula resolves on the element whose look reads it, with the knobs that element inherits. A theme on any element therefore reaches every formula below it, in the top layer too.
+Derived values use the tokens inherited by the element. For example, changing a container’s foreground and background colors also changes its borders and muted text.
 
 | Group    | Holds                                                                                                     |
 | -------- | --------------------------------------------------------------------------------------------------------- |
@@ -44,29 +44,29 @@ Every pressable control takes the same three options.
 
 <!-- demo: packages/effect-ui/test/usage/button.ts -->
 
-- A variant says how the control is drawn: filled, with a hairline, as a tint, or as its label alone. Use `solid` for the one main action of a view.
-- A tone is two tokens the control sets on itself, `tone.base` and `tone.on`. A variant draws with them, so each variant is written once for every tone.
-- A size is a group of tokens, `box`, which a control reads. `size` sets it on the control. A root that takes `size`, as `FieldRoot` and `ToolbarRoot`, sets it for every control inside without a size of its own, and a recipe of your own does the same with `sizes` of `/looks` as a variant.
+- Choose `solid` for the primary action, `outline` for a visible edge, `soft` for a tint or `ghost` for a label without a resting fill.
+- Each tone sets `tone.base` and `tone.on`. Changing the tone updates the colors without changing the variant.
+- Set `size` on a control or on a container such as `FieldRoot` or `ToolbarRoot`. Children inherit the container’s size unless they specify their own. Custom recipes can use `sizes` from `@kutur-kit/ui/looks`.
 
-The heights are 28, 36 and 44px times `scale.density`, on whole pairs of pixels. Under a finger every control is 44px tall at least, whatever its size, and every size takes one corner.
+Multiply the base heights of 28, 36 and 44px by `scale.density` and round to even pixels. Touch controls have a minimum height of 44px.
 
 ## The anatomy of a field
 
-A field is a label, a control and a caption. Its geometry follows nine rules, which the tokens and the shared looks hold for every component:
+A field contains a label, a control and a caption. Use the same measurements for custom controls to keep them aligned.
 
 <!-- demo: packages/effect-ui/test/usage/field.ts -->
 
-1. An icon's box is the line of the text beside it: 16, 18 and 20px for the three sizes. `Icon(h, ...paths)` draws a glyph of yours in that box.
-2. The padding at an end that holds an icon is the cap: half of what the control's height leaves around the line, 7px for a 32px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square button.
-3. The label and the caption are indented by the cap, so they start where an icon in the field starts.
-4. The label, the control and the caption stand 6px apart, the gap between an icon and its text.
-5. Secondary text is quiet by its weight and its color, at the size of the text beside it. A label and a value are drawn at weight 380, a caption at 360 in `color.fgMuted`, which is as low in contrast as 4.5:1 allows.
-6. An edge is a shadow, not a border, so it takes no room: a hairline of one device pixel, a drop under it and a glow inside its top. Forced colors drop shadows, so there an outline inside the box is the edge.
-7. Corners follow the control's size, and are superellipses at 3/2 of the radius where the browser draws `corner-shape`.
-8. The focus ring is a 2px gap, then 2px of the accent, drawn as the first layers of the same shadow, so it follows the corner. The gap is the fill of the surface the control lies on, the token `ground.fill`, which `surface.card` and `surface.raised` set and a surface of your own sets too. The outline is transparent, and is the ring under forced colors. An element inside another control's box, such as a segment in its well or a button in a field's cap, and an item a scroller clips draw the ring inside themselves, with `focus.inside`: outside, it would lie over a neighbour or over the control's own edge.
-9. A dark page takes a softer drop and glow, since both read stronger there.
+1. Match the icon box to the line height of the text beside it. The three sizes use 16, 18 and 20px. Use `Icon(h, ...paths)` for a custom glyph.
+2. Use half the difference between control height and line height as end padding. For a 32px control with an 18px line, that gives 7px. An icon-only button then forms a square.
+3. Indent the label and caption by that same amount to align them with the icon.
+4. Leave 6px between the label, control and caption. Use the same gap between an icon and its text.
+5. Use weight 380 for labels and values. Captions keep the same size with weight 360 and `color.fgMuted`. Check for at least 4.5:1 contrast.
+6. A shadow creates a one-device-pixel edge without affecting layout. Forced colors replace it with an inset outline.
+7. Match the radius to the control size. Browsers with `corner-shape` support use a superellipse at 1.5 times the radius.
+8. Leave a 2px gap before the 2px accent focus ring. Set `ground.fill` to match the surrounding surface. Use `focus.inside` for nested controls and items that a scroller would clip. In forced colors the outline supplies the ring.
+9. Reduce the shadow and glow on dark backgrounds.
 
-An adornment never changes a control's size. `Input` lays an icon or a clear button over its caps, in room the box always keeps:
+`Input` reserves space for an icon or clear button so either can appear without resizing the field.
 
 <!-- demo: packages/effect-ui/test/usage/input.ts -->
 

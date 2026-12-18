@@ -360,7 +360,7 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,520,000 instantiations",
+    "of the package's sources and tests is within 5,570,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -384,7 +384,8 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
       // narrowed keys and the tests of each (size is no constraint now). Round contracts2:
       // 5,535,555 measured, with `Part.Keyed` the key itself or a sentence, the check of `any`,
       // a helper's key and their tests (size is no constraint now).
-      expect(counted.instantiations).toBeLessThanOrEqual(5_550_000);
+      // Group interactions, scenario checks and their tests bring the package to 5,553,213.
+      expect(counted.instantiations).toBeLessThanOrEqual(5_570_000);
     },
   );
 });

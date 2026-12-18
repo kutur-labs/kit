@@ -9,8 +9,11 @@ import * as CustomFunction from "../src/CustomFunction.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
+import * as TypeScale from "../src/TypeScale.ts";
 import { fresh } from "./fresh.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -278,4 +281,55 @@ describe("the build's baseline, by the kind of a value and the key it is set on"
       "nothing",
     );
   });
+});
+
+it("derives a nonnegative inner radius from two lengths", () => {
+  expect(css({ borderRadius: Css.innerRadius("9px", "4px") })).toContain("max(0px,9px - 4px)");
+
+  for (const invalid of ["-1px", "10%", "1s", 0]) {
+    expect(thrown(() => untyped(Css.innerRadius)("9px", invalid))).toContain("Css.innerRadius");
+  }
+});
+
+it("refuses contradictory sizes only where both constraints hold", () => {
+  expect(
+    thrown(() =>
+      Look.merge(Look.make({ minInlineSize: "60px" }), Look.make({ maxInlineSize: "40px" })),
+    ),
+  ).toContain("BoxConstraints");
+  expect(
+    thrown(() =>
+      make({
+        minBlockSize: { rest: "10px", [Cond.minWidth("20rem")]: "50px" },
+        maxBlockSize: { rest: "20px", [Cond.minWidth("20rem")]: "60px" },
+      }),
+    ),
+  ).toBe("nothing");
+  expect(thrown(() => make({ minBlockSize: "1rem", maxBlockSize: 0 }))).toContain("BoxConstraints");
+  expect(thrown(() => make({ minInlineSize: "10rem", maxInlineSize: "20px" }))).toBe("nothing");
+});
+
+it("checks minimum and maximum sizes across recipe variants", () => {
+  const part = Part.make("slots/Box", Part.noFacts);
+  const base = Look.make({ minInlineSize: "200px" });
+  expect(
+    thrown(() =>
+      Recipe.make(part, {
+        base,
+        variants: { tight: { on: Look.make({ maxInlineSize: "100px" }) } },
+      }),
+    ),
+  ).toContain("BoxConstraints");
+  expect(() =>
+    Recipe.make(part, {
+      base,
+      variants: { tight: { on: Look.make({ minInlineSize: "40px", maxInlineSize: "100px" }) } },
+    }),
+  ).not.toThrow();
+});
+
+it("retains percentage restrictions through a type scale", () => {
+  const size = TypeScale.make({ pct: "120%", fixed: "12px" });
+  expect(thrown(() => make({ borderSpacing: size.pct }))).toContain("percentage");
+  expect(css({ borderSpacing: size.fixed })).toContain("border-spacing:12px");
 });

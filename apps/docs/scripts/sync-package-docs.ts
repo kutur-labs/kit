@@ -3,6 +3,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { families } from "../../effect-ui-gallery/src/catalog.ts";
+import { writeUi } from "./ui.ts";
+
+await writeUi();
 
 // Descriptions come from each package's `package.json`, so the docs, the home
 // page and npm show the same text.
@@ -51,7 +54,7 @@ for (const { name, title, description } of pages) {
   // Keep the published section links stable when the package splits its reference out.
   const readme =
     name === "strict-css"
-      ? intro.replace("./reference.md", "#modules") +
+      ? intro.replaceAll("./reference.md#", "#").replaceAll("./reference.md", "#modules") +
         "\n" +
         (await readFile(new URL("packages/strict-css/reference.md", root), "utf8")).replace(
           /^# [^\n]+\n/,
@@ -201,7 +204,7 @@ for (const guide of guides) {
 
 await writeFile(
   new URL("meta.json", uiOutput),
-  JSON.stringify({ title: "Effect UI components", pages: [...guides, "components"] }),
+  JSON.stringify({ title: "Kutur UI", pages: [...guides, "components"] }),
 );
 
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
@@ -241,14 +244,17 @@ for (const family of families) {
       return [
         `## ${title}`,
         summary,
+        `<GalleryPreview page="${page}" title="${title}" />`,
         [
-          `\`@kutur-kit/ui/${page}\``,
-          components.length > 0 ? ` exports effect/ui/kit's ${code(components)} and` : "",
-          ` draws ${code(functions)}. \`@kutur-kit/ui/${page}.css\` holds its recipes.`,
+          `Import ${code(functions)} from \`@kutur-kit/ui/${page}\`.`,
+          components.length > 0
+            ? ` The module also re-exports ${code(components)} from Effect UI.`
+            : "",
+          ` Import recipes from \`@kutur-kit/ui/${page}.css\`.`,
         ].join(""),
         how,
         fenced(shown),
-        `[Gallery page](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/components/${page}.ts)`,
+        `[Gallery source](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/components/${page}.ts)`,
       ]
         .filter((part) => part !== "")
         .join("\n\n");
@@ -269,11 +275,11 @@ await writeFile(
     'description: "The components of @kutur-kit/ui by family, each with an example."',
     "---",
     "",
-    "Each component has a module, `@kutur-kit/ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
+    "Import components from `@kutur-kit/ui/<name>`. Effect UI manages props, events and keyboard behavior. Pass the view’s `h` and the component parts to the styled functions, then chain children on the returned element. Import recipes and override contracts from `@kutur-kit/ui/<name>.css`.",
     "",
-    "Every example is a view function of an app: its state arrives as arguments, and the messages it sends are the app's. The package's tests compile each one and draw it.",
+    "Choose a component to try its examples. Use the example menu to switch variants and Reset to start over. Each preview shows the relevant call. The TypeScript example below it shows how to use the component in a view.",
     "",
-    "The gallery, an app in the repository, shows every component in each of its states. Run it with `pnpm --filter @kutur-kit/effect-ui-gallery dev`.",
+    "To explore component states locally, run `pnpm --filter @kutur-kit/effect-ui-gallery dev` from the repository root.",
     "",
     ...families.flatMap((family) => [
       `## ${family.name}`,

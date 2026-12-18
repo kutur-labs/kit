@@ -409,50 +409,61 @@ export const isDisabled = (options: Options, element: Element): boolean =>
   element.closest("[inert]") !== null ||
   (options.disabled !== undefined && element.closest(options.disabled) !== null);
 
+// WebKit can match the media query without actually replacing author colors.
+export const unsupportedPalette = () => {
+  if (!matchMedia("(forced-colors: active)").matches) return undefined;
+  const probe = document.body.appendChild(document.createElement("div"));
+
+  try {
+    probe.style.cssText =
+      "background-color:rgb(1,2,3)!important;forced-color-adjust:auto!important";
+
+    return style(probe).backgroundColor === "rgb(1, 2, 3)" ? engineOf() : undefined;
+  } finally {
+    probe.remove();
+  }
+};
+
+export const colorReader = () => {
+  // Colors, read through a canvas, which parses every syntax a computed style may hold.
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+
+  if (!context) return undefined;
+
+  return (color: string): Rgba => {
+    context.clearRect(0, 0, 1, 1);
+    // A color the canvas cannot parse leaves the previous fill in place.
+    context.fillStyle = "transparent";
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
+
+    return [r / 255, g / 255, b / 255, a / 255];
+  };
+};
+
 /** The page a run measures: fails with `NoCanvas` where colors cannot be read. */
 export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
   Effect.suspend(() => {
-    // Colors, read through a canvas, which parses every syntax a computed style may hold.
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const rgba = colorReader();
 
-    if (context === null)
+    if (!rgba)
       return Effect.fail(new AuditError({ reason: AuditErrorReason.cases.NoCanvas.make({}) }));
-
-    const rgba = (color: string): Rgba => {
-      context.clearRect(0, 0, 1, 1);
-      // A color the canvas cannot parse leaves the previous fill in place.
-      context.fillStyle = "transparent";
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
-
-      return [r / 255, g / 255, b / 255, a / 255];
-    };
 
     const probe = document.body.appendChild(document.createElement("div"));
     probe.style.backgroundColor = "Canvas";
     const pageCanvas = rgba(style(probe).backgroundColor);
 
-    // Under forced colors an author's background is replaced. WebKit matches the media query
-    // when it is emulated, and paints and computes the author's colors still.
-    probe.style.cssText = "background-color: rgb(1, 2, 3); forced-color-adjust: auto";
-
-    const isUnforced =
-      matchMedia("(forced-colors: active)").matches &&
-      style(probe).backgroundColor === "rgb(1, 2, 3)";
-
     probe.remove();
+    const engine = unsupportedPalette();
 
-    if (isUnforced) {
+    if (engine)
       return Effect.fail(
-        new AuditError({
-          reason: AuditErrorReason.cases.ForcedColorsUnemulated.make({ engine: engineOf() }),
-        }),
+        new AuditError({ reason: AuditErrorReason.cases.ForcedColorsUnemulated.make({ engine }) }),
       );
-    }
 
     const isLive = (element: Element) =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
@@ -486,3 +497,32 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
       isDisabled: (element) => isDisabled(scoped.options, element),
     });
   });
+
+// Scroll ranges round to CSS pixels. At the final stop Chromium can leave
+// 0.375px of a fractional tab beyond the edge with no way to scroll further.
+// Only the terminal edge gets this allowance, independently of spacing tolerance.
+export const scrollport = (root: Element, axis: "x" | "y" | "both" | undefined) => {
+  const rounding = 0.499;
+  const box = root.getBoundingClientRect();
+  const left = box.left + root.clientLeft;
+  const top = box.top + root.clientTop;
+  const css = style(root);
+
+  const endX =
+    (axis === "x" || axis === "both") &&
+    ["auto", "scroll"].includes(css.overflowX) &&
+    Math.abs(root.scrollLeft) === root.scrollWidth - root.clientWidth;
+
+  const endY =
+    (axis === "y" || axis === "both") &&
+    root.scrollTop > 0 &&
+    ["auto", "scroll"].includes(css.overflowY) &&
+    root.scrollTop === root.scrollHeight - root.clientHeight;
+
+  return {
+    left: left - (endX && root.scrollLeft < 0 ? rounding : 0),
+    right: left + root.clientWidth + (endX && root.scrollLeft > 0 ? rounding : 0),
+    top,
+    bottom: top + root.clientHeight + (endY ? rounding : 0),
+  };
+};

@@ -3010,6 +3010,39 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
     }),
   );
 
+  it.effect("rejects a focused box turned edge-on, hidden or translated offscreen", () =>
+    Effect.gen(function* () {
+      const read = (make: () => Look.Any) =>
+        said_({
+          a: () => ({
+            ...pages(),
+            control: untyped(Look.merge)(
+              Surface.own({ label: "movingControl", fill: "#ffffff", ink: "#171717" }),
+              Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
+              make(),
+            ),
+          }),
+        });
+
+      for (const hidden of [
+        () => Focus.shown({ rotate: Css.turned("y", "90deg") }),
+        () => Look.make({ visibility: { rest: "visible", [Cond.focusVisible]: "hidden" } }),
+        () => Focus.shown({ transform: Css.transform({ matrix: [1, 0, 0, 1, -9999, 0] }) }),
+        () => Focus.shown({ transform: Css.transform({ translateX: Css.minus("4px", "200px") }) }),
+      ])
+        expect((yield* read(hidden)).join(" ")).toContain("SC122");
+
+      expect(
+        yield* read(() =>
+          Focus.shown({ transform: Css.transform({ translateX: Css.plus("4px", "4px") }) }),
+        ),
+      ).toEqual([]);
+      expect(yield* read(() => Focus.shown({ rotate: Css.turned("z", "90deg") }))).toEqual([]);
+      expect(yield* read(() => Focus.shown({ rotate: Css.turned("y", "180deg") }))).toEqual([]);
+      expect(yield* read(() => Focus.shown({ rotate: Css.turned("x", "45deg") }))).toEqual([]);
+    }),
+  );
+
   // Owner's decision 1: what hides or moves an element that takes focus is Focus.shown's, which
   // the build reads in each cell of focus where the element keeps the browser's ring too.
   it.effect("reads what Focus.shown writes of an element that keeps the browser's ring", () =>
@@ -3040,6 +3073,12 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         expect(found).toMatch(/^SC122 FocusUnseen: r\.css\.ts control, /);
         expect(found).toContain(said);
       }
+
+      const dimmed = yield* said_({
+        a: kept(() => Focus.shown({ opacity: { rest: 1, [Cond.aria("disabled", "false")]: 0.3 } })),
+      });
+
+      expect(dimmed.some((message) => message.startsWith("SC122 FocusUnseen"))).toBe(true);
 
       // A press that shrinks a little, a fade shown under focus and a disabled one are seen.
       for (const shown of [
@@ -4874,6 +4913,26 @@ describe("surfaces made by construction", () => {
     }),
   );
 
+  it.effect("refuses an inactive exemption on an explicitly enabled control", () =>
+    Effect.gen(function* () {
+      const faint = (enabled: string) =>
+        looked({
+          color: { rest: "#171717", [enabled]: "#eeeeee" },
+          contrast: { [enabled]: Contrast.inactive },
+        });
+
+      const messages = yield* said({
+        "/app/page.css.ts": page,
+        "/app/enabled.css.ts": () => ({
+          aria: faint(Cond.aria("disabled", "false")),
+          native: faint(Cond.enabled),
+        }),
+      });
+
+      expect(messages.filter((message) => message.includes("Contrast.inactive"))).toHaveLength(2);
+    }),
+  );
+
   // S15: Contrast.inactive at rest exempts an element that is never disabled.
   it.effect("refuses Contrast.inactive at rest, and takes it under a condition or a case", () =>
     Effect.gen(function* () {
@@ -5378,3 +5437,128 @@ describe("what a statement says, held where the row says otherwise", () => {
     }),
   );
 });
+
+it.effect("holds named queries to the capabilities of their marked container", () =>
+  Effect.gen(function* () {
+    const checkContainer = (containerType: "inline-size" | "size") =>
+      said({
+        "/app/query.css.ts": () => {
+          const mark = Cond.mark("queryBox");
+
+          return {
+            frame:
+              containerType === "size"
+                ? Look.make({ mark, containerType: "size" })
+                : Look.make({ mark, containerType: "inline-size" }),
+            label: Look.make({
+              display: { rest: "block", [Cond.minBlockSize(mark, "10rem")]: "flex" },
+            }),
+          };
+        },
+      });
+
+    expect((yield* checkContainer("inline-size")).join(" ")).toContain("ContainerCapability");
+    expect(yield* checkContainer("size")).toEqual([]);
+  }),
+);
+
+it.effect("clamps relative OKLab lightness before checking contrast", () =>
+  Effect.gen(function* () {
+    const read = (relative: boolean) =>
+      said({
+        "/app/badge.css.ts": () => {
+          const base = { label: "badge", fill: "#707070" } as const;
+
+          return {
+            badge: relative
+              ? Surface.own({
+                  ...base,
+                  ink: Css.from("#0000ff", "oklab", { l: (l) => Css.plus(l, 0.8) }),
+                })
+              : Surface.own({ ...base, ink: "#ffffff" }),
+          };
+        },
+      });
+
+    expect(yield* read(false)).toEqual([]);
+    const failures = yield* read(true);
+    expect(failures.join(" ")).toContain("SC112 LowContrast");
+  }),
+);
+
+it.effect("requires a named container to support the query wherever it runs", () =>
+  Effect.gen(function* () {
+    const read = (mode: "guarded" | "always" | "renamed" | "shared") =>
+      said({
+        "/app/size.css.ts": () => {
+          const mark = Cond.mark("panelBox");
+          const wide = Cond.minWidth("60rem");
+          const tall = Cond.minBlockSize(mark, "10rem");
+
+          const frame =
+            mode === "renamed"
+              ? Look.make({ mark, containerType: "size", containerName: Css.ident("custom") })
+              : Look.make({ mark, containerType: { rest: "inline-size", [wide]: "size" } });
+
+          const label =
+            mode === "guarded"
+              ? Look.make({ display: { rest: "block", [Cond.and(wide, tall)]: "flex" } })
+              : Look.make({ display: { rest: "block", [tall]: "flex" } });
+
+          if (mode === "shared")
+            return { frame, label, second: looked({ mark, containerType: "size" }) };
+
+          return { frame, label };
+        },
+      });
+
+    expect(yield* read("guarded")).toEqual([]);
+    expect((yield* read("shared")).join(" ")).toContain("ContainerCapability");
+    expect((yield* read("always")).join(" ")).toContain("ContainerCapability");
+    expect((yield* read("renamed")).join(" ")).toContain("ContainerCapability");
+  }),
+);
+
+it.effect("separates local conditions on a marked container and its descendant", () =>
+  Effect.gen(function* () {
+    const read = (condition: typeof Cond.disabled | typeof Cond.focusVisible) =>
+      said({
+        "/app/local.css.ts": () => {
+          const mark = Cond.mark("localPanel");
+          const tall = Cond.minBlockSize(mark, "10rem");
+
+          return {
+            frame: looked({ mark, containerType: { rest: "inline-size", [condition]: "size" } }),
+            child: looked({ display: { rest: "block", [Cond.and(condition, tall)]: "flex" } }),
+          };
+        },
+      });
+
+    expect((yield* read(Cond.focusVisible)).join(" ")).toContain("ContainerCapability");
+    expect((yield* read(Cond.disabled)).join(" ")).toContain("ContainerCapability");
+  }),
+);
+
+it.effect("allows a container name override only while the generated name is unused", () =>
+  Effect.gen(function* () {
+    const read = (overlap: boolean) =>
+      said({
+        "/app/renamed.css.ts": () => {
+          const mark = Cond.mark("card");
+          const other = Css.ident("other");
+          const frame = { mark, containerType: "inline-size" } as const;
+          const query = Cond.and(Cond.dark, Cond.minInlineSize(mark, "20rem"));
+
+          return {
+            card: overlap
+              ? Look.make({ ...frame, containerName: { [Cond.dark]: other } })
+              : Look.make({ ...frame, containerName: { [Cond.not(Cond.dark)]: other } }),
+            label: Look.make({ display: { rest: "block", [query]: "flex" } }),
+          };
+        },
+      });
+
+    expect((yield* read(true)).join(" ")).toContain("ContainerCapability");
+    expect(yield* read(false)).toEqual([]);
+  }),
+);

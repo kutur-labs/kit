@@ -576,6 +576,16 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
       'InvalidValue borderSpacing: "-.5px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
+      "negative spacing after a nested radius",
+      { borderSpacing: Css.xy(Css.innerRadius("8px", "2px"), "-999px") },
+      'InvalidValue borderSpacing: "-999px" is not taken. It takes a length that is no percentage, 0 or more.',
+    ],
+    [
+      "percentage spacing after a rounded length",
+      { borderSpacing: Css.xy(Css.round("8px", "2px", "up"), "50%") },
+      'InvalidValue borderSpacing: "50%" is not taken. It takes a length that is no percentage, 0 or more.',
+    ],
+    [
       "a negative size of an added track",
       { gridAutoRows: "-1px" },
       'InvalidValue gridAutoRows: "-1px" is not taken. It takes 0 or more.',

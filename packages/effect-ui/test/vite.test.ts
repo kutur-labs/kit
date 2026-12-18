@@ -124,13 +124,22 @@ describe("effectUi", () => {
         "@kutur-kit/strict-css/Override",
         "@kutur-kit/strict-css/effect-ui/Style",
         "effect/DateTime",
+        "effect/Effect",
+        "effect/ui/Mount",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
         "effect/ui/kit/Tabs",
       ],
       missing: [],
       // Vite would find them only as a page loads the linked source, and reload it.
-      linked: ["effect/DateTime", "effect/ui/kit", "effect/ui/kit/Dialog", "effect/ui/kit/Tabs"],
+      linked: [
+        "effect/DateTime",
+        "effect/Effect",
+        "effect/ui/Mount",
+        "effect/ui/kit",
+        "effect/ui/kit/Dialog",
+        "effect/ui/kit/Tabs",
+      ],
     });
   });
 
@@ -306,6 +315,8 @@ describe("what the preset pre-bundles for an installed package", () => {
       "@kutur-kit/strict-css/Override",
       "@kutur-kit/strict-css/effect-ui/Style",
       "effect/DateTime",
+      "effect/Effect",
+      "effect/ui/Mount",
     ]);
     expect([...imported].filter((name) => !included.has(name))).toEqual([]);
   });

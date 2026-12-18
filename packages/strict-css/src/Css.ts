@@ -1252,6 +1252,41 @@ export const min = least("Css.min", "min");
  */
 export const max = least("Css.max", "max");
 
+type RadiusLength = Exclude<In["length"], 0>;
+
+/** Subtract the entire border-box inset, including padding and border. */
+export const innerRadius = <const A extends RadiusLength, const B extends RadiusLength>(
+  outer: A & Taken<"Css.innerRadius", A, FlatOver>,
+  inset: B & Taken<"Css.innerRadius", B, FlatOver>,
+): Value<"length", MathReads<A> | Negated<MathReads<B>>> => {
+  const length = (input: RadiusLength) => {
+    const part = taking("Css.innerRadius", ["length"], input, { min: 0, percent: false });
+
+    if (Predicate.isNumber(input) || part.kind !== "length")
+      throw new InvalidValue({
+        where: "Css.innerRadius",
+        value: shown(input),
+        takes: "Write lengths with units, including 0px.",
+      });
+
+    return part;
+  };
+
+  const first = length(outer);
+  const second = length(inset);
+
+  return value(
+    "length",
+    ["max(", "0px,", ...operandOf(first), " - ", ...operandOf(second), ")"],
+    [first, second],
+    {
+      held: [heldOf("calc()", "length")],
+      terms: [first, second],
+      zoom: [...zoomOf(first), ...negated(zoomOf(second))],
+    },
+  );
+};
+
 // A record of a constructor, held to the fields it reads. The types refuse another field of a
 // record written in place; one left unread here would be drawn without what its author wrote.
 const fieldsOf = (
@@ -1766,7 +1801,8 @@ export const round = <const A extends In[Measure], const B extends Fellows<A>>(
     mathKind([first, second]),
     [
       // `nearest` is what a browser rounds to where none is written.
-      strategy === "nearest" ? "round(" : `round(${strategy},`,
+      "round(",
+      ...(strategy === "nearest" ? [] : [strategy + ","]),
       ...first.tree,
       ",",
       ...second.tree,
@@ -3233,11 +3269,11 @@ const colorSpaces = [
  * @since 0.1.0
  * @category constructors
  */
-export const inSpace = <A extends In["number"] = 1>(
+export const inSpace = <const A extends In["number"] = 1>(
   space: (typeof colorSpaces)[number],
   channels: readonly [number, number, number],
   alpha?: A,
-): Value<"color", ReadsOf<A>> => {
+): Value<"color", ReadsOf<A>> & Alpha<A> => {
   // A fourth channel would be read as nothing: the alpha is the argument after.
   if (!Array.isArray(channels) || channels.length !== 3) {
     throw new InvalidValue({
@@ -3249,11 +3285,16 @@ export const inSpace = <A extends In["number"] = 1>(
 
   const text = `color(${among("Css.inSpace", space, colorSpaces)} ${channels.map((channel) => finite("Css.inSpace", channel)).join(" ")}`;
 
-  if (alpha === undefined) return value("color", [`${text})`]);
+  const a =
+    alpha === undefined ? undefined : taking("Css.inSpace", ["number"], alpha, { min: 0, max: 1 });
 
-  const a = taking("Css.inSpace", ["number"], alpha, { min: 0, max: 1 });
+  const made =
+    a === undefined
+      ? value<"color", ReadsOf<A>>("color", [text + ")"])
+      : value<"color", ReadsOf<A>>("color", [text + "/", ...wholeOf(a), ")"], [a]);
 
-  return value("color", [`${text}/`, ...a.tree, ")"], [a]);
+  // SAFETY: Alpha records the supplied channel for type checks only.
+  return made as typeof made & Alpha<A>;
 };
 
 // A relative color in a polar space reads its origin's hue, which engines give a grey apart.
@@ -3272,11 +3313,23 @@ const isRelative = (space: string): space is RelativeSpace => Object.hasOwn(rela
  * What a relative color changes: a function for each channel of the space, and for `alpha`.
  * Each is given the channel of the color it starts from, as a number to compute with.
  */
-export type Channels<S extends RelativeSpace, R extends string = string> = {
+export type Channels<
+  S extends RelativeSpace,
+  R extends string = string,
+  A extends In["number"] = In["number"],
+> = {
   readonly [C in (typeof relatives)[S][number] | "alpha"]?: (
     channel: Value<"number", never>,
-  ) => In["number"] & (Value<"number", R> | number);
+  ) => (C extends "alpha" ? A : In["number"]) & (Value<"number", R> | number);
 };
+
+type RelativeAlpha<C, A> = [A] extends [never]
+  ? C extends Alpha<infer Own>
+    ? Alpha<Own>
+    : C extends "transparent"
+      ? Alpha<0>
+      : unknown
+  : Alpha<A>;
 
 /**
  * A color made from another, channel by channel: `oklab(from <color> calc(l * 0.9) a b)`. A
@@ -3289,11 +3342,15 @@ export type Channels<S extends RelativeSpace, R extends string = string> = {
  * @since 0.1.0
  * @category constructors
  */
-export const from = <C extends In["color"], const S extends RelativeSpace>(
+export const from = <
+  C extends In["color"],
+  const S extends RelativeSpace,
+  const A extends In["number"] = never,
+>(
   color: C & Printed<"Css.from", C>,
   space: S,
-  channels: Channels<S>,
-): Value<"color", ReadsOf<C>> => {
+  channels: Channels<S, string, A>,
+): Value<"color", ReadsOf<C>> & RelativeAlpha<C, A> => {
   const origin = taking("Css.from", ["color"], color);
 
   // SAFETY: the record's keys are the channels of the space, which `fieldsOf` holds below.
@@ -3332,7 +3389,7 @@ export const from = <C extends In["color"], const S extends RelativeSpace>(
     return wholeOf(made);
   };
 
-  return value(
+  const made = value<"color", ReadsOf<C>>(
     "color",
     [
       `${space}(from `,
@@ -3344,6 +3401,9 @@ export const from = <C extends In["color"], const S extends RelativeSpace>(
     ],
     reads,
   );
+
+  // SAFETY: Without an alpha callback CSS preserves the origin's alpha.
+  return made as typeof made & RelativeAlpha<C, A>;
 };
 
 // --- Lengths --------------------------------------------------------------------------------------

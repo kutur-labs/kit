@@ -21,12 +21,14 @@ import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Forced from "@kutur-kit/strict-css/Forced";
+import * as Geometry from "@kutur-kit/strict-css/Geometry";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
+import { segmentLayout } from "../segment-layout.ts";
 import { coarse, focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
 import * as Facts from "./facts.css.ts";
 import {
@@ -99,7 +101,10 @@ const cornered = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
 
 // A control that takes no input, by opacity, and what its colors draw then. A control takes focus,
 // so what fades it is `Focus.shown`'s, which the build reads in each cell of focus.
-const dimmed = Look.merge(Focus.shown({ opacity: 0.5 }), Look.make({ pointerEvents: "none" }));
+const dimmed = Look.merge(
+  Focus.shown({ opacity: { rest: 0.5, [Cond.focusVisible]: 1 } }),
+  Look.make({ pointerEvents: "none" }),
+);
 
 const inactive = Look.make({ contrast: Contrast.inactive });
 
@@ -727,9 +732,19 @@ export const choice = {
 
 const well = device.segment;
 
-const segmentCorner = Css.max("0px", Css.minus(radius.control, well));
+const geometry = Geometry.group({
+  ...segmentLayout,
+  gap: `${segmentLayout.gap}px`,
+  radius: radius.control,
+  inset: well,
+});
 
-const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.times(well, 1.5)));
+const segmentCorner = geometry.innerRadius;
+
+// Leave room for the inset focus ring when enlarged text consumes the padding.
+const segmentPad = Css.max("4px", Css.minus(size.pad, well));
+
+const segmentCornerSmooth = Css.innerRadius(radius.controlSmooth, well);
 
 // A well's own fill: its segments, and a tab list's indicator, lie on it.
 const wellFill = Surface.own({
@@ -752,8 +767,10 @@ export const segments = {
     Look.make({
       boxSizing: "border-box",
       display: "inline-flex",
-      flexShrink: 0,
-      gap: 0,
+      flexShrink: 1,
+      maxInlineSize: "100%",
+      minInlineSize: 0,
+      gap: geometry.gap,
       minBlockSize: size.height,
       paddingBlock: well,
       paddingInline: well,
@@ -766,10 +783,18 @@ export const segments = {
   vertical: Look.make({ flexDirection: "column" }),
   item: Look.merge(
     rounded(segmentCorner, segmentCornerSmooth),
+    Focus.shown({ scale: "none" }),
     Look.make({
+      // Let large text grow without fractional lines overflowing the smallest well.
+      lineHeight: Css.round("1.25em", "1px"),
       minInlineSize: Css.minus(size.height, Css.times(well, 2)),
       minBlockSize: Css.minus(size.height, Css.times(well, 2)),
-      paddingInline: Css.minus(size.pad, well),
+      paddingInline: segmentPad,
+      paddingBlock: Css.clamp(
+        "0px",
+        Css.max(Css.minus(size.cap, well), Css.minus("1em", box.font)),
+        "2px",
+      ),
     }),
   ),
   corner: cornered(segmentCorner, segmentCornerSmooth),
@@ -777,7 +802,7 @@ export const segments = {
     fills.ghost,
     Surface.own({
       label: "segmentOff",
-      fill: { rest: "transparent", [hover]: color.toneSoft },
+      fill: { rest: "transparent", [hover]: color.segmentHover },
       ink: { rest: color.fgMuted, [hover]: color.fg },
     }),
   ),
@@ -828,10 +853,10 @@ export const toggled = {
 export const segmentCaps = {
   start: Look.make({
     paddingInlineStart: Css.minus(size.cap, well),
-    paddingInlineEnd: Css.minus(size.pad, well),
+    paddingInlineEnd: segmentPad,
   }),
   end: Look.make({
-    paddingInlineStart: Css.minus(size.pad, well),
+    paddingInlineStart: segmentPad,
     paddingInlineEnd: Css.minus(size.cap, well),
   }),
   both: Look.make({ paddingInline: Css.minus(size.cap, well) }),

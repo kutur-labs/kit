@@ -1,0 +1,78 @@
+body {
+  margin: 0;
+  padding: 1rem;
+}
+#examples:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+#examples .picker {
+  position: relative;
+  min-inline-size: 0;
+}
+#example {
+  appearance: none;
+  box-shadow: none;
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+  inline-size: 100%;
+  padding-inline: 0.75rem 2.125rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#examples svg {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#example:disabled {
+  opacity: 1;
+  cursor: default;
+  padding-inline-end: 0.75rem;
+}
+#example:disabled + svg {
+  display: none;
+}
+#reset {
+  flex: none;
+  margin-inline-start: auto;
+}
+@media (max-width: 24rem) {
+  #examples:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.375rem;
+  }
+  #reset {
+    grid-area: 1 / 2;
+  }
+  #examples .picker {
+    grid-column: 1 / -1;
+  }
+}
+#root > div > header,
+#root > div > section > div:first-child > h2 {
+  display: none;
+}
+#root > div > section,
+#root > div > section > figure {
+  min-width: 0;
+}
+#root > div > section > div:first-child > p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+#root figcaption code {
+  white-space: pre-wrap;
+}
+@media (pointer: coarse) {
+  #examples select,
+  #examples button {
+    min-height: 44px;
+  }
+}

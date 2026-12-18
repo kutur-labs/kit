@@ -12,6 +12,8 @@ import {
   SearchDialogOverlay,
 } from "fumadocs-ui/components/dialog/search";
 
+import ui from "@/styles/ui.gen.json";
+
 export function StaticSearchDialog(props: SharedProps) {
   // The site is served as static files, so the browser downloads the
   // prerendered index once and searches it locally.
@@ -20,11 +22,11 @@ export function StaticSearchDialog(props: SharedProps) {
   return (
     <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
-      <SearchDialogContent>
+      <SearchDialogContent className={ui.modal}>
         <SearchDialogHeader>
           <SearchDialogIcon />
-          <SearchDialogInput />
-          <SearchDialogClose />
+          <SearchDialogInput className={`min-w-0 px-3 ${ui.field}`} />
+          <SearchDialogClose className={ui.action} />
         </SearchDialogHeader>
         <SearchDialogList />
       </SearchDialogContent>

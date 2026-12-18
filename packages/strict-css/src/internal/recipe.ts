@@ -666,9 +666,6 @@ const rowOf = (
  * set, what the rule that wins there sets, as its row does.
  */
 const evenAcross = (rules: ReadonlyArray<Rule>, variants: ReadonlyMap<string, Variant>): void => {
-  const setting = (rule: Rule): boolean =>
-    rule.all.some((held) => [...held.slots.values()].some(sided));
-
   const ids = [
     ...new Set(
       rules.flatMap((rule) =>
@@ -679,9 +676,26 @@ const evenAcross = (rules: ReadonlyArray<Rule>, variants: ReadonlyMap<string, Va
     ),
   ];
 
-  // The variants a slot of a set is decided by: of these the combinations differ.
+  const axes = decidingOf(rules);
+  checkTogether(rules, variants, axes, ids);
+
+  // Only the axes choosing one pair of bounds need to vary together.
+  for (const min of axes.keys()) {
+    if (!/(?:^|\.)min(?:Inline|Block)Size$/.test(min)) continue;
+    const max = min.replace(/min(?=InlineSize|BlockSize)/, "max");
+
+    if (axes.has(max)) checkTogether(rules, variants, axes, [min, max]);
+  }
+};
+
+const checkTogether = (
+  rules: readonly Rule[],
+  variants: ReadonlyMap<string, Variant>,
+  axes: ReturnType<typeof decidingOf>,
+  ids: readonly string[],
+) => {
   const deciding = [...variants.values()].filter((variant) =>
-    rules.some((rule) => rule.axes.includes(variant.name) && setting(rule)),
+    ids.some((id) => axes.get(id)?.has(variant.name)),
   );
 
   if (deciding.length === 0) return;
@@ -1029,7 +1043,6 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
     });
   }
 
-  evenAcross(rules, variants);
   statedAcross(rules, variants);
 
   const tables = tablesOf(rules, variants);
@@ -1048,6 +1061,8 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
     writesOf(contract.facts),
   ];
 
+  // Check each table's row limit before combining the axes of two bounds.
+  evenAcross(rules, variants);
   drawnOf.set(compiled, { rules, variants });
 
   return compiled;

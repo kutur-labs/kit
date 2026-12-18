@@ -10,6 +10,16 @@ pnpm --filter @kutur-kit/docs deploy:prod
 
 The build prerenders every route to `.output/public`: pages, `.md` and `llms` text routes, the sitemap, the search index (`/api/search.json`) and loader data for client navigation. It then fails on links to missing pages or headings. New text routes must be added to `pages` in `vite.config.ts`, since the crawler follows HTML links only.
 
+## Browser audit
+
+Run `pnpm exec turbo run test:browser --filter=@kutur-kit/docs` to build the site and audit it in Chromium. The suite checks the homepage, navigation, search results, both playgrounds, the Actions reference and every component’s initial preview. It runs in light and dark mode, with forced colors in both modes, with reduced motion and at 320px with a mouse or touch input.
+
+The layout tests use `Audit.layout` on every prerendered site page at 1280px and 320px. They hold back scripts until Chromium paints the HTML, then wait for network activity to stop and fonts to load. A horizontal scrollbar or any unexpected layout shift fails the test. The report includes the shift score, time in milliseconds and the positions of affected elements when Chromium supplies them.
+
+This checks startup in the top-level document. It excludes shifts after recent input and movement inside the preview frames. It does not measure a full visit’s Cumulative Layout Shift (CLS).
+
+The docs use `Sheet.css()` directly. The previews also load the Strict CSS compiler’s statements so the audit can compare the declared styles with what the browser draws.
+
 ## Deployment
 
 `deploy:prod` runs `alchemy.run.ts` with the `prod` stage. It builds the site and serves `.output/public` from a Cloudflare Worker with static assets on the custom domain `kit.kuturlabs.com`, which Cloudflare provisions with its DNS record and certificate. The `kuturlabs.com` zone must be in the deploying account. Stack state is kept in the account's alchemy state store, so any machine with access to the account can deploy.
@@ -28,7 +38,11 @@ Edit the guides in `content/effect-ui`. A line `<!-- demo: path -->` in a templa
 
 The components reference is generated: its families, names and summaries come from `apps/effect-ui-gallery/src/catalog.ts`, each example from `packages/effect-ui/test/usage/<name>.ts` and the list of drawn functions from the exports of `src/components/<name>.ts`. To add a component, add it to the catalog and write its example.
 
-A component links to the source of its gallery page: the gallery has no address of its own. Set `gallery` in `scripts/sync-package-docs.ts` once it has.
+The docs build compiles the gallery into `public/examples/`. Each component page embeds the same view as the gallery in a lazy-loaded frame. Edit the live examples in `apps/effect-ui-gallery/src/pages/`. Restart the docs dev server to rebuild the frames. Markdown pages link to each preview and include the TypeScript example inline.
+
+## Site styles
+
+`scripts/ui.ts` generates the site stylesheet and React class names from Kutur UI. Change the mapping there to style Fumadocs controls. The site loads the stylesheet directly to preserve `light-dark()` in the color tokens. The embedded examples run Effect UI in separate documents and follow the reader’s theme.
 
 ## Guides and playgrounds
 

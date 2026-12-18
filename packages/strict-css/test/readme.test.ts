@@ -28,6 +28,7 @@ describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
       "packages/strict-css/test/guide/intro.css.ts",
+      "packages/strict-css/test/guide/intro.ts",
       "packages/strict-css/test/guide/tokens.css.ts",
       "packages/strict-css/test/guide/button.css.ts",
       "packages/strict-css/test/guide/button.ts",
@@ -45,6 +46,7 @@ describe("README", () => {
       "packages/strict-css/test/guide/server.ts",
       "packages/strict-css/test/guide/vitest.config.ts",
       "packages/strict-css/test/guide/static.ts",
+      "packages/strict-css/test/guide/audit/geometry.ts",
       "packages/strict-css/test/guide/audit/vitest.browser.config.ts",
       "packages/strict-css/test/guide/audit/page.test.ts",
       "packages/strict-css/test/guide/audit/playwright.ts",

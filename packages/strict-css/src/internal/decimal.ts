@@ -322,3 +322,25 @@ export type Sum<A extends string, B extends string> =
         : never
       : never
     : never;
+
+// Multiply one digit at a time so a large ratio never needs a tuple the size of its sides.
+type IntegerSum<A extends string, B extends string> = TrimStart<
+  Reverse<AddReversed<Reverse<PadStart<A, B>>, Reverse<PadStart<B, A>>, "0">>
+>;
+
+type Multiple<
+  A extends string,
+  D extends string,
+  N extends string = "0",
+  I extends readonly unknown[] = [],
+> = `${I["length"]}` extends D
+  ? N
+  : I["length"] extends 9
+    ? never
+    : Multiple<A, D, IntegerSum<N, A>, [...I, unknown]>;
+
+export type Product<
+  A extends string,
+  B extends string,
+  N extends string = "0",
+> = B extends `${infer D}${infer R}` ? Product<A, R, IntegerSum<`${N}0`, Multiple<A, D>>> : N;

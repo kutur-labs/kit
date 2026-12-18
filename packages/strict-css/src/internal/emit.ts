@@ -543,6 +543,63 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
   const unconditional = (rule: Rule): boolean =>
     rule.own.length === 0 && rule.around.length === 0 && (rule.self?.length ?? 0) === 0;
 
+  // Chromium paints a Canvas backplate behind a block or flex label when
+  // adjustment resumes inside the highlight. Keep label wrappers in the
+  // pair's palette, ending at an independent control, swatch or surface.
+  const highlighted = new Map<string, { at: readonly string[]; selectors: Set<string> }>();
+  const borders: Array<{ at: readonly string[]; body: string }> = [];
+
+  const swatches = new Set<string>();
+
+  const boundaries = new Set<string>([
+    "button",
+    "input",
+    "textarea",
+    "select",
+    ":any-link",
+    '[tabindex]:not([tabindex="-1"])',
+    "[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=textbox],[role=combobox],[role=option],[role=menuitem]",
+    ":empty:not(svg *)",
+  ]);
+
+  const resets = () => {
+    if (!highlighted.size) return "";
+
+    const stop = `:where(${[...boundaries].join(",")})`;
+    const kept = swatches.size ? `:where(:not(${[...swatches].join(",")}))` : "";
+
+    // A named system border wins over the fallback. Other atoms and inline
+    // label colors must never win just because a hover branch comes later.
+    const paint = [
+      "::before,::after{forced-color-adjust:auto}",
+      ":scope *{color:inherit!important;background-color:transparent!important}",
+      'svg [fill]:not([fill="none" i]),svg[fill]:not([fill="none" i]){fill:currentColor!important}',
+      'svg [stroke]:not([stroke="none" i]),svg[stroke]:not([stroke="none" i]){stroke:currentColor!important}',
+      ":scope,:scope *{-webkit-text-fill-color:currentColor!important;box-shadow:none!important;text-shadow:none!important;background-image:none!important;border-color:currentColor!important;text-decoration-color:currentColor!important;text-emphasis-color:currentColor!important;column-rule-color:currentColor!important;caret-color:currentColor!important}",
+      nested(borders),
+    ].join("");
+
+    return nested(
+      [...highlighted.values()].map(({ at, selectors }) => {
+        const parent = `:where(${[...selectors].join(",")})${kept}`;
+
+        return {
+          at,
+          body: `${parent} ${stop}{forced-color-adjust:auto}@scope (${parent}) to (${stop}){${paint}}`,
+        };
+      }),
+    );
+  };
+
+  const independent = (atom: Atom, property: string) =>
+    property === "forced-color-adjust" ||
+    (property === "color" &&
+      atom.rules.some(
+        (rule) =>
+          text(rule.value) !== "currentColor" &&
+          rule.at.some((entry) => text(entry).includes("forced-colors:active")),
+      ));
+
   const layer = (name: Atom["layer"]): string => {
     // Keep authored states explicit in Sheet.css() and dev, where tools inspect
     // individual selectors. Short names belong to the compiled stylesheet.
@@ -576,6 +633,63 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
       return { index, rules };
     };
 
+    // Forced.keep owns the element even if a conditional system pair resets it.
+    const kept = groupRules(compact);
+
+    const usesHighlight = (atom: Atom) =>
+      propertyOf(atom) === "color" &&
+      atom.rules.some((rule) => text(rule.value) === "HighlightText");
+
+    const addBorder = (
+      selector: string,
+      suffixes: readonly string[],
+      at: readonly string[],
+      declaration: string,
+    ) => {
+      for (const suffix of suffixes) {
+        const target = selector + suffix;
+        borders.push({
+          at,
+          body: `:scope${target},:scope ${target}{${declaration}!important}`,
+        });
+      }
+    };
+
+    const adjustmentFor = (
+      kind: "highlight" | "border" | undefined,
+      selector: string,
+      suffixes: readonly string[],
+      at: readonly string[],
+      value: string,
+      declaration: string,
+    ) => {
+      if (!kind || !at.some((entry) => entry.includes("forced-colors:active"))) return "";
+
+      if (kind === "border") {
+        addBorder(selector, suffixes, at, declaration);
+
+        return "";
+      }
+
+      if (value !== "HighlightText") return ";forced-color-adjust:auto";
+
+      const key = at.join("\n");
+      const group = highlighted.get(key) ?? { at, selectors: new Set<string>() };
+      highlighted.set(key, group);
+
+      for (const suffix of suffixes) group.selectors.add(selector + suffix);
+
+      return ";forced-color-adjust:none";
+    };
+
+    const adjustmentKind = (atom: Atom, property: string) => {
+      if (usesHighlight(atom)) return "highlight";
+
+      if (atom.pseudo === "" && /^border(?:-[a-z]+)*-color$/.test(property)) return "border";
+
+      return undefined;
+    };
+
     const writeAtom = (atom: Atom) => {
       const selector = "." + held("a class", nameText, naming.atom(atom.className));
       const property = propertyOf(atom);
@@ -584,10 +698,23 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
       let after = 0;
       let fallback: string | undefined;
 
+      // Chromium can paint a Canvas backplate behind HighlightText. Keep the system
+      // pair together only while that branch wins, including conditional resets.
+      const kind = adjustmentKind(atom, property);
+      const block = property === "forced-color-adjust" ? kept : rest;
+
+      if (independent(atom, property)) boundaries.add(selector);
+
+      if (property === "forced-color-adjust") swatches.add(selector);
+
       for (const rule of atom.rules) {
-        const declaration = declared(property, text(rule.value));
-        const suffixes = suffixesOf(atom, rule);
+        const value = text(rule.value);
         const at = rule.at.map(text);
+        const suffixes = suffixesOf(atom, rule);
+
+        const base = declared(property, value);
+        const declaration = base + adjustmentFor(kind, selector, suffixes, at, value, base);
+
         const key = at.join("\n");
         // :where() adds no specificity. The same value under a state cannot
         // change the preceding unconditional declaration in this query.
@@ -598,7 +725,7 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
         fallback = unconditional(rule) ? current : undefined;
 
         if (at.length === 0 && fallback !== undefined) {
-          rest.write(selector, suffixes, declaration);
+          block.write(selector, suffixes, declaration);
 
           continue;
         }
@@ -616,7 +743,11 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
 
     for (const atom of atoms) if (atom.layer === name) writeAtom(atom);
 
-    return rest.text() + nested(blocks.map(({ at, rules }) => ({ at, body: rules.text() })));
+    return (
+      rest.text() +
+      nested(blocks.map(({ at, rules }) => ({ at, body: rules.text() }))) +
+      kept.text()
+    );
   };
 
   // A mark a container query names is its element's container name. The root and the limit of
@@ -691,8 +822,9 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
         `:where(:root){${pieces.join(";")}${nested_ === "" ? "" : `;${nested_}`}}`;
   };
 
-  const body = `${root()}${containers}${layer("sc")}`;
+  const base = layer("sc");
   const over = layer("so");
+  const body = `${root()}${containers}${resets()}${base}`;
 
   for (const name of store.listed) dynamics.add(name);
 

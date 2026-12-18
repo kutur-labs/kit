@@ -130,6 +130,20 @@ Focus.ring({ color: focusColor.ring, width: "2px", gap: "1e1px" });
 
 Focus.ring({ color: focusColor.ring, width: "1.5px", gap: "0px" });
 
+const clearSpace = Css.inSpace("srgb", [0, 0, 0], 0);
+
+const clearRelative = Css.from("#000000", "oklab", { alpha: () => 0 });
+
+// @ts-expect-error -- zero alpha hides the outline in any color space
+Focus.ring({ color: clearSpace, width: "2px", gap: "2px" });
+
+// @ts-expect-error -- changing the alpha of a relative color can hide the ring too
+Focus.ring({ color: clearRelative, width: "2px", gap: "2px" });
+
+Focus.ring({ color: Css.inSpace("srgb", [0, 0, 0]), width: "2px", gap: "2px" });
+
+Focus.ring({ color: Css.from("#000000", "oklab", { alpha: () => 1 }), width: "2px", gap: "2px" });
+
 // F2: a ring's color is one the build knows: a part's fact or a view's value is not.
 const tinted = Part.facts({ vars: { tint: "color" } });
 

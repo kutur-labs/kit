@@ -641,8 +641,8 @@ describe("colors under forced colors", () => {
     expect(css).toContain("&{background-color:Highlight}");
     expect(css).toContain("&:where(:hover){background-color:Highlight}");
     expect(css).toContain("&:where(:disabled){background-color:Canvas}");
-    expect(css).toContain("&{color:HighlightText}");
-    expect(css).toContain("&:where(:disabled){color:GrayText}");
+    expect(css).toContain("&{color:HighlightText;forced-color-adjust:none}");
+    expect(css).toContain("&:where(:disabled){color:GrayText;forced-color-adjust:auto}");
     expect(thrown(() => untyped(Forced.pair)("mark"))).toMatch(
       /^InvalidValue Forced\.pair: "mark" is not taken/,
     );

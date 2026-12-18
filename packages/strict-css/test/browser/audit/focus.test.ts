@@ -105,7 +105,7 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
     () =>
       Effect.gen(function* () {
         render(
-          `<style>#save { background: #fff; } #save:focus-visible { outline: none; background: #fefefe; }</style><div class="own-colors"><button id="save">Save</button></div>`,
+          `<style>#save { color: #000; background: #fff; } #save:focus-visible { outline: none; background: #fefefe; }</style><div class="own-colors"><button id="save">Save</button></div>`,
         );
 
         expect(yield* audit()).toEqual([unchanged]);
@@ -188,7 +188,7 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
     () =>
       Effect.gen(function* () {
         render(
-          `<style>#save { background: #fff; } #save:focus-visible { background: #eee; }</style>${ringAfter("outline: 2px solid #000; display: none")}`,
+          `<style>#save { color: #000; background: #fff; } #save:focus-visible { background: #eee; }</style>${ringAfter("outline: 2px solid #000; display: none")}`,
         );
 
         const findings = yield* Audit.run();

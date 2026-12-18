@@ -24,6 +24,10 @@ export const source = loader({
 export function cardsToMarkdown(markdown: string) {
   return markdown
     .replace(
+      /^<GalleryPreview page="([^"]+)" title="([^"]+)" \/>$/gm,
+      "[Try $2](/examples/?page=$1)",
+    )
+    .replace(
       /^[ \t]*<Card title="([^"]+)" href="([^"]+)">\s*([\s\S]*?)\s*<\/Card>/gm,
       (_, title: string, href: string, description: string) =>
         `- [${title}](${href}): ${description.replace(/\s+/g, " ")}`,

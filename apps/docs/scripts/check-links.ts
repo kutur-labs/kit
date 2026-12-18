@@ -1,5 +1,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 
+import { entries } from "../../effect-ui-gallery/src/catalog.ts";
+
 // The prerender crawler fails on links to missing pages but ignores
 // fragments. This checks both in the built HTML.
 const output = ".output/public";
@@ -24,13 +26,21 @@ for (const [page, html] of pages) {
     failures.push(`${page}: the HTML ends before </html>, after ${html.length} characters`);
   }
 
+  for (const [, asset] of html.matchAll(
+    /<(?:link|script)\s[^>]*?(?:href|src)="(\/assets\/[^"?#]+)/g,
+  )) {
+    if (asset && !existsSync(output + asset))
+      failures.push(page + " references missing asset " + asset);
+  }
+
   for (const [, href = ""] of html.matchAll(/<a\s[^>]*href="([^"]+)"/g)) {
     if (!href.startsWith("/") && !href.startsWith("#")) continue;
 
-    const [path = "", fragment] = href.split("#");
-    const target = path === "" ? page : path.replace(/\/$/, "") || "/";
+    const [path = "", fragment] = href.split(/#(.*)/);
+    const pathname = path.split("?")[0] ?? "";
+    const target = pathname === "" ? page : pathname.replace(/\/$/, "") || "/";
 
-    if (!pages.has(target) && !existsSync(`${output}${path}`)) {
+    if (!pages.has(target) && !existsSync(`${output}${pathname}`)) {
       failures.push(`${page}: ${href} has no page`);
     } else if (
       fragment &&
@@ -39,6 +49,22 @@ for (const [page, html] of pages) {
     ) {
       failures.push(`${page}: ${href} has no matching id`);
     }
+  }
+}
+
+if (pages.get("/examples") !== readFileSync("public/examples/index.html", "utf8")) {
+  failures.push("/examples: the build changed the gallery HTML");
+}
+
+const componentPages = [...pages.entries()].filter(([path]) =>
+  path.startsWith("/docs/effect-ui/components/"),
+);
+
+for (const { page, title } of entries) {
+  const match = componentPages.find(([, html]) => html.includes(`src="/examples/?page=${page}"`));
+
+  if (!match || !match[1].includes(`title="${title} examples"`)) {
+    failures.push(`Missing live example for ${title}`);
   }
 }
 

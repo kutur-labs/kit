@@ -326,19 +326,22 @@ export const isDashShown = (geometry: SVGGeometryElement): boolean => {
   });
 };
 
+// Chromium can change a button's border color on hover in forced colors
+// even when its border has zero width and paints nothing.
+export const borderPaint = (computed: CSSStyleDeclaration) =>
+  ["top", "right", "bottom", "left"].map((side) => {
+    const edge = "border-" + side;
+
+    return computed.getPropertyValue(edge + "-width") === "0px"
+      ? ""
+      : computed.getPropertyValue(edge);
+  });
+
 // What focus, and state under forced colors, may change in a box's paint.
 const paints = [
   "box-shadow",
   "background-color",
   "background-image",
-  "border-top-color",
-  "border-right-color",
-  "border-bottom-color",
-  "border-left-color",
-  "border-top-width",
-  "border-right-width",
-  "border-bottom-width",
-  "border-left-width",
   "color",
   "text-decoration-line",
   "opacity",
@@ -417,6 +420,7 @@ export const paintOf = (page: Page, element: Element): string =>
         alpha,
         isDashed && isDashShown(element),
         ringOf(page, element, pseudo),
+        ...borderPaint(computed),
         ...paints.map((property) => computed.getPropertyValue(property)),
       ].join(";");
     })

@@ -1,8 +1,9 @@
 /**
  * Forced colors: what an element draws where the user's palette replaces the author's colors
  * (Windows' contrast themes). A look writes no branch under `Cond.forcedColors` of a key that
- * carries a color, and no `forcedColorAdjust`: the browser forces every author color, and the
- * constructors here write the few answers the build reads by name.
+ * carries a color. The browser normally replaces author colors. A highlight pair keeps
+ * HighlightText visible on Highlight, including inside label wrappers. Forced.keep lets
+ * a row explicitly retain its own colors.
  *
  * - `Forced.as(value, name)` is a value that the user's palette draws as one of its colors.
  * - `Forced.pair(role)` is the text and fill of a surface under forced colors, given to

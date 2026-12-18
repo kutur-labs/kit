@@ -20,22 +20,31 @@ You can try both guides in your browser without credentials, Docker or a databas
 
 [How the packages fit together](/docs/architecture) covers what each package is responsible for and what the memory implementations do not test.
 
-## Draw an interface
+## Style an interface
 
-`@kutur-kit/ui` draws the components of effect/ui/kit with `@kutur-kit/strict-css`: buttons, fields, menus and dialogs, with tokens you theme.
+Use [Strict CSS](/docs/packages/strict-css) to write typed styles for any HTML renderer. It can generate a stylesheet and class names without Effect UI. If you use Effect UI and want ready-made components, install Kutur UI.
 
 <Cards>
-  <Card title="Effect UI components" href="/docs/effect-ui">
-    Install the package, add the Vite preset and draw a first page.
+  <Card title="Strict CSS" href="/docs/packages/strict-css">
+    Create a responsive layout with TypeScript and the DOM.
   </Card>
-  <Card title="Components" href="/docs/effect-ui/components">
+  <Card title="Kutur UI" href="/docs/effect-ui">
+    Install the components, configure Vite and render a page.
+  </Card>
+  <Card title="Component examples" href="/docs/effect-ui/components">
     The 43 components by family, each with an example.
   </Card>
 </Cards>
 
 ## Install a package
 
-Install Kutur UI with its two required peers.
+For styles alone, install Strict CSS and its Effect peer.
+
+```sh
+pnpm add @kutur-kit/strict-css 'effect@^4.2.0'
+```
+
+For Kutur UI components, install all three packages.
 
 ```sh
 pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.1 'effect@^4.2.0'

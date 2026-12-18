@@ -416,6 +416,9 @@ importers:
       '@manypkg/get-packages':
         specifier: catalog:tooling
         version: 3.1.0
+      '@oxlint/plugins':
+        specifier: catalog:runtime
+        version: 1.94.0
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.6
@@ -458,6 +461,12 @@ importers:
       '@kutur-kit/audit':
         specifier: workspace:*
         version: link:../../packages/audit
+      '@kutur-kit/strict-css':
+        specifier: workspace:*
+        version: link:../../packages/strict-css
+      '@kutur-kit/ui':
+        specifier: workspace:*
+        version: link:../../packages/effect-ui
       '@tanstack/react-router':
         specifier: catalog:runtime
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -531,6 +540,9 @@ importers:
       oxlint:
         specifier: catalog:tooling
         version: 1.94.0
+      playwright:
+        specifier: catalog:testing
+        version: 1.65.1
       tailwindcss:
         specifier: catalog:tooling
         version: 4.3.5
