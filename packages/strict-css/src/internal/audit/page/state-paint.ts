@@ -99,7 +99,7 @@ export const peakContrast = (image: Image, box: ReturnType<typeof textBoxes>[num
 };
 
 // Changing color would recolor currentColor borders and icons too.
-const labelShot = async (
+export const labelShot = async (
   labels: ReadonlyMap<Element, Rgba | undefined>,
   probe: boolean,
   capture: Capture,

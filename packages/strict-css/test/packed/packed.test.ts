@@ -208,6 +208,37 @@ describe("the packed package, installed outside the workspace", () => {
     expect(installed.code, installed.output).toBe(0);
   });
 
+  it("detects an uneven row using the installed browser audit", async () => {
+    const checked = await run(
+      "node",
+      [
+        "--input-type=module",
+        "-e",
+        `
+      import { chromium } from "playwright";
+      import { Effect } from "effect";
+      import * as Audit from "@kutur-kit/strict-css/Audit";
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.setContent('<main style="display:flex;align-items:center"><input style="box-sizing:border-box;height:32px"><button style="height:24px">Go</button></main>');
+        const result = await Effect.runPromise(Audit.checkControls({ root: "main" }).pipe(
+          Effect.provide(Audit.layerPlaywright(page)),
+          Effect.match({ onSuccess: () => "missed", onFailure: error => error.message })
+        ));
+        console.log(result);
+      } finally {
+        await browser.close();
+      }
+    `,
+      ],
+      app,
+    );
+
+    expect(checked.code, checked.output).toBe(0);
+    expect(checked.output).toContain("height expected 32px, measured 24px");
+  });
+
   it("has a built module and its declarations for every export, and no test", async () => {
     const { exports = {} } = Schema.decodeSync(Manifest)(
       await readFile(path.join(packageRoot, "package.json"), "utf8"),

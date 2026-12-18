@@ -169,6 +169,357 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         ),
       );
 
+    it.effect("discovers shortcut keys and field rows and reports undeclared controls", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`<style>
+            button, input {box-sizing:border-box;height:32px}
+            #keys, #row, #tools {display:flex;gap:4px;align-items:center}
+            kbd {display:grid;place-items:center;min-width:24px;height:24px;font:16px/1 monospace}
+          </style>
+          <main><button><span id="keys"><kbd id="modifier">Ctrl</kbd><kbd id="key">K</kbd></span></button>
+          <div id="row"><input aria-label="Search"><button id="close">Esc</button></div>
+          <div id="tools" role="toolbar"><button id="one">A</button><button id="two">B</button></div>
+          <p>Press <kbd>A</kbd> or <kbd>B</kbd>.</p></main>
+          <div role="group"><button>Outside</button><button>Other</button></div>`),
+            ),
+          );
+          const options = { root: "main" };
+          const missing = yield* rejected(Audit.checkControls(options), "undeclared toolbar");
+          expect(missing.message).toContain("#tools");
+          const report = yield* Audit.auditControls(options);
+          expect(report.automatic.map((group) => group.root)).toEqual(["#keys", "#row"]);
+          expect(report.uncovered.map((group) => group.root)).toEqual(["#tools"]);
+          const tools = Audit.controlRow({ root: "#tools", items: "button" });
+          yield* Audit.checkControls({ ...options, groups: [tools] });
+
+          const partial = yield* Audit.auditControls({
+            ...options,
+            groups: [{ ...tools, items: "#one", count: 1 }],
+          });
+
+          expect(partial.uncovered.map((group) => group.root)).toEqual(["#tools"]);
+          yield* Effect.promise(() =>
+            page.locator("#close").evaluate((el) => (el.style.height = "24px")),
+          );
+          const short = yield* rejected(Audit.auditControls(options), "short action");
+          expect(short.message).toContain("height expected 32px, measured 24px");
+          yield* Effect.promise(() =>
+            page.locator("#key").evaluate((el) => (el.style.width = "48px")),
+          );
+          const wide = yield* rejected(Audit.auditControls(options), "stretched keycap");
+          expect(wide.message).toContain("Keycap");
+        }).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
+    it.effect("finds wrapped controls and menu shortcuts without counting a row twice", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`
+            <style>
+              #bar,#compose,#menuKeys {display:flex;gap:4px}
+              textarea,button {box-sizing:border-box;height:36px}
+              kbd {display:grid;place-items:center;width:22px;height:22px;font:16px/1 monospace}
+            </style>
+            <main>
+              <form id="signup"><label>Email<input></label><label>Name<input></label><button>Join</button></form>
+              <div id="bar"><span><button>Save</button></span><div><button>Load</button></div></div>
+              <form><div id="compose"><textarea></textarea><button>Send</button></div></form>
+              <section id="filters" style="display:grid">
+                <div id="byName" style="display:flex"><textarea></textarea><button>Search</button></div>
+                <div id="byDate" style="display:flex"><textarea></textarea><button>Filter</button></div>
+              </section>
+              <div role="menuitem">Save<span id="menuKeys"><kbd>A</kbd><kbd>B</kbd></span></div>
+            </main>`),
+            ),
+          );
+          const report = yield* Audit.auditControls({ root: "main" });
+          expect(report.uncovered.map((g) => g.root)).toEqual(["#signup", "#bar"]);
+          expect(report.automatic.map((g) => g.root).sort()).toEqual([
+            "#byDate",
+            "#byName",
+            "#compose",
+            "#menuKeys",
+          ]);
+          yield* Effect.promise(() =>
+            page
+              .locator("kbd")
+              .first()
+              .evaluate((el) => (el.style.width = "23px")),
+          );
+
+          const tight = yield* rejected(
+            Audit.checkGroup(Audit.keycaps({ root: "#menuKeys", tolerance: 0 })),
+            "key width tolerance",
+          );
+
+          expect(tight.message).toContain("Keycap");
+        }).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
+    it.effect("rejects ambiguous, empty and out-of-scope control inventories", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`
+            <main><button id="x">A</button><button id="x">B</button></main>
+            <aside></aside>`),
+            ),
+          );
+          const duplicate = yield* rejected(Audit.checkControls({ root: "main" }), "duplicate ids");
+          expect(duplicate.message).toContain("Ambiguous control selector #x");
+          expect(duplicate.message).not.toContain("option geometry");
+          const empty = yield* rejected(Audit.checkControls({ root: "aside" }), "empty scope");
+          expect(empty.message).toContain("UncoveredControls");
+
+          const outside = yield* rejected(
+            Audit.checkControls({ root: "aside", groups: [Audit.controlRow({ root: "main" })] }),
+            "outside scope",
+          );
+
+          expect(outside.message).toContain("main is outside aside");
+          const typo = { root: "aside", group: [] };
+          const invalid = yield* rejected(Audit.auditControls(typo), "unknown controls option");
+          expect(invalid.message).toContain("group");
+        }).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
+    if (engine !== "webkit")
+      it.effect.each(["forced-colors-light", "forced-colors-dark"] as const)(
+        "checks painted keys in %s",
+        (scheme) =>
+          Effect.gen(function* () {
+            const page = yield* opened(scheme);
+            yield* Effect.gen(function* () {
+              yield* Effect.promise(() =>
+                page.setContent(
+                  html(`<style>kbd{display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;font:16px/1 sans-serif;border:1px solid red;background:pink}button{display:flex;gap:4px}</style>
+              <button id="keys"><kbd>K</kbd><kbd><span>H</span></kbd></button>`),
+                ),
+              );
+              yield* Effect.promise(() =>
+                page.addStyleTag({
+                  content:
+                    "kbd:first-child:has(> span) {width:48px} kbd:first-child span{font-size:30px}",
+                }),
+              );
+              const check = Audit.checkControls({ root: "#keys" });
+              yield* check;
+              yield* Effect.promise(() =>
+                page.locator("span").evaluate((el) => (el.style.transform = "translateX(5px)")),
+              );
+              const shifted = yield* rejected(check, "forced color text offset");
+              expect(shifted.message).toContain("horizontal ink offset");
+            }).pipe(Effect.provide(hosted(page)));
+          }),
+      );
+
+    if (engine !== "webkit")
+      it.effect("keeps the field focused and detects paint crossing it in forced colors", () =>
+        Effect.gen(function* () {
+          const page = yield* opened("forced-colors-light");
+          yield* Effect.promise(async () => {
+            await page.setContent(
+              html(`<style>main{display:flex;gap:8px;padding:20px}
+              input,button{box-sizing:border-box;height:40px;font:16px/1 sans-serif}
+              button{position:relative}
+              button.cross::before{content:"";position:absolute;left:-20px;top:8px;width:1px;height:17px;background:CanvasText;pointer-events:none}
+            </style><main><input value="Find"><button>Esc</button></main>`),
+            );
+            await page.locator("input").focus();
+          });
+
+          const check = Audit.checkGroup(
+            Audit.controlRow({ root: "main", paint: "pixels", optical: { items: "button" } }),
+          ).pipe(Effect.provide(hosted(page)));
+
+          yield* check;
+          yield* Effect.promise(() =>
+            page.locator("button").evaluate((el) => el.classList.add("cross")),
+          );
+          const overlap = yield* rejected(check, "paint inside the focused field");
+          expect(overlap.message).toContain("PaintOverlap");
+          expect(
+            yield* Effect.promise(() =>
+              page.locator("input").evaluate((el) => el === document.activeElement),
+            ),
+          ).toBe(true);
+        }),
+      );
+
+    it.effect("measures only controls fully inside the declared scrollport", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(
+          page,
+          "#bar{overflow-x:auto;width:120px}button{flex:none}",
+          "<button id=c>Extra</button>",
+        );
+
+        const report = yield* Audit.auditGroup({
+          ...group,
+          scrollAxis: "x",
+          paint: "pixels",
+          optical: {},
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(
+          report.measurements.filter((m) => m.check === "optical").map((m) => [m.target, m.status]),
+        ).toEqual([
+          ["#a", "checked"],
+          ["#b", "unmeasurable"],
+          ["#c", "unmeasurable"],
+        ]);
+      }),
+    );
+
+    it.effect("isolates icon ink from the SVG background and restores important styles", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>#bar{display:flex}svg{background:white;border:2px solid}</style>
+          <div id="bar"><svg width="40" height="40" style="opacity:1!important"><rect x="14" y="14" width="12" height="12" style="opacity:1!important"/></svg></div>`),
+          ),
+        );
+
+        const check = Audit.checkGroup({
+          ...group,
+          items: "svg",
+          paint: "pixels",
+          optical: {},
+        }).pipe(Effect.provide(hosted(page)));
+
+        yield* check;
+        yield* Effect.promise(() => page.locator("rect").evaluate((r) => r.setAttribute("x", "2")));
+        const shifted = yield* rejected(check, "shifted path inside framed svg");
+        expect(shifted.message).toContain("horizontal ink offset");
+        expect(yield* Effect.promise(() => page.locator("rect").getAttribute("style"))).toBe(
+          "opacity:1!important",
+        );
+      }),
+    );
+
+    it.effect("measures the image inside a framed replaced element", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(
+              `<div id="bar"><img style="width:40px;height:40px;border:2px solid;background:white;object-position:center!important" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='14' y='14' width='12' height='12'/%3E%3C/svg%3E"></div>`,
+            ),
+          ),
+        );
+
+        const check = Audit.checkGroup({
+          ...group,
+          items: "img",
+          paint: "pixels",
+          optical: {},
+        }).pipe(Effect.provide(hosted(page)));
+
+        yield* check;
+        yield* Effect.promise(() =>
+          page.locator("img").evaluate((el) => (el.style.objectPosition = "8px 0")),
+        );
+        const shifted = yield* rejected(check, "off-center image");
+        expect(shifted.message).toContain("horizontal ink offset");
+      }),
+    );
+
+    it.effect("allows narrow shortcut glyphs and rejects stretched icon keys", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>#bar{display:flex;gap:4px}kbd{display:grid;place-items:center;width:22px;height:22px;font:13px/18px sans-serif}</style>
+          <button id="bar"><kbd>I</kbd><kbd>-</kbd><kbd>,</kbd><kbd><span id="accent">&#96;</span></kbd><kbd>g</kbd><kbd>y</kbd><kbd id="symbol"><svg width="14" height="14"><rect width="14" height="14"/></svg></kbd></button>`),
+          ),
+        );
+        const check = Audit.checkControls({ root: "#bar" }).pipe(Effect.provide(hosted(page)));
+        yield* check;
+        yield* Effect.promise(() =>
+          page.locator("#accent").evaluate((el) => (el.style.transform = "translateY(5px)")),
+        );
+        const moved = yield* rejected(check, "shifted punctuation");
+        expect(moved.message).toContain("vertical ink offset");
+        yield* Effect.promise(async () => {
+          await page.locator("#accent").evaluate((el) => (el.style.transform = "none"));
+          await page.locator("#symbol").evaluate((el) => (el.style.width = "48px"));
+        });
+        const stretched = yield* rejected(check, "stretched icon key");
+        expect(stretched.message).toContain("Keycap");
+      }),
+    );
+
+    it.effect("measures ink centering and density inside the painted control", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`<style>
+            #bar {display:flex;gap:4px}
+            button {display:grid;place-items:center;padding:0;width:40px;height:40px;border:2px solid;background:white;color:black;font:20px/1 sans-serif}
+          </style>
+          <div id="bar"><button id="icon"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></svg></button><button id="word"><span>H</span></button></div>`),
+            ),
+          );
+
+          const options = {
+            ...group,
+            paint: "pixels",
+            optical: { tolerance: 2, minWidthRatio: 0.2, minHeightRatio: 0.2 },
+          } as const;
+
+          const report = yield* Audit.auditGroup(options);
+          expect(
+            report.measurements
+              .filter((m) => m.check === "optical" && m.status === "checked")
+              .map((m) => m.target),
+          ).toEqual(["#icon", "#word"]);
+          yield* Effect.promise(() =>
+            page.locator("rect").evaluate((r) => r.setAttribute("x", "11")),
+          );
+          const moved = yield* rejected(Audit.checkGroup(options), "off-center icon ink");
+          expect(moved.message).toContain("OpticalCenter");
+          yield* Effect.promise(() =>
+            page.locator("rect").evaluate((r) => r.setAttribute("x", "6")),
+          );
+          yield* Effect.promise(() =>
+            page.locator("span").evaluate((el) => (el.style.transform = "translateY(-6px)")),
+          );
+          const raised = yield* rejected(Audit.checkGroup(options), "raised text");
+          expect(raised.message).toContain("OpticalCenter");
+          yield* Effect.promise(() =>
+            page.locator("span").evaluate((el) => (el.style.transform = "none")),
+          );
+          yield* Effect.promise(() =>
+            page.locator("#icon").evaluate((el) => (el.style.width = "100px")),
+          );
+          const sparse = yield* rejected(Audit.checkGroup(options), "sparse icon");
+          expect(sparse.message).toContain("ContentDensity");
+          yield* Effect.promise(() =>
+            page.locator("rect").evaluate((r) => r.setAttribute("fill", "transparent")),
+          );
+          const empty = yield* rejected(Audit.checkGroup(options), "missing ink");
+          expect(empty.message).toContain("visible ink");
+          expect(yield* Effect.promise(() => page.locator("svg").getAttribute("style"))).toBeNull();
+        }).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
     it.effect("ignores border colors until a selection border is painted", () =>
       Effect.gen(function* () {
         const page = yield* opened();

@@ -202,3 +202,15 @@ export const contrastWithoutPixels = Audit.checkGroup({
 
 // @ts-expect-error -- A selection count needs a state attribute.
 export const unnamedSelection = Audit.checkGroup({ ...controls, selection: "single" });
+
+export const centered = Audit.checkGeometry({
+  ...controls,
+  paint: "pixels",
+  optical: { tolerance: 1 },
+});
+
+// @ts-expect-error -- A label's position in a screenshot requires pixel capture.
+export const missingPixels = Audit.checkGroup({ ...controls, optical: {} });
+
+// @ts-expect-error -- A row always checks uniform height.
+export const wrongAxis = Audit.controlRow({ root: "#bar", axis: "column" });

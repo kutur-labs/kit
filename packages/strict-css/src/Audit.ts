@@ -35,6 +35,7 @@ import { Finding, RuleName } from "./internal/audit/finding.ts";
 import {
   GroupContract,
   type GeometryOptions as MeasuredGeometry,
+  type ControlGroup,
   type Measurement,
   type GeometryFinding,
   type StabilityOptions,
@@ -810,6 +811,7 @@ export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(functi
 });
 
 export type {
+  ControlGroup,
   GeometryFinding,
   StabilityOptions,
   Label,
@@ -818,6 +820,7 @@ export type {
 
 type PaintOptions = (
   | {
+      readonly optical?: undefined;
       readonly clearGap?: false | undefined;
       readonly hoverContrast?: undefined;
       readonly selectionContrast?: undefined;
@@ -883,7 +886,15 @@ const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
 
   return yield* reply.error === null
     ? Effect.succeed(reply)
-    : Effect.fail(invalidGeometry(reply.error));
+    : Effect.fail(
+        command.op === "controls"
+          ? new AuditError({
+              reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({
+                issue: reply.error.replace(/^Error: /, ""),
+              }),
+            })
+          : invalidGeometry(reply.error),
+      );
 });
 
 /** Checks visible items in one container. Distances are CSS pixels. */
@@ -929,6 +940,8 @@ export class GeometryFailed extends Schema.TaggedError<
 
           const unit =
             [
+              "UncoveredControls",
+              "ContentDensity",
               "VisualOrder",
               "StateDistinctness",
               "HitOwnership",
@@ -943,6 +956,8 @@ export class GeometryFailed extends Schema.TaggedError<
               "Membership",
               "FocusObscured",
             ].includes(issue._tag) ||
+            issue.property === "visible ink" ||
+            issue.property === "control fully in viewport" ||
             issue.property === "item count" ||
             issue.property === "changed pixels"
               ? ""
@@ -1353,6 +1368,7 @@ type ComponentOptions = Omit<
 } & (
     | { readonly paint: "pixels" }
     | {
+        readonly optical?: undefined;
         readonly clearGap?: false;
         readonly hoverContrast?: undefined;
         readonly selectionContrast?: undefined;
@@ -1369,6 +1385,38 @@ export type TabsOptions = ComponentOptions & {
 export type ToggleGroupOptions = ComponentOptions & {
   readonly selection: "optional" | "multiple" | "single";
 };
+
+type RowOptions = Omit<GroupOptions, "axis" | "items" | "sizing"> &
+  PaintOptions & {
+    readonly items?: string;
+  };
+
+/** A field and its action share a height. Set count for a longer row. */
+export const controlRow = (options: RowOptions): GroupOptions => ({
+  items: ":scope > :is(input, select, textarea, button, [role=button], [role=combobox])",
+  count: 2,
+  textCollision: true,
+  ...options,
+  axis: "row",
+  sizing: "uniform",
+});
+
+/** Single characters have square caps. Multi-character keys can grow with their labels. */
+export const keycaps = (
+  options: Pick<
+    RowOptions,
+    "root" | "items" | "count" | "gap" | "name" | "tolerance" | "report" | "labels" | "optical"
+  >,
+): GroupOptions => ({
+  items: "kbd",
+  hitOwnership: false,
+  ...options,
+  axis: "row",
+  sizing: "uniform",
+  paint: "pixels",
+  keycaps: true,
+  optical: options.optical ?? {},
+});
 
 /** A tab list with roving focus and one selected tab. */
 export const tabs = ({
@@ -2243,6 +2291,88 @@ export const auditGroup = (group: GroupOptions) =>
 
     return runGroup(group, measurements).pipe(Effect.provideService(Measurements, measurements));
   });
+
+export interface ControlsOptions {
+  readonly root: string;
+  readonly groups?: readonly GroupOptions[];
+}
+
+export interface ControlsCoverage {
+  readonly automatic: readonly GroupCoverage[];
+  readonly declared: readonly GroupCoverage[];
+  readonly uncovered: readonly ControlGroup[];
+}
+
+const controlsContract = Schema.Struct({
+  root: Schema.NonEmptyString,
+  groups: Schema.optional(Schema.Array(GroupContract)),
+});
+
+/** Run declared contracts and recognize shortcut keys and field rows in the current document. */
+export const auditControls = Effect.fn("Audit.auditControls")(function* (options: ControlsOptions) {
+  yield* Schema.decodeEffect(controlsContract)(options, { onExcessProperty: "error" }).pipe(
+    Effect.mapError((error) => invalidGeometry(error.message)),
+  );
+  const { root, groups = [] } = options;
+
+  const { controls } = yield* requestGeometry({
+    op: "controls",
+    root,
+    declared: groups.map(({ root, items, exclude }) => ({ root, items, exclude })),
+  });
+
+  const inventory = yield* controls
+    ? Effect.succeed(controls)
+    : Effect.fail(invalidGeometry("Missing control inventory"));
+
+  const automatic: GroupCoverage[] = [];
+  const uncovered: ControlGroup[] = [];
+
+  for (const entry of inventory) {
+    if (entry.kind === "group") {
+      uncovered.push(entry);
+      continue;
+    }
+
+    const options = {
+      root: entry.root,
+      items: entry.members.join(", "),
+      count: entry.members.length,
+    };
+
+    const coverage = yield* auditGroup(
+      entry.kind === "keycaps" ? keycaps(options) : controlRow(options),
+    );
+
+    automatic.push(coverage);
+  }
+
+  const declared = yield* Effect.forEach(groups, (group) => auditGroup(group));
+  const report: ControlsCoverage = { automatic, declared, uncovered };
+
+  return report;
+});
+
+const uncoveredGroup = (at: string, property: string) => {
+  const _tag = "UncoveredControls";
+
+  return Issue.make({ _tag, at, state: "rest", property, expected: 1, actual: 0 });
+};
+
+/** Require at least one group and one contract covering all visible members of each group. */
+export const checkControls = (options: ControlsOptions) =>
+  auditControls(options).pipe(
+    Effect.flatMap(({ automatic, declared, uncovered }) =>
+      assertGeometry({
+        issues:
+          automatic.length + declared.length + uncovered.length === 0
+            ? [uncoveredGroup(options.root, "minimum group count")]
+            : uncovered.map(({ root, members }) =>
+                uncoveredGroup(root, "contract covering " + members.join(", ") + " together"),
+              ),
+      }),
+    ),
+  );
 
 /** Check a row or column. Explicit sequences run before the automatic keyboard and pointer checks. */
 export const checkGroup = (group: GroupOptions) => auditGroup(group).pipe(Effect.asVoid);

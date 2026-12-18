@@ -43,7 +43,20 @@ const label = Schema.Union([kind, Schema.Struct({ kind, text: Schema.NonEmptyStr
 
 export type Label = typeof label.Type;
 
+const fraction = Schema.Finite.pipe(
+  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1)),
+);
+
+const optical = Schema.Struct({
+  tolerance: Schema.optional(distance),
+  minWidthRatio: Schema.optional(fraction),
+  minHeightRatio: Schema.optional(fraction),
+  items: Schema.optional(selector),
+});
+
 const group = {
+  keycaps: Schema.optional(Schema.Boolean),
+  optical: Schema.optional(optical),
   labels: Schema.optional(Schema.Union([kind, Schema.NonEmptyArray(label)])),
   count: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))),
   panels: Schema.optional(Schema.Union([Schema.Literal(true), selector])),
@@ -141,7 +154,7 @@ const Group: Schema.Union<readonly [typeof row, typeof free]> = Schema.Union([ro
 
 export type GeometryOptions = typeof Group.Type;
 
-const Watch = Schema.Struct(scope);
+const Watch: Schema.Struct<typeof scope> = Schema.Struct(scope);
 
 export type StabilityOptions = typeof Watch.Type;
 
@@ -168,6 +181,10 @@ export const Issue = Schema.Struct({
     "Containment",
     "HitOwnership",
     "StateDistinctness",
+    "Keycap",
+    "OpticalCenter",
+    "ContentDensity",
+    "UncoveredControls",
     "GroupConsistency",
     "VisualOrder",
     "PaintSeparation",
@@ -217,8 +234,29 @@ const resize = Schema.Struct({
 
 const restore = Schema.Struct({ op: Schema.Literal("restore"), id: selector });
 
+const discovery = Schema.Struct({
+  op: Schema.Literal("controls"),
+  root: selector,
+  declared: Schema.Array(
+    Schema.Struct({ root: selector, items: selector, exclude: Schema.optional(exception) }),
+  ),
+});
+
+const candidate = Schema.Struct({
+  kind: Schema.Literals(["row", "keycaps", "group"]),
+  root: selector,
+  members: Schema.NonEmptyArray(selector),
+});
+
+export type ControlGroup = typeof candidate.Type;
+
 type Request =
-  | typeof keyboard.Type
+  | typeof discovery.Type
+  | {
+      readonly op: "keys";
+      readonly options: StabilityOptions;
+      readonly attribute: typeof attribute.Type;
+    }
   | typeof resize.Type
   | typeof restore.Type
   | { readonly op: "content"; readonly options: typeof Content.Type }
@@ -242,6 +280,7 @@ type Request =
 
 export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
   Schema.Union([
+    discovery,
     keyboard,
     resize,
     restore,
@@ -269,6 +308,8 @@ const measurement = Schema.Struct({
   state: State,
   check: Schema.Literals([
     "geometry",
+    "optical",
+    "keycap",
     "paint",
     "label",
     "labelContrast",
@@ -289,6 +330,7 @@ export const Reply: Schema.Codec<
   {
     readonly issues: ReadonlyArray<GeometryFinding>;
     readonly targets: ReadonlyArray<string>;
+    readonly controls?: ReadonlyArray<ControlGroup> | undefined;
     readonly measurements?: ReadonlyArray<Measurement> | undefined;
     readonly keys?: typeof keys.Type | undefined;
     readonly content?: ReadonlyArray<string> | undefined;
@@ -301,6 +343,7 @@ export const Reply: Schema.Codec<
   Schema.Struct({
     issues: Schema.Array(Issue),
     targets: Schema.Array(Schema.String),
+    controls: Schema.optional(Schema.Array(candidate)),
     measurements: Schema.optional(Schema.Array(measurement)),
     keys: Schema.optional(keys),
     content: Schema.optional(Schema.Array(Schema.String)),

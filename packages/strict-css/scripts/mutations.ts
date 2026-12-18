@@ -30,6 +30,22 @@ const panels = "rejects clipped panels";
 const gradient = "rejects faint ink";
 
 const mutations = [
+  [
+    "key width",
+    "discovers shortcut keys",
+    page + "controls.ts",
+    "Math.abs(width - height) > tolerance",
+    "false",
+  ],
+  ["coverage", "discovers shortcut keys", host, "uncovered.push(entry);", ""],
+  [
+    "ink center",
+    "measures ink centering",
+    page + "optical.ts",
+    "Math.abs(delta) > (options.tolerance ?? 2)",
+    "false",
+  ],
+  ["ink density", "measures ink centering", page + "optical.ts", "ratio < minimum", "false"],
   ["opacity group", "composited label ink", ink, 'style.opacity !== "1" ||', ""],
   ["opaque cover", "detects an opaque cover", text, "!bounds || uncovered(boxes)", "true"],
   [
@@ -104,6 +120,10 @@ const mutations = [
 ] as const;
 
 const expected: Record<(typeof mutations)[number][0], RegExp> = {
+  "key width": /Audit missed stretched keycap|to contain .Keycap./,
+  coverage: /Audit missed undeclared toolbar/,
+  "ink center": /Audit missed off-center icon ink/,
+  "ink density": /Audit missed sparse icon/,
   "opacity group": /Audit missed low composited contrast/,
   "opaque cover": /Audit missed #first/,
   "covered suffix": /expected .*to include .LabelContrast./,
