@@ -265,6 +265,28 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       }),
     );
 
+    it.effect("ignores clipped assistive controls without losing visible row members", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(`<style>main{display:flex;gap:4px}input,button{box-sizing:border-box;height:32px}
+        .sr{zoom:2;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style>
+        <main><input class="sr" type="checkbox" id="toggle"><input id="field"><button id="go">Go</button></main>`),
+          ),
+        );
+        const audit = Audit.auditControls({ root: "main" }).pipe(Effect.provide(hosted(page)));
+        const report = yield* audit;
+        expect(report.automatic[0]?.members).toEqual(["#field", "#go"]);
+        expect(report.uncovered).toEqual([]);
+        yield* Effect.promise(() =>
+          page.locator("#toggle").evaluate((node) => node.removeAttribute("class")),
+        );
+        const revealed = yield* audit;
+        expect(revealed.uncovered[0]?.members).toEqual(["#toggle", "#field", "#go"]);
+      }),
+    );
+
     it.effect("reports deeply wrapped actions even beside a covered row", () =>
       Effect.gen(function* () {
         const page = yield* opened();
@@ -572,6 +594,30 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         expect(yield* Effect.promise(() => page.locator("[type=submit]").inputValue())).toBe("Go");
       }),
     );
+
+    if (engine !== "webkit")
+      it.effect("detects shifted ink on native buttons in forced colors", () =>
+        Effect.gen(function* () {
+          const page = yield* opened("forced-colors-light");
+          yield* Effect.promise(() =>
+            page.setContent(
+              html(`<style>#bar{display:flex}button{width:88px;height:36px;font:14px/1 sans-serif;padding:0 12px}</style>
+            <div id="bar"><button>Esc</button></div>`),
+            ),
+          );
+
+          const check = Audit.checkGroup({ ...group, paint: "pixels", optical: {} }).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+          yield* check;
+          yield* Effect.promise(() =>
+            page.locator("button").evaluate((el) => (el.style.paddingLeft = "24px")),
+          );
+          const moved = yield* rejected(check, "shifted native button");
+          expect(moved.message).toContain("horizontal ink offset");
+        }),
+      );
 
     it.effect("isolates layered ink, strokes and shadows and restores styles", () =>
       Effect.gen(function* () {

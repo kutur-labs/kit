@@ -40,7 +40,8 @@ const visible = (node: Element) =>
   node.getClientRects().length > 0 &&
   node.getBoundingClientRect().width > 0 &&
   node.getBoundingClientRect().height > 0 &&
-  getComputedStyle(node).visibility === "visible";
+  getComputedStyle(node).visibility === "visible" &&
+  !helper(node);
 
 const unique = (node: Element) => {
   const selector = selectorOf(node);

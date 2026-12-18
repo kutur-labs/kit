@@ -142,7 +142,7 @@ export const helper = (node: Element) =>
       return true;
 
     return (
-      (box.width <= 1 || box.height <= 1) &&
+      (box.width <= ancestor.currentCSSZoom || box.height <= ancestor.currentCSSZoom) &&
       (css.overflow !== "visible" ||
         css.clipPath !== "none" ||
         css.getPropertyValue("clip") !== "auto")

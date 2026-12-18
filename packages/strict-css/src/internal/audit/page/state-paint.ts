@@ -128,7 +128,6 @@ const decorations = (colors: readonly { node: Element }[]) => {
 
 const inkStyles = (colors: readonly { node: Element; color: string }[]) => {
   const styles = decorations(colors);
-  const forced = matchMedia("(forced-colors: active)").matches;
 
   for (const { node, color } of colors) {
     const props = styles.get(node) ?? {};
@@ -141,26 +140,6 @@ const inkStyles = (colors: readonly { node: Element; color: string }[]) => {
       props["text-indent"] = "-100000px";
       styles.set(node, props);
       continue;
-    }
-
-    // High contrast can override transparent text fill. Freeze the system
-    // palette before opting out so the bare capture preserves control chrome.
-    if (forced && css.forcedColorAdjust !== "none") {
-      for (const property of [
-        "color",
-        "background-color",
-        "background-image",
-        "border-top-color",
-        "border-right-color",
-        "border-bottom-color",
-        "border-left-color",
-        "outline-color",
-        "box-shadow",
-      ]) {
-        props[property] ??= css.getPropertyValue(property);
-      }
-
-      props["forced-color-adjust"] = "none";
     }
 
     props["-webkit-text-fill-color"] = color;
@@ -190,25 +169,8 @@ const overrideInk = (styles: InkStyles, restore: Map<HTMLElement, string | null>
   }
 };
 
-// Changing color would recolor currentColor borders and icons too.
-export const labelShot = async (
-  labels: ReadonlyMap<Element, Rgba | undefined>,
-  probe: boolean,
-  capture: Capture,
-  rect: Rect,
-) => {
+const withInkStyles = async <A>(styles: InkStyles, capture: () => Promise<A>) => {
   const sheet = new CSSStyleSheet();
-
-  const colors = [...labels].map(([node, ink]) => ({
-    node,
-    color: probe
-      ? ink && luminance(ink) > 0.18
-        ? "rgb(0, 0, 0)"
-        : "rgb(255, 255, 255)"
-      : "rgba(0, 0, 0, 0)",
-  }));
-
-  const styles = inkStyles(colors);
   sheet.replaceSync(
     [...styles]
       .map(
@@ -228,7 +190,7 @@ export const labelShot = async (
   try {
     overrideInk(styles, restore);
 
-    return await decode(await capture(rect), rect);
+    return await capture();
   } finally {
     for (const [node, original] of restore) {
       if (original !== null) node.setAttribute("style", original);
@@ -237,6 +199,64 @@ export const labelShot = async (
 
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
   }
+};
+
+// Forced colors can override transparent text fill. Freeze the system
+// palette for both shots since styling a native border changes its paint.
+export const withTextPalette = async <A>(
+  nodes: Iterable<Element>,
+  capture: (pinned: boolean) => Promise<A>,
+) => {
+  if (!matchMedia("(forced-colors: active)").matches) return capture(false);
+  const styles: InkStyles = new Map();
+
+  for (const node of nodes) {
+    if (node instanceof HTMLInputElement) continue;
+    const css = getComputedStyle(node);
+
+    if (css.forcedColorAdjust === "none") continue;
+    const props: Record<string, string> = {};
+    props["forced-color-adjust"] = "none";
+
+    for (const property of [
+      "color",
+      "background-color",
+      "background-image",
+      "border-top-color",
+      "border-right-color",
+      "border-bottom-color",
+      "border-left-color",
+      "outline-color",
+      "box-shadow",
+    ]) {
+      props[property] = css.getPropertyValue(property);
+    }
+
+    styles.set(node, props);
+  }
+
+  return styles.size ? withInkStyles(styles, () => capture(true)) : capture(false);
+};
+
+// Changing color would recolor currentColor borders and icons too.
+export const labelShot = async (
+  labels: ReadonlyMap<Element, Rgba | undefined>,
+  probe: boolean,
+  capture: Capture,
+  rect: Rect,
+) => {
+  const colors = [...labels].map(([node, ink]) => ({
+    node,
+    color: probe
+      ? ink && luminance(ink) > 0.18
+        ? "rgb(0, 0, 0)"
+        : "rgb(255, 255, 255)"
+      : "rgba(0, 0, 0, 0)",
+  }));
+
+  const styles = inkStyles(colors);
+
+  return withInkStyles(styles, async () => decode(await capture(rect), rect));
 };
 
 const labelInk = (node: Element, rgba: (color: string) => Rgba) => {

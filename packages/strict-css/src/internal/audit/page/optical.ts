@@ -4,7 +4,8 @@ import type { Capture, Image, Rect } from "./pixels.ts";
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { inputAction, keyLabel } from "./controls.ts";
 import { located, selectorOf } from "./dom.ts";
-import { labelShot } from "./state-paint.ts";
+import { decode } from "./pixels.ts";
+import { labelShot, withTextPalette } from "./state-paint.ts";
 
 // Opacity preserves layout and hit testing. An inline or layered important
 // opacity can win over an adopted sheet, so restore those overrides by value.
@@ -53,7 +54,12 @@ export const withoutGraphics = async (
   }
 };
 
-const bareControls = async (items: readonly Element[], capture: Capture, rect: Rect) => {
+const controlShots = async (
+  items: readonly Element[],
+  capture: Capture,
+  rect: Rect,
+  before: Image,
+) => {
   const nodes = items.flatMap((item) => [item, ...item.querySelectorAll("*")]);
   const icons = nodes.filter((node) => node.matches("svg > *,i:empty") && !items.includes(node));
   const images = nodes.filter((node) => node.matches("img,canvas,video"));
@@ -74,7 +80,10 @@ const bareControls = async (items: readonly Element[], capture: Capture, rect: R
   // Shift only the replaced content, leaving the image border and fill intact.
   const bare = () => labelShot(text, false, capture, rect);
 
-  return withoutGraphics(icons, () => withoutGraphics(images, bare, "object-position"));
+  return withTextPalette(text.keys(), async (pinned) => ({
+    painted: pinned ? await decode(await capture(rect), rect) : before,
+    bare: await withoutGraphics(icons, () => withoutGraphics(images, bare, "object-position")),
+  }));
 };
 
 const bounds = (box: DOMRect, before: Image, bare: Image) => {
@@ -198,10 +207,11 @@ export const checkOptical = async (
   if (!options) return;
   const targets = items.filter((item) => !options.items || item.matches(options.items));
 
-  const bare = await bareControls(
+  const { painted, bare } = await controlShots(
     targets.filter((node) => visible.includes(node)),
     capture,
     rect,
+    before,
   );
 
   for (const item of targets) {
@@ -223,7 +233,7 @@ export const checkOptical = async (
     const outside =
       box.left < 0 || box.top < 0 || box.right > rect.width || box.bottom > rect.height;
 
-    const ink = outside ? undefined : bounds(box, before, bare);
+    const ink = outside ? undefined : bounds(box, painted, bare);
 
     if (!ink) {
       const property = outside ? "control fully in viewport" : "visible ink";
