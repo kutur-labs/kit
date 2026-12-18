@@ -1,5 +1,12 @@
 # @kutur-kit/strict-css
 
+## 0.1.3
+
+### Patch Changes
+
+- Use `Audit.checkControls` to check shortcut keys and field rows in pages built with any CSS. Use `Audit.auditControls` to find groups that still need a layout contract.
+- Check field and button heights with `Audit.controlRow` and shortcut key proportions with `Audit.keycaps`. Set `optical` with `paint: "pixels"` to check the position and size of painted labels and icons.
+
 ## 0.1.2
 
 ### Patch Changes
