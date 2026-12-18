@@ -1,5 +1,11 @@
 # @kutur-kit/strict-css
 
+## 0.1.3
+
+### Patch Changes
+
+- 317e57d: Check the height and alignment of fields and actions, shortcut key proportions and the position and size of painted labels and icons. Report control groups that need explicit layout checks.
+
 ## 0.1.2
 
 ### Patch Changes
