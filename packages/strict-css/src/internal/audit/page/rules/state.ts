@@ -4,7 +4,7 @@
 import * as Effect from "effect/Effect";
 
 import { State, StateReason } from "../../finding.ts";
-import { describe, Dom, type Page, selectorOf } from "../dom.ts";
+import { observe, describe, Dom, type LocatedObservation, type Page, selectorOf } from "../dom.ts";
 import { paintOf } from "../paint.ts";
 import { ask, type Ask } from "../pixels.ts";
 import { labelBoxes, peakContrast } from "../state-paint.ts";
@@ -58,17 +58,20 @@ const label = (element: Element, peer: Element | undefined, current: string) =>
 
       return missing
         ? [
-            new State({
-              at,
-              pseudo: null,
-              wcag: ["1.4.3"],
-              state: current,
-              twin: peer ? describe(peer) : "",
-              reason: StateReason.cases.InvisibleLabel.make({}),
-              message:
-                at +
-                " has no visible text under forced colors. Check the rendered text against its backplate.",
-            }),
+            observe(
+              element,
+              new State({
+                at,
+                pseudo: null,
+                wcag: ["1.4.3"],
+                state: current,
+                twin: peer ? describe(peer) : "",
+                reason: StateReason.cases.InvisibleLabel.make({}),
+                message:
+                  at +
+                  " has no visible text under forced colors. Check the rendered text against its backplate.",
+              }),
+            ),
           ]
         : [];
     }),
@@ -104,8 +107,7 @@ const selectionPaint = (page: Page, element: Element) => {
 export const state = Effect.fn("Audit.rule.State")(function* () {
   const page = yield* Dom;
 
-  if (!matchMedia("(forced-colors: active)").matches) return [];
-  const attributes = [...new Set([...aria, ...(page.options.states ?? [])])];
+  const attributes = [...new Set([...aria, ...[...(page.options.states ?? [])].sort()])];
 
   const stateOf = (element: Element) =>
     attributes
@@ -130,7 +132,7 @@ export const state = Effect.fn("Audit.rule.State")(function* () {
 
   return page.elements
     .filter((element) => element.matches(selector) || ownsPalette(element))
-    .flatMap<State | Ask>((element) => {
+    .flatMap<LocatedObservation | Ask>((element) => {
       const current = stateOf(element);
       const peers = peersOf(element);
       const container = containerOf(element, peers);
@@ -156,15 +158,18 @@ export const state = Effect.fn("Audit.rule.State")(function* () {
       const other = describe(twin);
 
       return [
-        new State({
-          at,
-          pseudo: null,
-          wcag: ["1.4.1", "1.4.11"],
-          state: current,
-          twin: other,
-          reason: StateReason.cases.PaintsAlike.make({}),
-          message: `${at} (${current}) paints the same as ${other} under forced colors, so its state disappears when the system replaces colors (WCAG 1.4.1, 1.4.11). Draw the state in a system color, such as Highlight, or with a border or mark.`,
-        }),
+        observe(
+          element,
+          new State({
+            at,
+            pseudo: null,
+            wcag: ["1.4.1", "1.4.11"],
+            state: current,
+            twin: other,
+            reason: StateReason.cases.PaintsAlike.make({}),
+            message: `${at} (${current}) paints the same as ${other} under forced colors, so its state disappears when the system replaces colors (WCAG 1.4.1, 1.4.11). Draw the state in a system color, such as Highlight, or with a border or mark.`,
+          }),
+        ),
       ];
     });
 });

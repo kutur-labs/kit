@@ -10,7 +10,7 @@
 import * as Effect from "effect/Effect";
 
 import { Inline, InlineReason } from "../../finding.ts";
-import { describe, Dom } from "../dom.ts";
+import { observe, describe, Dom } from "../dom.ts";
 import { complexSelectors, namesClass, subjectOf } from "../selector.ts";
 
 const rulesOf = (): ReadonlyArray<CSSStyleRule> => {
@@ -200,8 +200,9 @@ export const inline = Effect.fn("Audit.rule.Inline")(function* () {
 
     const at = describe(element);
 
-    return [...shadowed.values()].map(
-      ({ rule, written, properties }) =>
+    return [...shadowed.values()].map(({ rule, written, properties }) =>
+      observe(
+        element,
         new Inline({
           at,
           pseudo: null,
@@ -212,6 +213,7 @@ export const inline = Effect.fn("Audit.rule.Inline")(function* () {
           reason: InlineReason.cases.Shadowed.make({}),
           message: `${at} takes ${properties.join(", ")} from a class (${rule}), and its style attribute declares ${written}, which beats every class, so the class never applies. Take the ${properties.length === 1 ? "property" : "properties"} out of the element's look and exclude ${properties.length === 1 ? "it" : "them"} from its style option, or list ${properties.length === 1 ? "it" : "them"} in inline.sometimes when the attribute declares ${written} in some states only.`,
         }),
+      ),
     );
   });
 });

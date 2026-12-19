@@ -1,15 +1,19 @@
-import type { Effect, FileSystem, Layer } from "effect";
+import type { Formatter, Path } from "effect";
 // The audit's public types: a Playwright page and Vitest's page fit the hosts' structural pages,
 // `run` requires a Host, a tag narrows a finding, and the options and variations refuse names
 // they do not know. Each refused program is under a `@ts-expect-error`, beside one that compiles.
 import type { Page } from "playwright";
-import type { BrowserPage } from "vitest/browser";
+import type { BrowserPage, commands as browserCommands } from "vitest/browser";
+
+import { Effect, type FileSystem, type Layer, pipe } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
 
 declare const page: Page;
 
 declare const vitestPage: BrowserPage;
+
+declare const commands: typeof browserCommands;
 
 // playwright 1.65's Page is what the host calls, and so is the page an effect-playwright `Page`
 // holds, which is the same class.
@@ -214,3 +218,336 @@ export const missingPixels = Audit.checkGroup({ ...controls, optical: {} });
 
 // @ts-expect-error -- A row always checks uniform height.
 export const wrongAxis = Audit.controlRow({ root: "#bar", axis: "column" });
+
+// A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
+export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
+  Audit.snapshot("account", { level: "AA" });
+
+export const unnamed = Audit.snapshot();
+
+// @ts-expect-error -- a snapshot's name comes first, and the options after it
+export const optionsFirst = Audit.snapshot({ level: "AA" });
+
+// @ts-expect-error -- a snapshot's options are a run's: `kit` is no level
+export const kitSnapshot = Audit.snapshot("account", { level: "kit" });
+
+// A comparison fails as its action does and requires what the action requires.
+declare const open: Effect.Effect<void, "stuck", FileSystem.FileSystem>;
+
+export const compared: Effect.Effect<
+  Audit.PageDiff,
+  Audit.AuditError | "stuck",
+  Audit.Host | Audit.Statements | FileSystem.FileSystem
+> = Audit.compare(open, { before: "menu closed", after: "menu open" }, { rules: ["Edge"] });
+
+// Piped, the action comes first: the comparison takes its name and the runs' options.
+export const comparedPiped: Effect.Effect<
+  Audit.PageDiff,
+  Audit.AuditError | "stuck",
+  Audit.Host | Audit.Statements | FileSystem.FileSystem
+> = open.pipe(Audit.compare("menu", { level: "AA" }));
+
+// @ts-expect-error -- the sides are named with text
+export const numbered = Audit.compare(open, { before: 1, after: 2 });
+
+// @ts-expect-error -- both sides are named, or the comparison is
+export const oneSide = Audit.compare(open, { before: "menu closed" });
+
+// @ts-expect-error -- the runs' options are given flat, not under `options`
+export const nested = Audit.compare(open, "menu", { options: { rules: ["Edge"] } });
+
+// @ts-expect-error -- the action comes first, and the name after it
+export const nameFirst = Audit.compare("menu", open);
+
+// Recording adds a report and requires nothing more.
+export const recordedRun: Effect.Effect<
+  readonly [ReadonlyArray<Audit.Finding>, Audit.Report],
+  Audit.AuditError,
+  Audit.Host | Audit.Statements
+> = Audit.recorded(Audit.run());
+
+// @ts-expect-error -- a recorded effect gives its value beside the report, not alone
+export const alone: Effect.Effect<
+  ReadonlyArray<Audit.Finding>,
+  Audit.AuditError,
+  Audit.Host | Audit.Statements
+> = Audit.recorded(Audit.run());
+
+declare const first: Audit.Snapshot;
+
+declare const second: Audit.Snapshot;
+
+export const reported: Audit.Report = Audit.report([first, second]);
+
+// @ts-expect-error -- a report is of snapshots, not of findings
+Audit.report(findings);
+
+// A diff of two snapshots is of one page, and a diff of two reports of their pages.
+export const pageDiff: Audit.PageDiff = Audit.diff(first, second);
+
+export const reportDiff: Audit.ReportDiff = Audit.diff(reported, reported);
+
+export const pipedDiff: Audit.PageDiff = pipe(first, Audit.diff(second));
+
+export const pipedReports: Audit.ReportDiff = pipe(reported, Audit.diff(reported));
+
+// @ts-expect-error -- a snapshot is compared with a snapshot, and a report with a report
+Audit.diff(first, reported);
+
+// @ts-expect-error -- two snapshots give one page's diff, not a report's
+export const notOfReports: Audit.ReportDiff = Audit.diff(first, second);
+
+// A change narrows by its tag, and a refusal's reason by its own.
+export const trends: ReadonlyArray<Audit.ChangeTrend> = pageDiff.findings.flatMap((change) =>
+  Audit.FindingDiff.guards.Changed(change) ? [change.trend] : [],
+);
+
+// @ts-expect-error -- a finding that was added has no before
+export type AddedBefore = Extract<Audit.FindingDiff, { readonly _tag: "Added" }>["before"];
+
+export const held: Effect.Effect<void, Audit.AuditFailed> = Audit.checkSnapshot(first);
+
+// @ts-expect-error -- a report is held a snapshot at a time
+export const heldReport = Audit.checkSnapshot(reported);
+
+// A policy allows a reason by its tag, an axis of the context by its name.
+export const checkedPage: Effect.Effect<void, Audit.AuditDiffFailed> = Audit.checkDiff(pageDiff);
+
+export const checkedReport: Effect.Effect<void, Audit.AuditDiffFailed> = Audit.checkDiff(
+  reportDiff,
+  {
+    allow: ["PageAdded", "Added"],
+    allowContextChanges: ["scheme"],
+    allowUncheckedStatements: true,
+  },
+);
+
+export const checkedAfter: Effect.Effect<
+  void,
+  Audit.AuditError | Audit.AuditDiffFailed | "stuck",
+  Audit.Host | Audit.Statements | FileSystem.FileSystem
+> = open.pipe(Audit.compare("menu"), Effect.flatMap(Audit.checkDiff({ allow: ["Removed"] })));
+
+export const checkedDirectly = open.pipe(Audit.compare("menu"), Effect.flatMap(Audit.checkDiff));
+
+// @ts-expect-error -- `Regressed` is no reason a diff is refused for
+export const regressed = Audit.checkDiff(pageDiff, { allow: ["Regressed"] });
+
+// @ts-expect-error -- a context is allowed to change by its axes, in `allowContextChanges`
+export const contextAllowed = Audit.checkDiff(pageDiff, { allow: ["ContextChanged"] });
+
+// @ts-expect-error -- `zoom` is no axis of the context
+export const zoomed = Audit.checkDiff(pageDiff, { allowContextChanges: ["zoom"] });
+
+// @ts-expect-error -- a snapshot is no diff
+export const checkedSnapshot = Audit.checkDiff(first);
+
+// A page held to its kept snapshot requires the snapshots, and names every way it fails.
+export const against: Effect.Effect<
+  Audit.PageDiff,
+  Audit.AuditError | Audit.AuditReportError | Audit.AuditDiffFailed,
+  Audit.Host | Audit.Statements | Audit.Snapshots
+> = Audit.checkAgainst("account", { level: "AA", policy: { allow: ["Removed"] } });
+
+// @ts-expect-error -- a program that provides no snapshots leaves them required
+// @effect-diagnostics-next-line missingEffectContext:off -- tsgo repeats the type error this test expects
+export const unkept: Effect.Effect<Audit.PageDiff, unknown, Audit.Host | Audit.Statements> =
+  Audit.checkAgainst("account");
+
+// @ts-expect-error -- the policy is under `policy`, beside the run's options
+export const policyBeside = Audit.checkAgainst("account", { allow: ["Removed"] });
+
+// @ts-expect-error -- the policy is named `policy` here as in `checkDiff`, not `diff`
+export const policyAsDiff = Audit.checkAgainst("account", { diff: { allow: ["Removed"] } });
+
+export const keptInFiles: Layer.Layer<Audit.Snapshots, never, FileSystem.FileSystem | Path.Path> =
+  Audit.layerSnapshotsFile("test/snapshots", { update: true });
+
+// The memory layer fails to build where two of its snapshots have one key.
+export const keptInMemory: Layer.Layer<Audit.Snapshots, Audit.AuditReportError> =
+  Audit.layerSnapshotsMemory([first]);
+
+// @ts-expect-error -- so a program that provides it may fail with `AuditReportError`
+export const keptForSure: Layer.Layer<Audit.Snapshots> = Audit.layerSnapshotsMemory([first]);
+
+// Vitest's own `commands` are what the Vitest layer calls, and it needs no files of its own.
+export const keptThroughVitest: Layer.Layer<Audit.Snapshots> = Audit.layerSnapshotsVitest(
+  commands,
+  "test/snapshots",
+  { update: true },
+);
+
+// @ts-expect-error -- the Vitest layer takes `commands`, not the `page` a host takes
+Audit.layerSnapshotsVitest(page, "test/snapshots");
+
+// @ts-expect-error -- the file layer keeps its snapshots in a directory it is given
+Audit.layerSnapshotsFile({ update: true });
+
+// A file is read as what it keeps and written from the same.
+export const readBack: Effect.Effect<
+  Audit.Snapshot,
+  Audit.AuditReportError,
+  FileSystem.FileSystem
+> = Audit.readSnapshot("account.json");
+
+export const written: Effect.Effect<
+  void,
+  Audit.AuditReportError,
+  FileSystem.FileSystem | Path.Path
+> = Audit.writeSnapshot("account.json", first);
+
+export const reportBack: Effect.Effect<
+  Audit.Report,
+  Audit.AuditReportError,
+  FileSystem.FileSystem
+> = Audit.readReport("report.json");
+
+// @ts-expect-error -- a report is written with writeReport
+export const reportAsSnapshot = Audit.writeSnapshot("account.json", reported);
+
+// @ts-expect-error -- a snapshot is written with writeSnapshot
+export const snapshotAsReport = Audit.writeReport("report.json", first);
+
+// @ts-expect-error -- a snapshot read from a file is no report
+export const notReport: Effect.Effect<Audit.Report, Audit.AuditReportError, FileSystem.FileSystem> =
+  Audit.readSnapshot("account.json");
+
+// The formatters print each artifact, and are formatters of effect.
+export const text: string = Audit.formatText(pageDiff);
+
+export const markdown: string = Audit.formatMarkdown(reported);
+
+export const formatters: ReadonlyArray<Formatter.Formatter<Audit.Reportable>> = [
+  Audit.formatText,
+  Audit.formatMarkdown,
+];
+
+export const printed: ReadonlyArray<string> = [first, reported, pageDiff, reportDiff].map(
+  Audit.formatText,
+);
+
+// @ts-expect-error -- a formatter prints an artifact; a finding has its own message
+Audit.formatText(findings);
+
+// @ts-expect-error -- an error is printed by its message
+Audit.formatMarkdown(failed);
+
+// The HTML document is text, of the artifacts the other formatters print, with what a run
+// captured named by the side it is of.
+declare const bundle: Audit.ArtifactBundle;
+
+export const html: string = Audit.formatHtml(first);
+
+export const htmlOfDiff: string = Audit.formatHtml(reportDiff, {
+  title: "Release",
+  artifacts: { before: bundle, after: bundle },
+  links: { before: "before", after: "after" },
+});
+
+export const htmlOptions: Audit.HtmlOptions = { artifacts: bundle, links: "shots" };
+
+export const htmlOfOneSide: Audit.HtmlOptions = { artifacts: { after: bundle } };
+
+// @ts-expect-error -- an image is linked where `links` names its directory; `embed` is `writeHtml`'s
+Audit.formatHtml(first, { artifacts: bundle, embed: false });
+
+// @ts-expect-error -- a side's bundle is under `artifacts`, as `{ before, after }`
+Audit.formatHtml(reportDiff, { beforeArtifacts: bundle });
+
+// @ts-expect-error -- the document is of an artifact; a finding has its own message
+Audit.formatHtml(findings);
+
+// @ts-expect-error -- screenshots are a bundle `readArtifacts` gives, not the directory's name
+Audit.formatHtml(first, { artifacts: "shots" });
+
+// @ts-expect-error -- `inline` is no option: an image is embedded or not
+Audit.formatHtml(first, { inline: true });
+
+// Written as a file, it reads each directory itself, and so needs files and paths.
+export const htmlFile: Effect.Effect<
+  void,
+  Audit.AuditReportError,
+  FileSystem.FileSystem | Path.Path
+> = Audit.writeHtml("report.html", pageDiff, {
+  artifacts: { before: "shots/before", after: "shots/after" },
+  embed: false,
+});
+
+export const writeOptions: Audit.WriteHtmlOptions = { title: "Nightly", artifacts: "shots" };
+
+export const htmlLinked = Audit.writeHtml("report.html", first, {
+  artifacts: "shots",
+  // @ts-expect-error -- `writeHtml` works out the links from the directories it reads
+  links: "shots",
+});
+
+// @ts-expect-error -- the file's path comes first, and the artifact after it
+export const htmlBackwards = Audit.writeHtml(first, "report.html");
+
+// @ts-expect-error -- `writeHtml` reads a directory; a bundle already read goes to `formatHtml`
+export const htmlOfBundle = Audit.writeHtml("report.html", first, { artifacts: bundle });
+
+// @ts-expect-error -- a program that provides no files leaves them required
+// @effect-diagnostics-next-line missingEffectContext:off -- tsgo repeats the type error this test expects
+export const htmlNowhere: Effect.Effect<void, Audit.AuditReportError> = Audit.writeHtml(
+  "report.html",
+  first,
+);
+
+// Screenshots are kept by a layer beside the host: in files, which needs them, or in memory,
+// which gives the bundle to the test.
+export const shotsInFiles: Layer.Layer<never, never, FileSystem.FileSystem | Path.Path> =
+  Audit.layerArtifactsFile("test/shots", { capture: "findings" });
+
+export const shotsInMemory: Layer.Layer<Audit.MemoryArtifacts> = Audit.layerArtifactsMemory({
+  capture: "page",
+});
+
+export const heldShots: Effect.Effect<
+  readonly [Audit.Snapshot, Audit.ArtifactBundle],
+  Audit.AuditError,
+  Audit.Host | Audit.Statements | Audit.MemoryArtifacts
+> = Effect.all([Audit.snapshot("account"), Audit.MemoryArtifacts]);
+
+// @ts-expect-error -- the file layer keeps its screenshots in a directory it is given
+Audit.layerArtifactsFile({ capture: "both" });
+
+// @ts-expect-error -- `all` is no capture: the page, the findings or both
+Audit.layerArtifactsMemory({ capture: "all" });
+
+// @ts-expect-error -- the memory layer keeps no directory
+Audit.layerArtifactsMemory("test/shots");
+
+export const shotsBack: Effect.Effect<
+  Audit.ArtifactBundle,
+  Audit.AuditReportError,
+  FileSystem.FileSystem | Path.Path
+> = Audit.readArtifacts("test/shots");
+
+export const pageShot: Uint8Array | null | undefined = bundle.get(first.key)?.pagePng;
+
+// The sink a layer provides is the package's own.
+// @ts-expect-error -- `Artifacts` is not exported: the layers are its constructors
+export type Sink = typeof Audit.Artifacts;
+
+// @ts-expect-error -- a bundle is read from one directory
+export const shotsOfTwo = Audit.readArtifacts(["before", "after"]);
+
+// @ts-expect-error -- what was read is a bundle of screenshots, not a report
+export const shotsAsReport: Effect.Effect<
+  Audit.Report,
+  Audit.AuditReportError,
+  FileSystem.FileSystem | Path.Path
+> = Audit.readArtifacts("test/shots");
+
+// A recording is attached to the snapshot it is of, by where it was saved.
+export const attached: Effect.Effect<void, Audit.AuditReportError> = Audit.attachMedia(first, {
+  video: "videos/account.webm",
+  trace: "traces/account.zip",
+});
+
+// @ts-expect-error -- a recording is named by its path
+export const numberedVideo = Audit.attachMedia(first, { video: 1 });
+
+// @ts-expect-error -- a recording is of a snapshot, not of a report
+export const reportTrace = Audit.attachMedia(reported, { trace: "trace.zip" });

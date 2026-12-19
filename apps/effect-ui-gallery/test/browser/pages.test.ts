@@ -354,7 +354,7 @@ describe.each(Audit.variations)("in the $name variation", (variation) => {
         const shown = yield* Effect.promise(() => overlay.open(page));
         const count = yield* Effect.promise(() => shown.count());
 
-        expect(yield* findings({ root: overlay.root })).toEqual([]);
+        expect(yield* findings({ root: overlay.root, state: overlay.name })).toEqual([]);
         expect(yield* Effect.promise(() => shown.count())).toBe(count);
         expect(count).toBeGreaterThan(0);
         expect(errors).toEqual([]);

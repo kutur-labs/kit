@@ -3,12 +3,12 @@
 // fractional coordinate by, so a ::before hit area counts. At AA, 2.5.8's spacing exception
 // passes a smaller target whose 24px circle meets no other target; the strict level makes none.
 
-import type { Page } from "../dom.ts";
+import type { LocatedObservation, Page } from "../dom.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Target, TargetReason } from "../../finding.ts";
-import { ancestry, describe, Dom, style } from "../dom.ts";
+import { observe, ancestry, describe, Dom, style } from "../dom.ts";
 import { reaches, seen } from "../paint.ts";
 import { isFocusTarget } from "./focus.ts";
 
@@ -137,27 +137,28 @@ const coveredTarget = (
     readonly points: string;
     readonly criterion: string;
   },
-): ReadonlyArray<Target> => {
+): ReadonlyArray<LocatedObservation> => {
   if (covered.includes(element)) return [];
   const by = describe(cover);
   const { width, height } = seen(page, element).getBoundingClientRect();
 
   return [
-    new Target({
-      ...fields,
-      wcag: [criterion],
-      reason: TargetReason.cases.Covered.make({ by }),
-      message: `${fields.at} ${points}: its box, ${Math.round(width)}×${Math.round(height)}px, meets the ${fields.required}px asked, and ${by} lies over it there, so a pointer aimed at it reaches ${by} (WCAG ${criterion}). Move what covers it, or lay it under the target.`,
-    }),
+    observe(
+      element,
+      new Target({
+        ...fields,
+        wcag: [criterion],
+        reason: TargetReason.cases.Covered.make({ by }),
+        message: `${fields.at} ${points}: its box, ${Math.round(width)}×${Math.round(height)}px, meets the ${fields.required}px asked, and ${by} lies over it there, so a pointer aimed at it reaches ${by} (WCAG ${criterion}). Move what covers it, or lay it under the target.`,
+      }),
+    ),
   ];
 };
 
-/**
- * Every target on the page is measured, since one outside the scope still crowds those in it,
- * with its own circle when it is undersized; only those in scope are reported. A target that
- * takes the pointer at none of its points, as one under a modal dialog's backdrop or in an inert
- * subtree, crowds nothing.
- */
+// Every target on the page is measured, since one outside the scope still crowds those in it,
+// with its own circle when it is undersized; only those in scope are reported. A target that
+// takes the pointer at none of its points, as one under a modal dialog's backdrop or in an inert
+// subtree, crowds nothing.
 export const target = Effect.fn("Audit.rule.Target")(function* (covered: ReadonlyArray<Element>) {
   const page = yield* Dom;
   const isCoarse = page.isStrict && matchMedia("(pointer: coarse)").matches;
@@ -200,7 +201,7 @@ export const target = Effect.fn("Audit.rule.Target")(function* (covered: Readonl
   const blocked = (element: Element) =>
     element.closest("[inert]") !== null || modals.some((modal) => !modal.contains(element));
 
-  const found: Array<Target> = [];
+  const found: Array<LocatedObservation> = [];
 
   // Read after the last scroll, so the boxes compare.
   for (const [element, count] of reached) {
@@ -219,12 +220,15 @@ export const target = Effect.fn("Audit.rule.Target")(function* (covered: Readonl
 
     if (page.isStrict) {
       found.push(
-        new Target({
-          ...fields,
-          wcag: [criterion],
-          reason: TargetReason.cases.Undersized.make({}),
-          message: `${at} ${points}. The strict level asks for ${size}px targets under a ${pointer === "coarse" ? "coarse pointer, which a finger needs" : "fine pointer"}, so people with tremors can hit them (WCAG ${criterion}). Make it ${size}px square, or give it a ${size}px ::before hit area.`,
-        }),
+        observe(
+          element,
+          new Target({
+            ...fields,
+            wcag: [criterion],
+            reason: TargetReason.cases.Undersized.make({}),
+            message: `${at} ${points}. The strict level asks for ${size}px targets under a ${pointer === "coarse" ? "coarse pointer, which a finger needs" : "fine pointer"}, so people with tremors can hit them (WCAG ${criterion}). Make it ${size}px square, or give it a ${size}px ::before hit area.`,
+          }),
+        ),
       );
 
       continue;
@@ -236,12 +240,15 @@ export const target = Effect.fn("Audit.rule.Target")(function* (covered: Readonl
       const other = describe(crowder);
 
       found.push(
-        new Target({
-          ...fields,
-          wcag: ["2.5.8"],
-          reason: TargetReason.cases.Crowded.make({ crowder: other }),
-          message: `${at} ${points}, and a 24px circle on its centre meets ${other}. WCAG 2.2 AA asks for 24px targets, or smaller ones spaced so that such a circle meets no other target, so people with tremors hit the one they mean (2.5.8). Make it 24px square, give it a 24px ::before hit area, or move it apart.`,
-        }),
+        observe(
+          element,
+          new Target({
+            ...fields,
+            wcag: ["2.5.8"],
+            reason: TargetReason.cases.Crowded.make({ crowder: other }),
+            message: `${at} ${points}, and a 24px circle on its centre meets ${other}. WCAG 2.2 AA asks for 24px targets, or smaller ones spaced so that such a circle meets no other target, so people with tremors hit the one they mean (2.5.8). Make it 24px square, give it a 24px ::before hit area, or move it apart.`,
+          }),
+        ),
       );
     }
   }

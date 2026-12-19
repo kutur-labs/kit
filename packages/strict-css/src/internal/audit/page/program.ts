@@ -3,10 +3,10 @@
 // at rest run in one task; Focus's second pass then lets the app hear focus and render; last,
 // what the rules left for pixels is read in screenshots.
 
-import type { Finding, RuleName } from "../finding.ts";
+import type { RuleName } from "../finding.ts";
 import type { Manifest } from "../manifest.ts";
-import type { Request } from "../protocol.ts";
-import type { Page } from "./dom.ts";
+import type { Measurement, Request } from "../protocol.ts";
+import type { LocatedObservation, Page } from "./dom.ts";
 import type { Drawings } from "./drawings.ts";
 import type { Recorder } from "./recorder.ts";
 
@@ -14,8 +14,8 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { StatementsRead } from "../protocol.ts";
-import { ancestry, describe, Dom, measure, rendered, scope } from "./dom.ts";
+import { coverageOf, statementCoverageOf, StatementsRead } from "../protocol.ts";
+import { ancestry, audited, boxOf, describe, Dom, measure, rendered, scope } from "./dom.ts";
 import { drawingsOf } from "./drawings.ts";
 import * as Pixels from "./pixels.ts";
 import { clipped } from "./rules/clipped.ts";
@@ -32,7 +32,7 @@ import { target } from "./rules/target.ts";
 import { settle } from "./settle.ts";
 import * as Still from "./still.ts";
 
-type Found = Finding | Pixels.Ask;
+type Found = LocatedObservation | Pixels.Ask;
 
 const none: ReadonlyArray<Found> = [];
 
@@ -101,14 +101,14 @@ const waivedBy =
     );
   };
 
-type Program = (
+export const program: (
   request: Request,
   recorder: Recorder | undefined,
-) => Effect.Effect<readonly Finding[], AuditError, Pixels.Pixels>;
-
-export const program: Program = Effect.fn("Audit.page")(function* (
-  { options, statements, own }: Request,
+  where?: string,
+) => Effect.Effect<Measurement, AuditError, Pixels.Pixels> = Effect.fn("Audit.page")(function* (
+  { options, statements, own, captureBoxes = true }: Request,
   recorder: Recorder | undefined,
+  where?: string,
 ) {
   const scoped = yield* scope(options, own);
 
@@ -129,10 +129,13 @@ export const program: Program = Effect.fn("Audit.page")(function* (
   log.splice(0, log.length, ...log.filter((entry) => !moved.includes(entry)));
 
   const page = yield* measure(scoped);
-  const isRun = (rule: RuleName) => options.rules === undefined || options.rules.includes(rule);
-  const checksMotion = page.isStrict && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const context = audited(where);
+  const coverage = coverageOf(options, context, statementCoverageOf(statements));
 
-  yield* checksMotion && isRun("Motion") ? unrecorded(page, recorder) : Effect.void;
+  const isRun = (rule: RuleName) =>
+    coverage.some((entry) => entry.rule === rule && Predicate.isTagged(entry, "Checked"));
+
+  yield* isRun("Motion") ? unrecorded(page, recorder) : Effect.void;
 
   const run = <A extends ReadonlyArray<Found>, R>(
     rule: RuleName,
@@ -142,7 +145,7 @@ export const program: Program = Effect.fn("Audit.page")(function* (
 
   return yield* Effect.gen(function* () {
     const restoreFocus = Still.focusRestorer();
-    const moving = checksMotion ? yield* run("Motion", motion(moved)) : none;
+    const moving = yield* run("Motion", motion(moved));
     const flashing = yield* run("Flashes", flashes());
 
     // Shown elements in scope, disabled ones too: a statement may hold of a disabled control.
@@ -199,12 +202,26 @@ export const program: Program = Effect.fn("Audit.page")(function* (
     // Unmeasured finding asks for a check by eye beside it.
     const isCovered = (ask: Pixels.Ask) => focus.covered.includes(ask.element);
 
-    return found.flatMap((each) =>
+    const located = found.flatMap((each) =>
       Pixels.isAsk(each)
         ? (read[asks.indexOf(each)] ?? []).filter(
-            (finding) => !(isCovered(each) && Predicate.isTagged(finding, "Unmeasured")),
+            ({ finding }) => !(isCovered(each) && Predicate.isTagged(finding, "Unmeasured")),
           )
         : [each],
     );
+
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      boxes: located.map(({ element, finding }) => {
+        if (!captureBoxes) return null;
+
+        if (Predicate.isTagged(finding, "Flashes")) return finding.reason.field;
+
+        return element === null ? null : boxOf(element);
+      }),
+      observations: located.map(({ subject, finding }) => ({ subject, finding })),
+      coverage,
+      page: context,
+    };
   }).pipe(Effect.provideService(Dom, page));
 });

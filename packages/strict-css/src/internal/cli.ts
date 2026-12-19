@@ -5,6 +5,10 @@
 //                                    dist/strict.css and dist/strict-css.json
 //   strict-css extract src --out f   the stylesheet of some style modules, as a file
 //   strict-css check src             run style modules and report what a build would refuse
+//   strict-css audit report f        print a snapshot or a report the audit kept as a file, as
+//                                    text, Markdown, JSON or an HTML document
+//   strict-css audit diff a b        print what changed between two, and fail where a policy
+//                                    refuses the change
 
 import type { Store } from "./store.ts";
 
@@ -14,9 +18,34 @@ import * as Flag from "effect/cli/Flag";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
+import { readArtifacts } from "./audit/artifacts.ts";
+import {
+  ContextAxis,
+  type DiffFailureReason,
+  type DiffPolicy,
+  diffReports,
+  diffSnapshots,
+  evaluatePageDiff,
+  evaluateReportDiff,
+  type PageDiff,
+  type ReportDiff,
+} from "./audit/diff.ts";
+import {
+  formatMarkdown,
+  formatRefusals,
+  formatText,
+  type Reportable,
+  ReportableJson,
+} from "./audit/format.ts";
+import { formatHtml, type HtmlOptions } from "./audit/html.ts";
+import { AuditReportError, AuditReportErrorReason, Report, Snapshot } from "./audit/snapshot.ts";
+import { readReportable } from "./audit/snapshots.ts";
 import { holdTo } from "./baseline.ts";
 import {
   assemble,
@@ -388,8 +417,202 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
   }),
 ).pipe(Command.withDescription("Run style modules and report what a build would refuse"));
 
+type Captured = Pick<HtmlOptions, "artifacts">;
+
+const encodeJson = Schema.encodeSync(ReportableJson);
+
+// Each takes the screenshots, and the HTML alone shows them: the others are given the artifact
+// and nothing more, so what `encodeSync` takes second is never a set of screenshots.
+const printers: Readonly<
+  Record<"text" | "markdown" | "json" | "html", (value: Reportable, captured: Captured) => string>
+> = {
+  text: (value) => formatText(value),
+  markdown: (value) => formatMarkdown(value),
+  json: (value) => encodeJson(value),
+  html: formatHtml,
+};
+
+const format = Flag.Literals("format", Struct.keys(printers)).pipe(
+  Flag.withDescription("How to print it: text (the default), markdown, json or html"),
+  Flag.withDefault<keyof typeof printers>("text"),
+);
+
+const screenshots = (name: string, of: string) =>
+  Flag.String(name).pipe(
+    Flag.withDescription(
+      `The directory of the screenshots a run kept of ${of}, which --format html shows`,
+    ),
+    Flag.optional,
+  );
+
+// The screenshots of the directory a flag names. Only the HTML shows them, so another format
+// given one is refused: printed without them, it would look as if the run kept none.
+const capturedFrom = (as: keyof typeof printers, flag: string, directory: Option.Option<string>) =>
+  Option.match(directory, {
+    onNone: () => Effect.undefined,
+    onSome: (named) =>
+      as === "html"
+        ? readArtifacts(named)
+        : Effect.fail(
+            new AuditReportError({
+              reason: AuditReportErrorReason.cases.InvalidInvariant.make({
+                issue: `--${flag} is read by --format html alone, and --format is ${as}.`,
+              }),
+            }),
+          ),
+  });
+
+// An artifact that is not there or is no artifact is said in a sentence, as a path is.
+const artifactReported = <A, R>(
+  run: Effect.Effect<A, AuditReportError, R>,
+): Effect.Effect<A | void, never, R> =>
+  Effect.catch(run, (error) =>
+    Effect.andThen(Console.error(`strict-css: ${error.message}`), failed),
+  );
+
+const artifact = (name: string) =>
+  Argument.String(name).pipe(
+    Argument.withDescription("A snapshot or a report the audit wrote, as JSON"),
+  );
+
+const auditReport = Command.make(
+  "report",
+  { file: artifact("file"), format, artifacts: screenshots("artifacts", "the file's snapshots") },
+  (given) =>
+    artifactReported(
+      Effect.gen(function* () {
+        const read = yield* readReportable(given.file);
+
+        const artifacts = yield* capturedFrom(given.format, "artifacts", given.artifacts);
+
+        yield* Console.log(printers[given.format](read, { artifacts }));
+      }),
+    ),
+).pipe(Command.withDescription("Print a snapshot or a report of the audit"));
+
+// Every reason a policy lets through by its tag, but `Removed`, which a diff of two files never
+// raises: it is refused of a snapshot a test keeps alone.
+const allowable = {
+  Added: true,
+  Worsened: true,
+  Differs: true,
+  Ambiguous: true,
+  Unmeasured: true,
+  Unidentified: true,
+  HostChanged: true,
+  OptionChanged: true,
+  CoverageChanged: true,
+  StatementsChanged: true,
+  PageAdded: true,
+  PageRemoved: true,
+} satisfies Readonly<Record<Exclude<NonNullable<DiffPolicy["allow"]>[number], "Removed">, true>>;
+
+// Two snapshots or two reports compared, with what the policy refuses; nothing of one of each.
+const compared = (
+  before: Snapshot | Report,
+  after: Snapshot | Report,
+  policy: DiffPolicy,
+): readonly [PageDiff | ReportDiff, ReadonlyArray<DiffFailureReason>] | undefined => {
+  if (before instanceof Snapshot && after instanceof Snapshot) {
+    const diff = diffSnapshots(before, after);
+
+    return [diff, evaluatePageDiff(diff, policy)];
+  }
+
+  if (before instanceof Report && after instanceof Report) {
+    const diff = diffReports(before, after);
+
+    return [diff, evaluateReportDiff(diff, policy)];
+  }
+
+  return undefined;
+};
+
+const kindOf = (read: Snapshot | Report): string =>
+  read instanceof Snapshot ? "a snapshot" : "a report";
+
+// The diff on the output, as asked, and what refuses it on the error output.
+const shown = (
+  [diff, reasons]: NonNullable<ReturnType<typeof compared>>,
+  as: keyof typeof printers,
+  captured: Captured,
+): Effect.Effect<void> =>
+  Effect.andThen(
+    Console.log(printers[as](diff, captured)),
+    reasons.length === 0
+      ? Effect.void
+      : Effect.andThen(Console.error(formatRefusals(diff, reasons)), failed),
+  );
+
+const auditDiff = Command.make(
+  "diff",
+  {
+    before: artifact("before"),
+    after: artifact("after"),
+    format,
+    beforeArtifacts: screenshots("before-artifacts", "the first file's snapshots"),
+    afterArtifacts: screenshots("after-artifacts", "the second file's snapshots"),
+    allow: Flag.Literals("allow", Struct.keys(allowable)).pipe(
+      Flag.withDescription("A reason to let through, by its tag, such as Added; may repeat"),
+      Flag.atLeast(0),
+    ),
+    allowContext: Flag.Literals("allow-context", ContextAxis.literals).pipe(
+      Flag.withDescription(
+        "An axis of the context that may differ, such as scheme or width; may repeat",
+      ),
+      Flag.atLeast(0),
+    ),
+    allowUncheckedStatements: Flag.Boolean("allow-unchecked-statements").pipe(
+      Flag.withDescription(
+        "Let two sides stand that both left the build's statements unread for one reason",
+      ),
+      Flag.withDefault(false),
+    ),
+  },
+  (given) =>
+    artifactReported(
+      Effect.gen(function* () {
+        const before = yield* readReportable(given.before);
+        const after = yield* readReportable(given.after);
+
+        const captured = {
+          artifacts: {
+            before: yield* capturedFrom(given.format, "before-artifacts", given.beforeArtifacts),
+            after: yield* capturedFrom(given.format, "after-artifacts", given.afterArtifacts),
+          },
+        };
+
+        const found = compared(before, after, {
+          allow: given.allow,
+          allowContextChanges: given.allowContext,
+          allowUncheckedStatements: given.allowUncheckedStatements,
+        });
+
+        return yield* found === undefined
+          ? Effect.andThen(
+              Console.error(
+                `strict-css: ${given.before} is ${kindOf(before)} and ${given.after} is ${kindOf(after)}. A diff is of two snapshots or of two reports.`,
+              ),
+              failed,
+            )
+          : shown(found, given.format, captured);
+      }),
+    ),
+).pipe(
+  Command.withDescription(
+    "Print what changed between two snapshots or two reports, and fail where the change is refused",
+  ),
+);
+
+const audit = Command.make("audit").pipe(
+  Command.withDescription("Print the snapshots, reports and diffs the audit keeps as files"),
+  Command.withSubcommands([auditReport, auditDiff]),
+);
+
 /** The `strict-css` command. */
 export const command = Command.make("strict-css").pipe(
-  Command.withDescription("Compile @kutur-kit/strict-css style modules with no bundler"),
-  Command.withSubcommands([build, extract, check]),
+  Command.withDescription(
+    "Compile @kutur-kit/strict-css style modules with no bundler, and read what its audit kept",
+  ),
+  Command.withSubcommands([build, extract, check, audit]),
 );

@@ -9,12 +9,16 @@
 // document is no listener and stays, and adds them again when the document element is replaced,
 // before the new content's first transition starts.
 
+import type { Subject } from "../protocol.ts";
 import type * as Scope from "effect/Scope";
 
 import * as Effect from "effect/Effect";
 
+import { subjectOf } from "./dom.ts";
+
 /** One property a transition or animation changed, with its values when it started. */
 export interface Moved {
+  readonly subject: Subject;
   /** The event's composed path, so a run can scope an element that has since left the page. */
   readonly path: ReadonlyArray<EventTarget>;
   readonly pseudo: string;
@@ -105,8 +109,10 @@ const start = () => {
 
     if (duration <= frame) return;
 
+    const subject = subjectOf(target);
     log.push(
       ...changes(effect, event instanceof TransitionEvent).map((change) => ({
+        subject,
         path,
         pseudo,
         duration,

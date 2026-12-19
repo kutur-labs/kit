@@ -14,7 +14,6 @@ import { AuditError, AuditErrorReason } from "../error.ts";
 import { prefix } from "../geometry.ts";
 import { layoutRequest } from "../layout.ts";
 import { RequestJson, Response, ResponseJson } from "../protocol.ts";
-import { audited } from "./dom.ts";
 import { geometryTools } from "./geometry.ts";
 import { layout } from "./layout.ts";
 import * as Pixels from "./pixels.ts";
@@ -51,11 +50,11 @@ export const install = (): Registry => {
           }),
       ),
       Effect.flatMap((decoded) =>
-        program(decoded, state.held?.recorder).pipe(Effect.provideService(Pixels.Pixels, pixels)),
+        program(decoded, state.held?.recorder, where).pipe(
+          Effect.provideService(Pixels.Pixels, pixels),
+        ),
       ),
-      Effect.map((findings) =>
-        encode(Response.cases.Measured.make({ findings, page: audited(where) })),
-      ),
+      Effect.map((measured) => encode(Response.cases.Measured.make(measured))),
       Effect.catchTag("AuditError", (error) =>
         Effect.succeed(encode(Response.cases.Refused.make({ reason: error.reason }))),
       ),

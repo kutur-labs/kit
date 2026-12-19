@@ -73,7 +73,7 @@ it.effect(
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
       // The first variation, light, names itself.
       expect(failed.message).toBe(
-        `${origin}/faint.html (light, fine pointer, 1280px wide):\n` +
+        `${origin}/faint.html (light, fine pointer, 1280×720px):\n` +
           'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
       );
     }),

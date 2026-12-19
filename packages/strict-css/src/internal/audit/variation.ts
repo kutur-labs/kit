@@ -1,6 +1,8 @@
 // The browser contexts every audit runs in: one value per axis, as data a Vitest browser
 // instance and a Playwright project both take.
 
+import type { AuditedPage } from "./protocol.ts";
+
 /** What a browser context is made with, as Playwright's `newContext` and `use` take it. */
 export interface Context {
   readonly colorScheme: "light" | "dark";
@@ -64,3 +66,14 @@ export const variations = [
   variation("narrow"),
   variation("touch"),
 ] as const;
+
+export const variationOf = (page: AuditedPage): Name | undefined =>
+  variations.find(
+    ({ context }) =>
+      context.colorScheme === page.scheme &&
+      (context.reducedMotion === "reduce") === page.reducedMotion &&
+      (context.forcedColors === "active") === page.forcedColors &&
+      (context.hasTouch ? "coarse" : "fine") === page.pointer &&
+      context.viewport.width === page.width &&
+      context.viewport.height === page.height,
+  )?.name;

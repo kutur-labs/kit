@@ -56,19 +56,22 @@ const respond = async (
 /**
  * Serves a production build, as a host would: files from the build's `client` directory, such as
  * dist/client/, under /assets/, and every other path through the server entry. Resolves with the
- * base URL once it listens on a free port.
+ * base URL once it listens, on a free port unless one is given, and rejects where it cannot, as
+ * on a port that is taken.
  */
-export const serve = (handler: FetchHandler, client: URL) =>
-  new Promise<Readonly<{ url: string; close: () => Promise<void> }>>((resolve) => {
+export const serve = (handler: FetchHandler, client: URL, port = 0) =>
+  new Promise<Readonly<{ url: string; close: () => Promise<void> }>>((resolve, reject) => {
     const server = createServer((request, response) => {
       void respond(handler, client, request, response);
     });
 
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = Schema.decodeUnknownSync(Listening)(server.address());
+    server.once("error", reject);
+
+    server.listen(port, "127.0.0.1", () => {
+      const listening = Schema.decodeUnknownSync(Listening)(server.address());
 
       resolve({
-        url: `http://127.0.0.1:${port}`,
+        url: `http://127.0.0.1:${listening.port}`,
         close: () => new Promise((done) => server.close(() => done())),
       });
     });

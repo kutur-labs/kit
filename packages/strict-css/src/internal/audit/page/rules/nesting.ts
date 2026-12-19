@@ -7,14 +7,25 @@
 // a fill no surface paints. Text on a background image or gradient is read in pixels: its ink
 // over what lies behind its glyphs, or, where a filter or a blend changes its ink, its glyphs.
 
-import type { Page } from "../dom.ts";
+import type { LocatedObservation, Page } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
 import type { Ask, Image } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
-import { Nesting, NestingReason, type Unmeasured } from "../../finding.ts";
-import { ancestry, backdropName, describe, Dom, faded, hex, shown, style, toward } from "../dom.ts";
+import { Nesting, NestingReason } from "../../finding.ts";
+import {
+  observe,
+  ancestry,
+  backdropName,
+  describe,
+  Dom,
+  faded,
+  hex,
+  shown,
+  style,
+  toward,
+} from "../dom.ts";
 import { alphaOf, behind } from "../paint.ts";
 import { ask, glyphsOf, type InkRead, isReachable } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
@@ -253,20 +264,23 @@ const sampledText = (
               : "at its least";
 
         return [
-          new Nesting({
-            at,
-            pseudo: null,
-            wcag: ["1.4.3"],
-            drawings: names,
-            reason: NestingReason.cases.Sampled.make({
-              contrast: read.contrast,
-              required,
-              ink: hex(read.ink),
-              backdrop: hex(read.backdrop),
-              over: by,
+          observe(
+            element,
+            new Nesting({
+              at,
+              pseudo: null,
+              wcag: ["1.4.3"],
+              drawings: names,
+              reason: NestingReason.cases.Sampled.make({
+                contrast: read.contrast,
+                required,
+                ink: hex(read.ink),
+                backdrop: hex(read.backdrop),
+                over: by,
+              }),
+              message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(read.contrast)} ${how}, read in pixels (${hex(read.ink)} on ${hex(read.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or ${toward(read.ink)} what lies behind it.`,
             }),
-            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(read.contrast)} ${how}, read in pixels (${hex(read.ink)} on ${hex(read.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or ${toward(read.ink)} what lies behind it.`,
-          }),
+          ),
         ];
       },
     ),
@@ -297,14 +311,17 @@ const findingOf = (
       ? `a fill of ${under.fill ?? "a color"} no surface paints`
       : `the surface ${surface}`;
 
-  return new Nesting({
-    at,
-    pseudo: null,
-    wcag: ["1.4.3"],
-    drawings: names,
-    reason: NestingReason.cases.Unread.make({ surface, fill: under.fill, readOver }),
-    message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on ${where}, and the build read its text over ${readOver.join(", ")} alone, so its contrast there was not checked (WCAG 1.4.3). Name what it lies on in on, or draw it inside a surface it is read over.`,
-  });
+  return observe(
+    element,
+    new Nesting({
+      at,
+      pseudo: null,
+      wcag: ["1.4.3"],
+      drawings: names,
+      reason: NestingReason.cases.Unread.make({ surface, fill: under.fill, readOver }),
+      message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on ${where}, and the build read its text over ${readOver.join(", ")} alone, so its contrast there was not checked (WCAG 1.4.3). Name what it lies on in on, or draw it inside a surface it is read over.`,
+    }),
+  );
 };
 
 export const nesting = Effect.fn("Audit.rule.Nesting")(function* (
@@ -327,7 +344,7 @@ export const nesting = Effect.fn("Audit.rule.Nesting")(function* (
     }
 
     return underOf(page, drawings, element).flatMap(
-      (under): ReadonlyArray<Nesting | Unmeasured | Ask> =>
+      (under): ReadonlyArray<LocatedObservation | Ask> =>
         under instanceof Element
           ? [sampledText(page, element, candidates, under)]
           : candidates.some((candidate) => isRead(candidate, under))

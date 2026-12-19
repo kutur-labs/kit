@@ -9,23 +9,18 @@
 // through its `page.screenshot` of a box laid over that rectangle. The page decodes it with
 // `createImageBitmap` and reads it through a canvas.
 
-import type { Finding } from "../finding.ts";
-import type { Rgba } from "./dom.ts";
+import type { Box as Rect } from "../protocol.ts";
+import type { LocatedObservation, Rgba } from "./dom.ts";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { nextFrame, over, ratio, selectorOf } from "./dom.ts";
+import { nextFrame, over, ratio, selectorOf, subjectOf } from "./dom.ts";
 import * as Still from "./still.ts";
 
 /** A rectangle of the viewport, in CSS px. */
-export interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
+export type { Rect };
 
 /** What a host gives the page: a PNG of a rectangle of the viewport, in base64. */
 export type Capture = (rect: Rect) => Promise<string>;
@@ -181,31 +176,37 @@ export interface Shot {
 /** A screenshot of the page as a shot sets it, which `answer` gives a question. */
 export type Shoot = (shot: Shot) => Effect.Effect<Image, AuditError>;
 
-/**
- * A question a rule of the still phase leaves for pixels: the element scrolled into view, and
- * what it finds in the screenshots it takes, judged with the page put back as it was.
- */
+// A question a rule of the still phase leaves for pixels: the element scrolled into view, and
+// what it finds in the screenshots it takes, judged with the page put back as it was.
 export class Ask {
   readonly element: Element;
-  readonly answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<Finding>, AuditError>;
+  readonly answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<LocatedObservation>, AuditError>;
 
   constructor(
     element: Element,
-    answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<Finding>, AuditError>,
+    answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<LocatedObservation>, AuditError>,
   ) {
     this.element = element;
     this.answer = answer;
   }
 }
 
-/**
- * A question: `answer` takes its screenshots with `shoot`, in turn, as `Effect.all` of a list
- * keeps them typed one an image, and judges them.
- */
+// A question: `answer` takes its screenshots with `shoot`, in turn, as `Effect.all` of a list
+// keeps them typed one an image, and judges them.
 export const ask = (
   element: Element,
-  answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<Finding>, AuditError>,
-): Ask => new Ask(element, answer);
+  answer: (shoot: Shoot) => Effect.Effect<ReadonlyArray<LocatedObservation>, AuditError>,
+  owner: Element = element,
+): Ask => {
+  // Focus can scroll a different box into view. Capture its owner before the app hears focus.
+  const subject = subjectOf(owner);
+
+  return new Ask(element, (shoot) =>
+    Effect.map(answer(shoot), (observations) =>
+      observations.map(({ finding }) => ({ element: owner, subject, finding })),
+    ),
+  );
+};
 
 export const isAsk = (found: unknown): found is Ask => found instanceof Ask;
 
@@ -358,7 +359,7 @@ export const answer = Effect.fn("Audit.pixels")(function* (asks: ReadonlyArray<A
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const { hear } = yield* Still.hold;
-      const found: Array<ReadonlyArray<Finding>> = [];
+      const found: Array<ReadonlyArray<LocatedObservation>> = [];
 
       // Centred, so what an element draws past its box, an outline, a shadow or a halo, lies
       // in the viewport with it: scrolled in to the nearest edge, a field far down the page
@@ -488,11 +489,9 @@ const eachCorner = (radii: Corners, by: (corner: Radii) => Radii): Corners => ({
   bottomLeft: by(radii.bottomLeft),
 });
 
-/**
- * The radii of an element's corners as the engine draws them: each corner's two axes, a
- * percentage of the width on the horizontal axis and of the height on the vertical, all scaled
- * down together where two on one side would overlap (CSS Backgrounds 3, 5.5).
- */
+// The radii of an element's corners as the engine draws them: each corner's two axes, a
+// percentage of the width on the horizontal axis and of the height on the vertical, all scaled
+// down together where two on one side would overlap (CSS Backgrounds 3, 5.5).
 export const cornersOf = (element: Element, width: number, height: number): Corners => {
   const computed = getComputedStyle(element);
 
@@ -525,10 +524,8 @@ export const cornersOf = (element: Element, width: number, height: number): Corn
   return eachCorner(raw, ([x, y]) => [x * scale, y * scale]);
 };
 
-/**
- * Whether a point lies inside a box with rounded corners: inside its rectangle, and inside the
- * ellipse of a corner where the corner cuts the rectangle.
- */
+// Whether a point lies inside a box with rounded corners: inside its rectangle, and inside the
+// ellipse of a corner where the corner cuts the rectangle.
 export const isInsideRounded = (box: Box, radii: Corners, x: number, y: number): boolean => {
   if (x <= box.left || x >= box.right || y <= box.top || y >= box.bottom) return false;
 
@@ -551,25 +548,21 @@ export const isInsideRounded = (box: Box, radii: Corners, x: number, y: number):
   );
 };
 
-/**
- * A box's corners grown by `by` CSS px, as an outline or a shadow's spread draws them outside
- * it: a rounded corner grows by `by`, a square one stays square. Negative shrinks them.
- */
+// A box's corners grown by `by` CSS px, as an outline or a shadow's spread draws them outside
+// it: a rounded corner grows by `by`, a square one stays square. Negative shrinks them.
 export const grownCorners = (radii: Corners, by: number): Corners =>
   eachCorner(radii, ([x, y]) => [x > 0 ? Math.max(0, x + by) : 0, y > 0 ? Math.max(0, y + by) : 0]);
 
 /** A point of the viewport in CSS px, as `[x, y]`. */
 export type Point = readonly [number, number];
 
-/**
- * Points along a rounded box's outline, one ring a depth: `depth` CSS px inside its border box
- * (outside where negative), at the centres of the CSS px there, its corners' elliptic arcs
- * included. Every ring has as many points as the one at depth 0 has, a CSS px of length apart,
- * and the point at an index of each lies on one normal to the outline, so a point's rings read
- * the same place of the edge from outside to inside. A square corner stays square outside the
- * box, as an outline or a shadow's spread draws it; a rounded one grows by the depth. A ring
- * the box is too small for has no points (`undefined` at each index).
- */
+// Points along a rounded box's outline, one ring a depth: `depth` CSS px inside its border box
+// (outside where negative), at the centres of the CSS px there, its corners' elliptic arcs
+// included. Every ring has as many points as the one at depth 0 has, a CSS px of length apart,
+// and the point at an index of each lies on one normal to the outline, so a point's rings read
+// the same place of the edge from outside to inside. A square corner stays square outside the
+// box, as an outline or a shadow's spread draws it; a rounded one grows by the depth. A ring
+// the box is too small for has no points (`undefined` at each index).
 export const outline = (
   box: Box,
   corners: Corners,
@@ -679,11 +672,9 @@ const roundedArea = (box: Box, radii: Corners, clip: Box): number => {
   return area;
 };
 
-/**
- * The area of a perimeter of a box `thickness` CSS px thick, inside it and following its four
- * corners, of the part that lies in `clip`: WCAG 2.4.13's measure of the least area a focus
- * indicator covers, where the screenshot shows it.
- */
+// The area of a perimeter of a box `thickness` CSS px thick, inside it and following its four
+// corners, of the part that lies in `clip`: WCAG 2.4.13's measure of the least area a focus
+// indicator covers, where the screenshot shows it.
 export const perimeterArea = (box: Box, radii: Corners, thickness: number, clip: Box): number => {
   const inner = grown(box, -thickness);
 
@@ -700,11 +691,9 @@ export const perimeterArea = (box: Box, radii: Corners, thickness: number, clip:
   );
 };
 
-/**
- * Whether people may see the element where it lies once scrolled into view: at one of 9 points
- * across the part of its box in the viewport, the page hits it, what holds it in its place, or
- * its label. Where none does, another box covers it or a box clipping its overflow hides it.
- */
+// Whether people may see the element where it lies once scrolled into view: at one of 9 points
+// across the part of its box in the viewport, the page hits it, what holds it in its place, or
+// its label. Where none does, another box covers it or a box clipping its overflow hides it.
 export const isReachable = (
   element: Element,
   reaches: (hit: Element | null) => boolean,
@@ -733,11 +722,9 @@ export interface Read {
   readonly second: Rgba;
 }
 
-/**
- * The contrast of two screenshots at a point both show: of the image's pixels in that CSS px,
- * the pair that stands furthest apart, so an image taken at a device scale reads the pixel a
- * line off the pixel grid covers whole, not one it smooths.
- */
+// The contrast of two screenshots at a point both show: of the image's pixels in that CSS px,
+// the pair that stands furthest apart, so an image taken at a device scale reads the pixel a
+// line off the pixel grid covers whole, not one it smooths.
 export const readAt = (first: Image, second: Image, [x, y]: Point): Read | undefined => {
   const ones = first.each(x, y);
   const twos = second.each(x, y);

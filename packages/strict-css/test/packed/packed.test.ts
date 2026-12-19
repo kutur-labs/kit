@@ -381,7 +381,7 @@ describe("the audit, from the packed package", () => {
 
     expect(ran.code, ran.output).toBe(0);
     expect(ran.output).toBe(
-      'passed\nAuditFailed ORIGIN/faint.html (light, fine pointer, 1280px wide):\nbutton#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
+      'passed\nAuditFailed ORIGIN/faint.html (light, fine pointer, 1280×720px):\nbutton#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
     );
   });
 

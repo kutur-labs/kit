@@ -8,7 +8,7 @@ import {
   type GeometryOptions,
   type StabilityOptions,
 } from "../geometry.ts";
-import { located, selectorOf } from "./dom.ts";
+import { located, selectorOf, sharesId } from "./dom.ts";
 import { helper } from "./text-contract.ts";
 
 export const inputAction = "input:is([type=button],[type=submit],[type=reset])";
@@ -44,6 +44,7 @@ const visible = (node: Element) =>
   !helper(node);
 
 const unique = (node: Element) => {
+  if (sharesId(node)) throw new Error("Ambiguous control selector #" + CSS.escape(node.id));
   const selector = selectorOf(node);
 
   if (document.querySelectorAll(selector).length !== 1)
