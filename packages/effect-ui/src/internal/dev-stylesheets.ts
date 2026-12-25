@@ -6,9 +6,12 @@ import type {
   TransformResult,
 } from "vite";
 
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { isCSSRequest, normalizePath, parseSync } from "vite";
 
@@ -22,52 +25,99 @@ import { isCSSRequest, normalizePath, parseSync } from "vite";
  * another dev server passes to `server.transformIndexHtml`. The `pre`
  * hook runs before Vite adds `base` to the document's URLs, so the scripts it reads and the
  * links it writes have none. Vite's client adopts a link whose `data-vite-dev-id`
- * names the module instead of adding its rules again, and a script beside this module takes the
- * rules of each compiled style module out of the last link once the module adds them. The walk stops
+ * names the module instead of adding its rules again, and a script beside this module keeps the last
+ * link to the style modules that have not run in the page, as the server has them now. The walk stops
  * at a module that does not transform, such as a script in `public/` or one with an error, which the
  * browser then loads and reports as it would without the links. Stylesheets behind a virtual module
  * are not linked.
  */
-export const devStylesheets: Plugin = {
-  name: "@kutur-kit/ui:dev-stylesheets",
-  apply: "serve",
-  resolveId: (source) => (source === pageScript ? pageScriptFile : undefined),
-  // Read here, since `server.fs.allow` need not hold this package's directory.
-  load: (id) => (id === pageScriptFile ? readFile(pageScriptFile, "utf8") : undefined),
-  // With the style modules, not in the document: a page whose server writes its own document and
-  // links the stylesheet in it has the script too.
-  transform(code, id) {
-    return id === adoptingModule && this.environment.config.consumer === "client"
-      ? { code: `${code}import ${JSON.stringify(pageScript)};\n`, map: null }
-      : undefined;
-  },
-  transformIndexHtml: {
-    order: "pre",
-    handler: async (written, context) => {
-      const { server } = context;
+export const devStylesheets = (): Plugin => {
+  // The files of the style modules that a page or the server has loaded.
+  const loaded = new Set<string>();
 
-      if (server === undefined) return [];
+  return {
+    name: "@kutur-kit/ui:dev-stylesheets",
+    apply: "serve",
+    // Before @kutur-kit/strict-css's own answer, whose rules do not say which module each is of.
+    configureServer: {
+      order: "pre",
+      handler: (server) => {
+        server.middlewares.use((request, response, next) => {
+          const path = request.url?.replace(/[?#].*$/, "");
 
-      const html = withLooksHref(written, server.config.base, context);
+          if (loaded.size === 0 || path !== `${server.config.base}${looksHref.slice(1)}`) {
+            next();
 
-      // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
-      // requested so far have been transformed. A walk that started before then would wait for
-      // itself, and the server would answer nothing from then on, a stop signal included. This
-      // resolves once the first requests have settled, 50ms after the server starts when there
-      // are none, and at once for every document after that.
-      await server.waitForRequestsIdle();
+            return;
+          }
 
-      const tags = activeTags(html);
-
-      const links = await stylesheetLinks(
-        server.environments.client,
-        server.config.base,
-        appScripts(tags),
-      );
-
-      return { html, tags: tags.some(drawsLooks) ? links : [...links, looksLink] };
+          looks(server.environments.client, loaded).then((css) => {
+            response.setHeader("Content-Type", "text/css; charset=utf-8");
+            response.setHeader("Cache-Control", "no-store");
+            response.end(css);
+          }, next);
+        });
+      },
     },
-  },
+    resolveId: (source) => (source === pageScript ? pageScriptFile : undefined),
+    // Read here, since `server.fs.allow` need not hold this package's directory.
+    load: (id) => (id === pageScriptFile ? readFile(pageScriptFile, "utf8") : undefined),
+    // With the style modules, not in the document: a page whose server writes its own document and
+    // links the stylesheet in it has the script too.
+    transform(code, id) {
+      if (id === adoptingModule) {
+        return this.environment.config.consumer === "client"
+          ? { code: `${code}import ${JSON.stringify(pageScript)};\n`, map: null }
+          : undefined;
+      }
+
+      // Every other module is left unparsed.
+      if (code.includes(adoptingSource) && adoption(code) !== undefined)
+        loaded.add(id.replace(/[?#].*$/, ""));
+
+      return undefined;
+    },
+    // After @kutur-kit/strict-css's, which adds the style modules made from the file. A page reads
+    // the stylesheet again for the modules that have not run in it, which Vite sends no update. A
+    // file that comes back has no module yet.
+    hotUpdate: {
+      order: "post",
+      handler: ({ file, modules, server }) => {
+        if (
+          [file, ...modules.map((module) => module.file ?? "")].some((each) => loaded.has(each))
+        ) {
+          server.environments.client.hot.send("@kutur-kit/ui:compiled-styles");
+        }
+      },
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: async (written, context) => {
+        const { server } = context;
+
+        if (server === undefined) return [];
+
+        const html = withLooksHref(written, server.config.base, context);
+
+        // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
+        // requested so far have been transformed. A walk that started before then would wait for
+        // itself, and the server would answer nothing from then on, a stop signal included. This
+        // resolves once the first requests have settled, 50ms after the server starts when there
+        // are none, and at once for every document after that.
+        await server.waitForRequestsIdle();
+
+        const tags = activeTags(html);
+
+        const links = await stylesheetLinks(
+          server.environments.client,
+          server.config.base,
+          appScripts(tags),
+        );
+
+        return { html, tags: tags.some(drawsLooks) ? links : [...links, looksLink] };
+      },
+    },
+  };
 };
 
 // Where @kutur-kit/strict-css's plugin serves the rules of every style module compiled so far, from
@@ -84,7 +134,9 @@ const looksLink = {
 } satisfies HtmlTagDescriptor;
 
 // The module through which every compiled style module adds its rules in a page.
-const adoptingModule = "\0virtual:strict-css/dev";
+const adoptingSource = "virtual:strict-css/dev";
+
+const adoptingModule = `\0${adoptingSource}`;
 
 const pageScript = "virtual:@kutur-kit/ui/dev-stylesheets";
 
@@ -97,6 +149,50 @@ const pageScriptFile = normalizePath(
     ),
   ),
 );
+
+const isText = Schema.is(Schema.Struct({ type: Schema.Literal("Literal"), value: Schema.String }));
+
+// The name and the rules a style module adds to a page: the first statement of the compiled module
+// that is a call is the one that adds them.
+const adoption = (code: string) => {
+  for (const statement of parseSync("style-module.js", code, { lang: "js" }).program.body) {
+    if (
+      statement.type === "ExpressionStatement" &&
+      statement.expression.type === "CallExpression"
+    ) {
+      const [name, css] = statement.expression.arguments;
+
+      return isText(name) && isText(css) ? { name: name.value, css: css.value } : undefined;
+    }
+  }
+
+  return undefined;
+};
+
+const cssString = (text: string) =>
+  `"${text.replaceAll(/["\\\n\r\f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `)}"`;
+
+// The rules of each style module as the server has it now, after an empty rule whose selector is
+// the `<style>` the module adds in a page. An edited module is compiled again for it. One the
+// compiler refuses has its name alone, and one whose file is gone nothing.
+const looks = async (
+  { config, pluginContainer }: DevEnvironment,
+  loaded: ReadonlySet<string>,
+): Promise<string> => {
+  const sheets: Array<string> = [];
+
+  for (const file of [adoptingModule, ...[...loaded].filter((each) => existsSync(each))]) {
+    const compiled = await pluginContainer.load(file).catch(() => null);
+    const code = Predicate.isString(compiled) ? compiled : compiled?.code;
+    const added = code === undefined ? undefined : adoption(code);
+
+    const name = added?.name ?? relative(config.root, file);
+
+    sheets.push(`style[data-strict-css=${cssString(name)}]{}`, added?.css ?? "");
+  }
+
+  return sheets.join("\n");
+};
 
 interface Tag {
   readonly name: string;

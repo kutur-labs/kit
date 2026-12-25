@@ -31,6 +31,25 @@ const override = (name: string, paddingInline: string) =>
     "",
   ].join("\n");
 
+// A look of the same name with no rules, as an edit that empties the module leaves it.
+const empty = (look: string) =>
+  `import * as Look from "@kutur-kit/strict-css/Look";\nexport const ${look} = Look.make({});\n`;
+
+// A look drawn with a transition that another module makes: its rules are in the styles of each
+// module that draws with it.
+const borrowing = (look: string, letterSpacing: string) =>
+  [
+    'import * as Look from "@kutur-kit/strict-css/Look";',
+    'import { transition } from "./shared.css.ts";',
+    `export const ${look} = Look.make({ letterSpacing: "${letterSpacing}", viewTransitionName: transition });`,
+    "",
+  ].join("\n");
+
+const shared = (transition: string) =>
+  `import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";\nexport const transition = ViewTransition.make("shared", { ${transition} });\n`;
+
+const lede = 'export const lede = Look.make({ letterSpacing: "5px" });\n';
+
 const slow = 'group: { animationDuration: "500ms" }';
 const quick = 'group: { animationDuration: "150ms" }';
 
@@ -123,13 +142,10 @@ const applied = (page: Page) =>
 const having = async (page: Page, text: string) =>
   (await applied(page)).filter(({ rule }) => rule.includes(text));
 
-// The rules that a module added and the link has too.
-const repeated = async (page: Page) => {
-  const rules = await applied(page);
-  const added = new Set(rules.filter(({ linked }) => !linked).map(({ rule }) => rule));
-
-  return rules.filter(({ rule, linked }) => linked && added.has(rule));
-};
+// What has a rule with such a text, once for each: the document's link, or the style that a module
+// added.
+const sources = async (page: Page, text: string) =>
+  (await having(page, text)).map(({ linked }) => (linked ? "link" : "module"));
 
 const spacing = (page: Page, tag: string) =>
   page.locator(tag).evaluate((element) => getComputedStyle(element).letterSpacing);
@@ -168,20 +184,26 @@ for (const engine of [chromium, firefox, webkit]) {
       await page.goto(app.origin);
       await adopted(page, "page.css.ts");
 
-      return { ...app, page };
+      // The server's stylesheet, once a page the server draws has what is written.
+      const served = async () => {
+        await page.request.get(app.origin);
+
+        return (await page.request.get(`${app.origin}@strict-css/sheet.css`)).text();
+      };
+
+      return { ...app, page, served };
     };
 
-    it("draws each rule once, and none that an edit removed", async () => {
+    it("draws a running module's rules once, and none that an edit removed", async () => {
       const { page, write } = await opened();
 
-      expect(await having(page, "opacity: 0.25")).toHaveLength(1);
-      expect(await repeated(page)).toEqual([]);
+      expect(await sources(page, "opacity: 0.25")).toEqual(["module"]);
       await page.evaluate(() => (document.body.dataset["loaded"] = "once"));
 
       await write("page.css.ts", styles("title", "3px", slow));
 
       await expect.poll(() => having(page, "opacity: 0.25")).toEqual([]);
-      expect(await having(page, "500ms")).toHaveLength(1);
+      expect(await sources(page, "500ms")).toEqual(["module"]);
       expect(await spacing(page, "h1")).toBe("3px");
       // A page that loads again draws the edit whatever its link held.
       expect(await page.locator("body").getAttribute("data-loaded")).toBe("once");
@@ -203,32 +225,30 @@ for (const engine of [chromium, firefox, webkit]) {
       const { page } = await opened("/app/");
 
       expect(await spacing(page, "p")).toBe("5px");
-      expect(await having(page, "opacity: 0.75")).toHaveLength(1);
-      expect(await repeated(page)).toEqual([]);
+      expect(await sources(page, "opacity: 0.75")).toEqual(["link"]);
 
       await page.locator("h1").click();
       await adopted(page, "later.css.ts");
 
       // Every module the server compiled has run, so the page needs no link.
       await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
-      expect(await having(page, "opacity: 0.75")).toHaveLength(1);
+      expect(await sources(page, "opacity: 0.75")).toEqual(["module"]);
       // An override replaces the component's own padding for as long as its module has not run.
       expect(await page.locator("html").getAttribute("data-drawn")).toBe(
         "H1 3px 0px, P 5px 0px, BUTTON normal 40px",
       );
     });
 
-    it("draws each rule once in a document of the server's own", async () => {
+    it("draws a rule once in a document of the server's own", async () => {
       const { page } = await opened("/app/", ownDocument);
 
-      expect(await having(page, "opacity: 0.25")).toHaveLength(1);
-      expect(await having(page, "opacity: 0.75")).toHaveLength(1);
-      expect(await repeated(page)).toEqual([]);
+      expect(await sources(page, "opacity: 0.25")).toEqual(["module"]);
+      expect(await sources(page, "opacity: 0.75")).toEqual(["link"]);
     });
 
     // As where another server writes the page: a browser hides the rules of a stylesheet of another
     // origin from scripts, unless its link asks for them.
-    it("draws each rule once in a page of another origin", async () => {
+    it("draws a rule once in a page of another origin", async () => {
       const { page, origin } = await opened();
 
       const other = createServer((_, response) =>
@@ -247,31 +267,190 @@ for (const engine of [chromium, firefox, webkit]) {
       await page.goto(`http://127.0.0.1:${port}/`);
       await adopted(page, "page.css.ts");
 
-      await expect.poll(() => having(page, "opacity: 0.25")).toHaveLength(1);
-      expect(await having(page, "opacity: 0.75")).toHaveLength(1);
-      expect(await repeated(page)).toEqual([]);
+      await expect.poll(() => sources(page, "opacity: 0.25")).toEqual(["module"]);
+      expect(await sources(page, "opacity: 0.75")).toEqual(["link"]);
     });
 
-    it("drops the rules of a module that was edited before it ran", async () => {
-      const { page, write, origin } = await opened();
+    // What an edit leaves of a module that the page's first scripts do not run, each with a text
+    // that only the rules it removes have.
+    it.each([
+      { edit: "changes", code: styles("lede", "6px", quick), removed: "opacity: 0.75" },
+      { edit: "takes a rule out of", code: styles("lede", "5px", quick), removed: "opacity: 0.75" },
+      { edit: "empties", code: empty("lede"), removed: "150ms" },
+    ])("drops the rules of a module once it runs after an edit that $edit it", async (edited) => {
+      const { page, write, served } = await opened();
 
-      await write("later.css.ts", styles("lede", "5px", quick));
-
-      // The server has the edit once a page it draws has it.
-      await expect
-        .poll(async () => {
-          await page.request.get(origin);
-
-          return (await page.request.get(`${origin}@strict-css/sheet.css`)).text();
-        })
-        .toMatch(/^(?![^]*opacity:0?\.75)[^]*150ms/);
+      expect(await having(page, edited.removed)).toHaveLength(1);
+      await write("later.css.ts", edited.code);
+      await expect.poll(served).not.toMatch(/opacity:0?\.75/);
 
       await page.locator("h1").click();
       await adopted(page, "later.css.ts");
 
+      await expect.poll(() => having(page, edited.removed)).toEqual([]);
+      await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
+    });
+
+    it("drops an override that an edit takes out of a module beside a look it leaves", async () => {
+      const { page, write, served } = await opened("/", {
+        "wide.css.ts": `${override("wide", "40px")}${lede}`,
+        "later.css.ts": 'export { lede } from "./wide.css.ts";\n',
+      });
+
+      expect(await having(page, "40px")).not.toEqual([]);
+      await write(
+        "wide.css.ts",
+        `import * as Look from "@kutur-kit/strict-css/Look";\nexport const wide = Look.empty;\n${lede}`,
+      );
+      await expect.poll(served).not.toContain("40px");
+
+      await page.locator("h1").click();
+      await adopted(page, "wide.css.ts");
+
+      await expect.poll(() => having(page, "40px")).toEqual([]);
+      expect(await having(page, "letter-spacing: 5px")).not.toEqual([]);
+    });
+
+    it("drops the rules of a module that is deleted before it runs", async () => {
+      const { page, write, remove } = await opened();
+
+      expect(await having(page, "opacity: 0.75")).toHaveLength(1);
+      await write("later.ts", 'import "./wide.css.ts";\n');
+      await write(
+        "page.ts",
+        files["page.ts"].replace(/import { lede }.*\n/, "const lede = title;\n"),
+      );
+      await remove("later.css.ts");
+
       await expect.poll(() => having(page, "opacity: 0.75")).toEqual([]);
-      expect(await having(page, "150ms")).toHaveLength(1);
+      expect(await having(page, "letter-spacing: 5px")).toEqual([]);
+      // The rules of a module that is there stay until it runs.
+      expect(await having(page, "40px")).not.toEqual([]);
+
+      await write("later.css.ts", styles("lede", "5px", quick));
+
+      await expect.poll(() => sources(page, "150ms")).toEqual(["link"]);
       expect(await spacing(page, "p")).toBe("5px");
+    });
+
+    // A page takes a module's style out when no module imports it any more, and the server keeps the
+    // module for as long as its file is there.
+    it("keeps out the rules of a module that ran and whose style is gone", async () => {
+      const { page, write } = await opened();
+
+      await page
+        .locator('style[data-strict-css="page.css.ts"]')
+        .evaluate((style) => style.remove());
+      await write("later.css.ts", styles("lede", "5px", quick));
+
+      await expect.poll(() => having(page, "opacity: 0.75")).toEqual([]);
+      expect(await having(page, "opacity: 0.25")).toEqual([]);
+      expect(await sources(page, "150ms")).toEqual(["link"]);
+    });
+
+    // Each link is read again for itself: what the page draws with stays beside a print one.
+    it("keeps the media of a document's links after an edit", async () => {
+      const print = '<link rel="stylesheet" media="print" href="${href}">';
+
+      const { page, write } = await opened("/", {
+        "entry.server.ts": ownDocument["entry.server.ts"].replace("</head>", `${print}</head>`),
+      });
+
+      for (const letterSpacing of ["6px", "7px"]) {
+        await write("later.css.ts", styles("lede", letterSpacing, quick));
+        await expect.poll(() => having(page, `letter-spacing: ${letterSpacing}`)).toHaveLength(2);
+      }
+
+      const media = await page
+        .locator('link[href*="@strict-css"]')
+        .evaluateAll((links) =>
+          links.map((link) => link instanceof HTMLLinkElement && link.sheet?.media.mediaText),
+        );
+
+      expect(new Set(media)).toEqual(new Set(["", "print"]));
+      expect(await page.locator("html").getAttribute("data-drawn")).toBe(
+        "H1 3px 0px, P 5px 0px, BUTTON normal 40px",
+      );
+    });
+
+    // The compiler has no rules for a module it refuses, and the page's markup still has its classes.
+    it("draws the fix of a module that an edit broke before it ran", async () => {
+      const { page, write } = await opened();
+
+      await write("later.css.ts", "export const lede = (;\n");
+      await expect.poll(() => having(page, "opacity: 0.75")).toEqual([]);
+      expect(await spacing(page, "p")).toBe("5px");
+
+      await write("later.css.ts", styles("lede", "6px", quick));
+      await expect.poll(() => sources(page, "letter-spacing: 6px")).toEqual(["link"]);
+
+      // Vite shows the error over the page.
+      await page.locator("h1").dispatchEvent("click");
+      await adopted(page, "later.css.ts");
+      await expect.poll(() => having(page, "letter-spacing: 5px")).toEqual([]);
+      expect(await sources(page, "letter-spacing: 6px")).toEqual(["module"]);
+    });
+
+    it("draws the edit of a file that a module which has not run takes a value from", async () => {
+      const { page, write } = await opened("/", {
+        "sizes.ts": 'export const size = "8px";\n',
+        "later.css.ts": [
+          'import * as Look from "@kutur-kit/strict-css/Look";',
+          'import { size } from "./sizes.ts";',
+          "export const lede = Look.make({ letterSpacing: size });",
+          "",
+        ].join("\n"),
+      });
+
+      expect(await sources(page, "letter-spacing: 8px")).toEqual(["link"]);
+      await write("sizes.ts", 'export const size = "6px";\n');
+      await expect.poll(() => sources(page, "letter-spacing: 6px")).toEqual(["link"]);
+
+      await page.locator("h1").click();
+      await adopted(page, "later.css.ts");
+      await expect.poll(() => having(page, "letter-spacing: 8px")).toEqual([]);
+      expect(await sources(page, "letter-spacing: 6px")).toEqual(["module"]);
+    });
+
+    // As routers name files, and with every character that ends a string in a selector.
+    it("drops the rules of a module whose file name has brackets and quotes", async () => {
+      const name = String.raw`[slug] 'a"b.css.ts`;
+      const specifier = JSON.stringify(`./${name}`);
+
+      const { page } = await opened("/", {
+        [name]: files["later.css.ts"],
+        "later.ts": `import "./wide.css.ts";\nimport ${specifier};\n`,
+        "page.ts": files["page.ts"].replace('"./later.css.ts"', specifier),
+      });
+
+      expect(await sources(page, "opacity: 0.75")).toEqual(["link"]);
+      await page.locator("h1").click();
+      await expect.poll(() => sources(page, "opacity: 0.75")).toEqual(["module"]);
+      await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
+    });
+
+    // The rules of a transition apply by its name, so the ones of an earlier edit would draw beside
+    // those of a module that has run. The markup keeps the class the server drew it with, and the
+    // rule of that class, until the module runs.
+    it("draws the edit of what a running module and one that has not run share", async () => {
+      const { page, write } = await opened("/", {
+        "shared.css.ts": shared(`${slow}, old: { opacity: 0.25 }`),
+        "page.css.ts": borrowing("title", "3px"),
+        "later.css.ts": borrowing("lede", "5px"),
+      });
+
+      // One of the module that ran, and one of the module that has not.
+      expect(await having(page, "opacity: 0.25")).toHaveLength(2);
+      await write("later.css.ts", borrowing("lede", "6px"));
+      await expect.poll(() => having(page, "letter-spacing: 6px")).toHaveLength(1);
+      await write("shared.css.ts", shared(slow));
+
+      await expect.poll(() => having(page, "opacity: 0.25")).toEqual([]);
+      expect(await having(page, "letter-spacing: 6px")).toHaveLength(1);
+      expect(await having(page, "500ms")).toHaveLength(2);
+      expect(await page.locator("html").getAttribute("data-drawn")).toBe(
+        "H1 3px 0px, P 5px 0px, BUTTON normal 40px",
+      );
     });
   });
 }

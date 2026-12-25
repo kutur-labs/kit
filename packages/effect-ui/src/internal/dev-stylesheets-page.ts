@@ -1,62 +1,21 @@
+/// <reference types="vite/client" />
 /**
  * The script that runs in a dev page before its compiled style modules. The document links the
- * rules of every compiled style module, and a module that runs adds its own in a
- * `<style data-strict-css>`, which an edit replaces. This takes a module's rules out of the link
- * once the module has added them, before the browser paints: no rule applies twice, and one that an
- * edit removes is gone. The link keeps the rules of the modules that have not run, which draw what
- * the server rendered with them, and leaves the page when it has none.
+ * rules of every compiled style module, each module's after a rule that names it, and a module that
+ * runs adds its own in a `<style data-strict-css>`, which an edit replaces. This keeps the link to
+ * the modules that have not run in the page, as the server has them now:
  *
- * Vite serves this file by itself, so it imports nothing.
+ * - The rules of a module that runs leave the link before the browser paints, whatever the module
+ *   adds: an edit may have changed them, taken some of them or left none.
+ * - The server says when a style module changes or its file is deleted, and the link is read again.
+ *   It is read once at the start too, for an edit made while the page loaded.
+ *
+ * What the server drew before an edit has classes that the edit may have no rule for. While such a
+ * module has not run, the rules of the classes in the page stay beside its new ones.
  */
 const linked = 'link[rel~="stylesheet" i][href*="/@strict-css/sheet.css"]';
 
-// What a link that only reads the stylesheet applies to.
-const nothing = "not all";
-
-const rulesOf = (sheet: CSSStyleSheet | null) =>
-  Array.from(sheet?.cssRules ?? [], (rule) => rule.cssText);
-
-// Takes the rules that `isKept` refuses out of a link, and the link out of the page when it has
-// none left. `@layer sc,so;` always stays: without it a layer of the rules that are left could come
-// before one it is declared after.
-const prune = (link: HTMLLinkElement, isKept: (rule: string) => boolean) => {
-  const { sheet } = link;
-
-  if (sheet === null) return;
-
-  let kept = 0;
-
-  for (let index = sheet.cssRules.length - 1; index >= 0; index -= 1) {
-    const rule = sheet.cssRules[index];
-
-    if (rule === undefined || rule instanceof CSSLayerStatementRule) continue;
-
-    if (isKept(rule.cssText)) kept += 1;
-    else sheet.deleteRule(index);
-  }
-
-  if (kept === 0) link.remove();
-};
-
-// Takes out of a link the rules the server has no more: a module edited after the page loaded and
-// before the module ran adds other rules than the link has of it.
-const refresh = (link: HTMLLinkElement) => {
-  const read = document.createElement("link");
-
-  read.rel = "stylesheet";
-  read.media = nothing;
-  read.nonce = link.nonce;
-  read.crossOrigin = link.crossOrigin;
-  read.href = `${link.href.replace(/[?#].*$/, "")}?t=${performance.now()}`;
-  read.addEventListener("load", () => {
-    const served = new Set(rulesOf(read.sheet));
-
-    read.remove();
-    prune(link, (rule) => served.has(rule));
-  });
-  read.addEventListener("error", () => read.remove());
-  document.head.append(read);
-};
+const linksOf = () => document.querySelectorAll<HTMLLinkElement>(linked);
 
 // Whether scripts may read a link's rules: not those of another origin, such as the dev server's in a
 // page that another server writes, unless the link asks for them.
@@ -68,56 +27,175 @@ const isReadable = ({ sheet }: HTMLLinkElement) => {
   }
 };
 
-const replaced = new WeakSet<HTMLLinkElement>();
+// A module's rules start with an empty one, whose selector is the `<style>` the module adds.
+const isName = (rule: CSSRule): rule is CSSStyleRule =>
+  rule instanceof CSSStyleRule && rule.selectorText.startsWith("style[data-strict-css=");
 
-// Puts a link that asks for its rules in the place of one that does not. The one there stays until
-// the other has loaded, and for good where the dev server does not share its files with the page.
-const replace = (link: HTMLLinkElement) => {
-  if (replaced.has(link)) return;
+// The name each rule of a stylesheet stands under: none in one that another plugin served.
+const namesIn = (sheet: CSSStyleSheet) => {
+  let name = "";
 
-  const readable = document.createElement("link");
-
-  replaced.add(link);
-  readable.rel = link.rel;
-  readable.media = link.media;
-  readable.nonce = link.nonce;
-  readable.crossOrigin = "anonymous";
-  readable.href = link.href;
-  readable.addEventListener("load", () => link.remove());
-  readable.addEventListener("error", () => readable.remove());
-  link.after(readable);
+  return Array.from(sheet.cssRules, (rule) => (isName(rule) ? (name = rule.selectorText) : name));
 };
 
-// The modules' styles that a link was last held against.
-const heldAgainst = new WeakMap<HTMLLinkElement, ReadonlySet<HTMLStyleElement>>();
+const discard = (
+  from: CSSStyleSheet | CSSGroupingRule,
+  isGone: (rule: CSSRule, index: number) => boolean,
+) => {
+  for (let index = from.cssRules.length - 1; index >= 0; index -= 1) {
+    const rule = from.cssRules[index];
+
+    if (rule !== undefined && isGone(rule, index)) from.deleteRule(index);
+  }
+};
+
+// Takes modules out of a link, and the link out of the page once it has none.
+const discardModules = (
+  link: HTMLLinkElement,
+  sheet: CSSStyleSheet,
+  isGone: (name: string) => boolean,
+) => {
+  const names = namesIn(sheet);
+  const gone = new Set([...new Set(names)].filter(isGone));
+
+  if (names.every((name) => gone.has(name))) link.remove();
+  else if (gone.size > 0) discard(sheet, (_, index) => gone.has(names[index] ?? ""));
+};
+
+// The styles of every module that ran, with those of a module the page no longer has.
+const ran = new Set<HTMLStyleElement>();
+
+const release = (link: HTMLLinkElement) => {
+  const { sheet } = link;
+
+  if (sheet === null || !isReadable(link)) return;
+
+  discardModules(
+    link,
+    sheet,
+    (name) => name !== "" && [...ran].some((style) => style.matches(name)),
+  );
+};
+
+const classesIn = (text: string) =>
+  Array.from(text.matchAll(/\.(-?[A-Za-z_][\w-]*)/g), ([, name = ""]) => name);
+
+// Whether a rule is of a class that the page's markup has and `served` has no rule for. One that
+// other rules name, such as keyframes, stays beside those.
+const isHeld = (rule: CSSRule, served: ReadonlySet<string>): boolean => {
+  // First, since a style rule is a grouping one too where a browser nests rules in it.
+  if (rule instanceof CSSStyleRule) {
+    return classesIn(rule.selectorText).some(
+      (name) => !served.has(name) && document.getElementsByClassName(name).length > 0,
+    );
+  }
+
+  if (rule instanceof CSSGroupingRule) {
+    discard(rule, (inner) => !isHeld(inner, served));
+
+    return rule.cssRules.length > 0;
+  }
+
+  return "name" in rule || rule instanceof CSSLayerStatementRule;
+};
+
+// Takes out of a link what `served`, read since, has in its place: all but the rules of the classes
+// that the markup of a module still has.
+const supersede = (link: HTMLLinkElement, served: CSSStyleSheet) => {
+  const { sheet } = link;
+
+  if (sheet === null || !isReadable(link)) {
+    link.remove();
+
+    return;
+  }
+
+  const current = new Set(namesIn(served));
+  const classes = new Set([...served.cssRules].flatMap(({ cssText }) => classesIn(cssText)));
+
+  discardModules(link, sheet, (name) => name === "" || !current.has(name));
+  discard(sheet, (rule) => !isName(rule) && !isHeld(rule, classes));
+
+  const names = namesIn(sheet);
+
+  const drawn = new Set(
+    names.filter((_, index) => {
+      const rule = sheet.cssRules[index];
+
+      return (
+        rule !== undefined &&
+        !isName(rule) &&
+        (rule instanceof CSSStyleRule || rule instanceof CSSGroupingRule)
+      );
+    }),
+  );
+
+  discardModules(link, sheet, (name) => !drawn.has(name));
+};
+
+const textOf = (link: HTMLLinkElement) =>
+  isReadable(link)
+    ? Array.from(link.sheet?.cssRules ?? [], ({ cssText }) => cssText).join("\n")
+    : undefined;
+
+// The links another took the place of, which stay for the rules the page's markup holds.
+const superseded = new Set<HTMLLinkElement>();
+
+// The last read for each link, which applies to nothing until it takes the link's place. One that an
+// earlier edit asked for may load after it.
+const reads = new Map<HTMLLinkElement, HTMLLinkElement>();
+
+const read = (link: HTMLLinkElement) => {
+  const next = document.createElement("link");
+
+  for (const { name, value } of link.attributes) next.setAttribute(name, value);
+
+  reads.get(link)?.remove();
+  reads.set(link, next);
+  next.media = "not all";
+  next.nonce = link.nonce;
+  // Scripts may then read it, where the dev server shares its files with a page of another origin.
+  next.crossOrigin = link.crossOrigin ?? "anonymous";
+  next.href = `${link.href.replace(/[?#].*$/, "")}?t=${performance.now()}`;
+  next.addEventListener("error", () => next.remove());
+  next.addEventListener("load", () => {
+    const { sheet } = next;
+
+    if (reads.get(link) !== next) return;
+
+    reads.delete(link);
+    release(next);
+
+    if (!link.isConnected || sheet === null || !isReadable(next) || textOf(next) === textOf(link)) {
+      next.remove();
+
+      return;
+    }
+
+    // Of the stylesheet, not the element: a browser may load a link again whose attribute changes.
+    sheet.media.mediaText = link.sheet?.media.mediaText ?? link.media;
+    superseded.add(link);
+
+    for (const each of superseded) supersede(each, sheet);
+  });
+  link.after(next);
+};
+
+// Reads the server's stylesheet again, and draws with it in place of what the page links.
+const refresh = () => {
+  const pending = new Set(reads.values());
+
+  for (const link of linksOf()) {
+    if (!link.disabled && !superseded.has(link) && !pending.has(link)) read(link);
+  }
+};
 
 const update = () => {
-  const styles = [...document.querySelectorAll<HTMLStyleElement>("style[data-strict-css]")];
-  const adopted = new Set(styles.flatMap(({ sheet }) => rulesOf(sheet)));
-
-  for (const link of document.querySelectorAll<HTMLLinkElement>(linked)) {
-    // One still loading is read once it has loaded.
-    if (link.media === nothing || link.sheet === null) continue;
-
-    if (!isReadable(link)) {
-      replace(link);
-      continue;
-    }
-
-    const before = heldAgainst.get(link);
-    const added = styles.filter((style) => before?.has(style) !== true);
-    const rules = new Set(rulesOf(link.sheet));
-
-    heldAgainst.set(link, new Set(styles));
-    prune(link, (rule) => !adopted.has(rule));
-
-    if (
-      link.isConnected &&
-      added.some(({ sheet }) => rulesOf(sheet).some((rule) => !rules.has(rule)))
-    ) {
-      refresh(link);
-    }
+  for (const style of document.querySelectorAll<HTMLStyleElement>("style[data-strict-css]")) {
+    ran.add(style);
   }
+
+  for (const link of linksOf()) release(link);
 };
 
 new MutationObserver(update).observe(document.head, { childList: true, subtree: true });
@@ -125,4 +203,8 @@ new MutationObserver(update).observe(document.head, { childList: true, subtree: 
 // A stylesheet's load does not bubble.
 document.addEventListener("load", update, true);
 
+import.meta.hot?.on("@kutur-kit/ui:compiled-styles", refresh);
+
 update();
+
+refresh();

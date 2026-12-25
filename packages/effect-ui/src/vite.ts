@@ -109,5 +109,5 @@ export const effectUi = (options: Options = {}): Array<Plugin> => [
     },
   },
   // Vitest's documents run no app entry: the links are for a dev server's alone.
-  { ...devStylesheets, apply: (_config, env) => env.command === "serve" && env.mode !== "test" },
+  { ...devStylesheets(), apply: (_config, env) => env.command === "serve" && env.mode !== "test" },
 ];

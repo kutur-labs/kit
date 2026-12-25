@@ -23,7 +23,7 @@ pnpm add @kutur-kit/ui @kutur-kit/strict-css 'effect@^4.2.2'
 
 Add `effectUi()` to your Vite and Vitest configs. It accepts the same options as `strictCss()` and replaces that plugin. Using one preset lets the compiler assign consistent class names across your app and Kutur UI.
 
-In development the preset links the compiled styles and the stylesheets your client entry imports in every document that passes through Vite's `transformIndexHtml`, so server-rendered pages appear styled on first paint. Effect's `HtmlServerVite` renders pages into such a document. When a style module runs in the browser, its rules leave the linked stylesheet, so a hot update also removes the rules you delete. The preset also tells Vite which Effect UI modules to prebundle, including when you link Kutur UI locally.
+In development the preset links the compiled styles and the stylesheets your client entry imports in every document that passes through Vite's `transformIndexHtml`, so server-rendered pages appear styled on first paint. Effect's `HtmlServerVite` renders pages into such a document. The linked stylesheet keeps to the style modules that have not run in the browser. A module's rules leave it when the module runs, and an edit or a deletion of the other modules updates it, so the page keeps no rule you delete. The preset also tells Vite which Effect UI modules to prebundle, including when you link Kutur UI locally.
 
 <!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
 

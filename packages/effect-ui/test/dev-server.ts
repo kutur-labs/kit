@@ -33,6 +33,8 @@ export const serverApp = async (options: {
 
   const write = (name: string, code: string) => writeFile(join(root, name), code);
 
+  const remove = (name: string) => rm(join(root, name));
+
   for (const [name, code] of Object.entries(options.files ?? {})) await write(name, code);
 
   const server = await createServer({
@@ -49,5 +51,5 @@ export const serverApp = async (options: {
 
   const [origin = ""] = server.resolvedUrls?.local ?? [];
 
-  return { origin, server, write };
+  return { origin, server, write, remove };
 };
