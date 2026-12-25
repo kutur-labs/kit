@@ -48,7 +48,7 @@ const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof NodeServices
 // prints the report and uploads the directory. Unset or empty, a run keeps nothing and takes no
 // screenshot. turbo.json caches audit-out/ alone as the task's output, so a cached run restores
 // the report only there.
-const reportIn = (out: string): AuditReport | undefined =>
+export const reportIn = (out: string): AuditReport | undefined =>
   out === ""
     ? undefined
     : {
@@ -71,8 +71,9 @@ const clear = async ({ snapshots, artifacts, json, html }: AuditReport) => {
 
 // Joins the snapshots the test files kept into one report, as JSON and as an HTML document that
 // links each run's screenshots where they are, beside it: embedded, the directory CI uploads
-// would hold each of them twice. Two snapshots of one name and variation, from two test files,
-// fail it: the report would pair one of them with the other's screenshots.
+// would hold each of them twice, which test/built/report.test.ts holds the document to. Two
+// snapshots of one name and variation, from two test files, fail it: the report would pair one
+// of them with the other's screenshots.
 const write = async ({ snapshots, artifacts, json, html }: AuditReport) => {
   const files = (await readdir(snapshots, { recursive: true }))
     .filter((file) => file.endsWith(".json"))
