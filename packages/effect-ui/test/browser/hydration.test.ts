@@ -308,6 +308,21 @@ it.live("adopts an open Accordion and Collapsible as the server drew them, which
         page.getByRole("button", { name: returns.title }).element().getAttribute("aria-expanded"),
       "true",
     );
+    // The panels move the next button while they grow and shrink, from a frame after the attribute
+    // on: pressed in between, it can be elsewhere by the time the press ends.
+    yield* eventually(() => {
+      const panel = Array.from(root.querySelectorAll<HTMLElement>("[role=region]")).find(
+        ({ textContent }) => textContent === returns.answer,
+      );
+
+      return (
+        panel && [
+          getComputedStyle(panel).opacity,
+          panel.style.getPropertyValue("--collapsible-panel-height"),
+        ]
+      );
+    }, ["1", "auto"]);
+    yield* eventually(() => root.getAnimations({ subtree: true }).length, 0);
     yield* Effect.promise(() => page.getByRole("button", { name: gifts.title }).click());
     yield* eventually(
       () => page.getByRole("button", { name: gifts.title }).element().getAttribute("aria-expanded"),
