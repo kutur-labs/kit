@@ -1,6 +1,7 @@
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
-import * as Predicate from "effect/Predicate";
+
+import { isValue, same } from "./internal/value.ts";
 
 /** The values conditions compare. */
 export type Value = string | number | boolean | bigint | null;
@@ -61,17 +62,6 @@ export const make = <T>(): Builder<T> => ({
   or: (...conditions) => new Or({ conditions }),
   not: (condition) => new Not({ condition }),
 });
-
-// NaN equals NaN and 0 equals -0, as in SQL.
-const same = (actual: Value | undefined, value: Value) =>
-  actual === value || Object.is(actual, value);
-
-const isValue = (value: unknown): value is Value =>
-  value === null ||
-  Predicate.isString(value) ||
-  Predicate.isNumber(value) ||
-  Predicate.isBoolean(value) ||
-  Predicate.isBigInt(value);
 
 const evaluate = (fields: ReadonlyMap<string, Value>): ((node: Node) => boolean) =>
   Match.type<Node>().pipe(

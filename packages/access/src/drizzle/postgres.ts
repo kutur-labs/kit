@@ -1,3 +1,5 @@
+import type * as Condition from "../Condition.ts";
+
 import { and, type Column, is, isNull, or, type SQL, sql } from "drizzle-orm";
 import { PgEnumColumn, PgEnumObjectColumn } from "drizzle-orm/pg-core";
 import * as Data from "effect/Data";
@@ -5,7 +7,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import * as Condition from "../Condition.ts";
+import { isValue, same } from "../internal/value.ts";
 
 /**
  * Column kinds whose SQL equality is JavaScript's, so a query selects exactly
@@ -271,7 +273,8 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
 
     if (found === undefined) throw new Error(`No column for condition field ${field}`);
 
-    if (found instanceof Declared) return found;
+    if (found instanceof Declared)
+      return { column: found.column, stored: found.stored, isDeclared: true };
 
     const known = storedBy(found);
 
@@ -282,11 +285,11 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
           : `Column ${field} (${found.getSQLType()}) compares differently in PostgreSQL than in JavaScript`,
       );
 
-    return { column: found, stored: known };
+    return { column: found, stored: known, isDeclared: false };
   };
 
   const listed = (field: string, values: ReadonlyArray<Condition.Value>) => {
-    const { column, stored: target } = resolve(field);
+    const { column, stored: target, isDeclared } = resolve(field);
 
     const parameters = values.flatMap((value) => {
       if (value === null) return [];
@@ -304,17 +307,14 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
       const read = (driverValue: Scalar) => {
         const decoded: unknown = column.mapFromDriverValue(driverValue);
 
-        return {
-          decoded,
-          matches: Condition.matches(new Condition.Eq({ field, value }), { [field]: decoded }),
-        };
+        return isValue(decoded) ? decoded : undefined;
       };
 
       // Rows holding these values would be selected without matching.
       for (const selected of [encoded, ...target.equals(encoded)]) {
-        const { decoded, matches } = read(selected);
+        const decoded = read(selected);
 
-        if (!matches)
+        if (!same(decoded, value))
           throw new Error(
             `Column ${field} stores ${String(value)} as ${String(encoded)}, which reads back as ${String(decoded)}`,
           );
@@ -322,9 +322,9 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
 
       // Rows holding these values would match without being selected, and be
       // selected by the negation without matching it. A value `fromDriver`
-      // refuses is not read as this one.
-      for (const other of target.near(encoded))
-        if (Option.exists(Option.liftThrowable(read)(other), ({ matches }) => matches))
+      // refuses is not read as this one, and built-in columns lose nothing.
+      for (const other of isDeclared ? target.near(encoded) : [])
+        if (Option.exists(Option.liftThrowable(read)(other), (decoded) => same(decoded, value)))
           throw new Error(
             `Column ${field} reads both ${String(encoded)} and ${String(other)} as ${String(value)}`,
           );
