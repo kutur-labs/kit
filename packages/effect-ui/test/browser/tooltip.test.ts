@@ -176,9 +176,11 @@ it.live("plays its entry as it shows, and fades out while its positioner stays",
     expect(getComputedStyle(label).animationName).not.toBe("none");
 
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
-    // Still drawn on the frame after it closed, at its exit's time: the fade's, which comes first
-    // and keeps its time under reduced motion.
-    expect(getComputedStyle(label).transitionProperty.split(", ")[0]).toBe("opacity");
+    // Closed, it takes its exit's transition: the fade's, which comes first and keeps its time
+    // under reduced motion. The key reaches the label over tasks effect/ui queues, on a
+    // MessageChannel in WebKit, and the press can resolve before the last of them has drawn it
+    // closed: until then it has no transition of its own, which computes to `all`.
+    yield* eventually(() => getComputedStyle(label).transitionProperty.split(", ")[0], "opacity");
     expect(getComputedStyle(label).transitionDuration.split(", ")[0]).toBe("0.1s");
     yield* shows(bold.element(), false);
   }),
