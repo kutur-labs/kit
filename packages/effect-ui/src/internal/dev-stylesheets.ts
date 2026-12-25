@@ -25,11 +25,13 @@ import { isCSSRequest, normalizePath, parseSync } from "vite";
  * another dev server passes to `server.transformIndexHtml`. The `pre`
  * hook runs before Vite adds `base` to the document's URLs, so the scripts it reads and the
  * links it writes have none. Vite's client adopts a link whose `data-vite-dev-id`
- * names the module instead of adding its rules again, and a script beside this module keeps the last
- * link to the style modules that have not run in the page, as the server has them now. The walk stops
+ * names the module instead of adding its rules again, and a script beside this module, which every
+ * such document runs, keeps the last link to the style modules that have not run in the page, as the
+ * server has them now. The document's own links to that stylesheet are taken out, whatever they say
+ * of media or type, so that the page has it once and for all media, as from a build. The walk stops
  * at a module that does not transform, such as a script in `public/` or one with an error, which the
  * browser then loads and reports as it would without the links. Stylesheets behind a virtual module
- * are not linked.
+ * or an inline script are not linked. The README's "Development styles" says what is covered.
  */
 export const devStylesheets = (): Plugin => {
   // The files of the style modules that a page or the server has loaded.
@@ -59,11 +61,19 @@ export const devStylesheets = (): Plugin => {
         });
       },
     },
-    resolveId: (source) => (source === pageScript ? pageScriptFile : undefined),
-    // Read here, since `server.fs.allow` need not hold this package's directory.
-    load: (id) => (id === pageScriptFile ? readFile(pageScriptFile, "utf8") : undefined),
-    // With the style modules, not in the document: a page whose server writes its own document and
-    // links the stylesheet in it has the script too.
+    resolveId: (source) => {
+      if (source === documentScript) return documentScript;
+
+      return source === pageScript ? pageScriptFile : undefined;
+    },
+    load: (id) => {
+      if (id === documentScript) return `import ${JSON.stringify(pageScript)};\n`;
+
+      // Read here, since `server.fs.allow` need not hold this package's directory.
+      return id === pageScriptFile ? readFile(pageScriptFile, "utf8") : undefined;
+    },
+    // With the style modules too: a page whose server writes its own document and links the
+    // stylesheet in it has the script once one of them runs.
     transform(code, id) {
       if (id === adoptingModule) {
         return this.environment.config.consumer === "client"
@@ -97,7 +107,8 @@ export const devStylesheets = (): Plugin => {
 
         if (server === undefined) return [];
 
-        const html = withLooksHref(written, server.config.base, context);
+        const place = { base: server.config.base, ...context };
+        const html = withoutLooks(written, place);
 
         // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
         // requested so far have been transformed. A walk that started before then would wait for
@@ -106,15 +117,13 @@ export const devStylesheets = (): Plugin => {
         // are none, and at once for every document after that.
         await server.waitForRequestsIdle();
 
-        const tags = activeTags(html);
-
         const links = await stylesheetLinks(
           server.environments.client,
           server.config.base,
-          appScripts(tags),
+          appScripts(activeTags(html), place),
         );
 
-        return { html, tags: tags.some(drawsLooks) ? links : [...links, looksLink] };
+        return { html, tags: [...links, looksLink, looksScript] };
       },
     },
   };
@@ -139,6 +148,17 @@ const adoptingSource = "virtual:strict-css/dev";
 const adoptingModule = `\0${adoptingSource}`;
 
 const pageScript = "virtual:@kutur-kit/ui/dev-stylesheets";
+
+// What a document runs, which imports the page's script as the style modules do: a browser runs a
+// module once for each URL, and Vite writes the same one for both imports.
+const documentScript = `\0${pageScript}/document`;
+
+// As Vite writes the URL of a module with such an id.
+const looksScript = {
+  tag: "script",
+  attrs: { type: "module", src: `/@id/${documentScript.replace("\0", "__x00__")}` },
+  injectTo: "head",
+} satisfies HtmlTagDescriptor;
 
 // TypeScript where the package is linked.
 const pageScriptFile = normalizePath(
@@ -265,60 +285,47 @@ const activeTags = (html: string): ReadonlyArray<Tag> => {
   return tags;
 };
 
-// Whether a URL of the document is the stylesheet's. Vite adds `base` to one from the root, and to
-// a relative one in the `index.html` it answers another path with. The `href` of
-// `virtual:strict-css` holds `base` already. Any origin serves to read a path.
-const isLooks = (
-  url: string,
-  base: string,
-  { path, originalUrl }: Pick<IndexHtmlTransformContext, "path" | "originalUrl">,
-) => {
+// Where a document is served, and with what `base`.
+type Place = Readonly<{ base: string }> & Pick<IndexHtmlTransformContext, "path" | "originalUrl">;
+
+// The path from the root, without `base`, that a URL of the document names on the dev server, or
+// `undefined` for one it does not serve. Vite adds `base` to a URL from the root, and reads a relative
+// one from the document's own URL, or from the root in the `index.html` it answers another path with.
+// Any origin serves to read a path.
+const pathFrom = (written: string, { base, path, originalUrl }: Place) => {
+  const url = written.trim();
   const origin = "http://document.invalid";
   const isFallback = path === "/index.html" && originalUrl !== undefined && originalUrl !== "/";
   const from = isFallback ? base : (originalUrl ?? `${base}${path.slice(1)}`);
   const read = URL.parse(url, URL.parse(from, origin)?.href ?? origin);
 
-  return (
-    read?.origin === origin &&
-    (read.pathname === `${base}${looksHref.slice(1)}` ||
-      (read.pathname === looksHref && url.trim().startsWith("/")))
-  );
+  if (read === null || read.origin !== origin) return undefined;
+
+  if (url.startsWith("/")) return `${read.pathname}${read.search}`;
+
+  return read.pathname.startsWith(base)
+    ? `/${read.pathname.slice(base.length)}${read.search}`
+    : undefined;
 };
 
-// The document with every link to the stylesheet written from the root. Vite would add `base` a
-// second time to one that has it, and Effect's plugin answers every path with one document, from
-// which a relative one names another file on each.
-const withLooksHref = (
-  html: string,
-  base: string,
-  context: Pick<IndexHtmlTransformContext, "path" | "originalUrl">,
-) =>
+// Whether a URL of the document is the stylesheet's. The `href` of `virtual:strict-css` holds `base`
+// already, and Vite would add it a second time.
+const isLooks = (url: string, place: Place) => {
+  const path = pathFrom(url, place)?.replace(/[?].*$/, "");
+
+  return path === looksHref || path === `${place.base}${looksHref.slice(1)}`;
+};
+
+// The document without its own links to the stylesheet. One for some media, with a type, a title or
+// another attribute may draw the page, a part of it or nothing, so none stands for the preset's.
+const withoutLooks = (html: string, place: Place) =>
   activeTags(html).reduceRight((document, { name, attributes, text, start }) => {
     const href = attributes.get("href");
 
-    if (name !== "link" || href === undefined || !isLooks(href, base, context)) return document;
-
-    const link = text.replaceAll(new RegExp(ATTRIBUTE, "g"), (attribute) =>
-      attributeName(attribute) === "href" ? ` href="${looksHref}"` : attribute,
-    );
-
-    return document.slice(0, start) + link + document.slice(start + text.length);
+    return name === "link" && href !== undefined && isLooks(href, place)
+      ? document.slice(0, start) + document.slice(start + text.length)
+      : document;
   }, html);
-
-// A link that a browser does not draw the page with, such as a preload, an alternate stylesheet or
-// one for print, leaves the page unstyled.
-const drawsLooks = ({ name, attributes }: Tag) => {
-  const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
-
-  return (
-    name === "link" &&
-    attributes.get("href") === looksHref &&
-    rel.includes("stylesheet") &&
-    !rel.includes("alternate") &&
-    !attributes.has("disabled") &&
-    /^\s*(?:all\s*)?$/i.test(attributes.get("media") ?? "")
-  );
-};
 
 // `?inline`, `?raw` and `?url` import a stylesheet as a value, not as styles.
 const STYLESHEET_VALUE_QUERY = /[?&](?:inline|raw|url)\b/;
@@ -327,16 +334,24 @@ const STYLESHEET_VALUE_QUERY = /[?&](?:inline|raw|url)\b/;
 // unlike the one it is imported by, fails to transform once the dependency optimizer has run.
 const isViteClient = (url: string) => url.startsWith("/@vite/");
 
-// The `src` of each module script in the document, such as the app's client entry. Scripts from
-// another origin, or relative ones, are not walked.
-const appScripts = (tags: ReadonlyArray<Tag>) =>
-  tags.flatMap(({ name, attributes }) => {
-    const src = attributes.get("src")?.trim();
-    const isModule = name === "script" && /^\s*module\s*$/i.test(attributes.get("type") ?? "");
+// Vite's module graph knows a file by its name. A URL that names none is not walked.
+const decoded = (path: string | undefined) => {
+  try {
+    return path === undefined ? undefined : decodeURI(path);
+  } catch {
+    return undefined;
+  }
+};
 
-    return isModule && src?.startsWith("/") && !src.startsWith("//") && !isViteClient(src)
-      ? [src]
-      : [];
+// The path of each module script that the document loads from the dev server, such as the app's
+// client entry. Those from another origin are not walked.
+const appScripts = (tags: ReadonlyArray<Tag>, place: Place) =>
+  tags.flatMap(({ name, attributes }) => {
+    const src = attributes.get("src");
+    const isModule = name === "script" && /^\s*module\s*$/i.test(attributes.get("type") ?? "");
+    const path = isModule && src !== undefined ? decoded(pathFrom(src, place)) : undefined;
+
+    return path === undefined || isViteClient(path) ? [] : [path];
   });
 
 const isOutdatedDependency = Schema.is(

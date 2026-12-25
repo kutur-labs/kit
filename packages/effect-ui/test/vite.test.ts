@@ -33,9 +33,9 @@ const own = () => effectUi().filter(({ name }) => name.startsWith("@kutur-kit/ui
 
 // A document with a script from public/, which Vite refuses to transform and the browser loads as
 // it is, written with its type last and unquoted, then the client entry twice, a script from
-// another origin, a relative one and Vite's client.
+// another origin, two relative ones and Vite's client.
 const page =
-  '<!doctype html><html><head><meta charset="utf-8"><script src="/analytics.js" type=module></script></head><body><script type="module" src="/entry.ts"></script><script type="module" src="/entry.ts"></script><script type="module" src="//cdn.example/lib.js"></script><script type="module" src="./relative.ts"></script><script type="module" src="/@vite/client"></script></body></html>';
+  '<!doctype html><html><head><meta charset="utf-8"><script src="/analytics.js" type=module></script></head><body><script type="module" src="/entry.ts"></script><script type="module" src="/entry.ts"></script><script type="module" src="//cdn.example/lib.js"></script><script type="module" src="./relative.ts"></script><script type="module" src="other%20entry.ts"></script><script type="module" src="/@vite/client"></script></body></html>';
 
 // A dev server over an app whose entry imports stylesheets directly, as a value, through a
 // re-exported module and a named re-export, and a module from another origin, which Vite's module
@@ -54,6 +54,7 @@ const devServer = async (base: string) => {
     "named.ts": 'import "./third.css";\nimport "./shared.ts";\nexport const b = 2;\n',
     "shared.ts": "export const shared = 1;\n",
     "relative.ts": 'import "./relative.css";\n',
+    "other entry.ts": 'import "./other.css";\n',
     "public/analytics.js": "console.log(1);\n",
   };
 
@@ -61,7 +62,7 @@ const devServer = async (base: string) => {
 
   for (const [name, code] of Object.entries(files)) await writeFile(join(root, name), code);
 
-  for (const name of ["first", "value", "second", "third", "relative"]) {
+  for (const name of ["first", "value", "second", "third", "relative", "other"]) {
     await writeFile(join(root, `${name}.css`), `.${name} { color: red; }\n`);
   }
 
@@ -164,35 +165,46 @@ describe("effectUi", () => {
 
       const html = await server.transformIndexHtml("/", page);
 
-      // Each stylesheet once, in the order the browser evaluates the modules that import them:
-      // not the one imported as a value, and not the one behind a relative script. Last, the one
-      // of the compiled style modules.
+      // Each stylesheet once, in the order the browser evaluates the modules that import them, and
+      // not the one imported as a value. Last, the one of the compiled style modules.
       expect(
         Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
       ).toEqual([
         `${base}first.css`,
         `${base}second.css`,
         `${base}third.css`,
+        `${base}relative.css`,
+        `${base}other.css`,
         `${base}@strict-css/sheet.css`,
       ]);
 
-      // The head's elements: Vite's client, the document's own two, then the links, at the end of
-      // the head.
+      // The head's elements: Vite's client, the document's own two, then the links and the script
+      // that keeps the last one, at the end of the head.
       expect(
         Array.from(
           html.slice(0, html.indexOf("</head>")).matchAll(/<([a-z]+)[ >]/g),
           ([, tag]) => tag,
         ),
-      ).toEqual(["html", "head", "script", "meta", "script", "link", "link", "link", "link"]);
+      ).toEqual([
+        "html",
+        "head",
+        "script",
+        "meta",
+        "script",
+        ...Array.from({ length: 6 }, () => "link"),
+        "script",
+      ]);
 
       // Each module once, though the document names the entry twice and two modules import the
-      // shared one. Not Vite's client, nor a script from another origin or a relative one.
+      // shared one. Not Vite's client, nor a script from another origin.
       expect(walked.mock.calls.map(([url]) => url)).toEqual([
         "/analytics.js",
         "/entry.ts",
         "/reexported.ts",
         "/shared.ts",
         "/named.ts",
+        "/relative.ts",
+        "/other entry.ts",
       ]);
     });
   }
@@ -230,7 +242,15 @@ describe("effectUi", () => {
 
   const compiled = "/@strict-css/sheet.css";
 
-  // As a browser reads each: the document's own link draws the page, so a second is not added.
+  const linksIn = (html: string) =>
+    elements(html).flatMap(({ tag, attributes }) =>
+      tag === "link" ? [Object.fromEntries(attributes)] : [],
+    );
+
+  const only = [{ rel: "stylesheet", href: compiled }];
+
+  // One the document links may draw the page, a part of it or nothing: a browser would apply its
+  // rules a second time beside the preset's, or none of them in its place.
   it.each([
     { written: "in double quotes", link: `<link rel="stylesheet" href="${compiled}">` },
     { written: "with the link type last", link: `<link href='${compiled}' rel='stylesheet'/>` },
@@ -243,16 +263,38 @@ describe("effectUi", () => {
       written: "for all media, over two lines, after a value with a >",
       link: `<link title="a > b" media="all"\n  rel="preload stylesheet" href="${compiled}">`,
     },
-  ])("leaves the compiled styles' link of the document's own, $written", async ({ link }) => {
-    const server = await devServer("/");
+    {
+      written: "for a screen",
+      link: `<link rel="stylesheet" media="screen" href="${compiled}">`,
+    },
+    {
+      written: "for print and for wide screens",
+      link: `<link rel="stylesheet" media="print" href="${compiled}"><link rel="stylesheet" media="(min-width: 60rem)" href="${compiled}">`,
+    },
+    {
+      written: "with a type that is not CSS's",
+      link: `<link rel="stylesheet" type="text/plain" href="${compiled}">`,
+    },
+    { written: "twice", link: `<link rel="stylesheet" href="${compiled}">`.repeat(2) },
+    { written: "disabled", link: `<link rel="stylesheet" href="${compiled}" disabled>` },
+    {
+      written: "as an alternate",
+      link: `<link rel="alternate stylesheet" title="Dark" href="${compiled}">`,
+    },
+    { written: "as a preload", link: `<link rel="preload" as="style" href="${compiled}">` },
+  ])(
+    "links the compiled styles once for a link of the document's own, $written",
+    async ({ link }) => {
+      const server = await devServer("/");
 
-    const html = await server.transformIndexHtml(
-      "/",
-      `<!doctype html><html><head>${link}</head><body></body></html>`,
-    );
+      const html = await server.transformIndexHtml(
+        "/",
+        `<!doctype html><html><head>${link}</head><body></body></html>`,
+      );
 
-    expect(html.split(compiled)).toHaveLength(2);
-  });
+      expect(linksIn(html)).toEqual(only);
+    },
+  );
 
   // Vite serves a relative `base` from the root in dev, and adds any other to the document's URLs
   // that start with `/`: a link that has it already, as the `href` of `virtual:strict-css` does,
@@ -270,12 +312,12 @@ describe("effectUi", () => {
 
     const html = await server.transformIndexHtml(
       "/",
-      `<!doctype html><html><head><link rel="stylesheet" title=' href="/other.css"' href="${href}"></head><body></body></html>`,
+      `<!doctype html><html><head><link rel="icon" title=' href="${href}"' href="/icon.svg"><link rel="stylesheet" href="${href}"></head><body></body></html>`,
     );
 
-    // The title's own text stays.
-    expect(Array.from(html.matchAll(/ href="([^"]+)"/g), ([, value]) => value)).toEqual([
-      "/other.css",
+    // The icon stays: its title is no link's `href`.
+    expect(linksIn(html).map((link) => link["href"])).toEqual([
+      `${base === "./" ? "/" : base}icon.svg`,
       linked,
     ]);
   });
@@ -293,16 +335,12 @@ describe("effectUi", () => {
       `<!doctype html><html><head><link rel="stylesheet" href="${href}"></head><body></body></html>`,
     );
 
-    expect(
-      elements(html).flatMap(({ tag, attributes }) =>
-        tag === "link" ? [attributes.get("href")] : [],
-      ),
-    ).toEqual([href, compiled]);
+    expect(linksIn(html).map((link) => link["href"])).toEqual([href, compiled]);
   });
 
   // Vite answers a path that has no file with `index.html`, and writes its relative URLs from the
   // root.
-  it("leaves a relative link of the document's own in the index.html of another path", async () => {
+  it("links once for a relative link of the document's own in the index.html of another path", async () => {
     const server = await devServer("/");
 
     const html = await server.transformIndexHtml(
@@ -311,15 +349,49 @@ describe("effectUi", () => {
       "/about/team",
     );
 
-    expect(
-      Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-    ).toEqual([compiled]);
+    expect(linksIn(html)).toEqual(only);
   });
+
+  // A browser reads a relative script from the document's URL, and Vite from the root in the
+  // `index.html` it answers another path with.
+  it.each([
+    { url: "/", src: "./relative.ts", originalUrl: undefined },
+    { url: "/about/team.html", src: "../relative.ts", originalUrl: undefined },
+    { url: "/index.html", src: "./relative.ts", originalUrl: "/app/about/team" },
+    { url: "/about/team.html", src: "../relative.ts?v=1", originalUrl: "/app/about/team.html" },
+  ])("links the stylesheets of the script $src of $url", async ({ url, src, originalUrl }) => {
+    const server = await devServer("/app/");
+
+    const html = await server.transformIndexHtml(
+      url,
+      `<!doctype html><html><head></head><body><script type="module" src="${src}"></script></body></html>`,
+      originalUrl,
+    );
+
+    expect(linksIn(html).map((link) => link["href"])).toEqual([
+      "/app/relative.css",
+      "/app/@strict-css/sheet.css",
+    ]);
+  });
+
+  // Vite serves neither: the first is above `base`.
+  it.each(["../relative.ts", "https://cdn.example/relative.ts", "/%.ts"])(
+    "links no stylesheets of the script %s, which the dev server does not have",
+    async (src) => {
+      const server = await devServer("/app/");
+
+      const html = await server.transformIndexHtml(
+        "/",
+        `<!doctype html><html><head></head><body><script type="module" src="${src}"></script></body></html>`,
+      );
+
+      expect(linksIn(html).map((link) => link["href"])).toEqual(["/app/@strict-css/sheet.css"]);
+    },
+  );
 
   // The markup names the stylesheet, and no browser draws the page with it.
   for (const base of ["/", "/app/"]) {
     it.each([
-      { inactive: "a preload", markup: `<link rel="preload" as="style" href="${compiled}">` },
       { inactive: "a comment", markup: `<!-- <link rel="stylesheet" href="${compiled}"> -->` },
       {
         inactive: "a script's text",
@@ -332,18 +404,6 @@ describe("effectUi", () => {
       {
         inactive: "a document without scripts",
         markup: `<noscript><link rel="stylesheet" href="${compiled}"></noscript>`,
-      },
-      {
-        inactive: "a disabled stylesheet",
-        markup: `<link rel="stylesheet" href="${compiled}" disabled>`,
-      },
-      {
-        inactive: "an alternate stylesheet",
-        markup: `<link rel="alternate stylesheet" title="Dark" href="${compiled}">`,
-      },
-      {
-        inactive: "a print stylesheet",
-        markup: `<link rel="stylesheet" media="print" href="${compiled}">`,
       },
       {
         inactive: "another attribute",
@@ -439,7 +499,14 @@ describe("effectUi", () => {
 
     expect(
       Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-    ).toEqual(["/first.css", "/second.css", "/third.css", "/@strict-css/sheet.css"]);
+    ).toEqual([
+      "/first.css",
+      "/second.css",
+      "/third.css",
+      "/relative.css",
+      "/other.css",
+      "/@strict-css/sheet.css",
+    ]);
   });
 
   it("walks once when the walk fails for another reason, and reports the failure", async () => {

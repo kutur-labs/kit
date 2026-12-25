@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { Schema } from "effect";
-import { chromium, firefox, webkit, type Page } from "playwright";
+import { chromium, firefox, webkit, type BrowserContextOptions, type Page } from "playwright";
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import { serverApp } from "../dev-server.ts";
@@ -147,6 +147,17 @@ const having = async (page: Page, text: string) =>
 const sources = async (page: Page, text: string) =>
   (await having(page, text)).map(({ linked }) => (linked ? "link" : "module"));
 
+// The rules that the document's link to the compiled styles has left. A page with no link fails.
+const linked = (page: Page) =>
+  page
+    .locator('link[href*="@strict-css"]')
+    .evaluate((link) =>
+      Array.from(
+        (link instanceof HTMLLinkElement && link.sheet?.cssRules) || [],
+        ({ cssText }) => cssText,
+      ),
+    );
+
 const spacing = (page: Page, tag: string) =>
   page.locator(tag).evaluate((element) => getComputedStyle(element).letterSpacing);
 
@@ -155,11 +166,20 @@ const adopted = (page: Page, module: string) =>
 
 for (const engine of [chromium, firefox, webkit]) {
   describe(`the compiled styles of a page in vite dev, in ${engine.name()}`, () => {
-    const opened = async (base = "/", more: Readonly<Record<string, string>> = {}) => {
+    const visited = async (
+      base: string,
+      more: Readonly<Record<string, string>>,
+      options: BrowserContextOptions = {},
+    ) => {
       const app = await serverApp({ base, files: { ...files, ...more } });
       const browser = await engine.launch();
       onTestFinished(() => browser.close());
-      const page = await browser.newPage();
+
+      return { ...app, page: await browser.newPage(options) };
+    };
+
+    const opened = async (base = "/", more: Readonly<Record<string, string>> = {}) => {
+      const { page, ...app } = await visited(base, more);
 
       // What the server drew with each module, in every frame from the first that has it.
       await page.addInitScript(() => {
@@ -230,8 +250,8 @@ for (const engine of [chromium, firefox, webkit]) {
       await page.locator("h1").click();
       await adopted(page, "later.css.ts");
 
-      // Every module the server compiled has run, so the page needs no link.
-      await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
+      // Every module the server compiled has run, and the link repeats none.
+      await expect.poll(() => linked(page)).toEqual([]);
       expect(await sources(page, "opacity: 0.75")).toEqual(["module"]);
       // An override replaces the component's own padding for as long as its module has not run.
       expect(await page.locator("html").getAttribute("data-drawn")).toBe(
@@ -288,7 +308,7 @@ for (const engine of [chromium, firefox, webkit]) {
       await adopted(page, "later.css.ts");
 
       await expect.poll(() => having(page, edited.removed)).toEqual([]);
-      await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
+      await expect.poll(() => linked(page)).toEqual([]);
     });
 
     it("drops an override that an edit takes out of a module beside a look it leaves", async () => {
@@ -331,6 +351,86 @@ for (const engine of [chromium, firefox, webkit]) {
 
       await expect.poll(() => sources(page, "150ms")).toEqual(["link"]);
       expect(await spacing(page, "p")).toBe("5px");
+    });
+
+    // Every other module has run, so the link has nothing left to hold and still takes what follows.
+    it("drops the rules of the last module that has not run once it is deleted, and draws it again", async () => {
+      const code = styles("lede", "5px", quick);
+
+      const { page, write, remove } = await opened("/", {
+        "later.css.ts": code,
+        "later.ts": 'import "./later.css.ts";\n',
+        "page.ts": files["page.ts"].replace(/import { wide }.*\n/, "").replace("style: wide, ", ""),
+      });
+
+      expect(await sources(page, "letter-spacing: 5px")).toEqual(["link"]);
+      await remove("later.css.ts");
+
+      await expect.poll(() => linked(page)).toEqual([]);
+      expect(await spacing(page, "p")).toBe("normal");
+
+      await write("later.css.ts", code);
+
+      await expect.poll(() => sources(page, "letter-spacing: 5px")).toEqual(["link"]);
+      expect(await spacing(page, "p")).toBe("5px");
+
+      await page.locator("h1").click();
+      await adopted(page, "later.css.ts");
+      await expect.poll(() => linked(page)).toEqual([]);
+    });
+
+    // The page's markup has the classes the server drew it with until it loads again.
+    it("draws the edits and the deletions of style modules in a page whose entry imports none", async () => {
+      const { page, origin, write, remove } = await visited("/", {
+        "entry.client.ts": "export {};\n",
+      });
+
+      await page.goto(origin);
+      expect(await sources(page, "opacity: 0.25")).toEqual(["link"]);
+
+      await write("page.css.ts", styles("title", "6px", slow));
+
+      await expect.poll(() => having(page, "opacity: 0.25")).toEqual([]);
+      expect(await sources(page, "letter-spacing: 6px")).toEqual(["link"]);
+      expect(await spacing(page, "h1")).toBe("3px");
+
+      await remove("later.css.ts");
+
+      await expect.poll(() => having(page, "opacity: 0.75")).toEqual([]);
+      expect(await having(page, "letter-spacing: 6px")).toHaveLength(1);
+    });
+
+    it("runs the script that keeps the link once in a page", async () => {
+      const { page } = await opened();
+
+      const scripts = await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .filter(({ name }) => name.includes("dev-stylesheets-page")),
+      );
+
+      expect(scripts).toHaveLength(1);
+    });
+
+    // Of what the page draws with before any script runs.
+    it.each([
+      { link: '<link rel="stylesheet" media="screen" href="/@strict-css/sheet.css">' },
+      { link: '<link rel="stylesheet" type="text/plain" href="/@strict-css/sheet.css">' },
+    ])("draws each rule once with scripts off, in a document with $link", async ({ link }) => {
+      const { page, origin } = await visited(
+        "/app/",
+        {
+          "index.html": `<!doctype html><html><head>${link}</head><body><!--app-html--><script type="module" src="./entry.client.ts"></script></body></html>\n`,
+        },
+        { javaScriptEnabled: false },
+      );
+
+      await page.goto(origin);
+
+      expect(await sources(page, "opacity: 0.25")).toEqual(["link"]);
+      expect(await spacing(page, "h1")).toBe("3px");
+      // The entry is relative, and imports the plain stylesheet.
+      expect(await having(page, "word-spacing: 7px")).toHaveLength(1);
     });
 
     // A page takes a module's style out when no module imports it any more, and the server keeps the
@@ -426,7 +526,7 @@ for (const engine of [chromium, firefox, webkit]) {
       expect(await sources(page, "opacity: 0.75")).toEqual(["link"]);
       await page.locator("h1").click();
       await expect.poll(() => sources(page, "opacity: 0.75")).toEqual(["module"]);
-      await expect.poll(() => page.locator('link[href*="@strict-css"]').count()).toBe(0);
+      await expect.poll(() => linked(page)).toEqual([]);
     });
 
     // The rules of a transition apply by its name, so the ones of an earlier edit would draw beside

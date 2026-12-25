@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 /**
- * The script that runs in a dev page before its compiled style modules. The document links the
- * rules of every compiled style module, each module's after a rule that names it, and a module that
- * runs adds its own in a `<style data-strict-css>`, which an edit replaces. This keeps the link to
- * the modules that have not run in the page, as the server has them now:
+ * The script that runs in a dev page before its compiled style modules, also where no style module
+ * runs. The document links the rules of every compiled style module, each module's after a rule that
+ * names it, and a module that runs adds its own in a `<style data-strict-css>`, which an edit
+ * replaces. This keeps the link to the modules that have not run in the page, as the server has them
+ * now:
  *
  * - The rules of a module that runs leave the link before the browser paints, whatever the module
  *   adds: an edit may have changed them, taken some of them or left none.
@@ -49,32 +50,29 @@ const discard = (
   }
 };
 
-// Takes modules out of a link, and the link out of the page once it has none.
-const discardModules = (
-  link: HTMLLinkElement,
-  sheet: CSSStyleSheet,
-  isGone: (name: string) => boolean,
-) => {
+const discardModules = (sheet: CSSStyleSheet, isGone: (name: string) => boolean) => {
   const names = namesIn(sheet);
   const gone = new Set([...new Set(names)].filter(isGone));
 
-  if (names.every((name) => gone.has(name))) link.remove();
-  else if (gone.size > 0) discard(sheet, (_, index) => gone.has(names[index] ?? ""));
+  if (gone.size > 0) discard(sheet, (_, index) => gone.has(names[index] ?? ""));
 };
+
+// The links another took the place of, which stay for the rules the page's markup holds.
+const superseded = new Set<HTMLLinkElement>();
 
 // The styles of every module that ran, with those of a module the page no longer has.
 const ran = new Set<HTMLStyleElement>();
 
+// The last link stays once every module ran, with no rules: an edit reads it again, and may bring
+// back a module that has not run.
 const release = (link: HTMLLinkElement) => {
   const { sheet } = link;
 
   if (sheet === null || !isReadable(link)) return;
 
-  discardModules(
-    link,
-    sheet,
-    (name) => name !== "" && [...ran].some((style) => style.matches(name)),
-  );
+  discardModules(sheet, (name) => name !== "" && [...ran].some((style) => style.matches(name)));
+
+  if (superseded.has(link) && sheet.cssRules.length === 0) link.remove();
 };
 
 const classesIn = (text: string) =>
@@ -100,7 +98,7 @@ const isHeld = (rule: CSSRule, served: ReadonlySet<string>): boolean => {
 };
 
 // Takes out of a link what `served`, read since, has in its place: all but the rules of the classes
-// that the markup of a module still has.
+// that the markup of a module still has. A link with none leaves the page.
 const supersede = (link: HTMLLinkElement, served: CSSStyleSheet) => {
   const { sheet } = link;
 
@@ -113,7 +111,7 @@ const supersede = (link: HTMLLinkElement, served: CSSStyleSheet) => {
   const current = new Set(namesIn(served));
   const classes = new Set([...served.cssRules].flatMap(({ cssText }) => classesIn(cssText)));
 
-  discardModules(link, sheet, (name) => name === "" || !current.has(name));
+  discardModules(sheet, (name) => name === "" || !current.has(name));
   discard(sheet, (rule) => !isName(rule) && !isHeld(rule, classes));
 
   const names = namesIn(sheet);
@@ -130,16 +128,15 @@ const supersede = (link: HTMLLinkElement, served: CSSStyleSheet) => {
     }),
   );
 
-  discardModules(link, sheet, (name) => !drawn.has(name));
+  discardModules(sheet, (name) => !drawn.has(name));
+
+  if (sheet.cssRules.length === 0) link.remove();
 };
 
 const textOf = (link: HTMLLinkElement) =>
   isReadable(link)
     ? Array.from(link.sheet?.cssRules ?? [], ({ cssText }) => cssText).join("\n")
     : undefined;
-
-// The links another took the place of, which stay for the rules the page's markup holds.
-const superseded = new Set<HTMLLinkElement>();
 
 // The last read for each link, which applies to nothing until it takes the link's place. One that an
 // earlier edit asked for may load after it.

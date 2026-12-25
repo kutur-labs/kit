@@ -513,12 +513,17 @@ describe("the packed package, installed outside the workspace", () => {
     onTestFinished(() => browser.close());
 
     const page = await browser.newPage();
-    const link = page.locator('link[href*="@strict-css/sheet.css"]');
+
+    // The document has one link, so a page with none fails.
+    const left = () =>
+      page
+        .locator('link[href*="@strict-css/sheet.css"]')
+        .evaluate((link) => link instanceof HTMLLinkElement && link.sheet?.cssRules.length);
 
     await page.goto(server.url);
     await page.locator('style[data-strict-css="page.css.ts"]').waitFor({ state: "attached" });
 
-    await expect.poll(() => link.count(), { message: server.output(), timeout: 10_000 }).toBe(0);
+    await expect.poll(left, { message: server.output(), timeout: 10_000 }).toBe(0);
     expect(
       await page
         .getByRole("button", { name: "Save changes" })
