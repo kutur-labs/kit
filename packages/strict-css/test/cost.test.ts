@@ -610,10 +610,12 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // artifacts and of the HTML's options, `layerSnapshotsVitest` with `VitestCommands`,
       // `Snapshot.key`, `compare`'s two signatures and the reason `ArtifactsUnsaved` (size is
       // no constraint now). Beside the group and scenario checks: 1,162,141 bytes measured.
-      // The screenshot comparison: 1,170,037 bytes measured, of which `Audit` is 36,108 and
-      // src/internal/audit 133,268: `diffScreenshots` and `ScreenshotDiff` with its pages,
-      // statuses and counts (2,973), what `Audit` says of them, and the value the text and
-      // Markdown formatters take (size is no constraint now).
+      // The screenshot comparison: 1,173,075 bytes measured, of which `Audit` is 36,551 and
+      // src/internal/audit 135,863: `diffScreenshots` and `ScreenshotDiff` with its pages,
+      // statuses and counts (2,973), what `Audit` says of them, the value the text and
+      // Markdown formatters take, and the options of `formatHtml` and `writeHtml` by the
+      // artifact's kind, `HtmlOptions<T>` and `WriteHtmlOptions<T>` (their module 5,158, from
+      // 2,710) (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_180_000);
     } finally {
       rmSync(out, { recursive: true, force: true });

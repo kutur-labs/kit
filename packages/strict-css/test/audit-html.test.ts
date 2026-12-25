@@ -546,6 +546,23 @@ describe("formatHtml", () => {
     ).toEqual([dataOf(png(3)), dataOf(png(4))]);
   });
 
+  it("shows both images of a page's diff where they are one file, and says nothing of the files", () => {
+    const blank = snapshot();
+    const bundle = new Map([captured(blank, [], {}, 1)]);
+
+    const document = parse(
+      Audit.formatHtml(Audit.diff(blank, blank), { artifacts: { before: bundle, after: bundle } }),
+    );
+
+    // A report's diff would leave the two out and count them. A page's diff is of one page, so
+    // its images stay and nothing counts them.
+    expect(
+      [...document.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(1))]);
+    expect(texts(document, ".verdict")).toEqual(["No finding changes"]);
+    expect(document.querySelectorAll(".inspector .note, .tally")).toHaveLength(0);
+  });
+
   it("shows each page of a report's diff with its own side's screenshots", () => {
     const before = new Map(
       report.snapshots.map((each, index) => captured(each, [], {}, 10 + index)),
@@ -747,6 +764,34 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
       return document.querySelector(href) === null ? [href] : [];
     });
 
+  // A report's diff as a file may hold it: one page whose `findings` is what the file lists,
+  // whatever its two sides hold.
+  const forged = (
+    before: Audit.Snapshot,
+    after: Audit.Snapshot,
+    findings: Audit.PageDiff["findings"],
+  ) => {
+    const real = Audit.diff(before, after);
+
+    return new Audit.ReportDiff({
+      version: 1,
+      pages: [
+        new Audit.PageDiff({
+          version: 1,
+          before,
+          after,
+          context: real.context,
+          options: real.options,
+          coverage: real.coverage,
+          statements: real.statements,
+          findings,
+        }),
+      ],
+      added: [],
+      removed: [],
+    });
+  };
+
   const shifted = { x: 40, y: 10, width: 30, height: 12 };
 
   it("leaves out the page images that are one file on a page with no finding, and shows every other page's", () => {
@@ -878,6 +923,9 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
     expect(shown(diffOf([blank], [blank]), { artifacts: same, links: { after: "new" } })).toEqual([
       { chips: [], note: [], images: [dataOf(png(1)), "new/shot-1.page.png"] },
     ]);
+    expect(shown(diffOf([blank], [blank]), { artifacts: same, links: { before: "old" } })).toEqual([
+      { chips: [], note: [], images: ["old/shot-1.page.png", dataOf(png(1))] },
+    ]);
     expect(
       shown(diffOf([blank], [blank]), {
         artifacts: same,
@@ -887,34 +935,8 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
       { chips: [], note: [], images: ["shots/shot-1.page.png", "shots/shot-1.page.png"] },
     ]);
 
-    // A diff read from a file holds what the file says: findings on a side that its list of
-    // changes omits, or a list of changes its sides do not hold. Either is a finding to show.
-    const forged = (
-      before: Audit.Snapshot,
-      after: Audit.Snapshot,
-      findings: Audit.PageDiff["findings"],
-    ) => {
-      const real = Audit.diff(before, after);
-
-      return new Audit.ReportDiff({
-        version: 1,
-        pages: [
-          new Audit.PageDiff({
-            version: 1,
-            before,
-            after,
-            context: real.context,
-            options: real.options,
-            coverage: real.coverage,
-            statements: real.statements,
-            findings,
-          }),
-        ],
-        added: [],
-        removed: [],
-      });
-    };
-
+    // Findings on a side that the diff's list of changes omits, or a list of changes its sides
+    // do not hold: either is a finding to show.
     const found = named("blank", [target()]);
     const { findings } = Audit.diff(found, found);
 
@@ -998,6 +1020,25 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
       "same · light": { chips: [], note: [leftOut], images: [] },
     });
     expect(texts(document, "[data-page=owed][data-status=unchanged] .subject")).toEqual(["#badge"]);
+
+    // A diff read from a file may list no change where a side holds a finding, or an unchanged
+    // finding that neither side holds. Its files differ, and the document does not say that no
+    // finding changed.
+    const found = named("redrawn", [target()]);
+
+    for (const omitting of [
+      forged(redrawn, found, []),
+      forged(found, redrawn, []),
+      forged(redrawn, redrawn, Audit.diff(found, found).findings),
+    ]) {
+      const read = parse(Audit.formatHtml(omitting, { artifacts }));
+
+      expect(sections(read)).toEqual({
+        "redrawn · light": { chips: [], note: [], images: [dataOf(png(2)), dataOf(png(12))] },
+      });
+      expect(read.querySelectorAll(".matrix .mark")).toHaveLength(0);
+      expect(panelOf(read, "Screenshot files differ with no finding change")).toBeUndefined();
+    }
 
     // With no screenshots there is nothing to say of them, and the wording stays.
     const bare = parse(Audit.formatHtml(diff));

@@ -560,6 +560,20 @@ Audit.formatHtml(unknownKind, oneBundle);
 // @ts-expect-error -- and the same of two sides
 Audit.formatHtml(unknownKind, bothSides);
 
+// @ts-expect-error -- nor a link, which names a file of a bundle it cannot be given
+Audit.formatHtml(unknownKind, { links: "shots" });
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(unknownKind, linksAlone);
+
+// A value typed `any`, as `JSON.parse` gives one, is of an unknown kind too. `any` passes for a
+// snapshot, so it would take one bundle, and a diff given one bundle shows no screenshot.
+// @ts-expect-error -- a value typed any is not known to be a snapshot or a report
+Audit.formatHtml(JSON.parse("{}"), oneBundle);
+
+// @ts-expect-error -- nor to be a diff
+Audit.formatHtml(JSON.parse("{}"), bothSides);
+
 declare const snapshotOrDiff: Audit.Snapshot | Audit.PageDiff;
 
 // @ts-expect-error -- a snapshot or a diff is of an unknown kind as well
@@ -659,6 +673,9 @@ export const htmlOfUnknownDirectory = Audit.writeHtml("report.html", unknownKind
 
 // @ts-expect-error -- and so does whether there is a directory to link
 export const htmlOfUnknownEmbedded = Audit.writeHtml("report.html", unknownKind, { embed: true });
+
+// @ts-expect-error -- a value typed any is of an unknown kind too
+export const htmlOfAnyDirectory = Audit.writeHtml("report.html", JSON.parse("{}"), oneDirectory);
 
 export const htmlLinked = Audit.writeHtml("report.html", first, {
   artifacts: "shots",

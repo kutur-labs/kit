@@ -444,6 +444,62 @@ describe("strict-css audit diff, given both sides' screenshots", () => {
     }).pipe(Effect.provide(node)),
   );
 
+  it.effect("reads each side's screenshot in the directory its own flag names", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "strict-css-screenshots-" });
+
+      // Two snapshots named apart, each kept with its screenshot in a directory of its own: a
+      // side looked up in the other's directory has no file there.
+      const side = Effect.fnUntraced(function* (name: string, seed: number) {
+        const shots = path.join(root, name);
+        const file = path.join(root, `${name}.json`);
+
+        const taken = yield* Audit.snapshot(`menu (${name})`).pipe(
+          Effect.provide(
+            Layer.merge(
+              hosted(() => png(seed)),
+              Audit.layerArtifactsFile(shots),
+            ),
+          ),
+        );
+
+        yield* Audit.writeSnapshot(file, taken);
+
+        return { file, shots };
+      });
+
+      const before = yield* side("before", 1);
+      const after = yield* side("after", 2);
+
+      const given = [
+        "audit",
+        "diff",
+        before.file,
+        after.file,
+        "--before-artifacts",
+        before.shots,
+        "--after-artifacts",
+        after.shots,
+      ];
+
+      expect((yield* cli(...given)).out.split("\n").slice(-4)).toEqual([
+        "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+        "",
+        "Screenshot files differ (1)",
+        "  menu (before) · light → menu (after) · light",
+      ]);
+      expect((yield* cli(...given, "--format", "markdown")).out.split("\n").slice(-5)).toEqual([
+        "1 pair compared, 0 identical, 1 differs, 0 not compared",
+        "",
+        "### Differ (1)",
+        "",
+        "- menu \\(before\\) · light → menu \\(after\\) · light",
+      ]);
+    }).pipe(Effect.provide(node)),
+  );
+
   it.effect("refuses one side's directory alone, and either with JSON", () =>
     Effect.gen(function* () {
       const { before, after } = yield* files;
