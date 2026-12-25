@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/ui",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "43 components for Effect UI with typed styles, themes and accessibility checks from @kutur-kit/strict-css.",
   "license": "MIT",
   "repository": {

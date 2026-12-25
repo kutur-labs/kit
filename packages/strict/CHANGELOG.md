@@ -1,5 +1,11 @@
 # @kutur-kit/strict
 
+## 0.2.0-alpha.3
+
+### Patch Changes
+
+- e3a0a2f: Checks script names against the commands of pnpm 12.30, which adds `catalog` and runs an `xmas` script again.
+
 ## 0.2.0-alpha.2
 
 ### Patch Changes
