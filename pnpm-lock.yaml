@@ -878,6 +878,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.80.0
+      '@kutur-kit/strict-css':
+        specifier: workspace:*
+        version: link:../strict-css
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -899,6 +902,9 @@ importers:
       tsrs:
         specifier: catalog:tooling
         version: 7.1.0
+      vite:
+        specifier: catalog:tooling
+        version: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
 
   packages/strict:
     devDependencies:

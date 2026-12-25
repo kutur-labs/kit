@@ -450,99 +450,32 @@ export const description = Symbol.keyFor(react);
     errors: [],
   },
   {
-    // Each is `SC103 BuildOnlyImport` in a build, whatever the module exports.
+    // test/strict-css-namespace-import.test.ts holds the rule to the compiler. Each report is at
+    // the import, the export or the pattern that takes the module.
     file: "namespace-bad.ts",
     code: `import * as looks from "./looks.css.ts";
-import * as compiled from "../shared/looks.css.js";
-import fallback, * as both from "./looks.css.mts";
-import * as aliased from "@/looks.css.ts";
-import * as subpath from "#looks.css.ts";
-import * as handed from "./looks.css.ts";
+import fallback, {
+  // The types of the module alone.
+  type Card,
+} from "./looks.css.ts";
 export * as named from "./looks.css.ts";
-import * as versioned from "./looks.css.ts?v=2";
-import * as subpathVersioned from "#looks.css.ts?v=2";
-import * as fragment from "./looks.css.ts#card";
-import * as rawish from "./looks.css.ts?rawish";
-export * as namedVersion from "./looks.css.ts?v=2#card";
 
-export { handed };
-export const card = String(looks.card);
-export const all = { compiled, fallback, both, aliased, subpath };
-export const queried = { versioned, subpathVersioned, fragment, rawish };
+export const all = import.meta.glob(
+  [
+    "./plain.ts",
+    "./looks.css.ts",
+    "!./other.css.ts",
+  ],
+  { eager: true },
+);
+export const card: Card = fallback ?? looks.card;
 `,
     errors: [
       "strict-css-namespace-import:1",
-      "strict-css-namespace-import:2",
-      "strict-css-namespace-import:3",
-      "strict-css-namespace-import:4",
-      "strict-css-namespace-import:5",
       "strict-css-namespace-import:6",
-      "strict-css-namespace-import:7",
-      "strict-css-namespace-import:8",
-      "strict-css-namespace-import:9",
-      "strict-css-namespace-import:10",
       "strict-css-namespace-import:11",
-      "strict-css-namespace-import:12",
     ],
   },
-  {
-    // An `import =` of a member makes a value of it, unless only types read that value. Vite keeps
-    // one that is exported or written in a namespace whatever reads it.
-    file: "namespace-alias-bad.tsx",
-    code: `import * as read from "./looks.css.ts";
-import * as whole from "./looks.css.ts";
-import * as deep from "./looks.css.ts";
-import * as named from "./looks.css.ts";
-import * as exported from "./looks.css.ts";
-import * as inner from "./looks.css.ts";
-import * as drawn from "./looks.css.ts";
-import * as extended from "./looks.css.ts";
-import * as key from "./looks.css.ts";
-import * as method from "./looks.css.ts";
-
-import card = read.card;
-import all = whole;
-import part = deep.card;
-import title = part.title;
-import handed = named.card;
-export import again = exported.card;
-
-namespace Inner {
-  import card = inner.card;
-  export type Card = typeof card;
-}
-
-export { handed };
-export const values = [card, all, title, <drawn.card />];
-export class Held extends extended.Base {
-  [key.name] = 1;
-  [method.name]() {}
-}
-`,
-    errors: [
-      "strict-css-namespace-import:1",
-      "strict-css-namespace-import:2",
-      "strict-css-namespace-import:3",
-      "strict-css-namespace-import:4",
-      "strict-css-namespace-import:5",
-      "strict-css-namespace-import:6",
-      "strict-css-namespace-import:7",
-      "strict-css-namespace-import:8",
-      "strict-css-namespace-import:9",
-      "strict-css-namespace-import:10",
-    ],
-  },
-  ...["js", "mjs", "jsx"].map((extension) => ({
-    // JavaScript has no type to read an import, so Vite keeps one that nothing reads.
-    file: `namespace-bad.${extension}`,
-    code: `import * as unread from "./looks.css.ts";
-import card, * as beside from "./looks.css.ts";
-import * as text from "./looks.css.ts?raw";
-
-export { card };
-`,
-    errors: ["strict-css-namespace-import:1", "strict-css-namespace-import:2"],
-  })),
   ...["d.ts", "d.mts", "d.cts"].map((extension) => ({
     // A declaration file is in no build.
     file: `namespace-good.${extension}`,
@@ -552,84 +485,6 @@ export { looks };
 `,
     errors: [],
   })),
-  {
-    // What a build takes. An import only types read is gone before the compiler sees the module,
-    // `export *` and `import()` pass where every export of the module does, and a package's
-    // module is a style module only where the package is one of the build's libraries. A query
-    // that asks Vite for the file's text, its address or a worker names no style module.
-    file: "namespace-good.ts",
-    code: `import { card } from "./looks.css.ts";
-import type * as types from "./looks.css.ts";
-import * as typed from "./looks.css.ts";
-import * as queried from "./looks.css.ts";
-import * as unread from "./looks.css.ts";
-import * as shadowed from "./looks.css.ts";
-import * as handedOn from "./looks.css.ts";
-import * as sheet from "./looks.css";
-import * as other from "./looks.ts";
-import * as theme from "acme/theme.css.js";
-import * as vendored from "../node_modules/acme/theme.css.js";
-import * as text from "./looks.css.ts?raw";
-import * as address from "./looks.css.ts?v=2&url";
-import * as worker from "./looks.css.ts?worker";
-import * as part from "./looks.ts?from=page.css.ts";
-import * as aliased from "./looks.css.ts";
-import * as unreadAlias from "./looks.css.ts";
-import * as declared from "./looks.css.ts";
-import * as member from "./looks.css.ts";
-
-import look = aliased.card;
-import title = look.title;
-import never = unreadAlias.card;
-
-declare module "acme" {
-  import * as looks from "./looks.css.ts";
-  export * as named from "./looks.css.ts";
-  export { looks };
-}
-
-declare class Declared extends declared.Base {
-  [member.name]: 1;
-  [member.method](): void;
-}
-
-export type { look };
-export type Title = typeof title;
-export type Instance = Declared;
-export type Keyed = { [member.name]: 1 };
-export interface AlsoKeyed {
-  [member.name]: 1;
-  [member.name](): void;
-}
-export abstract class Abstract {
-  declare [member.name]: 1;
-  abstract [member.other]: 1;
-  abstract [member.method](): void;
-}
-export type { handedOn };
-export { type handedOn as again };
-export type * as named from "./looks.css.ts";
-export * from "./looks.css.ts";
-export * as source from "./looks.css.ts?raw";
-export { address, card, other, part, sheet, text, theme, vendored, worker };
-export type Card = typeof types.card | typeof typed.card | keyof typeof queried;
-export type Case = typed.Case;
-export interface Wide extends typed.Case {}
-export class Held implements typed.Case {}
-export const own = (shadowed: string) => shadowed;
-export const later = () => import("./looks.css.ts");
-`,
-    errors: [],
-  },
-  {
-    // A style module hands on anything, another style module's namespace included.
-    file: "namespace-good.css.ts",
-    code: `import * as looks from "./looks.css.ts";
-export * as named from "./looks.css.ts";
-export const card = looks.card;
-`,
-    errors: [],
-  },
 ];
 
 const source = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
