@@ -161,7 +161,8 @@ const refused: ReadonlyArray<Case> = [
     'import.meta.glob("./deep/er/../er/*.css.ts", { eager: true })',
     'import.meta.glob("./group/*", { eager: true, exhaustive: true })',
     'import.meta.glob("./group/**", { eager: true, exhaustive: true })',
-    'import.meta.glob("./DEEP/ER/*", { eager: true, caseSensitive: false })',
+    // The start of a pattern up to its first wildcard is a directory, in the case the disk has it.
+    'import.meta.glob("./d*/ER/I*", { eager: true, caseSensitive: false })',
     'import.meta.glob("../node_modules/library/*.css.js", { eager: true })',
     // The import that Vite writes ends at the `#`, and at the file a link points to.
     'import.meta.glob("./sharp/*#*", { eager: true })',
