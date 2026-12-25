@@ -85,14 +85,21 @@ interface Unshown {
 
 // A link names a file of a bundle, so `links` is taken where the bundle is: for a snapshot or a
 // report beside `artifacts`, for a diff by the side. The other side may still be absent or
-// `undefined`, and a caller that holds `ArtifactBundle | undefined` gives it as it is.
+// `undefined`, and a caller that holds `ArtifactBundle | undefined` gives it as it is. A diff's
+// `links` that names no directory links nothing, so it is taken whichever side has the bundle:
+// a caller whose sides are decided at run time matches no one shape below it.
 type HtmlShots<T> = 0 extends 1 & T
   ? Unshown
   : [T] extends [Snapshot | Report]
     ? | { readonly artifacts?: ArtifactBundle | undefined; readonly links?: undefined }
       | { readonly artifacts: ArtifactBundle; readonly links?: string | undefined }
     : [T] extends [PageDiff | ReportDiff]
-      ? | { readonly artifacts?: Sides<ArtifactBundle> | undefined; readonly links?: undefined }
+      ? | {
+            readonly artifacts?: Sides<ArtifactBundle> | undefined;
+            readonly links?:
+              | { readonly before?: undefined; readonly after?: undefined }
+              | undefined;
+          }
         | {
             readonly artifacts: {
               readonly before: ArtifactBundle;

@@ -446,6 +446,8 @@ declare const eitherDiff: Audit.PageDiff | Audit.ReportDiff;
 
 declare const unknownKind: Audit.Reportable;
 
+declare const linked: boolean;
+
 export const html: string = Audit.formatHtml(first);
 
 export const htmlTitled: string = Audit.formatHtml(unknownKind, { title: "Release" });
@@ -498,6 +500,35 @@ export const htmlOfAfter: string = Audit.formatHtml(reportDiff, {
   artifacts: { before: kept, after: bundle },
   links: { after: "new" },
 });
+
+// Where nothing is linked, `links` may be given empty or with each side absent, whichever side
+// holds the bundle: a caller that builds its options in one place gives no link by leaving the
+// sides out.
+export const htmlOfEitherSide: string = Audit.formatHtml(pageDiff, {
+  artifacts: linked ? { before: bundle } : { after: bundle },
+  links: {},
+});
+
+export const htmlOfNoLink: string = Audit.formatHtml(reportDiff, {
+  artifacts: linked ? { before: bundle, after: kept } : { before: kept, after: bundle },
+  links: { before: undefined, after: undefined },
+});
+
+const unlinked = { artifacts: linked ? { before: bundle } : { after: bundle }, links: {} };
+
+export const htmlOfUnlinked: string = Audit.formatHtml(eitherDiff, unlinked);
+
+// @ts-expect-error -- which side has the bundle is not known, so neither is linked
+Audit.formatHtml(pageDiff, {
+  artifacts: linked ? { before: bundle } : { after: bundle },
+  links: { before: "old" },
+});
+
+// @ts-expect-error -- an empty `links` gives no side: one is still needed
+Audit.formatHtml(reportDiff, { artifacts: { before: kept, after: kept }, links: {} });
+
+// @ts-expect-error -- and links nothing where no screenshots are given
+Audit.formatHtml(reportDiff, { links: { before: "old" } });
 
 // What `artifacts` and `links` take, read from the type, is what a call takes.
 export const htmlOfGiven = (
@@ -617,8 +648,6 @@ export const writeOptions: Audit.WriteHtmlOptions<Audit.Report> = {
 };
 
 declare const directory: string | undefined;
-
-declare const linked: boolean;
 
 // A directory that may be absent is given as it is where the images are held.
 export const htmlOfDirectory = Audit.writeHtml("report.html", either, {
