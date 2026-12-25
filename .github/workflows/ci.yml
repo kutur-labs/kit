@@ -8,6 +8,16 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+  # release.yml runs the `check` and `browser` jobs before it publishes. In a called workflow
+  # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
+  # The steps for pull requests are skipped, every task runs, and the Turbo caches and the
+  # concurrency group, which are named after the workflow, are the release's own.
+  workflow_call:
+    inputs:
+      release:
+        description: Leaves out the jobs that a release does not wait for.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +27,9 @@ env:
   # affect. Every other run executes all tasks, refreshing that cache.
   TURBO_FORCE: ${{ github.event_name != 'pull_request' }}
 
+# Called by release.yml, the group is `Release-refs/heads/main`. It must stay different from
+# release.yml's own group, `Release`: a called workflow that asks for its caller's group waits
+# for the caller, which waits for it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -75,7 +88,8 @@ jobs:
       - run: pnpm check
 
   browser:
-    # The browser and packed suites, which `pnpm release` runs before it publishes.
+    # The browser and packed suites, which a release waits for: release.yml calls this workflow
+    # before it publishes.
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
@@ -89,7 +103,7 @@ jobs:
     # each: the looks drawn in a page, and the builds of its fixture app that Node drives. The
     # first runner takes the packed test with it and the second the audit's mutations, which run
     # the second's tests in Chromium: about a quarter of a minute and two minutes, which leaves
-    # the two near even. `test:browser` still runs both, for `pnpm release` and for a person.
+    # the two near even. `test:browser` still runs both, for `pnpm release:check` and for a person.
     #
     # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
     # the first wrote and takes a second or two, and the steps below read that report too.
@@ -344,8 +358,9 @@ jobs:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
     # real R2 and destroys both. The token can create Workers and API tokens,
     # so it lives in the `cloudflare-r2` environment, which only `main` may
-    # use; pull requests run the same contracts locally in `check`.
-    if: github.event_name != 'pull_request'
+    # use; pull requests run the same contracts locally in `check`. A release does not wait for
+    # it: the push that starts the release starts this workflow too, which runs it.
+    if: github.event_name != 'pull_request' && !inputs.release
     environment: cloudflare-r2
     runs-on: ubuntu-26.04
     timeout-minutes: 15

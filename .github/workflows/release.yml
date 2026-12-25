@@ -7,40 +7,86 @@ on:
 permissions:
   contents: read
 
+# One run at a time, and none cancelled once it has started: a publish must not be cut off part
+# way through the packages. ci.yml, which `verify` calls, has a group of its own.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    # With pending changesets, opens or updates a "Version Packages" pull
-    # request. Merging it publishes the new versions to npm with trusted
-    # publishing: npm accepts this workflow's OIDC token, so no npm token is
-    # stored, and adds provenance. The limit leaves room after the build, the
-    # checks and the browser suites for the publish itself, which must not be
-    # cut off part way through the packages.
+  plan:
+    # Decides what a push does. With pending changesets it opens or updates the "Version
+    # Packages" pull request. With none, and a public package whose version is not on npm, the
+    # jobs below verify and publish. Most pushes are neither and end here, so the job installs
+    # no browser and restores no Turbo cache.
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    environment: npm
-    env:
-      # Leave CPU for the Vite builds that run inside the compiler tests.
-      TURBO_CONCURRENCY: "2"
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      publish: ${{ steps.pending.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      # Named for its pipefail: a failed script must not leave empty outputs behind `tee`.
+      - id: pending
+        shell: bash
+        run: pnpm exec node scripts/release.ts pending | tee -a "$GITHUB_OUTPUT"
+      # The action publishes where it finds no changeset, and this job must not: it runs only
+      # with changesets, and its publish script fails if it is reached all the same. The script
+      # is set because the pull request's text says, where one is, that merging publishes.
+      - if: steps.pending.outputs.changesets == 'true'
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          version-script: pnpm release:version
+          publish-script: "false"
+          commit-message: "chore(release): version packages"
+          pr-title: "chore(release): version packages"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    # CI's `check` job and browser suites, on a runner each. They hold no more permissions than
+    # are granted here; ci.yml's `browser` job asks for `actions: read`.
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
+  publish:
+    # Publishes to npm with trusted publishing: npm accepts the OIDC token of this workflow file
+    # and the `npm` environment, so no npm token is stored, and adds provenance. The job is
+    # therefore defined here and not in a called workflow. It builds without Turbo's cache, so
+    # no published file comes from a cache entry, then pushes the tags and creates the GitHub
+    # releases. The build and publish take a few minutes; the limit is far above that so it
+    # does not cut a publish off part way through the packages.
+    needs: [plan, verify]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: npm
+    permissions:
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # `pnpm release` runs the gallery's browser tests before it publishes.
-      - uses: ./.github/actions/browsers
+        with:
+          turbo-cache: "false"
+      # `plan` found no changeset at this commit, so the action runs the publish script.
       - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          version-script: pnpm release:version
-          publish-script: pnpm release
-          commit-message: "chore(release): version packages"
-          pr-title: "chore(release): version packages"
+          publish-script: pnpm release:publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
