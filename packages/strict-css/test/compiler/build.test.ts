@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Predicate, Schema } from "effect";
 import { build, createBuilder } from "vite";
+import { vi } from "vitest";
 
 import * as Audit from "../../src/Audit.ts";
 import * as Sheet from "../../src/Sheet.ts";
@@ -28,6 +29,9 @@ import {
   sheet,
   type App,
 } from "./app.ts";
+
+// Building fixture apps can take longer than five seconds alongside the other CI jobs.
+vi.setConfig({ testTimeout: 60_000 });
 
 afterAll(cleared);
 
@@ -150,13 +154,13 @@ describe("an app built as one", () => {
 
     expect(await alone.render()).toBe(await whole.render());
     expect(alone.href).toBe(whole.href);
-  }, 60_000);
+  });
 
   it("builds the same bytes from the same source", async () => {
     const again = await both(root);
 
     expect(again.client).toEqual(app().client);
-  }, 60_000);
+  });
 });
 
 describe("an app built from its config file", () => {
@@ -193,7 +197,7 @@ describe("an app built from its config file", () => {
 
     expect(href).toMatch(/^\/assets\/strict-\w+\.css$/);
     expect(html).toContain(`<link rel="stylesheet" href="${href}">`);
-  }, 60_000);
+  });
 
   // The runner's server is a dev server. Left to load the config itself it would ask it with
   // `command: "serve"`, and a style module would be built with the dev server's values.
@@ -238,7 +242,7 @@ describe("an app built from its config file", () => {
     expect(css).toContain("{padding-inline-start:24px}");
     expect(css).toContain("{padding-inline-start:7px}");
     expect(css).not.toMatch(/padding-inline-start:(?:1|9)px/);
-  }, 60_000);
+  });
 });
 
 describe("a stylesheet of another build", () => {
@@ -289,7 +293,7 @@ describe("a server build run apart from its client build", () => {
     expect(message).toMatch(
       /^SC106 NamesMissing: The class di\w+ has no short name from the build that wrote the stylesheet\./,
     );
-  }, 60_000);
+  });
 
   // A dynamic property keeps its name when its initial value changes, so the names alone would
   // take a server build whose pages link a stylesheet with the old value. A token's id holds its
@@ -308,38 +312,34 @@ describe("a server build run apart from its client build", () => {
       now: "initial: 50",
       says: /^SC106 NamesMissing: The dynamic property --\w+ has another default in this build than in the build that wrote the stylesheet/,
     },
-  ])(
-    "is refused when $what has another default than its names file's stylesheet",
-    async (each) => {
-      const { client } = await both(await copied("defaults"));
-      const tokens = await readFile(`${appRoot}/tokens.css.ts`, "utf8");
+  ])("is refused when $what has another default than its names file's stylesheet", async (each) => {
+    const { client } = await both(await copied("defaults"));
+    const tokens = await readFile(`${appRoot}/tokens.css.ts`, "utf8");
 
-      expect(tokens).toContain(each.was);
+    expect(tokens).toContain(each.was);
 
-      const changed = await copied("defaults-changed", {
-        "names.json": named(client, /strict-css\.json$/)[1],
-        "tokens.css.ts": tokens.replace(each.was, each.now),
-      });
+    const changed = await copied("defaults-changed", {
+      "names.json": named(client, /strict-css\.json$/)[1],
+      "tokens.css.ts": tokens.replace(each.was, each.now),
+    });
 
-      const { message } = await refused(() =>
-        server(changed, { names: { from: `${changed}/names.json` } }),
-      );
+    const { message } = await refused(() =>
+      server(changed, { names: { from: `${changed}/names.json` } }),
+    );
 
-      expect(message).toEqual(
-        Predicate.isString(each.says) ? each.says : expect.stringMatching(each.says),
-      );
+    expect(message).toEqual(
+      Predicate.isString(each.says) ? each.says : expect.stringMatching(each.says),
+    );
 
-      // The same names with the same defaults are taken.
-      const same = await copied("defaults-same", {
-        "names.json": named(client, /strict-css\.json$/)[1],
-      });
+    // The same names with the same defaults are taken.
+    const same = await copied("defaults-same", {
+      "names.json": named(client, /strict-css\.json$/)[1],
+    });
 
-      const alone = await served(await server(same, { names: { from: `${same}/names.json` } }));
+    const alone = await served(await server(same, { names: { from: `${same}/names.json` } }));
 
-      expect(alone.href).toMatch(/^\/assets\/strict-\w+\.css$/);
-    },
-    60_000,
-  );
+    expect(alone.href).toMatch(/^\/assets\/strict-\w+\.css$/);
+  });
 
   it("names a dynamic property that no look reads, as its client build does", async () => {
     // The recipe lists the property and its base does not read it: a view still writes it.
@@ -365,7 +365,7 @@ describe("a server build run apart from its client build", () => {
     );
     expect(html).toBe(await (await served(whole)).render());
     expect(sheet(client)[1]).toMatch(/@property --[a-z]+\{syntax:"<percentage>"/);
-  }, 60_000);
+  });
 });
 
 describe("a build with hashed names", () => {
@@ -485,7 +485,7 @@ describe("vite build --watch", () => {
     } finally {
       await watcher.close();
     }
-  }, 60_000);
+  });
 });
 
 describe("two builds in one process", () => {
@@ -582,7 +582,7 @@ export const unringed = Look.merge(
         .filter(({ name }) => name === "page.css.ts unringed")
         .map(({ rows }) => rows.map(({ statements }) => statements)),
     ).toEqual([[[{ kind: "focus", branches: ["waived"], probe: null }]]]);
-  }, 60_000);
+  });
 });
 
 describe("a surface written alike in two packages, or in a module no entry is", () => {
@@ -636,7 +636,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     const built = await both(root, { libraries: ["chips", "widgets"] });
 
     expect(sheet(built.client)[1]).toContain("{background-color:#eef2ff}");
-  }, 60_000);
+  });
 
   // The page's tokens and ground in a package of their own, installed once, as an app has
   // effect-ui's.
@@ -708,7 +708,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     const built = await both(root, { libraries: ["tones", "wells", "panels"], schemes: ["light"] });
 
     expect(sheet(built.client)[1]).toContain("{position:sticky}");
-  }, 60_000);
+  });
 
   // The same lookup that took the region drawn above must not skip a drawing that replaces its
   // fill: the element keeps the region's theme of the ground's fill and paints another.
@@ -731,7 +731,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(message).toMatch(
       /^SC115 SurfaceMisdrawn: the surface well in node_modules\/wells\/well\.css\.js or header in src\/header\.css\.ts, drawn by src\/header\.css\.ts header: this element is the surface and paints #111 or another color in place of the surface's fill or ink\./,
     );
-  }, 60_000);
+  });
 
   it("refuses a library's own copy, named in the library", async () => {
     const root = await copied("surface-library-copy", {
@@ -746,7 +746,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(message).toBe(
       "SC123 DuplicateSurface: The surfaces chip in chip.css.js and pill in chip.css.js are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
     );
-  }, 60_000);
+  });
 
   // An own surface in a module, and text on it.
   const own = (name: string) =>
@@ -773,7 +773,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(message).toBe(
       "SC123 DuplicateSurface: The surfaces badge in badge.css.ts and tag in sub/tag.css.ts are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
     );
-  }, 60_000);
+  });
 
   // The package's own frames are read from where it is, not from folder names: an app in a
   // checkout named strict-css had every author frame skipped, so two places were one (round
@@ -800,7 +800,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect((await refused(() => both(marks))).message).toMatch(
       /^SC004 Clash: Two marks are named folderRow: in x\.css\.ts and in y\.css\.ts\. Rename one of them\.$/,
     );
-  }, 60_000);
+  });
 
   it("names a surface a helper makes by the file the helper is written in", async () => {
     const root = await copied("surface-helper", {
@@ -815,7 +815,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(message).toMatch(
       /^SC112 LowContrast: features\/profile\/styles\.css\.ts name, light scheme, at rest, on the surface chip in shared\/tone\.ts, #ffffff: /,
     );
-  }, 60_000);
+  });
 
   it("names a surface in a shared module an entry's module imports from the style modules' folder", async () => {
     const root = await copied("surface-shared", {
@@ -830,7 +830,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(message).toMatch(
       /^SC112 LowContrast: features\/search\/styles\.css\.ts title, light scheme, at rest, on the surface card in shared\/surfaces\.css\.ts, #ffffff: /,
     );
-  }, 60_000);
+  });
 });
 
 // A token group's id is its label and a hash of its definition (scratchpad/design/token-ids/
@@ -892,7 +892,7 @@ describe("a token group of one label in two packages", () => {
     // The app's theme sets its own palette's fg alone.
     expect(css).toContain(`${own}:#111}`);
     expect(css).not.toContain(`${library}:#111}`);
-  }, 60_000);
+  });
 
   it("refuses a library's own copy under one label, named in the library", async () => {
     const root = await copied("group-library-copy", {
@@ -908,7 +908,7 @@ describe("a token group of one label in two packages", () => {
     expect(message).toBe(
       "SC124 DuplicateGroup: The token groups palette in again.css.js and palette in hue.css.js are written alike under one label, so they are one group: a theme of either sets both. Keep one and import it where the other is read, or give one another label to theme the two apart.",
     );
-  }, 60_000);
+  });
 
   // A library's token whose default is a step of a type scale, and an app's group of its label
   // with the same length as a literal: two groups, so the app's theme of 0px, which a theme of
@@ -937,7 +937,7 @@ describe("a token group of one label in two packages", () => {
     expect(read).toBeDefined();
     expect(themed).toBeDefined();
     expect(themed).not.toBe(read);
-  }, 60_000);
+  });
 
   // A library's ground, and an app's Token.vars group of its label and colors: two groups, so
   // the app's theme of its ink does not reach the library's text (round tokens1: one id, and the
@@ -965,5 +965,5 @@ describe("a token group of one label in two packages", () => {
     expect(read).toBeDefined();
     expect(themed).toBeDefined();
     expect(themed).not.toBe(read);
-  }, 60_000);
+  });
 });
