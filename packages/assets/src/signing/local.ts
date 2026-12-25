@@ -2,27 +2,33 @@ import type * as AssetBucket from "../AssetBucket.ts";
 
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Stream from "effect/Stream";
 
 import * as AssetSigning from "../AssetSigning.ts";
-import { mount, respond, target } from "../internal/http.ts";
-import { encodeKey } from "../internal/url.ts";
+import { exactly } from "../internal/bytes.ts";
+import { mount, redacted, respond, target, unserved } from "../internal/http.ts";
+import { objectUrl, parseBase } from "../internal/url.ts";
 
 export interface Options {
   /**
    * Where `routes` are mounted, such as `/storage/private` or
-   * `http://localhost:3000/storage/private`. Signed URLs start with it.
+   * `http://localhost:3000/storage/private`. Signed URLs start with it,
+   * without the slashes it ends with. It is an `http` or `https` URL or a path
+   * that starts with one slash, without credentials, a query, a fragment and
+   * empty, `.` or `..` segments. `routes` also need its path to be made of
+   * letters, digits and `- . _ ~`.
    */
   readonly baseUrl: string;
-  /** Signs URLs. Changing it invalidates URLs already handed out. */
+  /** Signs URLs. Changing it invalidates URLs already handed out. Not empty. */
   readonly secret: Redacted.Redacted<string>;
 }
 
@@ -75,6 +81,14 @@ const equal = (a: string, b: string) => {
 };
 
 /**
+ * Refuses an empty secret, such as one from a variable that is not set.
+ * Runtimes that take one would sign with a key that everyone knows.
+ */
+const requireSecret = ({ secret }: Options) => {
+  if (Redacted.value(secret) === "") throw new Error("The secret of signing/local is empty");
+};
+
+/**
  * Signs URLs for a bucket with an HMAC, for development, tests or a single
  * self-hosted server. `routes` verifies them, so storage needs no signing.
  */
@@ -82,8 +96,13 @@ export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
 ): Layer.Layer<AssetSigning.SigningOf<Self>> => {
+  requireSecret(options);
+
+  const { origin, path } = parseBase(options.baseUrl);
+
   const request = (signed: Omit<Signed, "expires">, expiresIn: Duration.Duration) =>
     Effect.gen(function* () {
+      const url = yield* Effect.fromResult(objectUrl(`${origin}${path}`, signed.key));
       const now = yield* Clock.currentTimeMillis;
       const expires = Math.ceil((now + Duration.toMillis(expiresIn)) / 1000);
       const signature = yield* sign(options.secret, { ...signed, expires });
@@ -98,42 +117,56 @@ export const layer = <Self, Id extends string>(
 
       return {
         method: signed.method,
-        url: `${options.baseUrl}/${encodeKey(signed.key)}?${query.toString()}`,
+        url: `${url}?${query.toString()}`,
         headers,
         expiresAt: DateTime.makeUnsafe(expires * 1000),
       };
     });
 
-  return Layer.succeed(AssetSigning.of(bucket), {
-    signPut: ({ key, contentType, contentLength, cacheControl, expiresIn }) =>
-      request(
-        {
-          method: "PUT",
-          key,
-          contentType,
-          contentLength: String(contentLength),
-          ifNoneMatch: "*",
-          cacheControl,
-        },
-        expiresIn,
-      ),
-    signGet: ({ key, expiresIn }) => request({ method: "GET", key }, expiresIn),
-  });
+  return Layer.succeed(
+    AssetSigning.of(bucket),
+    AssetSigning.make(bucket, {
+      signPut: ({ key, contentType, contentLength, cacheControl, expiresIn }) =>
+        request(
+          {
+            method: "PUT",
+            key,
+            contentType,
+            contentLength: String(contentLength),
+            ifNoneMatch: "*",
+            cacheControl,
+          },
+          expiresIn,
+        ),
+      signGet: ({ key, expiresIn }) => request({ method: "GET", key }, expiresIn),
+    }),
+  );
 };
 
 const refused = HttpServerResponse.text("Forbidden", { status: 403 });
+
+const exists = HttpServerResponse.text("Precondition Failed", { status: 412 });
+
+const mismatched = HttpServerResponse.text("Content-Length does not match the body", {
+  status: 400,
+});
+
+class LengthMismatch extends Data.TaggedError("LengthMismatch") {}
 
 /**
  * Accepts signed uploads and serves signed downloads of a bucket under
  * `baseUrl`. Refuses a request that differs from what was signed: another
  * method, key, content type, length or cache control, or one sent after it
  * expires. An upload to a key that already holds an object is refused with
- * 412.
+ * 412, also when another upload to it finishes first. The HTTP logger and
+ * tracer record these requests without their key.
  */
 export const routes = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
 ) => {
+  requireSecret(options);
+
   const { prefix, path } = mount(options.baseUrl);
 
   const verify = (query: URLSearchParams, signed: Omit<Signed, "expires">) =>
@@ -174,36 +207,48 @@ export const routes = <Self, Id extends string>(
 
     const store = yield* bucket;
 
-    // A signed upload writes once, as S3 answers `If-None-Match: *`. Checked
-    // before writing, so two uploads racing to one key may both succeed: these
-    // routes serve development and tests.
-    const existing = yield* store.head(key.value);
+    // Node ends a body at its Content-Length; other servers may pass on what
+    // was sent, so its length is checked before the bucket stores it.
+    const body = exactly(length.value, () => new LengthMismatch())(request.stream);
 
-    if (Option.isSome(existing))
-      return HttpServerResponse.text("Precondition Failed", { status: 412 });
-
-    // Node ends the body at its Content-Length; a client that sends less
-    // fails the stream, so the bucket keeps what it had.
-    yield* store.put({
-      key: key.value,
-      contentType: contentType ?? "",
-      cacheControl,
-      body: Stream.orDie(request.stream),
-      contentLength: length.value,
-    });
-
-    return HttpServerResponse.empty({ status: 200 });
+    // A signed upload writes once, as S3 answers `If-None-Match: *`.
+    return yield* store
+      .create({
+        key: key.value,
+        contentType: contentType ?? "",
+        cacheControl,
+        body,
+        contentLength: length.value,
+      })
+      .pipe(
+        Effect.as(HttpServerResponse.empty({ status: 200 })),
+        Effect.catchTags({
+          AssetObjectExists: () => Effect.succeed(exists),
+          LengthMismatch: () => Effect.succeed(mismatched),
+          // The body could not be read. The error holds the request, and so
+          // the key, so it is answered here instead of failing the route.
+          HttpServerError: HttpServerRespondable.toResponse,
+        }),
+      );
   }).pipe(Effect.orDie);
 
   const download = Effect.gen(function* () {
-    const { key, query } = yield* target(prefix);
+    const { request, key, query } = yield* target(prefix);
 
-    const allowed = Option.isSome(key) && (yield* verify(query, { method: "GET", key: key.value }));
+    // The router takes a HEAD request to this route too, which was not signed.
+    const allowed =
+      request.method === "GET" &&
+      Option.isSome(key) &&
+      (yield* verify(query, { method: "GET", key: key.value }));
 
     if (!allowed || Option.isNone(key)) return refused;
 
-    return yield* respond(yield* bucket, key.value);
+    return yield* respond(yield* bucket, request, key.value);
   }).pipe(Effect.orDie);
 
-  return Layer.mergeAll(HttpRouter.add("PUT", path, upload), HttpRouter.add("GET", path, download));
+  return Layer.mergeAll(
+    HttpRouter.add("PUT", path, upload, redacted),
+    HttpRouter.add("GET", path, download, redacted),
+    unserved(path, ["DELETE", "OPTIONS", "PATCH", "POST", "QUERY", "TRACE"]),
+  );
 };

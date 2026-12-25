@@ -11,6 +11,8 @@
           "@effect/sql-pg",
           "@effect/vitest",
           "effect/crypto",
+          "effect/Effect#withErrorReporting",
+          "effect/ErrorReporter",
           "effect/reactivity",
           "effect/sql"
         ],

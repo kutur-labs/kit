@@ -53,7 +53,7 @@ Services the Layer reads while it is built, such as `Memberships`, are requireme
 
 Both are also available on the service itself (`const view = yield* ViewInvoice`), which is how other services and policies capture a permission when their Layer is built. A permission without a `target` takes no arguments.
 
-`Decision.Denied` carries the refusing permission's `id` and encodes with HTTP status 403. Each permission's `Denied` schema matches only its own refusals, so a caller can treat one refusal differently:
+`Decision.Denied` carries the refusing permission's `id` and encodes with HTTP status 403. Effect's error reporters ignore it, as they do Effect's own HTTP errors below 500, so `HttpApiBuilder` reports no refusals. A policy's other errors are reported unless they set `[ErrorReporter.ignore]` themselves. Each permission's `Denied` schema matches only its own refusals, so a caller can treat one refusal differently:
 
 ```ts
 const approve = (invoice: Invoice) =>
@@ -169,9 +169,86 @@ const page = Effect.gen(function* () {
 });
 ```
 
-The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean`, `real` and `double precision`. `numeric`, `char`, `citext` and other custom types are rejected, and `uuid` values must be lowercase and canonical. `oneOf` sends its values as one array parameter, however many there are.
+The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, their serial types, `boolean` and `double precision`. `numeric`, `real`, `char`, array and string-mode `bigint` columns are rejected.
+
+Pass a table, an alias, a view, a materialized view, a subquery or a common table expression, or an object of their columns. A field that is an SQL expression, such as ``sql`lower(name)`.as("name")``, has no column and cannot be compared. Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. A field whose values are of several kinds, such as `string | number`, takes no built-in column, since none holds both.
+
+These checks read the column's type, so they hold for columns with the types Drizzle gives them. A type written by hand can hide which values the column takes. It is refused as far as it shows that it is not a column's own:
+
+| Type of the column                                                                                                                             | Result                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `Drizzle.Columns<T>`, `AnyPgColumn`, with or without its argument, and `PgColumn` without arguments                                            | Does not compile. Write `satisfies Drizzle.Columns<T>` instead.   |
+| `PgColumn` whose configuration leaves the kind, a flag such as `hasDefault`, `enumValues`, `generated` or `identity` open, or has `any` values | Does not compile.                                                 |
+| `PgColumn<ColumnType, …>` whose configuration states all of these as Drizzle does, and a cast                                                  | Compiles, also when the column has another brand or fewer values. |
+
+At run time `where` looks at the column itself, whatever its type says. For a built-in column the query selects exactly the rows that `Condition.matches` accepts for the column it was given, or `where` throws. For a declared column this also depends on its `fromDriver`: `where` finds the losses of information that [Custom types](#custom-types) lists and no others. It cannot tell that a column stands for something else, such as another entity's ids.
+
+A function that passes the columns of any target on to `where` takes them as `Drizzle.AcceptingColumns`:
+
+```ts
+const allowedIn = <T, C extends Drizzle.Columns<T>>(
+  columns: Drizzle.AcceptingColumns<T, C>,
+  condition: Condition.Condition<T>,
+) => Drizzle.where<T, C>(columns, condition);
+```
+
+A value that a built-in column cannot hold, such as a fraction for an `integer`, matches no row. `where` throws for values it cannot compare exactly:
+
+- `uuid` values that are not lowercase and canonical.
+- Integers beyond `Number.MAX_SAFE_INTEGER` or its negative for a `bigint` or `bigserial` column in number mode. Drizzle rounds stored values beyond them, so one number can stand for several rows. Use `mode: "bigint"` for such columns.
+- Values missing from the enum in your schema, as the database's enum can have more and rows can hold them.
+
+Text compares byte by byte, whatever the column's collation: `Ada` does not match `ada` in a case-insensitive column. The query compares with the column's own collation as well, so an ordinary index on the column serves it. An index whose collation differs from the column's, `C` included, does not.
 
 Pagination is the query's own: the condition combines with a cursor as above, or with `LIMIT` and `OFFSET`.
+
+#### Custom types
+
+Drizzle's types do not say what a `customType` column stores, so declare each one with `Drizzle.comparable` and its SQL type:
+
+```ts
+const entityId = <Id extends string>(fromUuid: Schema.Codec<Id, string>) =>
+  customType<{ data: Id; driverData: string }>({
+    dataType: () => "uuid",
+    toDriver: Schema.encodeSync(fromUuid),
+    fromDriver: Schema.decodeSync(fromUuid),
+  })();
+
+const invoices = pgTable("invoices", {
+  id: entityId(InvoiceIdFromUuid).primaryKey(),
+  orgId: entityId(OrgIdFromUuid).notNull(),
+  amount: integer().notNull(),
+});
+
+const invoiceColumns = {
+  ...getColumns(invoices),
+  id: Drizzle.comparable(invoices.id, "uuid"),
+  orgId: Drizzle.comparable(invoices.orgId, "uuid"),
+};
+
+Drizzle.where(invoiceColumns, condition);
+```
+
+Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. Declare one column at a time, with the type its table gives it, as one SQL type: unions of either do not compile, nor do the wider column types that `where` refuses. The types accept these declarations when the column's `driverData` is as listed:
+
+| SQL type                                  | `driverData` |
+| ----------------------------------------- | ------------ |
+| `text`, `varchar`, `uuid`                 | `string`     |
+| `smallint`, `integer`, `double precision` | `number`     |
+| `bigint`                                  | `bigint`     |
+| `boolean`                                 | `boolean`    |
+
+Declare a serial column as its integer type, such as `serial` as `integer`. The field must have exactly the column's values: a column of any string does not fit a branded field.
+
+`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type.
+
+Declare only columns whose `fromDriver` reads different stored values as values that conditions tell apart. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. `where` throws instead of leaving out a row that could match, as `not` would then select it:
+
+- When the SQL type cannot hold the encoded value, such as text longer than a `varchar(n)` or a fraction for an `integer`. A row may still read as that value, and only your `fromDriver` knows. This differs from built-in columns.
+- When the encoded value does not read back as the value it was given.
+- When a stored value next to the encoded one reads as the same value: the next number, the other boolean, a uuid or text with another first or last character (a Unicode code point), or the text in lowercase, in uppercase, with a space before or after it or with a minus sign. A `fromDriver` that cuts off a prefix must therefore check it. `where` does not detect other losses, such as normalized accents.
+
+Conditions find `0` and `-0` equal. If `toDriver` writes them as different text, `where` compares with both. It throws for `0` in a `double precision` column whose `fromDriver` tells them apart, which PostgreSQL does not.
 
 ### Keeping filters and policies in agreement
 
@@ -199,7 +276,15 @@ export const ApprovePayoutLayer = ApprovePayout.toLayer(policy).pipe(
 );
 ```
 
-Every `require` records an audit event named by the permission's id, with outcome `Allow` or `Deny`, the policy's reason and details of what refused. Checks only answer questions and are not recorded, nor are the requires their policies make. Writes are isolated from the caller's transaction, so refusals stay recorded when the request rolls back. The recorded Layer requires an `AuditLog`.
+By default, every `require` records an audit event named by the permission's id, with outcome `Allow` or `Deny`, the policy's reason and details of what refused. Checks only answer questions and are not recorded, nor are the requires their policies make. Writes are isolated from the caller's transaction, so refusals stay recorded when the request rolls back. The recorded Layer requires an `AuditLog`.
+
+To record refusals only, for example for a permission that every read requires, choose the outcomes:
+
+```ts
+PermissionAudit.record(ViewInvoice, { outcomes: ["Deny"] });
+```
+
+Other decisions then write nothing and do not depend on the log being available.
 
 `view` chooses what is recorded of the target, as for any audit event. Without it, the fields marked with `AuditKey.key` are recorded.
 
@@ -220,6 +305,9 @@ Checks run in spans named `<key>.check` and `<key>.require`, and conditions in `
 - Conditions compare fields with values. They have no ranges, patterns, date fields, optional or nested fields and no conditions over other tables, so lists such as shared ids are passed as values.
 - `Drizzle.where` needs a comparable column for every field of the target a condition could compare, even unused ones. Map columns with an object when the table's names differ.
 - The SQL translation supports PostgreSQL only.
-- Each `eq` and `oneOf` is one statement parameter, and the PostgreSQL driver sends at most 32,767. Prefer `oneOf` over many `eq`s.
+- `Drizzle.where` takes your Drizzle schema at its word: a column that the database has with another type, length or enum can compare differently.
+- `Drizzle.where` assumes the column codecs of `drizzle-orm/effect-postgres`. It cannot see others passed to the database as `codecs`.
+- TypeScript lets a column stand in for another one of its table whose type has more values, as in `isOther ? table.name : table.brandedId`, and shows only the wider type. Such a mistake compiles. The query still selects exactly the rows that match.
+- A statement has at most 65,535 parameters, those of the rest of the query included. Each `eq` and each `oneOf` with one value uses one, and a longer `oneOf` one array however many values it has. On `text` and `varchar` columns they use two. Comparisons with `null` and empty lists use none. Prefer `oneOf` over many `eq`s.
 - Translation and evaluation recurse once per level of nesting. SQL translation overflows the stack below 2,000 levels.
 - Nothing enforces that a filter agrees with its policy except `assertFilterAgrees` in tests.

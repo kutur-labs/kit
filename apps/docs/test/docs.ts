@@ -62,7 +62,9 @@ export const useDocs = () => {
   const open = (
     variation: Audit.Variation,
     path: string,
-    scripts: "normal" | "disabled" | "after-paint" = "normal",
+    // `missing` serves no script file: React never hydrates, and the audits, which run in the
+    // page, still can.
+    scripts: "normal" | "disabled" | "missing" | "after-paint" = "normal",
     engine: Browser = launched(),
   ) =>
     Effect.gen(function* () {
@@ -92,6 +94,13 @@ export const useDocs = () => {
             await gate.promise;
 
           const url = new URL(route.request().url());
+
+          if (scripts === "missing" && url.pathname.endsWith(".js")) {
+            await route.abort();
+
+            return;
+          }
+
           const file = new URL("." + url.pathname, files);
           const index = new URL(file.href.replace(/\/?$/, "/index.html"));
           const html = new URL(file.href + ".html");

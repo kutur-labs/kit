@@ -19,12 +19,14 @@ it.effect("disables the playground before JavaScript loads", () =>
 
 it.effect("holds the article in place while the table of contents arrives", () =>
   Effect.gen(function* () {
+    // A long article can paint before the parser reaches the table of contents, and so before
+    // React hydrates. A page changed by hand and hydrated after it is one that React rebuilds.
     const { page, host } = yield* open(
       Audit.variation("light"),
       "/docs/effect-ui/components/forms",
+      "missing",
     );
 
-    // A long article can paint before the parser reaches the table of contents.
     const toc = yield* Effect.promise(() =>
       page.locator("#nd-toc").evaluateHandle((node) => {
         node.remove();

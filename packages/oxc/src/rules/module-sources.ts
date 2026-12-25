@@ -8,7 +8,7 @@ export type ModuleSource = Readonly<{ source: string; node: ESTree.Node; named: 
 
 // A literal, or a template without expressions, which names a module as a literal does. A literal
 // that is no string, as in `import(1)`, reads as text that names no module.
-const textOf = (node: ESTree.Node | undefined) => {
+export const textOf = (node: ESTree.Node | undefined) => {
   if (node?.type === "Literal") return String(node.value);
 
   return node?.type === "TemplateLiteral" && node.expressions.length === 0
@@ -16,11 +16,12 @@ const textOf = (node: ESTree.Node | undefined) => {
     : undefined;
 };
 
-const isImportMeta = (node: ESTree.Node) =>
+/** Whether a node is `import.meta`. */
+export const isImportMeta = (node: ESTree.Node) =>
   node.type === "MetaProperty" && node.meta.name === "import" && node.property.name === "meta";
 
 /** The name of a member read with a dot, as `glob` in `import.meta.glob`. */
-const memberName = (node: ESTree.Node) =>
+export const memberName = (node: ESTree.Node) =>
   node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier"
     ? node.property.name
     : undefined;

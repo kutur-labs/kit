@@ -5,9 +5,12 @@ import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as ErrorReporter from "effect/ErrorReporter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
+
+import * as Redaction from "./internal/redaction.ts";
 
 /**
  * A request a client sends to storage itself, such as a browser uploading a
@@ -68,6 +71,32 @@ export interface Signing {
   ) => Effect.Effect<SignedRequest, AssetBucket.AssetBucketError>;
 }
 
+/**
+ * What an implementation of a `Signing` does itself. It can fail with
+ * anything: `make` turns that into an `AssetBucketError`.
+ */
+export interface Signer<E> {
+  readonly signPut: (input: SignPutInput) => Effect.Effect<SignedRequest, E>;
+  readonly signGet: (input: SignGetInput) => Effect.Effect<SignedRequest, E>;
+}
+
+/**
+ * Makes a `Signing` from a signer, for implementations of it. As with
+ * `AssetBucket.make`, each signature is one span, `AssetBucket.sign`, and
+ * nothing else a signer records or fails with is passed on.
+ */
+export const make = <Self, Id extends string, E>(
+  bucket: AssetBucket.Tag<Self, Id>,
+  signer: Signer<E>,
+): Signing => {
+  const run = Redaction.operation(bucket.id, "sign");
+
+  return {
+    signPut: (input) => run(input.key, () => signer.signPut(input)),
+    signGet: (input) => run(input.key, () => signer.signGet(input)),
+  };
+};
+
 /** The service a bucket's `Signing` is provided as. */
 export interface SigningOf<Self> {
   readonly "~@kutur-kit/assets/AssetSigning": Self;
@@ -81,7 +110,8 @@ export const of = <Self, Id extends string>(
 
 /**
  * The stored object does not match the upload it should hold: it is missing,
- * or its size or content type differs from what the client declared.
+ * or its size or content type differs from what the client declared or is
+ * not one the asset accepts.
  */
 export class UploadNotConfirmed extends Schema.TaggedError<
   UploadNotConfirmed,
@@ -90,7 +120,9 @@ export class UploadNotConfirmed extends Schema.TaggedError<
   "AssetUploadNotConfirmed",
   { asset: Schema.String, reason: Schema.Literals(["missing", "size", "contentType"]) },
   { httpApiStatus: 409 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 /** An upload a client declares before sending it: its content type and size. */
 export interface Upload<Type extends Asset.MediaType> {
@@ -178,7 +210,8 @@ export const presignGet = <Type extends Asset.MediaType, K, B>(
 
 /**
  * Checks that a client's upload arrived as declared, before the app records
- * it: the object exists with the declared size and content type.
+ * it: the object exists with the declared size and content type, and the
+ * asset accepts both, so reading it does not fail later.
  */
 export const confirm = <Type extends Asset.MediaType, K, B>(
   asset: Asset.Asset<string, Type, K, B>,
@@ -194,19 +227,19 @@ export const confirm = <Type extends Asset.MediaType, K, B>(
     const bucket = yield* asset.bucket;
     const info = yield* bucket.head(stored);
 
-    const reason = Option.match(info, {
-      onNone: () => Option.some("missing" as const),
-      onSome: ({ size, contentType }) =>
-        size !== upload.size
-          ? Option.some("size" as const)
-          : contentType === upload.contentType
-            ? Option.none()
-            : Option.some("contentType" as const),
-    });
+    const refuse = (reason: UploadNotConfirmed["reason"]) =>
+      Effect.fail(new UploadNotConfirmed({ asset: asset.id, reason }));
 
-    return yield* Option.match(reason, {
-      onNone: () => Effect.succeed({ size: upload.size, contentType: upload.contentType }),
-      onSome: (because) =>
-        Effect.fail(new UploadNotConfirmed({ asset: asset.id, reason: because })),
+    return yield* Option.match(info, {
+      onNone: () => refuse("missing"),
+      onSome: (object) => {
+        const { size, contentType } = object;
+
+        if (size !== upload.size || size > asset.maxSize) return refuse("size");
+
+        return contentType === upload.contentType && asset.contentTypes.includes(upload.contentType)
+          ? Effect.succeed({ ...object, contentType: upload.contentType })
+          : refuse("contentType");
+      },
     });
   });

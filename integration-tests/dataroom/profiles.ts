@@ -109,7 +109,7 @@ export class Profiles extends Context.Service<
               Avatar.delete(old).pipe(
                 Effect.provide(storage),
                 Effect.catchTags({
-                  AssetBucketError: (error) => Effect.logError("Orphaned avatar", error),
+                  AssetBucketError: (error) => Effect.logError("Orphaned avatar", old, error),
                   AssetInvalidKey: Effect.die,
                 }),
               ),

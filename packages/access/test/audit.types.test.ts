@@ -37,3 +37,12 @@ it("rejects views for permissions without a target", () => {
   // @ts-expect-error -- Publish has no target to view
   PublishLayer.pipe(PermissionAudit.record(Publish, { view }));
 });
+
+it("accepts only sets of decision outcomes that record something", () => {
+  PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: ["Deny"] }));
+  PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: ["Allow", "Deny"] }));
+  // @ts-expect-error -- decisions have no such outcome
+  PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: ["Denied"] }));
+  // @ts-expect-error -- an empty set would record nothing
+  PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: [] }));
+});

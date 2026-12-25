@@ -1,3 +1,5 @@
+import type { Decision } from "./Decision.ts";
+
 import * as Audit from "@kutur-kit/audit/Audit";
 import * as AuditEvent from "@kutur-kit/audit/AuditEvent";
 import * as Effect from "effect/Effect";
@@ -25,9 +27,13 @@ type CheckView<D extends Permission.Definition, V> = [V] extends [never]
       : { readonly view?: false }
     : unknown;
 
+type Outcome = Decision["_tag"];
+
 export interface Options<V> {
   /** See `AuditEvent.Definition["view"]`. */
   readonly view?: V;
+  /** The decisions to record: by default all of them, and only refusals with `["Deny"]`. */
+  readonly outcomes?: readonly [Outcome, ...ReadonlyArray<Outcome>];
 }
 
 /**
@@ -45,7 +51,7 @@ export const record = <
   permission: Permission.Tag<Self, I, D, R>,
   options?: Options<V> & CheckView<D, V>,
 ) => {
-  const view = options?.view;
+  const { view, outcomes = ["Allow", "Deny"] } = options ?? {};
 
   // Permissions without a target log Schema.Undefined, which records nothing.
   const event = AuditEvent.make(permission.id, {
@@ -64,7 +70,7 @@ export const record = <
         const auditLog = yield* Audit.AuditLog;
 
         return Permission.tap<D>(({ via, target: args, decision }) => {
-          if (via === "check") return Effect.void;
+          if (via === "check" || !outcomes.includes(decision._tag)) return Effect.void;
 
           const denied = Predicate.isTagged(decision, "Deny") ? decision : undefined;
 

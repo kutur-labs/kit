@@ -1,11 +1,15 @@
 import type * as AssetBucket from "./AssetBucket.ts";
+import type * as Stream from "effect/Stream";
 
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
+import * as ErrorReporter from "effect/ErrorReporter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
-import * as Stream from "effect/Stream";
+
+import { cancel, exactly, limit } from "./internal/bytes.ts";
+import { maxKeyBytes } from "./internal/url.ts";
 
 /**
  * A media type without parameters, such as `image/png`. Only the top-level
@@ -20,11 +24,8 @@ export type MediaType = `${
   | "text"
   | "video"}/${string}`;
 
-// S3 and R2 limit keys to 1024 bytes, prefixes included. Keys are ASCII, so
-// bytes are characters.
-// https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
-// https://developers.cloudflare.com/r2/platform/limits/
-const maxKeyLength = 1024;
+// Asset keys are ASCII, so their bytes are characters. Prefixes count too.
+const maxKeyLength = maxKeyBytes;
 
 // S3's safe characters, without `*`, which Windows file names forbid. Keys made
 // of these need no encoding in URLs or file system paths. S3 also advises
@@ -94,7 +95,8 @@ export interface Definition<Type extends MediaType = MediaType, K = Key> {
    *
    * `no-cache` by default. Without one, a CDN applies its own default TTL,
    * and browsers send `no-cache` with signed uploads anyway: they add it to
-   * requests with `If-None-Match`, which makes those write-once.
+   * requests with `If-None-Match`, which makes those write-once. An empty one
+   * is refused, as it would mean the same.
    *
    * CDN rules can override it, such as Cloudflare Cache Rules set to
    * override origin or a CloudFront minimum TTL. Changing it here applies to
@@ -157,11 +159,16 @@ type UppercaseLetter = Uppercase<
   | "z"
 >;
 
+// Errors that answer a client's request with a 4xx status are expected, so they
+// are not reported as faults, as Effect's own are not.
+
 export class InvalidKey extends Schema.TaggedError<InvalidKey, { readonly brand: unique symbol }>()(
   "AssetInvalidKey",
   { asset: Schema.String, reason: Schema.String },
   { httpApiStatus: 400 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 export class UnsupportedContentType extends Schema.TaggedError<
   UnsupportedContentType,
@@ -170,7 +177,9 @@ export class UnsupportedContentType extends Schema.TaggedError<
   "AssetUnsupportedContentType",
   { asset: Schema.String, contentType: Schema.String },
   { httpApiStatus: 415 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 /** A body is longer or shorter than the `contentLength` declared for it. */
 export class ContentLengthMismatch extends Schema.TaggedError<
@@ -180,37 +189,59 @@ export class ContentLengthMismatch extends Schema.TaggedError<
   "AssetContentLengthMismatch",
   { asset: Schema.String, contentLength: Schema.ByteSize },
   { httpApiStatus: 400 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 export class TooLarge extends Schema.TaggedError<TooLarge, { readonly brand: unique symbol }>()(
   "AssetTooLarge",
   { asset: Schema.String, maxSize: Schema.ByteSize },
   { httpApiStatus: 413 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 /**
  * A stored object's content type is not one the asset accepts, such as one
- * written by other code or under an older definition.
+ * written by other code or under an older definition. The type itself is not
+ * in the error: it is text from the storage, which can hold a file name.
  */
 export class UnexpectedContentType extends Schema.TaggedError<
   UnexpectedContentType,
   { readonly brand: unique symbol }
->()("AssetUnexpectedContentType", {
+>()("AssetUnexpectedContentType", { asset: Schema.String }) {}
+
+/**
+ * A stored object is larger than the asset's `maxSize`, such as one written
+ * by other code or under an older definition.
+ */
+export class UnexpectedSize extends Schema.TaggedError<
+  UnexpectedSize,
+  { readonly brand: unique symbol }
+>()("AssetUnexpectedSize", {
   asset: Schema.String,
-  /** The key in the store, with the asset id prefix. */
-  key: Schema.String,
-  contentType: Schema.String,
+  maxSize: Schema.ByteSize,
 }) {}
 
 export interface Info<Type extends MediaType> extends AssetBucket.Info {
   readonly contentType: Type;
 }
 
-export interface StoredObject<Type extends MediaType> extends AssetBucket.StoredObject {
+export interface StoredObject<Type extends MediaType> {
   readonly info: Info<Type>;
+  /**
+   * Fails with `UnexpectedSize` if the storage sends more than `maxSize`,
+   * whatever length it reported. May stream from storage, so read it at most
+   * once.
+   */
+  readonly body: Stream.Stream<Uint8Array, UnexpectedSize | AssetBucket.AssetBucketError>;
 }
 
-export type ReadError = InvalidKey | UnexpectedContentType | AssetBucket.AssetBucketError;
+export type ReadError =
+  | InvalidKey
+  | UnexpectedContentType
+  | UnexpectedSize
+  | AssetBucket.AssetBucketError;
 
 /** What `toLayer` helpers need of an asset. */
 export interface Any {
@@ -310,6 +341,8 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
   const cacheControl = definition.cacheControl ?? "no-cache";
 
+  if (cacheControl.trim() === "") throw new Error(`Asset ${id} cacheControl is empty`);
+
   const accepted: ReadonlySet<string> = new Set(definition.contentTypes);
 
   const isAccepted = (contentType: string): contentType is Type => accepted.has(contentType);
@@ -343,49 +376,40 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
       ? Effect.void
       : Effect.fail(new UnsupportedContentType({ asset: id, contentType }));
 
-  const expect = <I extends AssetBucket.Info>(key: string, info: I) =>
-    isAccepted(info.contentType)
-      ? Effect.succeed({ ...info, contentType: info.contentType })
-      : Effect.fail(new UnexpectedContentType({ asset: id, key, contentType: info.contentType }));
+  const oversized = () => new UnexpectedSize({ asset: id, maxSize });
+
+  const expect = (
+    info: AssetBucket.Info,
+  ): Effect.Effect<Info<Type>, UnexpectedContentType | UnexpectedSize> => {
+    const { contentType } = info;
+
+    if (!isAccepted(contentType)) return Effect.fail(new UnexpectedContentType({ asset: id }));
+
+    return info.size > maxSize
+      ? Effect.fail(oversized())
+      : Effect.succeed({ ...info, contentType });
+  };
+
+  const tooLarge = () => new TooLarge({ asset: id, maxSize });
 
   const declared = (contentLength: ByteSize.ByteSize | undefined) =>
-    contentLength !== undefined && contentLength > maxSize
-      ? Effect.fail(new TooLarge({ asset: id, maxSize }))
-      : Effect.void;
+    contentLength !== undefined && contentLength > maxSize ? Effect.fail(tooLarge()) : Effect.void;
 
   // Fails a body over maxSize or its declared length as soon as it is, and
   // one shorter than its declared length at its end, before the bucket commits.
   const measure = <E>(
     body: Stream.Stream<Uint8Array, E>,
     contentLength: ByteSize.ByteSize | undefined,
-  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> =>
-    Stream.suspend(() => {
-      let size = 0n;
+  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> => {
+    const limited = limit(maxSize, tooLarge)(body);
 
-      const check = (
-        chunk: Uint8Array,
-      ): Effect.Effect<Uint8Array, TooLarge | ContentLengthMismatch> => {
-        size += BigInt(chunk.length);
-
-        if (size > maxSize) return Effect.fail(new TooLarge({ asset: id, maxSize }));
-
-        return contentLength !== undefined && size > contentLength
-          ? Effect.fail(new ContentLengthMismatch({ asset: id, contentLength }))
-          : Effect.succeed(chunk);
-      };
-
-      const counted = Stream.mapEffect(body, check);
-
-      if (contentLength === undefined) return counted;
-
-      const complete = Effect.suspend(() =>
-        size === contentLength
-          ? Effect.void
-          : Effect.fail(new ContentLengthMismatch({ asset: id, contentLength })),
-      );
-
-      return Stream.concat(counted, Stream.fromEffectDrain(complete));
-    });
+    return contentLength === undefined
+      ? limited
+      : exactly(
+          contentLength,
+          () => new ContentLengthMismatch({ asset: id, contentLength }),
+        )(limited);
+  };
 
   return {
     id,
@@ -422,9 +446,10 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
         if (Option.isNone(object)) return Option.none();
 
-        const info = yield* expect(stored, object.value.info);
+        const { body } = object.value;
+        const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
 
-        return Option.some({ ...object.value, info });
+        return Option.some({ info, body: limit(maxSize, oversized)(body) });
       }),
     head: (key) =>
       Effect.gen(function* () {
@@ -432,7 +457,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
         const bucket = yield* definition.bucket;
         const info = yield* bucket.head(stored);
 
-        return Option.isNone(info) ? Option.none() : Option.some(yield* expect(stored, info.value));
+        return Option.isNone(info) ? Option.none() : Option.some(yield* expect(info.value));
       }),
     delete: (key) =>
       Effect.gen(function* () {

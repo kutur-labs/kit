@@ -24,5 +24,6 @@ services:
     environment:
       RUSTFS_ACCESS_KEY: kit
       RUSTFS_SECRET_KEY: kit-secret
+      RUSTFS_SERVER_DOMAINS: localhost
     ports:
       - "9009:9000"

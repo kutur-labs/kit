@@ -3,14 +3,16 @@ import type * as AssetBucket from "../AssetBucket.ts";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import { mount, respond, target } from "../internal/http.ts";
+import { mount, redacted, respond, target, unserved } from "../internal/http.ts";
 
 export interface Options {
   /**
    * Where `routes` are mounted, such as `/cdn/public` or
-   * `http://localhost:3000/cdn/public`. Give `AssetDelivery.layer` the same
+   * `http://localhost:3000/cdn/public`, with a path made of letters, digits
+   * and `- . _ ~`. Give `AssetDelivery.layer` the same
    * base URL, so the public URLs it makes reach the routes.
    */
   readonly baseUrl: string;
@@ -27,17 +29,18 @@ export const routes = <Self, Id extends string>(
 ) => {
   const { prefix, path } = mount(options.baseUrl);
 
-  return HttpRouter.add(
-    "GET",
-    path,
-    Effect.gen(function* () {
-      const { key } = yield* target(prefix);
-      const store = yield* bucket;
+  const download = Effect.gen(function* () {
+    const { request, key } = yield* target(prefix);
+    const store = yield* bucket;
 
-      return yield* Option.match(key, {
-        onNone: () => Effect.succeed(HttpServerResponse.empty({ status: 404 })),
-        onSome: (value) => respond(store, value),
-      });
-    }).pipe(Effect.orDie),
+    return yield* Option.match(key, {
+      onNone: () => Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+      onSome: (value) => respond(store, request, value),
+    });
+  }).pipe(Effect.orDie);
+
+  return Layer.mergeAll(
+    HttpRouter.add("GET", path, download, redacted),
+    unserved(path, ["DELETE", "OPTIONS", "PATCH", "POST", "PUT", "QUERY", "TRACE"]),
   );
 };

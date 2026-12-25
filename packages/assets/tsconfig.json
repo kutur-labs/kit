@@ -19,6 +19,8 @@
           "@effect/vitest",
           "effect/ByteSize",
           "effect/crypto",
+          "effect/Effect#withErrorReporting",
+          "effect/ErrorReporter",
           "effect/FileSystem",
           "effect/http",
           "effect/Path",

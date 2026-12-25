@@ -49,7 +49,8 @@ const started = () => {
 };
 
 describe("vite dev", () => {
-  it("links the looks' stylesheet and the entry's in the document the server rendered", async () => {
+  // src/document.ts links the looks itself, last as in the build, where dev adds the entry's after.
+  it("links the entry's stylesheet and then the looks' in the document the server rendered", async () => {
     const answer = await started().get("/select");
     const html = await answer.text();
     const head = html.split("</head>")[0] ?? "";
@@ -58,7 +59,7 @@ describe("vite dev", () => {
     expect(html).toContain('role="combobox"');
     expect(
       Array.from(head.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-    ).toEqual(["/@strict-css/sheet.css", "/src/styles.css"]);
+    ).toEqual(["/src/styles.css", "/@strict-css/sheet.css"]);
   });
 
   it("paints a page styled before its scripts run", async () => {

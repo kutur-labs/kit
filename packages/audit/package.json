@@ -76,10 +76,14 @@
     "vitest": "catalog:testing"
   },
   "peerDependencies": {
+    "@effect/sql-pg": "catalog:peers",
     "drizzle-orm": "catalog:peers",
     "effect": "catalog:peers"
   },
   "peerDependenciesMeta": {
+    "@effect/sql-pg": {
+      "optional": true
+    },
     "drizzle-orm": {
       "optional": true
     }

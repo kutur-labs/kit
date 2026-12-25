@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -54,6 +55,8 @@ const record = (...entries: ReadonlyArray<Audit.Entry>) =>
 
 const minimal = entry("0190a5e2-0000-7000-8000-000000000001", "2026-01-01T00:00:00Z");
 
+const retried = entry(minimal.id, "2026-01-01T00:00:00Z");
+
 const complete = entry("0190a5e2-0000-7000-8000-000000000002", "2026-01-01T00:00:01Z", {
   outcome: "Deny",
   reason: "Owners only",
@@ -82,6 +85,25 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     name: "stores an entry once when its write is retried",
-    run: Effect.andThen(record(minimal, minimal, other), expectEntries([minimal, other])),
+    run: Effect.andThen(record(minimal, retried, other), expectEntries([minimal, other])),
+  },
+  {
+    name: "dies of another entry under a stored id, and keeps the stored one",
+    run: Effect.gen(function* () {
+      yield* record(minimal, minimal);
+
+      const log = yield* Audit.AuditLog;
+      const conflicting = entry(minimal.id, "2026-01-01T00:00:00Z", { outcome: "Deny" });
+
+      const exits = yield* Effect.forEach([true, false], (isolated) =>
+        Effect.exit(log.record(conflicting, { isolated })),
+      );
+
+      yield* exits.some(Exit.isSuccess)
+        ? Effect.die(
+            new Error("AuditLog contract violated: another entry has the id of a stored one"),
+          )
+        : expectEntries([minimal]);
+    }),
   },
 ];

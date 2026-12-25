@@ -228,7 +228,7 @@ it.live("decides an edit on the row it writes, after a concurrent change to it c
   }).pipe(Effect.provide(app)),
 );
 
-it.live("deadlocks once every connection holds a transaction deciding an audited permission", () =>
+it.live("decides audited permissions in transactions that hold every connection", () =>
   Effect.gen(function* () {
     const store = yield* Documents;
     const database = yield* Database;
@@ -236,7 +236,7 @@ it.live("deadlocks once every connection holds a transaction deciding an audited
     const owned = documents.filter(({ id }) => editable.has(id));
 
     // Transactions open together, each locking its own document, then decide.
-    // The decision's audit entry is written on another connection.
+    // The decision's audit entry takes a connection of the audit log's own pool.
     const decideTogether = (count: number) =>
       Effect.gen(function* () {
         const opened = yield* Ref.make(0);
@@ -265,12 +265,8 @@ it.live("deadlocks once every connection holds a transaction deciding an audited
       }).pipe(asUser("u01"));
 
     expect(owned.length).toBeGreaterThanOrEqual(poolSize);
-    // `Transactions` therefore runs one fewer than there are connections.
-    expect(yield* decideTogether(poolSize - 1).pipe(Effect.timeoutOption("10 seconds"))).toEqual(
+    expect(yield* decideTogether(poolSize).pipe(Effect.timeoutOption("10 seconds"))).toEqual(
       Option.some(undefined),
-    );
-    expect(yield* decideTogether(poolSize).pipe(Effect.timeoutOption("2 seconds"))).toEqual(
-      Option.none(),
     );
   }).pipe(Effect.provide(app)),
 );
@@ -369,9 +365,14 @@ it.effect("audits edits refused because the document cannot be viewed", () =>
 
     yield* store.edit(hidden.id, "Snooping").pipe(asUser(outsider), Effect.flip);
 
-    const recorded = yield* database.select().from(auditEntries).pipe(Effect.orDie);
+    const recorded = yield* database
+      .select()
+      .from(auditEntries)
+      .orderBy(auditEntries.at, auditEntries.id)
+      .pipe(Effect.orDie);
 
     expect(recorded.map(({ action, outcome, details }) => [action, outcome, details])).toEqual([
+      ["documents.view", "Deny", { deniedBy: "policy" }],
       ["documents.edit", "Deny", { deniedBy: "requirement", requirement: "documents.view" }],
     ]);
   }).pipe(Effect.provide(app)),

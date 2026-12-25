@@ -449,6 +449,48 @@ export const description = Symbol.keyFor(react);
 `,
     errors: [],
   },
+  {
+    // What the glob below matches on disk.
+    file: "looks.css.ts",
+    code: "export const card = 1;\nexport type Card = typeof card;\nexport default card;\n",
+    errors: [],
+  },
+  {
+    // test/strict-css-namespace-import.test.ts holds the rule to the compiler. Each report is at
+    // the import, the export or the pattern that takes the module.
+    file: "namespace-bad.ts",
+    code: `import * as looks from "./looks.css.ts";
+import fallback, {
+  // The types of the module alone.
+  type Card,
+} from "./looks.css.ts";
+export * as named from "./looks.css.ts";
+
+export const all = import.meta.glob(
+  [
+    "./plain.ts",
+    "./looks.css.ts",
+    "!./other.css.ts",
+  ],
+  { eager: true },
+);
+export const card: Card = fallback ?? looks.card;
+`,
+    errors: [
+      "strict-css-namespace-import:1",
+      "strict-css-namespace-import:6",
+      "strict-css-namespace-import:11",
+    ],
+  },
+  ...["d.ts", "d.mts", "d.cts"].map((extension) => ({
+    // A declaration file is in no build.
+    file: `namespace-good.${extension}`,
+    code: `import * as looks from "./looks.css.ts";
+export * as named from "./looks.css.ts";
+export { looks };
+`,
+    errors: [],
+  })),
 ];
 
 const source = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
@@ -460,7 +502,7 @@ type Diagnostic = Readonly<{
   labels: ReadonlyArray<Readonly<{ span: Readonly<{ line: number }> }>>;
 }>;
 
-await test("the strict-css preset reports a spread, a condition typed as text and a write in place, by line", (context) => {
+await test("the strict-css preset reports a spread, a condition typed as text, a write in place and a namespace of a style module, by line", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "kit-strict-css-"));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
 

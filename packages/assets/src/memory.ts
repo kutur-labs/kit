@@ -1,5 +1,4 @@
 import type * as Asset from "./Asset.ts";
-import type * as AssetBucket from "./AssetBucket.ts";
 
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -7,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as AssetBucket from "./AssetBucket.ts";
 import { concat } from "./internal/bytes.ts";
 
 interface Entry {
@@ -24,18 +24,28 @@ export const layer = <Self, Id extends string>(
   Layer.sync(bucket, () => {
     const objects = new Map<string, Entry>();
 
-    return bucket.of({
-      put: ({ key, contentType, cacheControl, body }) =>
-        Stream.runCollect(body).pipe(
-          Effect.map((chunks) => {
-            const bytes = concat(chunks);
-            const info = { size: ByteSize.bytes(bytes.length), contentType, cacheControl };
+    const collect = <E>({ contentType, cacheControl, body }: AssetBucket.PutInput<E>) =>
+      Effect.map(Stream.runCollect(body), (chunks): Entry => {
+        const bytes = concat(chunks);
 
-            objects.set(key, { info, bytes });
+        return { info: { size: ByteSize.bytes(bytes.length), contentType, cacheControl }, bytes };
+      });
 
-            return info;
-          }),
-        ),
+    return AssetBucket.make(bucket, {
+      put: (input) =>
+        Effect.map(collect(input), (entry) => {
+          objects.set(input.key, entry);
+
+          return entry.info;
+        }),
+      create: (input) =>
+        Effect.map(collect(input), (entry) => {
+          if (objects.has(input.key)) return Option.none();
+
+          objects.set(input.key, entry);
+
+          return Option.some(entry.info);
+        }),
       get: (key) =>
         Effect.sync(() =>
           Option.map(Option.fromUndefinedOr(objects.get(key)), ({ info, bytes }) => ({

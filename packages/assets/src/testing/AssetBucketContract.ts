@@ -46,9 +46,29 @@ const read = (key: string) =>
     ),
   );
 
+/** The info `get` returns with an object, whose body is read to close it. */
+const infoFromGet = (key: string) =>
+  Effect.flatMap(ContractBucket, (bucket) => bucket.get(key)).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.succeed(null),
+        onSome: ({ info, body }) => Effect.as(Stream.runDrain(body), info),
+      }),
+    ),
+  );
+
 const head = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.head(key));
 
 const remove = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.delete(key));
+
+// How a create ended: with the object stored, or refused as one existed.
+const create = (key: string, body: Stream.Stream<Uint8Array, "body failed">) =>
+  Effect.flatMap(ContractBucket, (bucket) =>
+    bucket.create({ key, contentType: "text/plain", cacheControl: "no-cache", body }),
+  ).pipe(
+    Effect.as("created" as const),
+    Effect.catchTag("AssetObjectExists", () => Effect.succeed("exists" as const)),
+  );
 
 const expectEqual = <A>(label: string, expected: A, received: A) => {
   const [want, got] = [expected, received].map((value) => JSON.stringify(value));
@@ -116,13 +136,7 @@ export const cases: ReadonlyArray<Case> = [
       yield* expectHead(stored, expected);
       yield* expectBody(stored, "hello, wörld");
 
-      const object = yield* Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored));
-
-      yield* expectInfo(
-        `get info of ${stored}`,
-        expected,
-        Option.getOrNull(Option.map(object, ({ info }) => info)),
-      );
+      yield* expectInfo(`get info of ${stored}`, expected, yield* infoFromGet(stored));
     }).pipe(Effect.orDie),
   },
   {
@@ -157,13 +171,7 @@ export const cases: ReadonlyArray<Case> = [
       yield* expectInfo("put info", expected, info);
       yield* expectHead(stored, expected);
 
-      const object = yield* Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored));
-
-      yield* expectInfo(
-        `get info of ${stored}`,
-        expected,
-        Option.getOrNull(Option.map(object, ({ info }) => info)),
-      );
+      yield* expectInfo(`get info of ${stored}`, expected, yield* infoFromGet(stored));
 
       yield* put(stored, ["uncached"]);
       yield* expectHead(stored, { size: ByteSize.bytes(8), contentType: "text/plain" });
@@ -193,6 +201,39 @@ export const cases: ReadonlyArray<Case> = [
     }).pipe(Effect.orDie),
   },
   {
+    name: "refuses a key that no address could hold",
+    run: Effect.gen(function* () {
+      const bucket = yield* ContractBucket;
+
+      for (const key of [
+        "",
+        "/contract/a",
+        "contract//a",
+        "contract/",
+        "contract/../a",
+        "\ud800",
+      ]) {
+        const input = { key, contentType: "text/plain", body: Stream.make(text("a")) };
+
+        for (const run of [
+          bucket.put(input),
+          bucket.create(input),
+          bucket.get(key),
+          bucket.head(key),
+          bucket.delete(key),
+        ])
+          yield* expectEqual(
+            `result for the key ${JSON.stringify(key)}`,
+            "UnaddressableKey",
+            yield* Effect.match(run, {
+              onFailure: (error) => ("reason" in error ? error.reason : error._tag),
+              onSuccess: () => "success",
+            }),
+          );
+      }
+    }).pipe(Effect.orDie),
+  },
+  {
     name: "keeps the previous object when a body fails",
     run: Effect.gen(function* () {
       yield* put(stored, ["previous"]);
@@ -215,6 +256,74 @@ export const cases: ReadonlyArray<Case> = [
       );
       yield* expectHead(stored, { size: ByteSize.bytes(8), contentType: "text/plain" });
       yield* expectBody(stored, "previous");
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "creates an object only where there is none",
+    run: Effect.gen(function* () {
+      yield* remove(stored);
+      yield* expectEqual(
+        "first create",
+        "created",
+        yield* create(stored, Stream.make(text("one"))),
+      );
+      yield* expectHead(stored, {
+        size: ByteSize.bytes(3),
+        contentType: "text/plain",
+        cacheControl: "no-cache",
+      });
+      yield* expectEqual(
+        "second create",
+        "exists",
+        yield* create(stored, Stream.make(text("two"))),
+      );
+      yield* expectBody(stored, "one");
+      yield* remove(stored);
+      yield* expectEqual(
+        "create after a deletion",
+        "created",
+        yield* create(stored, Stream.make(text("three"))),
+      );
+      yield* expectBody(stored, "three");
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "stores nothing when the body of a create fails",
+    run: Effect.gen(function* () {
+      yield* remove(stored);
+
+      const failing = Stream.concat(
+        Stream.make(text("partial")),
+        Stream.fail("body failed" as const),
+      );
+
+      yield* expectEqual<unknown>(
+        "error of a create whose body failed",
+        "body failed",
+        yield* Effect.flip(create(stored, failing)),
+      );
+      yield* expectHead(stored, null);
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "lets one of the writers racing to create an object succeed",
+    run: Effect.gen(function* () {
+      yield* remove(stored);
+
+      const writers = ["a", "b", "c", "d", "e", "f"];
+
+      const outcomes = yield* Effect.forEach(
+        writers,
+        // Yields before its bytes, so a store that checks for the object
+        // before it reads the body lets every writer through.
+        (writer) => create(stored, Stream.fromEffect(Effect.as(Effect.yieldNow, text(writer)))),
+        { concurrency: writers.length },
+      );
+
+      const winners = writers.filter((_, index) => outcomes[index] === "created");
+
+      yield* expectEqual("writers that created the object", 1, winners.length);
+      yield* expectBody(stored, winners.join());
     }).pipe(Effect.orDie),
   },
 ];

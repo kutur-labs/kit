@@ -12,7 +12,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and `@k
 | `/effect-ui`  | `oxlint`                         |
 | `/strict-css` | `oxlint`                         |
 
-Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
+Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs). `kit-prose` matches file names with Node's `fs.globSync` and needs Node 22.14 or later, and `/strict-css` needs Node 22 or later. The package is tested with Node 26.15.1.
 
 ## Linting
 
@@ -63,14 +63,15 @@ A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` 
 
 ### @kutur-kit/strict-css
 
-`/strict-css` checks what the types of `@kutur-kit/strict-css` cannot see. Two rules read what a constructor of the package is given, such as `Look.make`, `Look.keyframes`, `Token.vars`, `Recipe.make` and `Part.make`, the third reads every file for names of effect/ui, and the fourth for the keys the package marks its values under:
+`/strict-css` checks what the types of `@kutur-kit/strict-css` cannot see. Two rules read what a constructor of the package is given, such as `Look.make`, `Look.keyframes`, `Token.vars`, `Recipe.make` and `Part.make`, the third reads every file for names of effect/ui, the fourth for the keys the package marks its values under and the fifth for namespaces of style modules:
 
-| Rule                           | Reports                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kit/strict-css-no-spread`     | A spread in an object a constructor is given, at any depth. Of a key that is also in the spread the later one is drawn: TypeScript reports the key written before a spread and not the one written after it.                                                                                                                                                           |
-| `kit/strict-css-condition-key` | A branch keyed by a condition's text, as `":hover"` or `"@min-width:48rem"`, in place of the value `Cond` makes. The package takes the text, and checks a mark or an `@supports` value only when the style module runs. A test of `Css.when` typed as text is reported too.                                                                                            |
-| `kit/strict-css-in-place`      | The effect/ui builder fields `elementAttrs` and `elementProps`, read, written or named in a record or a class, and `View.build`, `View.toNode` and `View.withFields`, also destructured from `View`, with `View` read under another name or handed on with `export … from`, and `import()` of effect/ui. Each reaches an element drawn with the package past its seal. |
-| `kit/strict-css-realm-key`     | `Symbol.for` given `"strict-css"`, the key the package marks a look or a recipe under, or a key of its stores (`"@kutur-kit/strict-css/…"`); `Symbol.for` given a key computed where it is written; and `Symbol` or `Symbol.for` read under another name or handed on. A list written with the mark is drawn as a recipe.                                              |
+| Rule                              | Reports                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/strict-css-no-spread`        | A spread in an object a constructor is given, at any depth. Of a key that is also in the spread the later one is drawn: TypeScript reports the key written before a spread and not the one written after it.                                                                                                                                                           |
+| `kit/strict-css-condition-key`    | A branch keyed by a condition's text, as `":hover"` or `"@min-width:48rem"`, in place of the value `Cond` makes. The package takes the text, and checks a mark or an `@supports` value only when the style module runs. A test of `Css.when` typed as text is reported too.                                                                                            |
+| `kit/strict-css-in-place`         | The effect/ui builder fields `elementAttrs` and `elementProps`, read, written or named in a record or a class, and `View.build`, `View.toNode` and `View.withFields`, also destructured from `View`, with `View` read under another name or handed on with `export … from`, and `import()` of effect/ui. Each reaches an element drawn with the package past its seal. |
+| `kit/strict-css-realm-key`        | `Symbol.for` given `"strict-css"`, the key the package marks a look or a recipe under, or a key of its stores (`"@kutur-kit/strict-css/…"`); `Symbol.for` given a key computed where it is written; and `Symbol` or `Symbol.for` read under another name or handed on. A list written with the mark is drawn as a recipe.                                              |
+| `kit/strict-css-namespace-import` | A style module (`*.css.ts`) taken as a namespace outside a style module, with `import * as`, `export * as … from` or an eager `import.meta.glob` that names no export. The types take it, and the build refuses it as `SC103`.                                                                                                                                         |
 
 ```ts
 import effect from "@kutur-kit/oxc/effect";
@@ -86,6 +87,37 @@ export default defineConfig({
 The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as a namespace or by name, and read each file on its own. They do not read a record built in a variable and given to a constructor by name, or what another function is given.
 
 `kit/strict-css-in-place` reads names, and no types: Oxlint gives a plugin's rule none. It reports the names above on any value, and no general JavaScript: `Object.assign`, `Reflect`, a getter, a proxy or `delete` on a drawn element, and the effect/ui fields `hooks` and `owned`, which are words an app uses for its own data, are outside what `@kutur-kit/strict-css` refuses and are not reported. A drawn element's `hooks` is read-only in its type, so a write to it by index or by a method is a type error already; one the types take goes through a type that reads it as writable, which no name shows. `kit/strict-css-realm-key` reads the key `Symbol.for` is given where it is written as text, and reports one computed there.
+
+`kit/strict-css-namespace-import` reports a namespace import that nothing or only types read, since the build refuses one that `verbatimModuleSyntax` keeps, as `@kutur-kit/tsconfig` sets it. Remove the import or write it as `import type`. Where your `tsconfig.json` leaves the setting off, pass it to the rule and such an import passes in a TypeScript file:
+
+```ts
+"kit/strict-css-namespace-import": ["error", { verbatimModuleSyntax: false }],
+```
+
+The rule follows `vite build` with `strictCss()` and its default `include`:
+
+- It reads a specifier that is a path to the module, with or without its extension or a query such as `?raw`, and one behind an alias that starts as no package's name can, such as `@/`, `~/`, `$lib/` or `#`.
+- It reads a glob called on `import.meta` with literal patterns and options, also where TypeScript assertions stand around them. Where every pattern that takes files starts with `./` or `../`, and so does `base` if it is set, the call is matched against the files on disk by the library that `vite build` of Vite 8.4 matches with, `globstar`. It applies `exhaustive`, `caseSensitive` and the patterns that leave files out as the build does. The dev server matches with another library, which the rule does not follow. A glob that is the only argument of `Object.keys` imports nothing and passes.
+
+It reports more than the build refuses where the file does not say enough:
+
+- Any other pattern or `base` starts from Vite's root, behind an alias or in a package, which the file does not locate. Each pattern of such a call is read by its text and reported unless no style module's name can end as it does. So `/src/icons/*.ts` is reported whatever it matches, and `/src/pages/*.tsx` is not. The same holds for a call that is not a valid glob, or whose directories cannot be read.
+- A pattern that leaves files out is ignored where it starts from the root, behind an alias or in a package, as `!/src/page.css.ts`. In a call read by its text only one written as `!**/*` and the end of a file name counts: `!**/*.css.*` leaves out every style module.
+- A pattern that matches a style module in `node_modules` is reported whether or not `libraries` of `strictCss()` names its package.
+- Where the file system ignores case, as on macOS and Windows, a pattern that names a directory in another case than the disk can be reported though the build matches nothing with it.
+- Every namespace import in a `.cts` file is reported, whatever reads it and whatever the option says: Vite leaves the types of such a file to the bundler.
+
+Write the patterns relative to the file, or add `!**/*.css.*`, where such a report is wrong.
+
+It is silent on what the build refuses and an import's specifier does not show:
+
+- an import of a package's module, such as `@kutur-kit/ui/button.css`, or of a file under another alias
+- an import of an alias or a path from the root without the extension
+- a file that only the compiler's `include` option names
+- `export *`, `import()` and a glob that is not eager, which the build refuses only where the module exports something a compiled one does not hold
+- code outside JavaScript and TypeScript files, such as a component file of another framework, and what another plugin writes
+
+The compiler reads tests only where its plugin is in the Vitest config, so turn the rule off for tests that run without it.
 
 ### effect/ui
 

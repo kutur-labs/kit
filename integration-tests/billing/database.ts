@@ -7,7 +7,7 @@ import { postgres } from "@kutur-kit/testcontainers/vitest";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api-postgres";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { integer, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
-import { Context, Effect, Layer, Semaphore } from "effect";
+import { Context, Effect, Layer } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 
 export const invoices = pgTable("invoices", {
@@ -74,12 +74,7 @@ export class Database extends Context.Service<
   );
 }
 
-/**
- * Runs changes in transactions. A change decided inside its transaction also
- * records the decision on another connection, so that it outlives a rollback:
- * with a transaction on every connection, those writes would wait forever.
- * Running one transaction fewer than there are connections leaves them one.
- */
+/** Runs changes in transactions. A database that fails is a defect. */
 export class Transactions extends Context.Service<
   Transactions,
   {
@@ -90,15 +85,10 @@ export class Transactions extends Context.Service<
     Transactions,
     Effect.gen(function* () {
       const database = yield* Database;
-      const permits = yield* Semaphore.make(poolSize - 1);
 
       return Transactions.of({
         run: (effect) =>
-          effect.pipe(
-            database.$client.withTransaction,
-            Effect.catchTag("SqlError", Effect.die),
-            Semaphore.withPermit(permits),
-          ),
+          effect.pipe(database.$client.withTransaction, Effect.catchTag("SqlError", Effect.die)),
       });
     }),
   );

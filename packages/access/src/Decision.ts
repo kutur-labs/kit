@@ -1,4 +1,5 @@
 import * as Data from "effect/Data";
+import * as ErrorReporter from "effect/ErrorReporter";
 import * as Schema from "effect/Schema";
 
 export type Decision = Data.TaggedEnum<{
@@ -35,7 +36,10 @@ export class Denied extends Schema.TaggedError<Denied, { readonly brand: unique 
   "AccessDenied",
   { permission: Schema.String },
   { httpApiStatus: 403 },
-) {}
+) {
+  // A refusal is an answer, not a fault, as Effect treats its own HTTP errors below 500.
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 export type DeniedBy<P extends string> = Denied & { readonly permission: P };
 

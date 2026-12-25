@@ -37,6 +37,8 @@ export interface RecordOptions {
   /**
    * Write outside the caller's transaction, so the entry survives a rollback.
    * Refusals need this: they fail the request whose transaction stored them.
+   * The caller may hold a connection of the app's pool, so the write must not
+   * wait for another one of it.
    */
   readonly isolated: boolean;
 }
@@ -44,7 +46,10 @@ export interface RecordOptions {
 /**
  * Append-only storage for entries. Implementations must store an entry once
  * per id, return entries by `at`, honour `isolated` and die rather than
- * fail: an action whose entry is not stored must not complete.
+ * fail: an action whose entry is not stored as given must not complete, also
+ * when the database dropped or changed it without an error or its id has
+ * another entry. No defect, span or log may quote the
+ * entry, because they end in log stores and error trackers.
  */
 export class AuditLog extends Context.Service<
   AuditLog,

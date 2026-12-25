@@ -16,18 +16,24 @@ export interface StorageOptions {
 // the app serves it from the bucket itself.
 const cdn = { baseUrl: "/cdn/avatars" };
 
+// The storage is reached by one host name, without one for each bucket.
+const addressing: S3Assets.Addressing = "path";
+
 /**
  * Both buckets on S3-compatible storage. Documents are private: browsers
  * reach them through signed URLs. Avatars are public, under the CDN path.
  * Needs the storage's credentials, an `HttpClient` and its `Endpoint`.
  */
-export const Storage = (options: StorageOptions) =>
-  Layer.mergeAll(
-    S3Assets.layer(Documents, { bucket: options.documents }),
-    S3Assets.signing(Documents, { bucket: options.documents, endpoint: options.endpoint }),
-    S3Assets.layer(Avatars, { bucket: options.avatars }),
+export const Storage = (options: StorageOptions) => {
+  const documents = { bucket: options.documents, addressing };
+
+  return Layer.mergeAll(
+    S3Assets.layer(Documents, documents),
+    S3Assets.signing(Documents, { ...documents, endpoint: options.endpoint }),
+    S3Assets.layer(Avatars, { bucket: options.avatars, addressing }),
     AssetDelivery.layer(Avatars, cdn),
   );
+};
 
 /** The CDN path, served by the app. */
 export const StorageRoutes = DeliveryLocal.routes(Avatars, cdn);

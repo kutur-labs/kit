@@ -131,6 +131,42 @@ it.effect("records decisions of permissions without a target, with no target", (
   }).pipe(Effect.provide(TestAuditLog.layer)),
 );
 
+const unavailable = "Audit store unavailable";
+
+/** A log whose store is down, so writing to it dies. */
+const failing = Layer.succeed(Audit.AuditLog, { record: () => Effect.die(unavailable) });
+
+/** What an allowed and then a refused `require` end with, when only `chosen` is recorded. */
+const decide = (chosen: "Allow" | "Deny") => {
+  const required = Publish.require().pipe(
+    as("ada"),
+    Effect.matchCause({ onSuccess: () => "allowed", onFailure: Cause.squash }),
+  );
+
+  return Effect.all([required, required.pipe(Permission.restrictTo([]))]).pipe(
+    Effect.provide(PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: [chosen] }))),
+  );
+};
+
+const refused = new Decision.Denied({ permission: "test/Publish" });
+
+it.effect.each(["Allow", "Deny"] as const)("records only the chosen outcome %s", (chosen) =>
+  Effect.gen(function* () {
+    expect(yield* decide(chosen)).toEqual(["allowed", refused]);
+
+    expect(yield* TestAuditLog.entries).toMatchObject([
+      { action: "test/Publish", outcome: chosen },
+    ]);
+  }).pipe(Effect.provide(TestAuditLog.layer)),
+);
+
+it.effect("does not need the log to be available for the other outcomes", () =>
+  Effect.gen(function* () {
+    expect(yield* decide("Allow")).toEqual([unavailable, refused]);
+    expect(yield* decide("Deny")).toEqual(["allowed", unavailable]);
+  }).pipe(Effect.provide(failing)),
+);
+
 it.effect("writes decisions outside the caller's transaction", () =>
   Effect.gen(function* () {
     const writes: Array<Audit.RecordOptions> = [];
@@ -150,15 +186,11 @@ it.effect("writes decisions outside the caller's transaction", () =>
 
 it.effect("fails checks with the audit log's defect, so unrecorded decisions never apply", () =>
   Effect.gen(function* () {
-    const failing = Layer.succeed(Audit.AuditLog, {
-      record: () => Effect.die("Audit store unavailable"),
-    });
-
     const exit = yield* ViewItem.require(item).pipe(
       Effect.provide(ViewItemLayer.pipe(Layer.provide(failing))),
       Effect.exit,
     );
 
-    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe("Audit store unavailable");
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(unavailable);
   }),
 );

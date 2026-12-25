@@ -54,7 +54,8 @@ export const ViewDocumentLayer = ViewDocument.toLayer(
       return visible ? Decision.allow() : Decision.deny();
     });
   }),
-);
+  // Every read asks for this one, so only its refusals are recorded.
+).pipe(PermissionAudit.record(ViewDocument, { outcomes: ["Deny"] }));
 
 export const ViewDocumentFilterLayer = ViewDocumentFilter.toLayer(
   Effect.gen(function* () {
