@@ -84,11 +84,11 @@ Without a `view`, an event records only the marked fields of its target, found t
 
 `Audit.AuditLog` stores entries. An implementation must:
 
-- store an entry once per `id`, so retried writes do not duplicate it;
+- store an entry once per `id`, so retried writes do not duplicate it, and refuse a different entry under a stored `id`;
 - return entries ordered by `at`, with every field as recorded;
 - write `isolated` entries outside the caller's transaction, so they survive its rollback, and other entries inside it, so they commit with the action;
 - write `isolated` entries without a connection of the pool that transactions use, so callers in transactions never wait for each other;
-- die rather than fail, so an action whose entry is not stored does not complete, also when a trigger drops the entry without an error;
+- die rather than fail, so an action whose entry is not stored as given does not complete, also when a trigger drops or changes the entry without an error;
 - leave what the entry records out of the defect, the spans and the logs.
 
 ### PostgreSQL with Drizzle
@@ -107,15 +107,15 @@ export const auditEntries = AuditPostgres.auditEntries("audit_entries");
 export const AuditLogLive = AuditPostgres.layer(database, auditEntries);
 ```
 
-`database` is a database from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`. The adapter runs its statements with the database's `PgClient` and does not call the logger of the database, which would log what an entry records.
+`database` is a database from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`. The adapter runs its statements with the database's `PgClient`. It calls neither the logger of the database nor a `Statement.CurrentTransformer`, which would receive what an entry records.
 
-The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor. The role that writes entries needs `INSERT` on the table and `SELECT` on its `id`.
+The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor. The role that writes entries needs `INSERT` and `SELECT` on the table.
 
 #### Connections
 
 The layer opens a second pool for isolated entries, with the config of the database's `PgClient`. A transaction that logs an isolated entry already holds a connection. If the entry had to take another one from the same pool, as many such transactions as the pool has connections would wait for each other.
 
-Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one write, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
+Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one write of 5 round trips, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
 
 ```ts
 AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
@@ -123,7 +123,14 @@ AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
 
 #### Failures
 
-Each insert is followed by a lookup of the entry's `id`, sent in the same round trip. When the table does not have the entry, `log` dies with `EntryNotStored`, also after a trigger that dropped the entry, changed its `id` or deleted it. An entry that an earlier try stored passes.
+Each write inserts the entry, reads the row back and compares every column with the entry. If they differ, the write is rolled back and `log` dies with `EntryNotStored`. This covers a trigger that dropped or changed the entry, a different entry under the same `id` and a value that PostgreSQL cannot keep. An entry that an earlier try stored passes.
+
+The write is a transaction of its own, or a savepoint of the caller's transaction, so a caller that goes on after the defect does not commit what a trigger made of the entry. Deferred constraints and triggers run before the comparison: all of them in a transaction of its own, and only those of the entries table in the caller's, where they stay `IMMEDIATE` until it ends.
+
+The adapter does not check what happens to the entry later:
+
+- In the caller's transaction, its next statements and the deferred triggers of other tables, which run as it commits, can still change the entry.
+- Rows that your own triggers add to the table are not entries of the adapter and stay.
 
 `EntryNotStored` is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry:
 
@@ -134,7 +141,7 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | Field       | Meaning                                                                                                                                                         |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `table`     | The entries table.                                                                                                                                              |
-| `reason`    | The tag of the `SqlError` reason, or `MissingRow` when PostgreSQL reported no error.                                                                            |
+| `reason`    | The tag of the `SqlError` reason. When PostgreSQL reported no error, `MissingRow` if the table lacks the entry or `DifferentRow` if it has something else.      |
 | `operation` | What the client was doing, such as `query` or `connect`.                                                                                                        |
 | `code`      | The SQLSTATE, if PostgreSQL defines it, or the system's code of a failed connection such as `ECONNREFUSED`. A code that only your own trigger uses is left out. |
 
@@ -170,7 +177,6 @@ The isolation and failure requirements depend on the database, so test them agai
 
 - The storage adapter supports PostgreSQL only.
 - The storage adapter does not accept PGlite, which has a single connection. Use `TestAuditLog` in tests without a server.
-- A deferred constraint or trigger on the entries table runs when the transaction commits. For an entry that joined your transaction the error is then that of your `COMMIT`, with PostgreSQL's texts. Declare them `NOT DEFERRABLE`.
-- A `Statement.CurrentTransformer` of the app receives the statements with the values of the entry.
+- Triggers on the entries table must not change an entry, for example to redact it. Leave such values out of the `view` instead. A trigger that moves entries to a child table (`INHERITS`) makes the retry of a stored entry die, as the primary key does not cover that table.
 - The definition check does not follow `Schema.suspend`. Recursive views are only stopped when a `Redacted` value is logged.
 - Entries are written one at a time while the action waits. There is no batching or outbox.

@@ -1,17 +1,20 @@
 import type * as SqlError from "effect/sql/SqlError";
 
 import * as PgClient from "@effect/sql-pg/PgClient";
-import { eq, getTableName, sql } from "drizzle-orm";
+import { eq, getColumns, getTableName, type Query, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { AuditLog, type Entry } from "../Audit.ts";
 import { sqlStates } from "../internal/sql-states.ts";
@@ -56,6 +59,48 @@ export type Table = ReturnType<typeof auditEntries>;
 const json = (value: Schema.Json | undefined) =>
   value === undefined ? null : value === null ? sql`'null'::jsonb` : value;
 
+type JsonColumn = "target" | "details";
+
+type TextColumn = Exclude<keyof Table["$inferInsert"], JsonColumn | "at">;
+
+const textsOf = (entry: Entry) =>
+  ({
+    id: entry.id,
+    action: entry.action,
+    outcome: entry.outcome,
+    reason: entry.reason ?? null,
+    actorId: entry.actor?.id ?? null,
+    actorKind: entry.actor?.kind ?? null,
+    actorOnBehalfOf: entry.actor?.onBehalfOf ?? null,
+    traceId: entry.traceId ?? null,
+    spanId: entry.spanId ?? null,
+  }) satisfies Record<TextColumn, string | null>;
+
+/** Each column of a row as PostgreSQL writes it as text, where only SQL NULL is `null`. */
+type Stored = ReadonlyMap<string, string | null>;
+
+const readable = (table: Table) =>
+  Record.map(getColumns(table), (column, name) =>
+    // Without the time zone and the date style of the session.
+    (name === "at"
+      ? sql<string | null>`(extract(epoch from ${column})::numeric * 1000)::text`
+      : sql<string | null>`${column}::text`
+    ).as(name),
+  );
+
+/**
+ * Whether a row has the entry in every column of the table. It compares what PostgreSQL stored with
+ * the entry itself, and not with the parameters: the client writes a lone surrogate as U+FFFD.
+ */
+const isStoredAs = (entry: Entry, stored: Stored) =>
+  Object.entries(textsOf(entry)).every(([column, text]) => stored.get(column) === text) &&
+  (["target", "details"] satisfies ReadonlyArray<JsonColumn>).every((column) => {
+    const text = stored.get(column);
+
+    return Equal.equals(Predicate.isNullish(text) ? undefined : JSON.parse(text), entry[column]);
+  }) &&
+  Number(stored.get("at") ?? Number.NaN) === entry.at.epochMilliseconds;
+
 /**
  * What the log dies with when an entry is not stored. A defect ends in logs, traces and error
  * trackers, so it holds nothing PostgreSQL wrote: a trigger can put a value of the entry in every
@@ -67,9 +112,10 @@ export class EntryNotStored extends Schema.TaggedError<
 >()("EntryNotStored", {
   table: Schema.String,
   /**
-   * The tag of the `SqlError` reason, such as `ConstraintError` or `ConnectionError`, or
-   * `MissingRow` when PostgreSQL reported no error and the table does not have the entry, as after
-   * a trigger that returns `NULL`.
+   * The tag of the `SqlError` reason, such as `ConstraintError` or `ConnectionError`. When
+   * PostgreSQL reported no error, `MissingRow` if the table does not have the entry, as after a
+   * trigger that returns `NULL`, or `DifferentRow` if what it has differs from the entry: a trigger
+   * changed it, another entry has its id or a child table has the entry again.
    */
   reason: Schema.String,
   /** What the client was doing, such as `query` or `acquireConnection`. */
@@ -91,6 +137,17 @@ export class EntryNotStored extends Schema.TaggedError<
   }
 }
 
+/**
+ * The names of the table's constraints and constraint triggers that can run at the commit, quoted
+ * and with their schemas, or SQL NULL.
+ */
+const deferrableOf = (table: Table) => sql<string | null>`(
+  select string_agg(format('%I.%I', nspname, conname), ', ')
+  from pg_catalog.pg_constraint
+  join pg_catalog.pg_namespace on pg_namespace.oid = connamespace
+  where conrelid = quote_ident(${getTableName(table)})::regclass and condeferrable
+)`;
+
 const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 
 const codeOf = ({ _tag, cause }: SqlError.SqlErrorReason) => {
@@ -102,14 +159,16 @@ const codeOf = ({ _tag, cause }: SqlError.SqlErrorReason) => {
   return isSystem || sqlStates.has(cause.code) ? cause.code : undefined;
 };
 
-const refused = (table: Table, cause: Cause.Cause<SqlError.SqlError>) => {
-  const reason = Option.getOrUndefined(Cause.findErrorOption(cause))?.reason;
+const refused = (table: Table, cause: Cause.Cause<SqlError.SqlError | EntryNotStored>) => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+  if (error instanceof EntryNotStored) return error;
 
   return new EntryNotStored({
     table: getTableName(table),
-    reason: reason?._tag ?? "UnknownError",
-    operation: reason?.operation,
-    code: reason && codeOf(reason),
+    reason: error?.reason._tag ?? "UnknownError",
+    operation: error?.reason.operation,
+    code: error && codeOf(error.reason),
   });
 };
 
@@ -153,39 +212,69 @@ export const make = Effect.fnUntraced(function* (
     Effect.provideService(PgClient.PgClient, $client),
   );
 
-  /** Inserts the entry and says whether the table has it, now or from an earlier try. */
-  const store = Effect.fnUntraced(function* (client: Database["$client"], entry: Entry) {
-    const insert = drizzle
-      .insert(table)
-      .values({
-        id: entry.id,
-        action: entry.action,
-        outcome: entry.outcome,
-        reason: entry.reason ?? null,
-        target: json(entry.target),
-        details: json(entry.details),
-        actorId: entry.actor?.id ?? null,
-        actorKind: entry.actor?.kind ?? null,
-        actorOnBehalfOf: entry.actor?.onBehalfOf ?? null,
-        at: DateTime.toDate(entry.at),
-        traceId: entry.traceId ?? null,
-        spanId: entry.spanId ?? null,
-      })
-      .onConflictDoNothing({ target: table.id })
-      .toSQL();
+  const write = Effect.fnUntraced(function* (
+    client: Database["$client"],
+    entry: Entry,
+    isJoining: boolean,
+  ) {
+    // As text, which no type parser or name transform of the app's client changes.
+    const run = ({ sql, params }: Pick<Query, "sql" | "params">) =>
+      client.queryTextValues(sql, params);
 
-    // An insert that stores nothing is no error in PostgreSQL: the id is there from an earlier
-    // try, or a trigger dropped the row, changed its id or deleted it.
-    const find = drizzle.select({ id: table.id }).from(table).where(eq(table.id, entry.id)).toSQL();
+    const inserted = yield* run(
+      drizzle
+        .insert(table)
+        .values({
+          ...textsOf(entry),
+          target: json(entry.target),
+          details: json(entry.details),
+          at: DateTime.toDate(entry.at),
+        })
+        .onConflictDoNothing({ target: table.id })
+        .returning({ id: table.id, deferrable: deferrableOf(table) })
+        .toSQL(),
+    );
 
-    // One round trip, and one transaction outside the caller's.
-    const [, found] = yield* client.batch([
-      client.unsafe(insert.sql, insert.params),
-      client.unsafe(find.sql, find.params),
-    ]);
+    const expect = (holds: boolean, reason: "MissingRow" | "DifferentRow") =>
+      holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
 
-    return found.length > 0;
+    // No row without an error: the id is there from an earlier try, or a trigger dropped the entry.
+    const [[id, deferrable] = [entry.id, null]] = inserted.values;
+
+    yield* expect(id === entry.id, "DifferentRow");
+
+    // A deferred trigger could still change the row as the transaction commits, after the check.
+    const constraints = isJoining ? deferrable : "ALL";
+
+    yield* Predicate.isNullish(constraints)
+      ? Effect.void
+      : run({ sql: `SET CONSTRAINTS ${constraints} IMMEDIATE`, params: [] });
+
+    const { fields, values } = yield* run(
+      drizzle.select(readable(table)).from(table).where(eq(table.id, entry.id)).toSQL(),
+    );
+
+    yield* expect(values.length > 0, "MissingRow");
+
+    // The primary key does not cover child tables, to which a trigger can send every try.
+    const [row = [], ...others] = values;
+    const stored = new Map(fields.map(({ name }, index) => [name, row[index] ?? null]));
+
+    yield* expect(others.length === 0 && isStoredAs(entry, stored), "DifferentRow");
   });
+
+  /**
+   * Stores the entry and reads it back, in a transaction or in a savepoint of the caller's. What a
+   * trigger made of an entry that differs is rolled back, also when the caller goes on.
+   */
+  const store = (client: Database["$client"], entry: Entry) =>
+    Effect.serviceOption(client.transactionService).pipe(
+      Effect.flatMap((joined) =>
+        client.withTransaction(write(client, entry, Option.isSome(joined))),
+      ),
+      // The caller may have provided another for its own transaction, such as a read-only one.
+      Effect.provideService(SqlClient.BeginTransaction, undefined),
+    );
 
   return AuditLog.of({
     record: (entry, { isolated }) =>
@@ -194,11 +283,6 @@ export const make = Effect.fnUntraced(function* (
         Effect.withTracerEnabled(false),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
-        ),
-        Effect.flatMap((stored) =>
-          stored
-            ? Effect.void
-            : Effect.die(new EntryNotStored({ table: getTableName(table), reason: "MissingRow" })),
         ),
         Effect.withSpan(
           "AuditLog.record",

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 
 import * as Audit from "../Audit.ts";
@@ -20,8 +21,15 @@ export const layer: Layer.Layer<Audit.AuditLog | TestAuditLog> = Layer.effectCon
       Audit.AuditLog,
       Audit.AuditLog.of({
         record: (entry) =>
-          Effect.sync(() => {
-            if (!recorded.has(entry.id)) recorded.set(entry.id, entry);
+          Effect.suspend(() => {
+            const stored = recorded.get(entry.id) ?? entry;
+
+            if (!Equal.equals(stored, entry))
+              return Effect.die(new Error("Another audit entry has this id"));
+
+            recorded.set(entry.id, stored);
+
+            return Effect.void;
           }),
       }),
     ).pipe(

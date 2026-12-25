@@ -21,13 +21,16 @@ import {
   Ref,
   References,
   Schedule,
+  Schema,
   Tracer,
 } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 import { expect } from "vitest";
 
 import * as Audit from "../../src/Audit.ts";
+import * as AuditEvent from "../../src/AuditEvent.ts";
 import * as Postgres from "../../src/drizzle/postgres.ts";
 import { AuditLogContract, TestAuditLog } from "../../src/testing/index.ts";
 
@@ -442,25 +445,33 @@ it.effect("keeps a stored entry out of the traces and the logs of the app's data
   }).pipe(Effect.scoped),
 );
 
-it.effect(
-  "dies of a hook of the app that dies with the statement, without a value of the entry",
-  () =>
-    Effect.gen(function* () {
-      const { log } = yield* setup();
+it.effect("gives no statement with an entry to the transformer of the app", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup();
+    const seen: Array<string> = [];
 
-      const { defects, text } = yield* report(
-        log
-          .record(new Audit.Entry(personal), { isolated: true })
-          .pipe(
-            Effect.provideService(Statement.CurrentTransformer, (statement) =>
-              Effect.die(statement.compile()),
-            ),
-          ),
-      );
+    const transformed = Effect.provideService(Statement.CurrentTransformer, (statement) => {
+      const [text] = statement.compile();
 
-      expect(defects).toEqual([expect.objectContaining({ reason: "UnknownError" })]);
-      expect(text).not.toMatch(recorded);
-    }).pipe(Effect.scoped),
+      seen.push(text);
+
+      return Effect.succeed(statement);
+    });
+
+    for (const [index, isolated] of [true, false].entries())
+      yield* log
+        .record(
+          new Audit.Entry({ ...personal, id: `0190a5e2-0000-7000-8000-00000000000${index}` }),
+          { isolated },
+        )
+        .pipe(transformed);
+
+    expect(yield* reader.entries).toHaveLength(2);
+
+    yield* client.unsafe("SELECT 1").pipe(transformed);
+
+    expect(seen).toEqual(["SELECT 1"]);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("dies of a trigger that refuses an isolated entry as it commits", () =>
@@ -485,37 +496,360 @@ it.effect("dies of a trigger that refuses an isolated entry as it commits", () =
   }).pipe(Effect.scoped),
 );
 
-it.effect.each([
-  { change: "drops the entry", intercept: trigger("RETURN NULL;") },
-  {
-    change: "stores the entry under another id",
-    intercept: trigger("NEW.id = gen_random_uuid(); RETURN NEW;"),
-  },
-  {
-    change: "deletes the entry once it is stored",
-    intercept: trigger(`DELETE FROM "${name}" WHERE id = NEW.id; RETURN NULL;`, "AFTER"),
-  },
-])("dies when a trigger $change, and stores a retried one once", ({ intercept }) =>
-  Effect.gen(function* () {
-    const { client, log, reader } = yield* setup();
-    const dropped = new Audit.Entry(personal);
-    const retried = new Audit.Entry({ ...fields, id: "0190a5e2-0000-7000-8000-00000000000f" });
+const deferred = (body: string) => [
+  `CREATE FUNCTION intercept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} END $$`,
+  `CREATE CONSTRAINT TRIGGER "Late one" AFTER INSERT ON "${name}"
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION intercept()`,
+];
 
-    yield* log.record(retried, { isolated: false });
+const change = (assignments: string) => `UPDATE "${name}" SET ${assignments} WHERE id = NEW.id;`;
+
+const remove = `DELETE FROM "${name}" WHERE id = NEW.id;`;
+
+// Every write of a record, with what the table has afterwards. In a transaction that goes on
+// after the defect, what the trigger made of the entry would be committed with it.
+const ways = (prepared: Effect.Success<ReturnType<typeof setup>>) => ({
+  isolated: (one: Audit.Entry) => prepared.log.record(one, { isolated: true }),
+  "in a transaction": (one: Audit.Entry) =>
+    prepared.log
+      .record(one, { isolated: false })
+      .pipe(Effect.exit, prepared.client.withTransaction, Effect.orDie, Effect.flatten),
+  "outside a transaction": (one: Audit.Entry) => prepared.log.record(one, { isolated: false }),
+});
+
+it.effect.each([
+  { altered: "drops", intercept: trigger("RETURN NULL;"), reason: "MissingRow" },
+  {
+    altered: "deletes",
+    intercept: trigger(`${remove} RETURN NULL;`, "AFTER"),
+    reason: "MissingRow",
+  },
+  {
+    altered: "deletes at the commit",
+    intercept: deferred(`${remove} RETURN NULL;`),
+    reason: "MissingRow",
+  },
+  {
+    altered: "changes the id of",
+    intercept: trigger("NEW.id = gen_random_uuid(); RETURN NEW;"),
+    reason: "DifferentRow",
+  },
+  {
+    altered: "changes the id, once stored, of",
+    intercept: trigger(`${change("id = gen_random_uuid()")} RETURN NULL;`, "AFTER"),
+    reason: "MissingRow",
+  },
+  {
+    altered: "changes, once stored,",
+    intercept: trigger(`${change("outcome = 'refused'")} RETURN NULL;`, "AFTER"),
+    reason: "DifferentRow",
+  },
+  {
+    altered: "changes at the commit",
+    intercept: deferred(`${change("outcome = 'refused'")} RETURN NULL;`),
+    reason: "DifferentRow",
+  },
+])("dies when a trigger $altered an entry, and stores nothing of it", ({ intercept, reason }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { client, reader } = prepared;
+
     yield* Effect.forEach(intercept, (statement) => client.unsafe(statement));
 
-    for (const isolated of [true, false]) {
-      yield* log.record(retried, { isolated });
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects, text } = yield* report(write(new Audit.Entry(personal)));
 
-      const { defects, text } = yield* report(log.record(dropped, { isolated }));
+      expect(defects, way).toEqual([new Postgres.EntryNotStored({ table: name, reason })]);
+      expect(text, way).not.toMatch(recorded);
+      expect(yield* reader.entries, way).toEqual([]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+it.effect.each([
+  { column: "action", changed: "'invoice.refused'", written: personal },
+  { column: "action", changed: "upper(NEW.action)", written: personal },
+  { column: "outcome", changed: "'refused'", written: personal },
+  { column: "reason", changed: "'another'", written: personal },
+  { column: "reason", changed: "NULL", written: personal },
+  { column: "reason", changed: "''", written: fields },
+  { column: "target", changed: `'{"email": "ada@example.com"}'`, written: personal },
+  { column: "target", changed: `NEW.target || '{"extra": 1}'`, written: personal },
+  { column: "target", changed: "NULL", written: personal },
+  { column: "target", changed: "'null'", written: fields },
+  { column: "target", changed: "NULL", written: { ...fields, target: null } },
+  { column: "details", changed: "'null'", written: personal },
+  { column: "details", changed: "'null'", written: fields },
+  { column: "details", changed: "NULL", written: { ...fields, details: null } },
+  { column: "actor_id", changed: "'ada'", written: personal },
+  // One column of an actor makes no actor.
+  { column: "actor_id", changed: "'ada'", written: fields },
+  { column: "actor_kind", changed: "NULL", written: personal },
+  { column: "actor_on_behalf_of", changed: "NULL", written: personal },
+  { column: "at", changed: "NEW.at + interval '1 millisecond'", written: personal },
+  { column: "at", changed: "'infinity'", written: personal },
+  { column: "trace_id", changed: "NULL", written: personal },
+  { column: "span_id", changed: "'00f067aa0ba902b8'", written: personal },
+])("dies when a trigger stores $changed as the $column", ({ column, changed, written }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { client, reader } = prepared;
+
+    yield* Effect.forEach(trigger(`NEW.${column} = ${changed}; RETURN NEW;`), (statement) =>
+      client.unsafe(statement),
+    );
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects, text } = yield* report(write(new Audit.Entry(written)));
+
+      expect(defects, way).toEqual([
+        new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" }),
+      ]);
+      expect(text, way).not.toMatch(recorded);
+      expect(yield* reader.entries, way).toEqual([]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+it.effect.each([
+  { difference: "action", second: { ...personal, action: "invoice.refused" } },
+  { difference: "time", second: { ...personal, at: DateTime.makeUnsafe("2026-01-01T00:00:01Z") } },
+  { difference: "target", second: { ...personal, target: { email: "ada@example.com" } } },
+  { difference: "actor", second: { ...personal, actor: { id: "GRACE", kind: "patient" } } },
+  { difference: "lack of most fields", second: fields },
+])("dies of an entry that differs from the stored one of its id in $difference", ({ second }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { log, reader } = prepared;
+    const first = new Audit.Entry(personal);
+
+    yield* log.record(first, { isolated: true });
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      yield* write(first);
+
+      const { defects } = yield* report(write(new Audit.Entry(second)));
+
+      expect(defects, way).toEqual([
+        new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" }),
+      ]);
+      expect(yield* reader.entries, way).toEqual([first]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+it.effect.each([
+  { altered: "drops", intercept: trigger("RETURN NULL;"), passes: true },
+  { altered: "changes", intercept: trigger("NEW.outcome = 'refused'; RETURN NEW;"), passes: true },
+  // Such an insert has no conflict, so it would leave a second row.
+  {
+    altered: "changes the id of",
+    intercept: trigger("NEW.id = gen_random_uuid(); RETURN NEW;"),
+    passes: false,
+  },
+])("keeps a retried entry once when a trigger $altered it", ({ intercept, passes }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { client, log, reader } = prepared;
+    const stored = new Audit.Entry(personal);
+
+    yield* log.record(stored, { isolated: true });
+    yield* Effect.forEach(intercept, (statement) => client.unsafe(statement));
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const exit = yield* Effect.exit(write(stored));
+
+      expect(Exit.isSuccess(exit), way).toBe(passes);
+      expect(yield* reader.entries, way).toEqual([stored]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+// The rows of a child table are rows of its parent, whose primary key does not cover them.
+it.effect("stores an entry once when a trigger sends it to a child table", () =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { client, log, reader } = prepared;
+
+    yield* Effect.forEach(
+      [
+        `CREATE TABLE recent () INHERITS ("${name}")`,
+        ...trigger("INSERT INTO recent VALUES (NEW.*); RETURN NULL;"),
+      ],
+      (statement) => client.unsafe(statement),
+    );
+
+    yield* log.record(entry, { isolated: true });
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects } = yield* report(write(entry));
+
+      expect(defects, way).toEqual([
+        new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" }),
+      ]);
+      expect(yield* reader.entries, way).toEqual([entry]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+// Effect encodes values that JSON lacks in its own way, which must not count as a changed entry.
+it.effect("stores the details of an event with absent and unusual values", () =>
+  Effect.gen(function* () {
+    const { layer, reader } = yield* setup();
+
+    const event = AuditEvent.make("invoice.approved", {
+      details: Schema.Struct({
+        note: Schema.optional(Schema.String),
+        paid: Schema.BigInt,
+        labels: Schema.Record(Schema.String, Schema.Json),
+      }),
+    });
+
+    // SAFETY: JSON.parse makes `__proto__` a member of its own, as a request body can have.
+    const labels = JSON.parse('{ "__proto__": { "a": 1 }, "toString": 2 }') as Schema.JsonObject;
+
+    yield* event
+      .log({ details: { note: undefined, paid: 5n, labels } })
+      .pipe(Effect.provide(layer));
+
+    expect((yield* reader.entries).map(({ details }) => details)).toEqual([
+      { note: null, paid: "5", labels },
+    ]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect.each([
+  {
+    lost: "a character the client replaces",
+    written: { ...personal, reason: "asked \ud800" },
+    reason: "DifferentRow",
+  },
+  {
+    lost: "the case of an id",
+    written: { ...personal, id: "0190A5E2-0000-7000-8000-00000000000A" },
+    reason: "DifferentRow",
+  },
+])("dies of an entry of which PostgreSQL would lose $lost", ({ written, reason }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects } = yield* report(write(new Audit.Entry(written)));
+
+      expect(defects, way).toEqual([new Postgres.EntryNotStored({ table: name, reason })]);
+      expect(yield* prepared.reader.entries, way).toEqual([]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+it.effect("stores entries whose text and JSON PostgreSQL writes in another way", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ transformResultNames: (key) => `${key}_` });
+
+    // Neither may change how the adapter reads an entry back.
+    yield* client.unsafe(
+      `ALTER DATABASE "${
+        (yield* client.unsafe<{ readonly name_: string }>("SELECT current_database() AS name"))[0]
+          ?.name_
+      }" SET timezone TO 'Asia/Kathmandu'`,
+    );
+
+    const written = [
+      {
+        ...fields,
+        reason: "",
+        target: {
+          b: [1e21, 1e-7, 0.1 + 0.2, 5e-324, Number.MAX_VALUE],
+          a: { "": null, "\u2028": '"\\/\n', é: "e\u0301 📄" },
+        },
+        details: [],
+        at: DateTime.makeUnsafe("0044-03-15T12:34:56.789Z"),
+      },
+      {
+        ...fields,
+        target: "null",
+        details: false,
+        at: DateTime.makeUnsafe("1969-12-31T23:59:59.999Z"),
+      },
+      { ...fields, target: 0, details: "", at: DateTime.makeUnsafe("+012026-01-01T00:00:00.001Z") },
+    ].map(
+      (one, index) =>
+        new Audit.Entry({ ...one, id: `0190a5e2-0000-7000-8000-00000000000${index}` }),
+    );
+
+    yield* Effect.forEach(written, (one, index) => log.record(one, { isolated: index % 2 === 0 }));
+
+    expect(yield* reader.entries).toEqual(written);
+
+    const last = "0190a5e2-0000-7000-8000-000000000009";
+
+    // JSON has one zero.
+    yield* log.record(new Audit.Entry({ ...fields, id: last, target: -0 }), { isolated: true });
+
+    expect((yield* reader.entries).find(({ id }) => id === last)?.target).toBe(0);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("dies when deferred triggers delete an entry of its own transaction in turns", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup();
+
+    yield* Effect.forEach(
+      [
+        `CREATE TABLE outbox (entry uuid)`,
+        ...deferred(`INSERT INTO outbox VALUES (NEW.id); RETURN NULL;`),
+        `CREATE FUNCTION send() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+          DELETE FROM "${name}" WHERE id = NEW.entry; RETURN NULL;
+        END $$`,
+        `CREATE CONSTRAINT TRIGGER send AFTER INSERT ON outbox
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION send()`,
+      ],
+      (statement) => client.unsafe(statement),
+    );
+
+    for (const isolated of [true, false]) {
+      const { defects } = yield* report(log.record(entry, { isolated }));
 
       expect(defects).toEqual([new Postgres.EntryNotStored({ table: name, reason: "MissingRow" })]);
-      expect(text).not.toMatch(recorded);
+      expect(yield* reader.entries).toEqual([]);
     }
+  }).pipe(Effect.scoped),
+);
 
-    const known = new Set([retried.id, dropped.id]);
+it.effect("runs only its own deferred constraints before the commit of the caller", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup();
 
-    expect((yield* reader.entries).filter(({ id }) => known.has(id))).toEqual([retried]);
+    yield* client.unsafe(`CREATE TABLE tenants (id text PRIMARY KEY)`);
+    yield* client.unsafe(`CREATE TABLE invoices (
+      tenant text REFERENCES tenants DEFERRABLE INITIALLY DEFERRED
+    )`);
+
+    yield* client.withTransaction(
+      Effect.gen(function* () {
+        // The caller stores the tenant later, as its deferred constraint allows.
+        yield* client.unsafe(`INSERT INTO invoices VALUES ('acme')`);
+        yield* log.record(entry, { isolated: false });
+        yield* client.unsafe(`INSERT INTO tenants VALUES ('acme')`);
+      }),
+    );
+
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("writes isolated entries of a caller whose own transaction cannot write", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup();
+
+    yield* log
+      .record(entry, { isolated: true })
+      .pipe(
+        client.withTransaction,
+        Effect.provideService(SqlClient.BeginTransaction, "BEGIN READ ONLY"),
+      );
+
+    expect(yield* reader.entries).toEqual([entry]);
   }).pipe(Effect.scoped),
 );
 
