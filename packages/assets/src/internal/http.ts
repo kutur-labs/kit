@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { parseBase } from "./url.ts";
+import { isStoredKey, parseBase } from "./url.ts";
 
 /**
  * Where the routes of a base URL are: the prefix of their paths, and the
@@ -49,7 +49,7 @@ export const unserved = (
 /**
  * The current request's key under the prefix, and its query. There is no key
  * for a path that is malformed, is not under the prefix as written, such as
- * one with doubled slashes the router ignores, or names none.
+ * one with doubled slashes the router ignores, or names no key a bucket has.
  */
 export const target = (prefix: string) =>
   Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
@@ -61,12 +61,13 @@ export const target = (prefix: string) =>
     const under = `${prefix}/`;
 
     const key = Option.fromNullishOr(url).pipe(
-      Option.filter(({ pathname }) => pathname.startsWith(under) && pathname !== under),
+      Option.filter(({ pathname }) => pathname.startsWith(under)),
       Option.flatMap(
         Option.liftThrowable(({ pathname }) =>
           pathname.slice(under.length).split("/").map(decodeURIComponent).join("/"),
         ),
       ),
+      Option.filter(isStoredKey),
     );
 
     return { request, key, query: url?.searchParams ?? new URLSearchParams() };

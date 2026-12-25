@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
 import { cancel, exactly, limit } from "./internal/bytes.ts";
+import { maxKeyBytes } from "./internal/url.ts";
 
 /**
  * A media type without parameters, such as `image/png`. Only the top-level
@@ -23,11 +24,8 @@ export type MediaType = `${
   | "text"
   | "video"}/${string}`;
 
-// S3 and R2 limit keys to 1024 bytes, prefixes included. Keys are ASCII, so
-// bytes are characters.
-// https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
-// https://developers.cloudflare.com/r2/platform/limits/
-const maxKeyLength = 1024;
+// Asset keys are ASCII, so their bytes are characters. Prefixes count too.
+const maxKeyLength = maxKeyBytes;
 
 // S3's safe characters, without `*`, which Windows file names forbid. Keys made
 // of these need no encoding in URLs or file system paths. S3 also advises
@@ -97,7 +95,8 @@ export interface Definition<Type extends MediaType = MediaType, K = Key> {
    *
    * `no-cache` by default. Without one, a CDN applies its own default TTL,
    * and browsers send `no-cache` with signed uploads anyway: they add it to
-   * requests with `If-None-Match`, which makes those write-once.
+   * requests with `If-None-Match`, which makes those write-once. An empty one
+   * is refused, as it would mean the same.
    *
    * CDN rules can override it, such as Cloudflare Cache Rules set to
    * override origin or a CloudFront minimum TTL. Changing it here applies to
@@ -341,6 +340,8 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
       );
 
   const cacheControl = definition.cacheControl ?? "no-cache";
+
+  if (cacheControl.trim() === "") throw new Error(`Asset ${id} cacheControl is empty`);
 
   const accepted: ReadonlySet<string> = new Set(definition.contentTypes);
 

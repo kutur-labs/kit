@@ -9,6 +9,7 @@ const own = [
   "BodyFailed",
   "ConditionalWriteUnsupported",
   "InvalidEndpoint",
+  "InvalidRegion",
   "SigningFailed",
   "UnaddressableBucket",
   "UnaddressableKey",

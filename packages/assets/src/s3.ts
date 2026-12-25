@@ -18,7 +18,6 @@ import { access, awsEndpoint, servicesOf } from "./internal/access.ts";
 import { type Addressing, addressOf, readdress } from "./internal/addressing.ts";
 import { concat } from "./internal/bytes.ts";
 import * as SigV4 from "./internal/sigv4.ts";
-import { checkedKey } from "./internal/url.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
 
@@ -63,33 +62,32 @@ const client = ({ bucket, addressing }: Options) =>
       () => Effect.undefined,
     );
 
-    return (key: string) =>
-      Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
-        // As signing refuses them. The SDK would too, for a reason of its own.
-        yield* Effect.fromResult(checkedKey(key));
+    return Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
+      const resolved = yield* resolve;
+      // Only an endpoint that is not set is AWS's. An empty one is refused.
+      const endpoint = (yield* configured) ?? (yield* awsEndpoint(resolved));
+      const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
 
-        const resolved = yield* resolve;
-        const endpoint = (yield* configured) || (yield* awsEndpoint(resolved));
-        const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
-
-        // The client puts the bucket in the path under an `Endpoint`, and has
-        // no option for the host, so the URL is changed at its last step
-        // before the request: signing it.
-        const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
-          Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
-            resolved.signer.sign({ ...unsigned, url }),
-          );
-
-        const services = servicesOf({ ...resolved, signer: { sign } }).pipe(
-          Context.add(HttpClient.HttpClient, http),
-          Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
+      // The client puts the bucket in the path under an `Endpoint`, and has
+      // no option for the host, so the URL is changed at its last step
+      // before the request: signing it.
+      const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
+        Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
+          resolved.signer.sign({ ...unsigned, url }),
         );
 
-        return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
-          // Left out where the layer had none, or the caller's would be used.
-          caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
-        );
-      });
+      const access = yield* Effect.fromResult(servicesOf({ ...resolved, signer: { sign } }));
+
+      const services = access.pipe(
+        Context.add(HttpClient.HttpClient, http),
+        Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
+      );
+
+      return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
+        // Left out where the layer had none, or the caller's would be used.
+        caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
+      );
+    });
   });
 
 const methods = {
@@ -154,7 +152,7 @@ export const layer = <Self, Id extends string>(
             Effect.gen(function* () {
               const bytes = concat(yield* Stream.runCollect(body));
 
-              yield* send(input.key)(S3.putObject(requestOf(input, bytes)));
+              yield* send(S3.putObject(requestOf(input, bytes)));
 
               return stored(input, bytes);
             }),
@@ -169,7 +167,7 @@ export const layer = <Self, Id extends string>(
               return yield* S3.putObject({ ...requestOf(input, bytes), IfNoneMatch: "*" }).pipe(
                 Effect.as(Option.some(stored(input, bytes))),
                 Effect.catchTag("PreconditionFailed", () => Effect.succeedNone),
-                send(input.key),
+                send,
               );
             }),
           get: (key) =>
@@ -178,15 +176,15 @@ export const layer = <Self, Id extends string>(
                 Option.some({ info: infoOf(object), body: object.Body ?? Stream.empty }),
               ),
               Effect.catchTag("NoSuchKey", () => Effect.succeedNone),
-              send(key),
+              send,
             ),
           head: (key) =>
             S3.headObject({ Bucket, Key: key }).pipe(
               Effect.map((object) => Option.some(infoOf(object))),
               Effect.catchTag("NotFound", () => Effect.succeedNone),
-              send(key),
+              send,
             ),
-          delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send(key)),
+          delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send),
         },
         {
           kind: "client",

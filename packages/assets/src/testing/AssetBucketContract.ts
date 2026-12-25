@@ -201,6 +201,39 @@ export const cases: ReadonlyArray<Case> = [
     }).pipe(Effect.orDie),
   },
   {
+    name: "refuses a key that no address could hold",
+    run: Effect.gen(function* () {
+      const bucket = yield* ContractBucket;
+
+      for (const key of [
+        "",
+        "/contract/a",
+        "contract//a",
+        "contract/",
+        "contract/../a",
+        "\ud800",
+      ]) {
+        const input = { key, contentType: "text/plain", body: Stream.make(text("a")) };
+
+        for (const run of [
+          bucket.put(input),
+          bucket.create(input),
+          bucket.get(key),
+          bucket.head(key),
+          bucket.delete(key),
+        ])
+          yield* expectEqual(
+            `result for the key ${JSON.stringify(key)}`,
+            "UnaddressableKey",
+            yield* Effect.match(run, {
+              onFailure: (error) => ("reason" in error ? error.reason : error._tag),
+              onSuccess: () => "success",
+            }),
+          );
+      }
+    }).pipe(Effect.orDie),
+  },
+  {
     name: "keeps the previous object when a body fails",
     run: Effect.gen(function* () {
       yield* put(stored, ["previous"]);

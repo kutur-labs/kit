@@ -1,5 +1,8 @@
 import * as Data from "effect/Data";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+
+import { readBase } from "./url.ts";
 
 /**
  * Where a request names its bucket: `path` puts it first in the path,
@@ -19,7 +22,7 @@ export class InvalidEndpoint extends Data.TaggedError("InvalidEndpoint") {}
  */
 export class UnaddressableBucket extends Data.TaggedError("UnaddressableBucket") {}
 
-/** A client built a URL that is not under the endpoint and bucket it was given. */
+/** A client or a signer made a URL with another address than it was given. */
 export class UnexpectedUrl extends Data.TaggedError("UnexpectedUrl") {}
 
 /** Where a bucket's objects are. */
@@ -47,20 +50,14 @@ export const addressOf = (
   bucket: string,
   addressing: Addressing,
 ): Result.Result<Address, InvalidEndpoint | UnaddressableBucket> => {
-  const url = URL.parse(endpoint);
+  const read = readBase(endpoint);
 
-  if (
-    url === null ||
-    !/^https?:$/u.test(url.protocol) ||
-    url.username !== "" ||
-    url.password !== "" ||
-    /[?#]/u.test(endpoint)
-  )
-    return Result.fail(new InvalidEndpoint());
+  // A path has no host to send requests to.
+  if (Option.isNone(read) || read.value.origin === "") return Result.fail(new InvalidEndpoint());
 
-  const { protocol, host, hostname } = url;
-  const path = url.pathname.replace(/\/+$/u, "");
-  const base = `${protocol}//${host}${path}`;
+  const { origin, path } = read.value;
+  const { protocol, host, hostname } = new URL(origin);
+  const base = `${origin}${path}`;
 
   const byPath = `${base}/${encodeURIComponent(bucket)}`;
 

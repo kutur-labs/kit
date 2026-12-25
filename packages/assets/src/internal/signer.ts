@@ -4,7 +4,10 @@ import type * as Signer from "@distilled.cloud/aws/Signer";
 import * as SigV4 from "@distilled.cloud/aws/SigV4";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+
+import { UnexpectedUrl } from "./addressing.ts";
 
 export type ResolvedCredentials = Effect.Success<(typeof Credentials.Credentials)["Service"]>;
 
@@ -39,7 +42,24 @@ export const make = ({
   },
 });
 
-/** A `Signer` that is provided, such as one in the process that holds the keys. */
+/** What a URL addresses, however its path is encoded. None for a malformed one. */
+const addressIn = Option.liftThrowable((url: string) => {
+  const { origin, pathname } = new URL(url);
+
+  return `${origin}${decodeURIComponent(pathname)}`;
+});
+
+/** Whether a signed URL is the one to sign, but for the query that signing adds to. */
+const isSame = (unsigned: string, signed: string) =>
+  Option.exists(
+    addressIn(signed),
+    (address) => address === Option.getOrUndefined(addressIn(unsigned)),
+  );
+
+/**
+ * A `Signer` that is provided, such as one in the process that holds the keys.
+ * It fails for one that answers with a request to another address.
+ */
 export const typed = ({ sign }: (typeof Signer.Signer)["Service"]): SignerService => {
   // A `Signer` can fail with anything, which this type says as well.
   const signing: (
@@ -47,6 +67,13 @@ export const typed = ({ sign }: (typeof Signer.Signer)["Service"]): SignerServic
   ) => Effect.Effect<SigV4.SignedRequest, NonNullable<unknown> | null | undefined> = sign;
 
   return {
-    sign: (request) => Effect.mapError(signing(request), (cause) => new SigningFailed({ cause })),
+    sign: (request) =>
+      signing(request).pipe(
+        Effect.filterOrFail(
+          ({ url }) => isSame(request.url, url),
+          () => new UnexpectedUrl(),
+        ),
+        Effect.mapError((cause) => new SigningFailed({ cause })),
+      ),
   };
 };

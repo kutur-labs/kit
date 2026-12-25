@@ -30,6 +30,12 @@ export interface StoredObject {
 }
 
 export interface PutInput<E> {
+  /**
+   * The key the object is stored under, prefixes included. Buckets, signers
+   * and public URLs take the same keys: segments separated by `/` that are not
+   * empty, `.` or `..`, without half surrogate pairs, of at most 1024 bytes in
+   * UTF-8. The keys of assets are narrower.
+   */
   readonly key: string;
   readonly contentType: string;
   /**
@@ -142,22 +148,30 @@ export interface Recorded {
  * Each operation is one span, `AssetBucket.<operation>`. Nothing else a store
  * does is traced, logged or reported, and its failures and defects are
  * replaced by an `AssetBucketError` that keeps their known tags, their codes
- * and the HTTP status. Bodies run in the context of the caller that gave them.
+ * and the HTTP status, also when they come from a finalizer or an interrupted
+ * operation. Bodies run in the context of the caller that gave them. A key that
+ * is not one fails with the reason `UnaddressableKey` before the store is
+ * called.
  */
 export const make = <Self, Id extends string, E>(
   bucket: Tag<Self, Id>,
   store: Store<E>,
   { kind, attributes }: Recorded = {},
 ): Bucket => {
-  const run = (operation: keyof Bucket) =>
-    Redaction.operation(bucket.id, operation, { kind, attributes: attributes?.(operation) });
+  const run = <A, E2>(operation: keyof Bucket, key: string, ask: () => Effect.Effect<A, E2>) =>
+    Redaction.operation(bucket.id, operation, { kind, attributes: attributes?.(operation) })(
+      key,
+      ask,
+    );
 
   return bucket.of({
     put: ({ body, ...input }) =>
-      Redaction.withBody(body, (given) => run("put")(() => store.put({ ...input, body: given }))),
+      Redaction.withBody(body, (given) =>
+        run("put", input.key, () => store.put({ ...input, body: given })),
+      ),
     create: ({ body, ...input }) =>
       Redaction.withBody(body, (given) =>
-        run("create")(() => store.create({ ...input, body: given })),
+        run("create", input.key, () => store.create({ ...input, body: given })),
       ).pipe(
         Effect.flatMap(
           Option.match({
@@ -168,10 +182,10 @@ export const make = <Self, Id extends string, E>(
       ),
     get: (key) =>
       Effect.map(
-        run("get")(() => store.get(key)),
+        run("get", key, () => store.get(key)),
         Option.map(({ info, body }) => ({ info, body: Redaction.body(bucket.id)(body) })),
       ),
-    head: (key) => run("head")(() => store.head(key)),
-    delete: (key) => run("delete")(() => store.delete(key)),
+    head: (key) => run("head", key, () => store.head(key)),
+    delete: (key) => run("delete", key, () => store.delete(key)),
   });
 };

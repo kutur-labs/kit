@@ -4,8 +4,10 @@ import * as Presign from "@distilled.cloud/aws/Presign";
 import * as Region from "@distilled.cloud/aws/Region";
 import * as Signer from "@distilled.cloud/aws/Signer";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 import { InvalidEndpoint } from "./addressing.ts";
 import * as LocalSigner from "./signer.ts";
@@ -48,16 +50,26 @@ export const access = Effect.map(
     }),
 );
 
+/**
+ * The region is empty, or has characters no region has. It is part of what is
+ * signed and, on AWS, of the host.
+ */
+export class InvalidRegion extends Data.TaggedError("InvalidRegion") {}
+
 /** The services of the SDK that read an operation's `Access`. */
 export const servicesOf = ({
   credentials,
   region,
   signer,
 }: Omit<Access, "signer"> & { readonly signer: (typeof Signer.Signer)["Service"] }) =>
-  Context.make(Credentials.Credentials, Effect.succeed(credentials)).pipe(
-    Context.add(Region.Region, Effect.succeed(region)),
-    Context.add(Signer.Signer, signer),
-  );
+  /^[\w-]+$/u.test(region)
+    ? Result.succeed(
+        Context.make(Credentials.Credentials, Effect.succeed(credentials)).pipe(
+          Context.add(Region.Region, Effect.succeed(region)),
+          Context.add(Signer.Signer, signer),
+        ),
+      )
+    : Result.fail(new InvalidRegion());
 
 const placeholder = "bucket";
 
@@ -68,18 +80,23 @@ const placeholder = "bucket";
  * URL is not signed here.
  */
 export const awsEndpoint = (access: Access) =>
-  Presign.presignS3Url({ bucket: placeholder, key: placeholder, region: access.region }).pipe(
-    Effect.provideContext(
+  Effect.gen(function* () {
+    const services = yield* Effect.fromResult(
       servicesOf({
         ...access,
         signer: { sign: ({ method = "GET", url }) => Effect.succeed({ method, url, headers: {} }) },
-      }).pipe(Context.add(Endpoint.Endpoint, Effect.undefined)),
-    ),
-    Effect.flatMap((url) => {
-      const { host } = new URL(url);
+      }),
+    );
 
-      return host.startsWith(`${placeholder}.`)
-        ? Effect.succeed(`https://${host.slice(placeholder.length + 1)}`)
-        : Effect.fail(new InvalidEndpoint());
-    }),
-  );
+    const url = yield* Presign.presignS3Url({
+      bucket: placeholder,
+      key: placeholder,
+      region: access.region,
+    }).pipe(Effect.provideContext(Context.add(services, Endpoint.Endpoint, Effect.undefined)));
+
+    const { host } = new URL(url);
+
+    return yield* host.startsWith(`${placeholder}.`)
+      ? Effect.succeed(`https://${host.slice(placeholder.length + 1)}`)
+      : Effect.fail(new InvalidEndpoint());
+  });

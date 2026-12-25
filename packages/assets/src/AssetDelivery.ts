@@ -6,14 +6,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 
-import { checkedKey, parseBase } from "./internal/url.ts";
+import { objectUrl, parseBase } from "./internal/url.ts";
 
 /** Public URLs for a bucket's objects, such as on a CDN. Only public buckets have them. */
 export interface Delivery {
   /**
-   * The URL of a key as it is stored. Throws for one no URL can hold: an empty
-   * key, or one with `.` or `..` segments, which clients resolve to another
-   * path. An asset has no such keys.
+   * The URL of a key as it is stored. Throws for a key that is not one, as
+   * `AssetBucket.PutInput` defines them. An asset has no such keys.
    */
   readonly url: (key: string) => string;
 }
@@ -31,18 +30,20 @@ export const of = <Self, Id extends string>(
 
 /**
  * Public URLs for a bucket's objects under a base URL, such as a CDN or custom
- * domain in front of the storage: `${baseUrl}/${key}`. Slashes the base URL
- * ends with are left out. Throws for one with credentials, a query or a
- * fragment.
+ * domain in front of the storage: `${baseUrl}/${key}`. The base URL is an `http`
+ * or `https` URL or a path that starts with one slash, written as it resolves:
+ * percent-encoded and without empty, `.` or `..` segments. Slashes it ends with
+ * are left out. Throws for another one, and for one with credentials, a query
+ * or a fragment.
  */
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: { readonly baseUrl: string },
 ): Layer.Layer<DeliveryOf<Self>> => {
-  const { href } = parseBase(options.baseUrl);
+  const { origin, path } = parseBase(options.baseUrl);
 
   return Layer.succeed(of(bucket), {
-    url: (key) => `${href}/${Result.getOrThrow(checkedKey(key))}`,
+    url: (key) => Result.getOrThrow(objectUrl(`${origin}${path}`, key)),
   });
 };
 

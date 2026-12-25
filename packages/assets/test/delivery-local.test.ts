@@ -9,7 +9,6 @@ import * as Asset from "../src/Asset.ts";
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetDelivery from "../src/AssetDelivery.ts";
 import * as DeliveryLocal from "../src/delivery/local.ts";
-import { UnaddressableKey } from "../src/internal/url.ts";
 import * as Memory from "../src/memory.ts";
 import { recording, traced } from "./observe.ts";
 
@@ -79,6 +78,9 @@ it.effect("makes URLs that reach the routes under a base with slashes at the end
       expect(yield* status(`/${pathname}`)).toBe(404);
       expect(yield* status(pathname.replace(/avatar.*/u, ""))).toBe(404);
       expect(yield* status("//")).toBe(404);
+      // No bucket has these keys, encoded so that no client resolves them.
+      expect(yield* status(pathname.replace(/avatar.*/u, "a%2F..%2Fb"))).toBe(404);
+      expect(yield* status(pathname.replace(/avatar.*/u, "a//b"))).toBe(404);
     }
   }).pipe(
     // A store such as S3 fails for a key that names the whole bucket.
@@ -95,12 +97,11 @@ it.effect("makes URLs that reach the routes under a base with slashes at the end
   ),
 );
 
-it.effect("keeps the origin and path of a CDN, and refuses a base no key can follow", () =>
+it.effect("keeps the origin and path of a CDN", () =>
   Effect.gen(function* () {
     const bases = {
       "https://cdn.example.com": "https://cdn.example.com",
-      "https://cdn.example.com:8443/my files//": "https://cdn.example.com:8443/my%20files",
-      "//cdn.example.com/a/": "//cdn.example.com/a",
+      "https://cdn.example.com:8443/my%20files//": "https://cdn.example.com:8443/my%20files",
     };
 
     for (const [baseUrl, expected] of Object.entries(bases)) {
@@ -110,22 +111,7 @@ it.effect("keeps the origin and path of a CDN, and refuses a base no key can fol
 
       expect(url).toBe(`${expected}/avatar/users/ada.png`);
     }
-
-    expect(() =>
-      AssetDelivery.layer(Public, { baseUrl: "https://cdn.example.com/?token=1" }),
-    ).toThrow("baseUrl");
   }),
-);
-
-it.effect("makes no URL for a key that clients would resolve to another path", () =>
-  Effect.gen(function* () {
-    const { url } = yield* AssetDelivery.of(Public);
-
-    for (const other of ["", "..", "../private/ada.png", "a/./b", "a/../../b"])
-      expect(() => url(other), other).toThrow(UnaddressableKey);
-
-    expect(url("a//..b/ü?#")).toBe("https://cdn.example.com/a//..b/%C3%BC%3F%23");
-  }).pipe(Effect.provide(AssetDelivery.layer(Public, { baseUrl: "https://cdn.example.com" }))),
 );
 
 // Nothing reads or closes the body of an answer to `HEAD`.

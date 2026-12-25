@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "./AssetBucket.ts";
 
 export interface Options {
-  /** The directory holding the bucket's files. It is created when needed. */
+  /** The directory holding the bucket's files. It is created when needed. Not empty. */
   readonly directory: string;
 }
 
@@ -54,8 +54,11 @@ const hex = (bytes: ArrayBuffer) =>
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
-): Layer.Layer<Self, never, FileSystem.FileSystem | Path.Path> =>
-  Layer.effect(
+): Layer.Layer<Self, never, FileSystem.FileSystem | Path.Path> => {
+  // Files under an empty path would go to the working directory.
+  if (options.directory === "") throw new Error("The directory of a filesystem bucket is empty");
+
+  return Layer.effect(
     bucket,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -195,3 +198,4 @@ export const layer = <Self, Id extends string>(
       });
     }),
   );
+};

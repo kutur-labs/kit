@@ -16,17 +16,19 @@ import * as Redacted from "effect/Redacted";
 import * as AssetSigning from "../AssetSigning.ts";
 import { exactly } from "../internal/bytes.ts";
 import { mount, redacted, respond, target, unserved } from "../internal/http.ts";
-import { checkedKey, parseBase } from "../internal/url.ts";
+import { objectUrl, parseBase } from "../internal/url.ts";
 
 export interface Options {
   /**
    * Where `routes` are mounted, such as `/storage/private` or
    * `http://localhost:3000/storage/private`. Signed URLs start with it,
-   * without the slashes it ends with. Its path is made of letters, digits and
-   * `- . _ ~`, and it has no query.
+   * without the slashes it ends with. It is an `http` or `https` URL or a path
+   * that starts with one slash, without credentials, a query, a fragment and
+   * empty, `.` or `..` segments. `routes` also need its path to be made of
+   * letters, digits and `- . _ ~`.
    */
   readonly baseUrl: string;
-  /** Signs URLs. Changing it invalidates URLs already handed out. */
+  /** Signs URLs. Changing it invalidates URLs already handed out. Not empty. */
   readonly secret: Redacted.Redacted<string>;
 }
 
@@ -79,6 +81,14 @@ const equal = (a: string, b: string) => {
 };
 
 /**
+ * Refuses an empty secret, such as one from a variable that is not set.
+ * Runtimes that take one would sign with a key that everyone knows.
+ */
+const requireSecret = ({ secret }: Options) => {
+  if (Redacted.value(secret) === "") throw new Error("The secret of signing/local is empty");
+};
+
+/**
  * Signs URLs for a bucket with an HMAC, for development, tests or a single
  * self-hosted server. `routes` verifies them, so storage needs no signing.
  */
@@ -86,11 +96,13 @@ export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
 ): Layer.Layer<AssetSigning.SigningOf<Self>> => {
-  const { href } = parseBase(options.baseUrl);
+  requireSecret(options);
+
+  const { origin, path } = parseBase(options.baseUrl);
 
   const request = (signed: Omit<Signed, "expires">, expiresIn: Duration.Duration) =>
     Effect.gen(function* () {
-      const path = yield* Effect.fromResult(checkedKey(signed.key));
+      const url = yield* Effect.fromResult(objectUrl(`${origin}${path}`, signed.key));
       const now = yield* Clock.currentTimeMillis;
       const expires = Math.ceil((now + Duration.toMillis(expiresIn)) / 1000);
       const signature = yield* sign(options.secret, { ...signed, expires });
@@ -105,7 +117,7 @@ export const layer = <Self, Id extends string>(
 
       return {
         method: signed.method,
-        url: `${href}/${path}?${query.toString()}`,
+        url: `${url}?${query.toString()}`,
         headers,
         expiresAt: DateTime.makeUnsafe(expires * 1000),
       };
@@ -153,6 +165,8 @@ export const routes = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
 ) => {
+  requireSecret(options);
+
   const { prefix, path } = mount(options.baseUrl);
 
   const verify = (query: URLSearchParams, signed: Omit<Signed, "expires">) =>

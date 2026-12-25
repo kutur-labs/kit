@@ -5,11 +5,15 @@ import * as Effect from "effect/Effect";
 import * as ErrorReporter from "effect/ErrorReporter";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Pull from "effect/Pull";
 import * as References from "effect/References";
+import * as Result from "effect/Result";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 
 import { type AssetBucketError, failure, type Operation } from "./storage-error.ts";
+import { isStoredKey, UnaddressableKey } from "./url.ts";
 
 // What a store runs, such as an HTTP client, a signer or a file system, knows
 // the object's key, and records it in its own spans, logs and errors. Every
@@ -70,17 +74,36 @@ const redact = (bucket: string, operation: Operation) => {
 };
 
 /**
- * Runs an operation of a store as one span, `AssetBucket.<operation>`, which
- * is all that is recorded of it. It fails, and dies, with an
- * `AssetBucketError` alone. A span ends with what its effect returned, such as
- * a signed URL, so this one returns the result only through a function.
+ * Passes on how an effect ends with its cause changed. Effect skips
+ * `catchCause` where a fiber is interrupted, and with it the defects of the
+ * finalizers that ran, so the cause is caught where the fiber cannot be.
+ */
+const ending = <A, E, R, E2>(
+  effect: Effect.Effect<A, E, R>,
+  change: (cause: Cause.Cause<E>) => Cause.Cause<E2>,
+): Effect.Effect<A, E2, R> =>
+  Effect.uninterruptibleMask((restore) =>
+    Effect.catchCause(restore(effect), (cause) => Effect.failCause(change(cause))),
+  );
+
+/**
+ * Runs an operation of a store on a key as one span, `AssetBucket.<operation>`,
+ * which is all that is recorded of it. It fails, and dies, with an
+ * `AssetBucketError` alone, and does not ask the store for a key that is not
+ * one. A span ends with what its effect returned, such as a signed URL, so this
+ * one returns the result only through a function.
  */
 export const operation =
   (bucket: string, name: Operation, { kind, attributes }: Recorded = {}) =>
-  <A, E, R>(run: () => Effect.Effect<A, E, R>): Effect.Effect<A, AssetBucketError, R> =>
-    Effect.suspend(run).pipe(
+  <A, E, R>(
+    key: string,
+    run: () => Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, AssetBucketError, R> =>
+    Effect.suspend((): Effect.Effect<A, E | UnaddressableKey, R> =>
+      isStoredKey(key) ? run() : Effect.fail(new UnaddressableKey()),
+    ).pipe(
       Effect.updateContext(silent<R>),
-      Effect.catchCause((cause) => Effect.failCause(redact(bucket, name)(cause))),
+      (asked) => ending(asked, redact(bucket, name)),
       Effect.map((result) => () => result),
       Effect.withSpan(`AssetBucket.${name}`, {
         kind,
@@ -89,23 +112,64 @@ export const operation =
       Effect.map((result) => result()),
     );
 
+/**
+ * A stream that is opened, read and closed in the context `within` gives, and
+ * passes on no cause as it is. A stream is closed by the scope of its reader,
+ * outside of what an operator such as `Stream.catchCause` sees, so this one has
+ * a scope of its own, and closes it where the causes of its finalizers are
+ * changed too.
+ */
+const enclosed = <A, E, E2>(
+  stream: Stream.Stream<A, E>,
+  within: (context: Context.Context<never>) => Context.Context<never>,
+  change: (cause: Cause.Cause<E>) => Cause.Cause<E2>,
+): Stream.Stream<A, E2> =>
+  Stream.scoped(
+    Stream.fromPull(
+      Effect.gen(function* () {
+        const scope = yield* Scope.make();
+
+        yield* Effect.addFinalizer((exit) =>
+          Scope.close(scope, exit).pipe(
+            Effect.updateContext(within),
+            (closed) => ending(closed, change),
+            Effect.orDie,
+          ),
+        );
+
+        return yield* Stream.toPull(stream).pipe(
+          Effect.updateContext((context: Context.Context<never>) =>
+            Context.add(within(context), Scope.Scope, scope),
+          ),
+          (opened) => ending(opened, change),
+        );
+      }).pipe(
+        Effect.map((pull) =>
+          ending(pull, (cause) =>
+            Result.match(Pull.filterDone(cause), {
+              onSuccess: (): Cause.Cause<Cause.Done | E2> => Cause.fail(Cause.Done()),
+              onFailure: change,
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+
 /** The body a store returned, which it reads from the storage as its reader pulls. */
 export const body =
   (bucket: string) =>
   <E>(stored: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, AssetBucketError> =>
-    stored.pipe(
-      Stream.updateContext(silent<never>),
-      Stream.catchCause((cause) => Stream.failCause(redact(bucket, "get")(cause))),
-    );
+    enclosed(stored, silent, redact(bucket, "get"));
 
 /** What a store sees of a caller's body that failed. */
 export class BodyFailed extends Data.TaggedError("BodyFailed") {}
 
 /**
  * Runs `store` with the caller's body. The body runs in its caller's context,
- * so what it traces and logs is kept, and what it fails with is passed on as
- * it is. The store, and so its span, knows only that it failed: the error can
- * hold the request the body came from.
+ * so what it traces and logs is kept, and what it or its finalizers fail with
+ * is passed on as it is. The store, and so its span, knows only that it failed:
+ * the error can hold the request the body came from.
  */
 export const withBody = <E, A, E2, R>(
   given: Stream.Stream<Uint8Array, E>,
@@ -114,16 +178,24 @@ export const withBody = <E, A, E2, R>(
   Effect.contextWith((caller: Context.Context<never>) => {
     const failures: Array<Cause.Cause<E>> = [];
 
-    const passed = given.pipe(
-      Stream.provideContext(audible(caller)),
-      Stream.catchCause((cause) => {
+    const passed = enclosed(
+      given,
+      (context) => Context.merge(context, audible(caller)),
+      (cause): Cause.Cause<BodyFailed> => {
+        // The store stopped reading, which is no failure of the body.
+        if (Cause.hasInterruptsOnly(cause))
+          return Cause.fromReasons(cause.reasons.filter(Cause.isInterruptReason));
+
         failures.push(cause);
 
-        return Stream.fail(new BodyFailed());
-      }),
+        return Cause.fail(new BodyFailed());
+      },
     );
 
-    return Effect.flatMap(Effect.exit(store(passed)), (exit): Effect.Effect<A, E | E2> =>
-      failures[0] === undefined ? exit : Effect.failCause(failures[0]),
+    // Not interrupted between the two, or the store's cause would be the caller's.
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(Effect.exit(restore(store(passed))), (exit): Effect.Effect<A, E | E2> =>
+        failures[0] === undefined ? exit : Effect.failCause(failures[0]),
+      ),
     );
   });

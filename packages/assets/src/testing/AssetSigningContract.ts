@@ -141,6 +141,24 @@ export const cases: ReadonlyArray<Case> = [
     }).pipe(Effect.orDie),
   },
   {
+    name: "signs nothing for a key that no address could hold",
+    run: Effect.gen(function* () {
+      const signer = yield* signing;
+
+      for (const other of ["", "/contract/a", "contract//a", "contract/", "contract/../a"]) {
+        const reason = yield* Effect.match(signer.signGet({ key: other, expiresIn }), {
+          onFailure: (error) => error.reason,
+          onSuccess: () => "success",
+        });
+
+        yield* ensure(
+          reason === "UnaddressableKey",
+          `signing the key ${JSON.stringify(other)} ended with ${reason}`,
+        );
+      }
+    }).pipe(Effect.orDie),
+  },
+  {
     name: "refuses an upload of another content type than signed",
     run: Effect.gen(function* () {
       yield* clear;

@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 import { type Access, servicesOf } from "./access.ts";
 import { type Addressing, addressOf } from "./addressing.ts";
-import { checkedKey } from "./url.ts";
+import { objectUrl } from "./url.ts";
 
 /** Where signed URLs point, and whom they are signed for. */
 export interface Target extends Access {
@@ -33,20 +33,21 @@ export const make = <E>(target: Effect.Effect<Target, E>) => {
   ) {
     const { endpoint, bucket, addressing, ...access } = yield* target;
     const { objects } = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
-    const path = yield* Effect.fromResult(checkedKey(key));
+    const unsigned = yield* Effect.fromResult(objectUrl(objects, key));
+    const services = yield* Effect.fromResult(servicesOf(access));
     const now = yield* DateTime.now;
     const seconds = Math.ceil(Duration.toMillis(Duration.min(expiresIn, maxExpiry)) / 1000);
 
     const url = yield* Presign.presignUrl({
       method,
-      url: `${objects}/${path}`,
+      url: unsigned,
       service: "s3",
       region: access.region,
       expiresIn: seconds,
       headers: signed,
       // The signing time comes from Effect's clock, as the expiry does.
       datetime: DateTime.formatIso(now).replace(/[-:]|\.\d{3}/gu, ""),
-    }).pipe(Effect.provideContext(servicesOf(access)));
+    }).pipe(Effect.provideContext(services));
 
     return {
       method,

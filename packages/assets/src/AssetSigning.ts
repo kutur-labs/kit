@@ -92,8 +92,8 @@ export const make = <Self, Id extends string, E>(
   const run = Redaction.operation(bucket.id, "sign");
 
   return {
-    signPut: (input) => run(() => signer.signPut(input)),
-    signGet: (input) => run(() => signer.signGet(input)),
+    signPut: (input) => run(input.key, () => signer.signPut(input)),
+    signGet: (input) => run(input.key, () => signer.signGet(input)),
   };
 };
 

@@ -7,12 +7,16 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
 import {
   ByteSize,
+  Deferred,
   Duration,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
+  Option,
   PlatformError,
   Redacted,
+  Scope,
   Stream,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
@@ -228,6 +232,222 @@ for (const { body, ending, reason, layer } of bodies)
     }).pipe(Effect.provide(layer)),
   );
 
+type Body = Stream.Stream<Uint8Array>;
+
+const byte = new Uint8Array([5]);
+
+const chunks: Body = Stream.make(byte).pipe(Stream.concat(Stream.make(byte)));
+
+/** Ends as `run` does when it is interrupted once it has run `started`. */
+const interrupted = <A, E, R>(
+  run: (started: Effect.Effect<void>) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const fiber = yield* Effect.forkChild(run(Effect.asVoid(Deferred.succeed(started, undefined))));
+
+    yield* Deferred.await(started);
+    yield* Fiber.interrupt(fiber);
+
+    return yield* Effect.flatten(Fiber.await(fiber));
+  });
+
+type Stored = AssetBucket.StoredObject["body"];
+
+const reads = [
+  { part: "to its end", reading: (body: Stored) => Stream.runDrain(body) },
+  { part: "in part", reading: (body: Stored) => Stream.runDrain(Stream.take(body, 1)) },
+  {
+    part: "until it is interrupted",
+    reading: (body: Stored) =>
+      interrupted((started) =>
+        Stream.runDrain(Stream.tap(body, () => Effect.andThen(started, Effect.never))),
+      ),
+  },
+];
+
+/** Where a stream can hold what it releases: in its own scope, or the one it is read in. */
+const releases = [
+  {
+    scope: "its own scope",
+    releasing: (body: Body, release: Effect.Effect<void>) => Stream.ensuring(body, release),
+  },
+  {
+    scope: "its reader's scope",
+    releasing: (body: Body, release: Effect.Effect<void>) =>
+      Stream.transformPull(body, (pull, scope) =>
+        Effect.as(Scope.addFinalizer(scope, release), pull),
+      ),
+  },
+];
+
+/** A finalizer that leaks all it can and dies with the key. */
+const dying: Effect.Effect<never> = leak(key, "defect", undefined).pipe(Effect.orDie);
+
+const quiet: AssetBucket.Store<never> = {
+  put: ({ contentType }) => Effect.succeed({ size: ByteSize.zero, contentType }),
+  create: () => Effect.succeedNone,
+  get: () => Effect.succeedNone,
+  head: () => Effect.succeedNone,
+  delete: () => Effect.void,
+};
+
+for (const { scope, releasing } of releases)
+  for (const { part, reading } of reads)
+    it.effect(`shows nothing of the key when ${scope} fails to close a body read ${part}`, () =>
+      Effect.gen(function* () {
+        const info = { size: ByteSize.bytes(2), contentType: "application/pdf" };
+        let released = 0;
+
+        const release = Effect.andThen(
+          Effect.sync(() => {
+            released += 1;
+          }),
+          dying,
+        );
+
+        const bucket = AssetBucket.make(Private, {
+          ...quiet,
+          get: () => Effect.succeedSome({ info, body: releasing(chunks, release) }),
+        });
+
+        const shown = yield* show(
+          Effect.flatMap(bucket.get(key), (object) => reading(Option.getOrThrow(object).body)),
+        );
+
+        expect(released).toBe(1);
+        expect(shown.ended).toBe("defect");
+        expect(shown.text).toContain("get failed in bucket private: Unknown\n");
+        expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.get"]);
+        expect([...shown.logs, ...shown.reports]).toEqual([]);
+        expect(JSON.stringify(shown)).not.toContain("Confidential");
+      }),
+    );
+
+/** What does not end, and dies with the key when it is interrupted. */
+const never = (started: Effect.Effect<void>) =>
+  Effect.andThen(started, Effect.never).pipe(Effect.onInterrupt(() => dying));
+
+const hanging = [
+  {
+    state: "opened",
+    bodyOf: (started: Effect.Effect<void>): Body => Stream.fromPull(never(started)),
+  },
+  {
+    state: "read",
+    bodyOf: (started: Effect.Effect<void>): Body => Stream.fromEffect(never(started)),
+  },
+];
+
+for (const { state, bodyOf } of hanging)
+  it.effect(`shows nothing of the key when a body is interrupted while it is ${state}`, () =>
+    Effect.gen(function* () {
+      const info = { size: ByteSize.bytes(1), contentType: "application/pdf" };
+
+      const shown = yield* show(
+        interrupted((started) =>
+          read(
+            AssetBucket.make(Private, {
+              ...quiet,
+              get: () => Effect.succeedSome({ info, body: bodyOf(started) }),
+            }),
+          ),
+        ),
+      );
+
+      expect(shown.ended).toBe("defect");
+      expect(shown.text).toContain("get failed in bucket private: Unknown\n");
+      expect([...shown.logs, ...shown.reports]).toEqual([]);
+      expect(JSON.stringify(shown)).not.toContain("Confidential");
+    }),
+  );
+
+it.effect("shows nothing of the key when an interrupted store fails to clean up", () =>
+  Effect.gen(function* () {
+    const bucket = (started: Effect.Effect<void>) => {
+      const run = () => never(started);
+
+      return AssetBucket.make(Private, {
+        put: run,
+        create: run,
+        get: run,
+        head: run,
+        delete: run,
+      });
+    };
+
+    const signing = (started: Effect.Effect<void>) =>
+      AssetSigning.make(Private, {
+        signPut: () => never(started),
+        signGet: () => never(started),
+      });
+
+    const runs = [
+      ...(["put", "create", "get", "head", "delete"] as const).map(
+        (operation) =>
+          [operation, interrupted((started) => operations(bucket(started))[operation])] as const,
+      ),
+      [
+        "sign",
+        interrupted((started) => signing(started).signGet({ key, expiresIn: Duration.minutes(1) })),
+      ] as const,
+    ];
+
+    for (const [operation, run] of runs)
+      expectRedacted(yield* show(run), operation, { ended: "defect", reason: "Unknown" });
+  }),
+);
+
+for (const { scope, releasing } of releases)
+  it.effect(`passes on what ${scope} fails to close a body given to a store with`, () =>
+    Effect.gen(function* () {
+      const bucket = AssetBucket.make(Private, {
+        ...quiet,
+        put: ({ body, contentType }) =>
+          Effect.as(Stream.runDrain(body), { size: ByteSize.zero, contentType }),
+      });
+
+      const body = releasing(chunks, dying);
+      const shown = yield* show(bucket.put({ key, contentType: "application/pdf", body }));
+
+      // As the caller sees it without a store in between.
+      expect(shown.ended).toBe("defect");
+      expect(shown.text).toContain(key);
+      expect(shown.logs.join()).toContain(key);
+      expect(shown.spans.map(({ name }) => name)).toEqual([
+        "caller",
+        "AssetBucket.put",
+        `request ${key}`,
+      ]);
+      expect(shown.spans[1]?.text).toContain("put failed in bucket private: BodyFailed\n");
+      expect(shown.spans[1]?.text).not.toContain("Confidential");
+    }),
+  );
+
+it.effect("passes on what a body given to a store fails to clean up when it is interrupted", () =>
+  Effect.gen(function* () {
+    const bucket = AssetBucket.make(Private, {
+      ...quiet,
+      put: ({ body, contentType }) =>
+        Effect.as(Stream.runDrain(body), { size: ByteSize.zero, contentType }),
+    });
+
+    const shown = yield* show(
+      interrupted((started) =>
+        bucket.put({
+          key,
+          contentType: "application/pdf",
+          body: Stream.fromEffect(never(started)),
+        }),
+      ),
+    );
+
+    expect(shown.ended).toBe("defect");
+    expect(shown.text).toContain(key);
+    expect(shown.spans[1]?.text).not.toContain("Confidential");
+  }),
+);
+
 const stored = () => new Response("bytes", { headers: { "content-type": "application/pdf" } });
 
 const working = [
@@ -301,12 +521,6 @@ const signers = [
     layer: S3Assets.signing(Private, { ...options, endpoint }).pipe(
       Layer.provide([credentials, signer("defect")]),
     ),
-  },
-  {
-    signer: "a local secret no key can be made of",
-    ending: "defect",
-    reason: "DataError",
-    layer: SigningLocal.layer(Private, { baseUrl: "/storage", secret: Redacted.make("") }),
   },
 ] as const;
 

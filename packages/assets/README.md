@@ -26,13 +26,13 @@ export const Avatar = Asset.make("avatar", {
 });
 ```
 
-| Option         | Meaning                                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------------------------- |
-| `bucket`       | The bucket service.                                                                                       |
-| `key`          | A schema from the keys callers pass, such as a branded id, to a string. `Asset.Key` by default.           |
-| `contentTypes` | Accepted media types, lowercase and without parameters. Required: there is no default.                    |
-| `maxSize`      | A number of bytes or a string such as `"50 MiB"`.                                                         |
-| `cacheControl` | The `Cache-Control` objects are stored and served with. `no-cache` by default. CDN rules can override it. |
+| Option         | Meaning                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `bucket`       | The bucket service.                                                                                                      |
+| `key`          | A schema from the keys callers pass, such as a branded id, to a string. `Asset.Key` by default.                          |
+| `contentTypes` | Accepted media types, lowercase and without parameters. Required: there is no default.                                   |
+| `maxSize`      | A number of bytes or a string such as `"50 MiB"`.                                                                        |
+| `cacheControl` | The `Cache-Control` objects are stored and served with. `no-cache` by default, and not empty. CDN rules can override it. |
 
 Objects are stored under `<id>/<key>`, so several assets can share a bucket. Keys are checked before any request. Each segment uses S3's safe characters (letters, digits and `! - _ . ' ( )`), is not `.` or `..` and has at most 255 characters. A key has at most 1024 characters.
 
@@ -65,7 +65,7 @@ const program = Effect.gen(function* () {
 
 The status is the error's `httpApiStatus`. Errors with one answer a client, so they carry `ErrorReporter.ignore`, as Effect's own errors below 500 do.
 
-Keys can identify private objects, so no error, span or log of this package holds one, nor a URL or file path. `AssetBucketError` has:
+Keys can identify private objects, so an operation of a bucket or signer keeps its key, URLs and file paths out of its errors, spans, logs and error reports. [Private keys](#private-keys) says what that covers and what it cannot. `AssetBucketError` has:
 
 - `operation` and `bucket`, the bucket's id.
 - `reason`, made of the names of what failed, such as `HttpClientError: TransportError: TypeError: ECONNREFUSED`. It keeps error tags, error names and codes that Effect, the platform, the clients, S3 or R2 document, and nothing a storage or signer wrote itself. A code it does not know is left out, and an error with no known name has the reason `Unknown`.
@@ -73,16 +73,33 @@ Keys can identify private objects, so no error, span or log of this package hold
 
 The original error is dropped, since its message and fields can hold the key. A defect is replaced the same way and stays a defect. The S3 client turns exceptions in its `HttpClient` and `Signer` into failures itself, with the reason `SdkError`. Log the id your app knows the object by where you handle a failure.
 
-Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. What the storage client, `HttpClient`, `Signer`, credential provider and file system trace or log during an operation is not recorded, as it can name the key. The body you pass to `put` or `create` runs with your tracer and loggers, and its error reaches you unchanged.
+Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. The body you pass to `put` or `create` runs with your tracer and loggers, and what it or its finalizers fail with reaches you unchanged.
 
-`Asset.InvalidKey` passes on the message of the asset's key schema, so leave the value out of messages you write there.
+### Private keys
+
+Covered are the buckets and signers of this package and those made with `AssetBucket.make` and `AssetSigning.make`:
+
+- Every failure and defect of an operation, those of finalizers and of interrupted operations included.
+- The same while a body `get` returned is opened, read and closed, however its reader ends.
+- Everything the storage client, `HttpClient`, `Signer`, credential provider, file system or your own store traces, logs or reports through Effect meanwhile. None of it is recorded, the SDK's `TelemetryDebug` included.
+- What Effect's HTTP logger and tracer record of requests that reach the routes of `delivery/local` and `signing/local`.
+
+Not covered, as this package cannot see it or it is yours:
+
+- What code records without Effect, in a runtime of its own or with loggers or a tracer that it provides itself: a `Signer`, `HttpClient` or store that calls `console.log`, or instrumentation of `fetch`.
+- A `Bucket`, `Signing` or `Delivery` provided without `make` or the layers of this package.
+- Effect metrics that a client updates. They are passed on, with their attributes.
+- The names of the spans a client had open when an operation is interrupted. Effect keeps them in the annotations of the interruption, which `Cause.pretty` and its loggers leave out. The S3 and R2 clients name no key in a span.
+- What you give and get back: a span of yours around `presignGet` or `AssetDelivery.url` ends with a result that holds the URL, and a body you pass to `put` fails with your own error.
+- The message of an asset's key schema, which `Asset.InvalidKey` passes on. Leave the value out of messages you write there.
+- The access logs of the storage and of proxies in front of it.
 
 ## Storage
 
 | Module                         | Backs a bucket with                                             |
 | ------------------------------ | --------------------------------------------------------------- |
 | `@kutur-kit/assets/memory`     | Memory, for tests.                                              |
-| `@kutur-kit/assets/filesystem` | Files in a directory, for development.                          |
+| `@kutur-kit/assets/filesystem` | Files in a `directory`, for development. An empty one throws.   |
 | `@kutur-kit/assets/s3`         | S3 or a store with its API, such as R2 or RustFS.               |
 | `@kutur-kit/assets/alchemy/r2` | An R2 bucket declared with alchemy, through its Worker binding. |
 
@@ -107,9 +124,9 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
-The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` address without the bucket, credentials or a query. Another one fails every call with the reason `InvalidEndpoint`. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`.
+The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`.
 
-The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. The endpoint, region and credentials are read once for each operation, so one that changes never gives a request two of them.
+The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each operation, so one that changes never gives a request two of them.
 
 These services are taken when the layer is built and nothing else is, so calls run with their caller's other services, and a caller's credentials or endpoint for another store do not reach the bucket.
 
@@ -157,7 +174,7 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 });
 ```
 
-Signing and the S3 layer fail with the reason `UnaddressableKey` for an empty key and one with `.` or `..` segments, which would address something else. Keys of assets have none.
+A `Signer` that answers with a URL of another origin or path than it was given fails the call, with `UnexpectedUrl` at the end of the reason. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
 The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`.
 
@@ -165,13 +182,24 @@ Browsers send a CORS preflight before a signed upload. Allow `AssetSigning.uploa
 
 ## Public delivery
 
-`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key and throws for one signing would refuse. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy.
-
-Slashes at the end of a `baseUrl` are ignored, for the signer, the public URLs and the routes. A `baseUrl` with a query, a fragment or credentials throws when the layer is made. So does one for local routes whose path has other characters than letters, digits and `- . _ ~`.
+`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy.
 
 The HTTP logger and tracer record requests to the routes of `delivery/local` and `signing/local` with `REDACTED` in place of the key.
 
 Give an object a new key when its content changes, such as a new id per upload, so it can be cached with `immutable`.
+
+## Keys and addresses
+
+The buckets, signers and `Delivery` of this package make a request or URL for a key with the origin of the endpoint or `baseUrl` it is under, with the bucket in front of the host for `virtual-hosted`, and with a path that ends with the whole key, percent-encoded. Keys and addresses that could not keep this are refused. Your `HttpClient` sends the request: one that changes it, or follows a redirect the storage answers with as `fetch` does, can reach another address.
+
+They take the same stored keys, and so do those made with `AssetBucket.make` and `AssetSigning.make`:
+
+- Segments separated by `/`, none of them empty, `.` or `..`. So a key does not start or end with a slash.
+- At most 1024 bytes in UTF-8, without half of a surrogate pair.
+
+The keys of assets are all of this kind. Another key fails with the reason `UnaddressableKey` before the body is read or a request is sent, and `url` of `Delivery` throws for it. The local routes answer it with 404, or with 403 where a signature is needed.
+
+A `baseUrl` is an `http` or `https` URL or a path that starts with one slash, such as `/files`, and `/` is the root. An `endpoint` is such a URL. Neither has credentials, a query or a fragment. Its path is written as it resolves, percent-encoded and without empty, `.` or `..` segments, and slashes at its end are ignored. Its host is used as URLs write it: in lowercase, and without the port of the scheme. `//cdn.example.com`, other schemes and an empty `baseUrl` are refused. A `baseUrl` throws when its layer or routes are made, and one for local routes also when its path has other characters than letters, digits and `- . _ ~`.
 
 ## R2 with alchemy
 
@@ -212,7 +240,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`:
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`:
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";
@@ -239,6 +267,8 @@ const layer = Layer.effect(
 
 ## Limitations
 
+- Objects that other code stored under keys this package [does not take](#keys-and-addresses), such as `folder/`, cannot be read or deleted.
+- `AssetSigning.make` returns the URL a signer of your own made. Only the signers of this package keep it at the address of the key.
 - The S3 and R2 layers collect a body before sending it, so uploads through the app are limited by memory. Larger files belong in signed uploads.
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.

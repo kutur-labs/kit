@@ -95,9 +95,8 @@ it.effect("signs URLs that expire when they say", () =>
 // Bases with slashes at the end, at the root and with an origin.
 for (const baseUrl of [
   "/",
-  "",
   "/storage/private/",
-  "/storage//private///",
+  "/storage/private///",
   "http://localhost/storage/",
   "http://localhost",
 ])
@@ -140,22 +139,9 @@ for (const baseUrl of [
     }).pipe(Effect.scoped, Effect.provide(Memory.layer(ContractBucket))),
   );
 
-test("refuses a base URL no request would reach, or no key can follow", () => {
-  const bases = [
-    "/storage?a=1",
-    "/storage#a",
-    "http://me:secret@localhost/storage",
-    "http://",
-    "/my files",
-    "/sto*rage",
-    "/:storage",
-  ];
-
-  for (const baseUrl of bases)
+test("refuses a base URL that the router would match no request for", () => {
+  for (const baseUrl of ["/my%20files", "/sto*rage", "/:storage"])
     expect(() => SigningLocal.routes(ContractBucket, { ...options, baseUrl })).toThrow("baseUrl");
-
-  for (const baseUrl of bases.slice(0, 4))
-    expect(() => SigningLocal.layer(ContractBucket, { ...options, baseUrl })).toThrow("baseUrl");
 });
 
 it.effect("refuses a HEAD request with a URL signed for GET, as S3 does", () =>
