@@ -1884,7 +1884,39 @@ With an artifacts layer beside the host, each run keeps screenshots of what it m
 
 `formatText` and `formatMarkdown` are formatters of `effect/Formatter`. The HTML document gives the counts, the pages by variation, what the pages share, how each was measured, then each finding or change with what it measured. Its script searches and filters the findings and switches the theme; without the script every finding still shows. Every string of a page is written as text, and the document's policy lets its own script run and no other.
 
-Given `artifacts`, the document boxes each finding on its page's screenshot, and shows the two sides of a diff beside each other or one over the other. `artifacts` is one bundle, for a snapshot, a report or both sides of a diff, or `{ before, after }`, a bundle for each side. `formatHtml` holds each image in the document. With `links`, a directory as the document will reach it, or `{ before, after }`, it links each image by its file's name under that directory instead. `writeHtml` takes directories where `formatHtml` takes bundles and reads them with `readArtifacts`; with `embed: false` it links each image by its path from the document.
+Given `artifacts`, the document boxes each finding on its page's screenshot, and shows the two sides of a diff beside each other or one over the other. What `artifacts` and `links` take follows the value, and the shape of another kind is a type error:
+
+| Value                            | `artifacts`                                                    | `links`                                                       |
+| -------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| a snapshot or a report           | one bundle                                                     | one directory                                                 |
+| a diff                           | `{ before, after }`, a bundle for each side, one side at least | `{ before, after }`, a directory for a side that has a bundle |
+| a value typed `Audit.Reportable` | not taken                                                      | not taken                                                     |
+
+`formatHtml` holds each image in the document. `links` names a directory as the document will reach it, and each image is then linked by its file's name under that directory. A side of a diff with no directory holds its images. A link needs its bundle: `artifacts` that may be `undefined` is taken as it is where nothing is linked, and so is one side of a diff beside a side that is given.
+
+`writeHtml` takes directories where `formatHtml` takes bundles, in the same shapes, and reads each with `readArtifacts`. It has `embed` where `formatHtml` has `links`: with `embed: false`, which needs `artifacts`, it links each image by its path from the document.
+
+`Audit.HtmlOptions<T>` and `Audit.WriteHtmlOptions<T>` are the options of a value of type `T`. A value typed `Audit.Reportable` may be a snapshot or a diff, so it takes a `title` alone until it is narrowed, as `Audit.Reportable.match` does. So does a value typed `any`, and one typed by a type parameter, whatever the parameter extends. A function that gives screenshots takes its value as `Audit.Snapshot | Audit.Report` or as `Audit.PageDiff | Audit.ReportDiff`, or takes the options from its caller as `Audit.HtmlOptions<T>`.
+
+A bundle maps `snapshot.key`, the snapshot's name and variation, to its capture, and a directory names its files by that key. Each side of a diff finds its snapshots in its own bundle. Two runs of the same pages have the same keys, so each run keeps its own directory. The types do not say which run a bundle is of: `before` is the run of the diff's first side and `after` the run of its second. `Audit.compare` names its two snapshots apart and one layer captures both, so its diff takes that bundle or directory as both sides, and `writeHtml` reads the directory once where both sides are given the same path.
+
+In a report's diff the document leaves out the two page images of a compared page where neither shows what the other does not: both are held in the document, their files are the same bytes, both were captured at the same viewport size, the page is comparable and it has no finding on either side. The page's section says `Screenshot files identical on both sides, not shown` and keeps the rest, the links to a recording among them. A linked image stays. So do the images of added and removed pages, and those of a snapshot, a report and the diff of one page. No option brings the images back: they are in the directory of the artifacts.
+
+The verdict counts changes to findings, as a report's table by page and variation does, so a diff with none reads `No finding changes`. Given the screenshots of a side, a report's diff has the counts of `Audit.diffScreenshots` beside the verdict. A page of it whose two files differ while no finding of the page changed is marked in its section and in its cell of the table, and listed with a link under `Screenshot files differ with no finding change`. The diff of one page shows its two images with no counts and no mark: `Audit.diffScreenshots` compares its two files. A report's diff read from a file is held to its snapshots: a page whose two snapshots a report does not pair, of two names or of a name and variation another page has too, keeps both images and has no mark.
+
+`Audit.diffScreenshots(diff, { before, after })` compares the screenshot files of a diff's two sides, from an `ArtifactBundle` for each. It gives a `ScreenshotDiff`: the pages the diff pairs, in the diff's order, each with a `status`, and their counts as `summary`. A report's added and removed pages are in neither.
+
+| Status        | The page's two screenshot files                |
+| ------------- | ---------------------------------------------- |
+| `Identical`   | hold the same bytes                            |
+| `Differs`     | hold different bytes                           |
+| `NotCompared` | are not both there: a side's bundle holds none |
+
+In `summary`, `compared` is `identical + differing`, and `compared + notCompared` is every page the diff pairs. Each side's file is looked up in its own bundle by its own snapshot's key, so the diff of `Audit.compare`, whose two snapshots one artifacts layer captured, takes that layer's bundle as both sides.
+
+The comparison is of the PNG files' bytes, not of decoded pixels: two encodings of the same pixels differ. It holds between runs whose captures are deterministic, with fixed data and clock and a pinned browser and operating system. An upgrade of the browser can make many files differ. No policy reads the comparison, and `Audit.checkDiff` passes a diff whose screenshots differ.
+
+`formatText` and `formatMarkdown` print a `ScreenshotDiff` as the section that follows its diff: the counts on one line, then the pages whose files differ and those not compared, by name. A diff with its screenshots is `[diff, screenshots].map(Audit.formatMarkdown).join("\n\n")`.
 
 ### The audit's command
 
@@ -1896,6 +1928,8 @@ strict-css audit diff before.json after.json          # what changed, and 1 wher
 strict-css audit diff before.json after.json --allow Added --allow-context scheme
 strict-css audit diff before.json after.json --format html \
   --before-artifacts shots/before --after-artifacts shots/after > diff.html
+strict-css audit diff before.json after.json --format markdown \
+  --before-artifacts shots/before --after-artifacts shots/after # and which screenshot files differ
 ```
 
 `strict-css audit report` prints a file `Audit.writeSnapshot` or `Audit.writeReport` wrote. `strict-css audit diff` prints what changed between two snapshots or two reports and holds it to a policy as `Audit.checkDiff` does: it prints the diff, and where the policy refuses it, prints the reasons to the error output and ends with 1.
@@ -1904,12 +1938,20 @@ strict-css audit diff before.json after.json --format html \
 | ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `--format`                                        | both     | `text`, the default, `markdown`, `json` or `html`                                                                                     |
 | `--artifacts dir`                                 | `report` | the screenshots of the file's snapshots, as `Audit.layerArtifactsFile` wrote them                                                     |
-| `--before-artifacts dir`, `--after-artifacts dir` | `diff`   | the screenshots of the first file's snapshots and of the second's; either may be given alone                                          |
+| `--before-artifacts dir`, `--after-artifacts dir` | `diff`   | the screenshots of the first file's snapshots and of the second's                                                                     |
 | `--allow reason`                                  | `diff`   | a reason to let through, by its tag; may repeat. Any reason `DiffPolicy` allows but `Removed`, which a diff of two files never raises |
 | `--allow-context axis`                            | `diff`   | an axis of the context that may differ, as `scheme` or `width`; may repeat                                                            |
 | `--allow-unchecked-statements`                    | `diff`   | lets two sides stand that both left the build's statements unread for one reason                                                      |
 
-Only `--format html` shows screenshots, held in the document: a directory of them given with another format is refused. A file that is not there or is no artifact of this version, a snapshot given with a report, and a refused directory each print one line to the error output and end with 1.
+`--format html` shows the screenshots, held in the document. Of a diff, `text` and `markdown` given both directories print after the diff what `Audit.diffScreenshots` gives of them, so the output is `[diff, Audit.diffScreenshots(diff, { before, after })].map(Audit.formatText).join("\n\n")`, or the same with `Audit.formatMarkdown`. A screenshot file that differs refuses nothing.
+
+| `--format`         | `report` takes `--artifacts` | `diff` takes `--before-artifacts` and `--after-artifacts` |
+| ------------------ | ---------------------------- | --------------------------------------------------------- |
+| `html`             | yes                          | either, or both                                           |
+| `text`, `markdown` | no                           | both, or neither                                          |
+| `json`             | no                           | neither                                                   |
+
+A directory a format does not take is refused. A file that is not there or is no artifact of this version, a snapshot given with a report, and a refused directory each print one line to the error output and end with 1.
 
 ## What is refused
 

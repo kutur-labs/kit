@@ -17,7 +17,7 @@ export type AuditReport = Readonly<{
    * the report.
    */
   snapshots: string;
-  /** The screenshots of each run, which the HTML report embeds. */
+  /** The screenshots of each run, which the HTML report links. */
   artifacts: string;
   json: string;
   html: string;
@@ -48,7 +48,7 @@ const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof NodeServices
 // prints the report and uploads the directory. Unset or empty, a run keeps nothing and takes no
 // screenshot. turbo.json caches audit-out/ alone as the task's output, so a cached run restores
 // the report only there.
-const reportIn = (out: string): AuditReport | undefined =>
+export const reportIn = (out: string): AuditReport | undefined =>
   out === ""
     ? undefined
     : {
@@ -59,7 +59,7 @@ const reportIn = (out: string): AuditReport | undefined =>
       };
 
 // Clears what an earlier run kept, so the report holds this run's snapshots and screenshots alone.
-// The directory itself stays: it may hold more than the report, such as a diff CI writes there.
+// The directory itself stays: STRICT_CSS_AUDIT_OUT may name one that holds more than the report.
 const clear = async ({ snapshots, artifacts, json, html }: AuditReport) => {
   for (const kept of [snapshots, artifacts, json, html]) {
     await rm(kept, { recursive: true, force: true });
@@ -69,9 +69,11 @@ const clear = async ({ snapshots, artifacts, json, html }: AuditReport) => {
   await mkdir(artifacts, { recursive: true });
 };
 
-// Joins the snapshots the test files kept into one report, as JSON and as an HTML document with
-// each run's screenshots in it. Two snapshots of one name and variation, from two test files,
-// fail it: the report would pair one of them with the other's screenshots.
+// Joins the snapshots the test files kept into one report, as JSON and as an HTML document that
+// links each run's screenshots where they are, beside it: embedded, the directory CI uploads
+// would hold each of them twice, which test/built/report.test.ts holds the document to. Two
+// snapshots of one name and variation, from two test files, fail it: the report would pair one
+// of them with the other's screenshots.
 const write = async ({ snapshots, artifacts, json, html }: AuditReport) => {
   const files = (await readdir(snapshots, { recursive: true }))
     .filter((file) => file.endsWith(".json"))
@@ -87,6 +89,7 @@ const write = async ({ snapshots, artifacts, json, html }: AuditReport) => {
       yield* Audit.writeHtml(html, report, {
         artifacts,
         title: "Effect UI Gallery — Audit Report",
+        embed: false,
       });
     }),
   );

@@ -727,15 +727,18 @@ const pageFailures = (diff: PageDiff, kept: boolean): ReadonlyArray<DiffFailureR
   return reasons;
 };
 
+// The diff a report gives of a decoded diff's snapshots: a file may pair two snapshots a
+// report does not, of two names or of a name another page has too.
+export const repaired = (diff: ReportDiff): ReportDiff =>
+  pairSnapshots(
+    [...diff.pages.map((page) => page.before), ...diff.removed],
+    [...diff.pages.map((page) => page.after), ...diff.added],
+  );
+
 // Decoded diffs can omit changes. Only the snapshots are evidence for the policy, and a refusal
 // shows the diff they give, which its reasons index.
 export const recomputed = (diff: PageDiff | ReportDiff): PageDiff | ReportDiff =>
-  diff instanceof PageDiff
-    ? diffSnapshots(diff.before, diff.after)
-    : pairSnapshots(
-        [...diff.pages.map((page) => page.before), ...diff.removed],
-        [...diff.pages.map((page) => page.after), ...diff.added],
-      );
+  diff instanceof PageDiff ? diffSnapshots(diff.before, diff.after) : repaired(diff);
 
 export const evaluatePageDiff = (
   { before, after }: PageDiff,
@@ -754,7 +757,7 @@ export const evaluateReportDiff = (
 ): ReadonlyArray<DiffFailureReason> => {
   const before = [...input.pages.map((page) => page.before), ...input.removed];
   const after = [...input.pages.map((page) => page.after), ...input.added];
-  const diff = pairSnapshots(before, after);
+  const diff = repaired(input);
 
   const reasons = [
     ...invalidSnapshots(before),

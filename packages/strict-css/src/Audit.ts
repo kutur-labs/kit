@@ -23,7 +23,8 @@ import type { Box as Rect, Registry } from "./internal/audit/protocol.ts";
  * `Audit.compare` gives the diff across an action, `Audit.checkAgainst` holds a page to the
  * snapshot a `Snapshots` layer keeps for it, and `Audit.recorded` collects the snapshots of
  * every run in an effect as one report. `Audit.formatText`, `Audit.formatMarkdown` and
- * `Audit.formatHtml` print each of them.
+ * `Audit.formatHtml` print each of them, and `Audit.diffScreenshots` says which screenshot files
+ * the two sides of a diff share.
  *
  * Test code only: no view imports this module, and nothing of it reaches an app's bundle.
  *
@@ -272,9 +273,37 @@ export {
 export type { DiffPolicy, DiffSummary, ReportDiffSummary } from "./internal/audit/diff.ts";
 
 /**
+ * What changed between the screenshot files of a diff's two sides: `diffScreenshots` takes the
+ * diff and each side's `ArtifactBundle`, and gives a `ScreenshotDiff` of the compared pages in
+ * the diff's order, each `Identical`, `Differs` or `NotCompared`, with their counts as `summary`.
+ * Each side is looked up by its own snapshot's key, so the diff of `compare`, whose two snapshots
+ * one artifacts layer captured, takes that layer's bundle as both sides. The comparison is of
+ * the PNG files' bytes, not of decoded pixels, and no policy reads it. `formatText` and
+ * `formatMarkdown` print it.
+ *
+ * @since 0.4.0
+ * @category diffs
+ */
+export { diffScreenshots, ScreenshotDiff } from "./internal/audit/screenshots.ts";
+
+/**
+ * One page of a `ScreenshotDiff` (`PageScreenshots`), how its two files stand
+ * (`ScreenshotStatus`), and the counts (`ScreenshotDiffSummary`).
+ *
+ * @since 0.4.0
+ * @category diffs
+ */
+export type {
+  PageScreenshots,
+  ScreenshotDiffSummary,
+  ScreenshotStatus,
+} from "./internal/audit/screenshots.ts";
+
+/**
  * A snapshot, a report or a diff as text for a terminal (`formatText`) or as Markdown
  * (`formatMarkdown`), each an `effect/Formatter`. `Reportable` is the union of what they print,
- * and `ReportableJson` its schema as text.
+ * and `ReportableJson` its schema as text. Both also print a `ScreenshotDiff`, as the section
+ * that follows its diff: `[diff, screenshots].map(Audit.formatMarkdown).join("\n\n")`.
  *
  * @since 0.3.0
  * @category formatting
@@ -291,8 +320,9 @@ export {
  * A snapshot, a report or a diff as one HTML document that loads nothing: `formatHtml` gives its
  * text and `writeHtml` writes it as a file. Given what `layerArtifactsFile` or
  * `layerArtifactsMemory` captured, each finding is boxed on its page's screenshot, and a diff
- * shows its two sides beside each other or one over the other. Every string of a page is written
- * as text.
+ * shows its two sides beside each other or one over the other. A report's diff leaves out the two
+ * page images of a page where both are one file and the page has no finding. Every string of a
+ * page is written as text.
  *
  * @since 0.3.0
  * @category formatting
@@ -300,6 +330,11 @@ export {
 export { formatHtml, writeHtml } from "./internal/audit/html.ts";
 
 /**
+ * What `formatHtml` and `writeHtml` take beside an artifact of type `T`. The screenshots follow
+ * its kind: one bundle or directory for a snapshot or a report, `{ before, after }` with one side
+ * at least for a diff, and none for an artifact typed `Reportable`, `any` or by a type parameter,
+ * which takes a `title` alone.
+ *
  * @since 0.3.0
  * @category formatting
  */

@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Effect, FileSystem, Layer, Path, Ref, Schema } from "effect";
 import * as Command from "effect/cli/Command";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Window } from "happy-dom";
@@ -73,6 +73,20 @@ const target = (id = "nav", message = `a#${id} is 20px wide. Give it 24px.`): Ob
     reason: F.TargetReason.cases.Undersized.make({}),
   }),
 });
+
+// Left to a person: the default policy refuses it on the side after, changed or not.
+const unseen: Observation = {
+  subject: Subject.cases.Id.make({ id: "badge" }),
+  finding: new F.Unmeasured({
+    at: "span#badge",
+    message: "span#badge shows nothing on screen. Check its edge by eye.",
+    pseudo: null,
+    wcag: ["1.4.11"],
+    what: "edge",
+    backdrop: "span#badge",
+    reason: F.UnmeasuredReason.cases.Unseen.make({}),
+  }),
+};
 
 const snapshot = (
   observations: ReadonlyArray<Observation> = [],
@@ -428,6 +442,43 @@ describe("formatHtml", () => {
     expect(sources("javascript:alert(1)//")).toEqual([]);
   });
 
+  it("reads the two sides of a diff from an object that iterates as well", () => {
+    const before = snapshot();
+    const next = snapshot();
+
+    const sides = {
+      before: new Map([captured(before, [], {}, 1)]),
+      after: new Map([captured(next, [], {}, 2)]),
+    };
+
+    // A pair that can be spread too. A bundle iterates, and so does this: what the document is
+    // of says which of the two it was given.
+    const artifacts = {
+      ...sides,
+      *[Symbol.iterator]() {
+        yield sides.before;
+        yield sides.after;
+      },
+    };
+
+    const page = parse(Audit.formatHtml(Audit.diff(before, next), { artifacts }));
+
+    expect(
+      [...page.querySelectorAll(".compare .shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(2))]);
+
+    const report = parse(
+      Audit.formatHtml(Audit.diff(Audit.report([before]), Audit.report([next])), { artifacts }),
+    );
+
+    expect(
+      [...report.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(2))]);
+    expect(texts(report, ".tally")).toEqual([
+      "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+    ]);
+  });
+
   it("links each side of a diff under its own directory, and holds a side given none", () => {
     const before = snapshot([edge(2.4)]);
     const next = snapshot([edge(1.5)]);
@@ -437,7 +488,7 @@ describe("formatHtml", () => {
       after: new Map([captured(next, [box], {}, 2)]),
     };
 
-    const sources = (links: Audit.HtmlOptions["links"]) =>
+    const sources = (links: Audit.HtmlOptions<Audit.PageDiff>["links"]) =>
       [
         ...parse(Audit.formatHtml(Audit.diff(before, next), { artifacts, links })).querySelectorAll(
           ".compare .shot img",
@@ -448,8 +499,13 @@ describe("formatHtml", () => {
       "old/shot-1.page.png",
       "new/shot-2.page.png",
     ]);
-    expect(sources("shots")).toEqual(["shots/shot-1.page.png", "shots/shot-2.page.png"]);
+    // One directory that keeps both sides is named for each.
+    expect(sources({ before: "shots", after: "shots" })).toEqual([
+      "shots/shot-1.page.png",
+      "shots/shot-2.page.png",
+    ]);
     expect(sources({ after: "new" })).toEqual([dataOf(png(1)), "new/shot-2.page.png"]);
+    expect(sources({ before: "old" })).toEqual(["old/shot-1.page.png", dataOf(png(2))]);
   });
 
   it("shows a diff's two screenshots side by side, with a range to lay one over the other", () => {
@@ -509,7 +565,8 @@ describe("formatHtml", () => {
     expect(alone.querySelectorAll(".shot")).toHaveLength(1);
     expect(alone.querySelectorAll("input[type=range], button[data-view]")).toHaveLength(0);
 
-    // One set of captures serves both sides where they are named apart, as `compare` names them.
+    // One set of captures serves both sides where they are named apart, as `compare` names
+    // them: it is given as each side's, and each side finds its own snapshot's key in it.
     const named = Audit.diff(
       snapshot([], { name: "menu (before)" }),
       snapshot([], { name: "menu (after)" }),
@@ -518,10 +575,29 @@ describe("formatHtml", () => {
     const both = new Map([captured(named.before, [], {}, 3), captured(named.after, [], {}, 4)]);
 
     expect(
-      [...parse(Audit.formatHtml(named, { artifacts: both })).querySelectorAll(".shot img")].map(
-        (image) => image.getAttribute("src"),
-      ),
+      [
+        ...parse(
+          Audit.formatHtml(named, { artifacts: { before: both, after: both } }),
+        ).querySelectorAll(".shot img"),
+      ].map((image) => image.getAttribute("src")),
     ).toEqual([dataOf(png(3)), dataOf(png(4))]);
+  });
+
+  it("shows both images of a page's diff where they are one file, and says nothing of the files", () => {
+    const blank = snapshot();
+    const bundle = new Map([captured(blank, [], {}, 1)]);
+
+    const document = parse(
+      Audit.formatHtml(Audit.diff(blank, blank), { artifacts: { before: bundle, after: bundle } }),
+    );
+
+    // A report's diff would leave the two out and count them. A page's diff is of one page, so
+    // its images stay and nothing counts them.
+    expect(
+      [...document.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(1))]);
+    expect(texts(document, ".verdict")).toEqual(["No finding changes"]);
+    expect(document.querySelectorAll(".inspector .note, .tally")).toHaveLength(0);
   });
 
   it("shows each page of a report's diff with its own side's screenshots", () => {
@@ -669,6 +745,558 @@ describe("formatHtml", () => {
   });
 });
 
+// A report's diff with the screenshots of both sides. Every page keeps its section; what is
+// tested is which pages keep their two page images, and what the document says of the files.
+describe("formatHtml of a report's diff, with the screenshots of both sides", () => {
+  const leftOut = "Screenshot files identical on both sides, not shown";
+  const differ = "▣ screenshot files differ";
+
+  // A page of its own name, so each is a row of the report's diff.
+  const named = (
+    name: string,
+    observations: ReadonlyArray<Observation> = [],
+    fields: Partial<Pick<Audit.Snapshot, "host">> = {},
+  ) => snapshot(observations, { name, page: { ...page, where: `/${name}` }, ...fields });
+
+  type Capture = ReturnType<typeof captured>;
+
+  // A capture with another page image: the crops and boxes of one run over the file of another.
+  const paged = ([key, held]: Capture, pagePng: Uint8Array): Capture => [key, { ...held, pagePng }];
+
+  // What `capture: "findings"` keeps: each finding's box and crop, and no image of the page.
+  const findingsOnly = ([key, held]: Capture): Capture => [
+    key,
+    { ...held, meta: { ...held.meta, pageImage: null }, pagePng: null },
+  ];
+
+  const diffOf = (before: ReadonlyArray<Audit.Snapshot>, after: ReadonlyArray<Audit.Snapshot>) =>
+    Audit.diff(Audit.report(before), Audit.report(after));
+
+  // Each page's part of the document, by its heading: its chips, what stands where its
+  // screenshots would, and the page images it shows.
+  const sections = (document: ReturnType<typeof parse>) =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-section]")].map((section) => [
+        section.querySelector("h2")?.textContent ?? "",
+        {
+          chips: [...section.querySelectorAll(".sec .chip")].map((chip) => chip.textContent),
+          note: [...section.querySelectorAll(".inspector .note")].map((note) => note.textContent),
+          images: [...section.querySelectorAll(".shot img")].map((image) =>
+            image.getAttribute("src"),
+          ),
+        },
+      ]),
+    );
+
+  const panelOf = (document: ReturnType<typeof parse>, title: string) =>
+    [...document.querySelectorAll("section.panel")].find(
+      (panel) => panel.querySelector("h2")?.textContent === title,
+    );
+
+  // The links of findings to boxes that the document does not hold.
+  const dangling = (document: ReturnType<typeof parse>) =>
+    [...document.querySelectorAll(".locate a")].flatMap((link) => {
+      const href = link.getAttribute("href") ?? "";
+
+      return document.querySelector(href) === null ? [href] : [];
+    });
+
+  // A report's diff as a file may hold it: one page whose `findings` is what the file lists,
+  // whatever its two sides hold.
+  const forged = (
+    before: Audit.Snapshot,
+    after: Audit.Snapshot,
+    findings: Audit.PageDiff["findings"],
+    context?: Audit.PageDiff["context"],
+  ) => {
+    const real = Audit.diff(before, after);
+
+    return new Audit.ReportDiff({
+      version: 1,
+      pages: [
+        new Audit.PageDiff({
+          version: 1,
+          before,
+          after,
+          context: context ?? real.context,
+          options: real.options,
+          coverage: real.coverage,
+          statements: real.statements,
+          findings,
+        }),
+      ],
+      added: [],
+      removed: [],
+    });
+  };
+
+  const shifted = { x: 40, y: 10, width: 30, height: 12 };
+
+  it("leaves out the page images that are one file on a page with no finding, and shows every other page's", () => {
+    const plain = named("plain");
+    const moved = [named("moved", [edge(2.4)]), named("moved", [edge(1.5)])] as const;
+    const both = [named("both", [edge(2.4)]), named("both", [edge(1.5)])] as const;
+    const kept = named("kept", [target()]);
+    const redrawn = named("redrawn");
+    const home = named("home");
+    const old = named("old");
+
+    const artifacts = {
+      before: new Map([
+        captured(plain, [], {}, 1),
+        captured(moved[0], [box], {}, 2),
+        captured(both[0], [box], {}, 3),
+        captured(kept, [box], {}, 4),
+        captured(redrawn, [], {}, 5),
+        captured(old, [], {}, 6),
+      ]),
+      after: new Map([
+        captured(plain, [], {}, 1),
+        captured(moved[1], [box], {}, 2),
+        captured(both[1], [box], {}, 13),
+        // The page's file is the same, and its one finding, unchanged, lies elsewhere.
+        paged(captured(kept, [shifted], {}, 14), png(4)),
+        captured(redrawn, [], {}, 15),
+        captured(home, [], {}, 16),
+      ]),
+    };
+
+    const html = Audit.formatHtml(
+      diffOf(
+        [plain, moved[0], both[0], kept, redrawn, old],
+        [plain, moved[1], both[1], kept, redrawn, home],
+      ),
+      { artifacts },
+    );
+
+    const document = parse(html);
+
+    expect(sections(document)).toEqual({
+      "plain · light": { chips: [], note: [leftOut], images: [] },
+      // A finding is boxed on its page, so a page with one keeps both images: changed or not,
+      // and whether or not the files are one.
+      "moved · light": { chips: [], note: [], images: [dataOf(png(2)), dataOf(png(2))] },
+      "both · light": { chips: [], note: [], images: [dataOf(png(3)), dataOf(png(13))] },
+      "kept · light": { chips: [], note: [], images: [dataOf(png(4)), dataOf(png(4))] },
+      "redrawn · light": { chips: [differ], note: [], images: [dataOf(png(5)), dataOf(png(15))] },
+      "home · light": { chips: ["page added"], note: [], images: [dataOf(png(16))] },
+      "old · light": { chips: ["page removed"], note: [], images: [dataOf(png(6))] },
+    });
+    // What is left out is in the document nowhere, and what is shown is.
+    expect(html).not.toContain(Buffer.from(png(1)).toString("base64"));
+    expect(html).toContain(Buffer.from(png(2)).toString("base64"));
+
+    // An unchanged finding whose box and crop changed is still read on both sides.
+    const unchanged = document.querySelector("[data-page=kept][data-status=unchanged]");
+
+    expect(
+      [...document.querySelectorAll(`[data-box="${unchanged?.id}"] rect`)].map((rect) =>
+        Number(rect.getAttribute("x")),
+      ),
+    ).toEqual([box.x, shifted.x]);
+    expect(
+      [...(unchanged?.querySelectorAll(".crop img") ?? [])].map((image) =>
+        image.getAttribute("src"),
+      ),
+    ).toEqual([dataOf(png(4, 1)), dataOf(png(14, 1))]);
+    expect(texts(document, ".tally")).toEqual([
+      "Screenshot files: 5 pairs compared, 3 identical, 2 differ, 0 not compared",
+    ]);
+    expect(dangling(document)).toEqual([]);
+  });
+
+  it("keeps both images of one file where anything else of the page could differ", () => {
+    const blank = named("blank");
+    const one = captured(blank, [], {}, 1);
+    const same = { before: new Map([one]), after: new Map([one]) };
+
+    const shown = (diff: Audit.ReportDiff, options: Audit.HtmlOptions<Audit.ReportDiff>) =>
+      Object.values(sections(parse(Audit.formatHtml(diff, options))));
+
+    const held = [dataOf(png(1)), dataOf(png(1))];
+
+    // The page every case below departs from in one place: its images are left out.
+    expect(shown(diffOf([blank], [blank]), { artifacts: same })).toEqual([
+      { chips: [], note: [leftOut], images: [] },
+    ]);
+
+    // Measured by another host: the two sides are not one page measured twice.
+    const hosted = named("blank", [], { host: "vitest" });
+
+    expect(
+      shown(diffOf([blank], [hosted]), {
+        artifacts: { before: same.before, after: new Map([captured(hosted, [], {}, 1)]) },
+      }),
+    ).toEqual([{ chips: ["not comparable"], note: [], images: held }]);
+    expect(
+      shown(diffOf([blank], [hosted]), {
+        artifacts: { before: same.before, after: new Map([captured(hosted, [], {}, 2)]) },
+      }),
+    ).toEqual([
+      {
+        chips: ["not comparable", differ],
+        note: [],
+        images: [dataOf(png(1)), dataOf(png(2))],
+      },
+    ]);
+
+    // Captured at another size, the same bytes would be drawn in another frame. At no size
+    // nothing is drawn, and nothing is said of what is not shown.
+    const [key, capture] = one;
+
+    const sized = (width: number, height: number) =>
+      new Map([[key, { ...capture, meta: { ...capture.meta, viewport: { width, height } } }]]);
+
+    for (const resized of [sized(viewport.width, 60), sized(90, viewport.height)]) {
+      expect(
+        shown(diffOf([blank], [blank]), { artifacts: { before: same.before, after: resized } }),
+      ).toEqual([{ chips: [], note: [], images: held }]);
+    }
+
+    expect(
+      shown(diffOf([blank], [blank]), { artifacts: { before: sized(0, 80), after: sized(0, 80) } }),
+    ).toEqual([{ chips: [], note: [], images: [] }]);
+
+    // A linked image is a path in the document, so a side that is linked keeps the pair.
+    expect(shown(diffOf([blank], [blank]), { artifacts: same, links: { after: "new" } })).toEqual([
+      { chips: [], note: [], images: [dataOf(png(1)), "new/shot-1.page.png"] },
+    ]);
+    expect(shown(diffOf([blank], [blank]), { artifacts: same, links: { before: "old" } })).toEqual([
+      { chips: [], note: [], images: ["old/shot-1.page.png", dataOf(png(1))] },
+    ]);
+    expect(
+      shown(diffOf([blank], [blank]), {
+        artifacts: same,
+        links: { before: "shots", after: "shots" },
+      }),
+    ).toEqual([
+      { chips: [], note: [], images: ["shots/shot-1.page.png", "shots/shot-1.page.png"] },
+    ]);
+
+    // Findings on a side that the diff's list of changes omits, or a list of changes its sides
+    // do not hold: either is a finding to show.
+    const found = named("blank", [target()]);
+    const { findings } = Audit.diff(found, found);
+
+    expect(shown(forged(found, blank, []), { artifacts: same })).toEqual([
+      { chips: [], note: [], images: held },
+    ]);
+    expect(shown(forged(blank, found, []), { artifacts: same })).toEqual([
+      { chips: [], note: [], images: held },
+    ]);
+    expect(shown(forged(blank, blank, findings), { artifacts: same })).toEqual([
+      { chips: [], note: [], images: held },
+    ]);
+
+    // Two pages at two addresses, in a diff whose `context` lists no difference. The diff reads
+    // as comparable, and its own snapshots show it is not.
+    const moved = snapshot([], { name: "blank", page: { ...page, where: "/elsewhere" } });
+
+    expect(Audit.diff(blank, moved).comparable).toBe(false);
+    expect(forged(blank, moved, [], []).comparable).toBe(true);
+    expect(
+      shown(forged(blank, moved, [], []), {
+        artifacts: { before: same.before, after: new Map([captured(moved, [], {}, 1)]) },
+      }),
+    ).toEqual([{ chips: [], note: [], images: held }]);
+  });
+
+  it("says where the screenshot files of a page differ and no finding changed", () => {
+    const owed = named("owed", [unseen]);
+    const redrawn = named("redrawn");
+    const same = named("same");
+    const diff = diffOf([owed, redrawn, same], [owed, redrawn, same]);
+
+    const artifacts = {
+      before: new Map([
+        captured(owed, [box], {}, 1),
+        captured(redrawn, [], {}, 2),
+        captured(same, [], {}, 3),
+      ]),
+      after: new Map([
+        captured(owed, [box], {}, 11),
+        captured(redrawn, [], {}, 12),
+        captured(same, [], {}, 3),
+      ]),
+    };
+
+    const document = parse(Audit.formatHtml(diff, { artifacts }));
+    const cells = [...document.querySelectorAll(".matrix a.cell")];
+
+    // The verdict and the matrix count findings, and say so.
+    expect(texts(document, ".verdict")).toEqual(["No finding changes"]);
+    expect(texts(document, ".tally")).toEqual([
+      "Screenshot files: 3 pairs compared, 1 identical, 2 differ, 0 not compared",
+    ]);
+    expect(
+      panelOf(document, "Finding changes by page and variation")
+        ?.querySelector("[role=region]")
+        ?.getAttribute("aria-label"),
+    ).toBe("Finding changes by page and variation");
+    expect(
+      cells.map((cell) => [
+        cell.getAttribute("aria-label"),
+        cell.textContent,
+        // The sign is for the eye: the cell's name says it in words.
+        [...cell.querySelectorAll("[aria-hidden=true]")].map((mark) => mark.textContent),
+      ]),
+    ).toEqual([
+      ["owed · light: =, screenshot files differ", "=▣", ["▣"]],
+      ["redrawn · light: =, screenshot files differ", "=▣", ["▣"]],
+      ["same · light: =", "=", []],
+    ]);
+    expect(texts(document, ".legend .chip").at(-1)).toBe("▣ Screenshot files differ");
+
+    // Each such page is listed, and the entry leads to its part of the document.
+    const listed = [
+      ...(panelOf(document, "Screenshot files differ with no finding change")?.querySelectorAll(
+        "a",
+      ) ?? []),
+    ];
+
+    expect(
+      listed.map((link) => [
+        link.textContent,
+        document.querySelector(link.getAttribute("href") ?? "none")?.querySelector("h2")
+          ?.textContent,
+      ]),
+    ).toEqual([
+      ["owed · light", "owed · light"],
+      ["redrawn · light", "redrawn · light"],
+    ]);
+    expect(sections(document)).toEqual({
+      "owed · light": { chips: [differ], note: [], images: [dataOf(png(1)), dataOf(png(11))] },
+      "redrawn · light": { chips: [differ], note: [], images: [dataOf(png(2)), dataOf(png(12))] },
+      "same · light": { chips: [], note: [leftOut], images: [] },
+    });
+    expect(texts(document, "[data-page=owed][data-status=unchanged] .subject")).toEqual(["#badge"]);
+
+    // A diff read from a file may list no change where a side holds a finding, or an unchanged
+    // finding that neither side holds. Its files differ, and the document does not say that no
+    // finding changed.
+    const found = named("redrawn", [target()]);
+    const other = named("redrawn", [edge(2.4)]);
+
+    for (const omitting of [
+      forged(redrawn, found, []),
+      forged(found, redrawn, []),
+      forged(redrawn, redrawn, Audit.diff(found, found).findings),
+      // One finding on each side, and not the same one: the list calls it unchanged, and by
+      // its length it could be.
+      forged(found, other, Audit.diff(found, found).findings),
+    ]) {
+      const read = parse(Audit.formatHtml(omitting, { artifacts }));
+
+      expect(sections(read)).toEqual({
+        "redrawn · light": { chips: [], note: [], images: [dataOf(png(2)), dataOf(png(12))] },
+      });
+      expect(read.querySelectorAll(".matrix .mark")).toHaveLength(0);
+      expect(panelOf(read, "Screenshot files differ with no finding change")).toBeUndefined();
+    }
+
+    // With no screenshots there is nothing to say of them, and the wording stays.
+    const bare = parse(Audit.formatHtml(diff));
+
+    expect(texts(bare, ".verdict")).toEqual(["No finding changes"]);
+    expect(bare.querySelectorAll(".tally, .mark, .inspector")).toHaveLength(0);
+    expect(panelOf(bare, "Screenshot files differ with no finding change")).toBeUndefined();
+    expect(
+      [...bare.querySelectorAll(".matrix a.cell")].map((cell) => cell.getAttribute("aria-label")),
+    ).toEqual(["owed · light: =", "redrawn · light: =", "same · light: ="]);
+  });
+
+  it("holds a page read from a file to the pair a report makes of its two snapshots", () => {
+    const read = (diff: Audit.ReportDiff) =>
+      Schema.decodeSync(Audit.ReportDiffJson)(Schema.encodeSync(Audit.ReportDiffJson)(diff));
+
+    const shown = (diff: Audit.ReportDiff, seeds: readonly [number, number]) => {
+      const [page] = diff.pages;
+
+      const document = parse(
+        Audit.formatHtml(diff, {
+          artifacts: {
+            before: new Map(page === undefined ? [] : [captured(page.before, [], {}, seeds[0])]),
+            after: new Map(page === undefined ? [] : [captured(page.after, [], {}, seeds[1])]),
+          },
+        }),
+      );
+
+      return {
+        sections: Object.values(sections(document)).slice(0, 1),
+        marks: document.querySelectorAll(".matrix .mark").length,
+        listed: panelOf(document, "Screenshot files differ with no finding change") !== undefined,
+      };
+    };
+
+    const account = named("account");
+    const pair = read(forged(account, account, []));
+
+    // A pair of one name, read from a file: its one file is left out, and two are marked.
+    expect(shown(pair, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [leftOut], images: [] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(pair, [1, 2])).toEqual({
+      sections: [{ chips: [differ], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 1,
+      listed: true,
+    });
+
+    // Two names are no pair of a report: from these snapshots it has a page added and a page
+    // removed. Nothing is said of their files, and both are shown.
+    const renamed = snapshot([], { name: "renamed", page: account.page });
+    const unpaired = read(forged(account, renamed, []));
+
+    expect(Audit.diff(Audit.report([account]), Audit.report([renamed])).pages).toEqual([]);
+    expect(shown(unpaired, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(1))] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(unpaired, [1, 2])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 0,
+      listed: false,
+    });
+
+    // Nor is a name that two pages of the file have: a report pairs neither.
+    const [page] = pair.pages;
+
+    const twice = read(
+      new Audit.ReportDiff({
+        version: 1,
+        pages: page === undefined ? [] : [page, page],
+        added: [],
+        removed: [],
+      }),
+    );
+
+    expect(shown(twice, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(1))] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(twice, [1, 2])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 0,
+      listed: false,
+    });
+  });
+
+  it("keeps a recording's links on a page whose images are left out", () => {
+    const blank = named("blank");
+
+    const document = parse(
+      Audit.formatHtml(diffOf([blank], [blank]), {
+        artifacts: {
+          before: new Map([captured(blank, [], { video: "videos/before.webm" }, 1)]),
+          after: new Map([captured(blank, [], { trace: "traces/after.zip" }, 1)]),
+        },
+      }),
+    );
+
+    expect(sections(document)).toEqual({
+      "blank · light": { chips: [], note: [leftOut], images: [] },
+    });
+    expect(
+      [...document.querySelectorAll("a.badge")].map((badge) => [
+        badge.getAttribute("href"),
+        badge.textContent,
+      ]),
+    ).toEqual([
+      ["videos/before.webm", "Before video: videos/before.webm"],
+      ["traces/after.zip", "After trace: traces/after.zip"],
+    ]);
+  });
+
+  it("shows the one image of a page a side kept no screenshot of, and counts the pair as not compared", () => {
+    const blank = named("blank");
+    const other = named("other");
+    const diff = diffOf([blank, other], [blank, other]);
+
+    const full = new Map([captured(blank, [], {}, 1), captured(other, [], {}, 2)]);
+
+    const seen = (artifacts: Audit.HtmlOptions<Audit.ReportDiff>["artifacts"]) => {
+      const document = parse(Audit.formatHtml(diff, { artifacts }));
+
+      return { tally: texts(document, ".tally"), ...sections(document) };
+    };
+
+    // One side's bundle holds one of the two pages.
+    expect(seen({ before: full, after: new Map([captured(blank, [], {}, 1)]) })).toEqual({
+      tally: ["Screenshot files: 1 pair compared, 1 identical, 0 differ, 1 not compared"],
+      "blank · light": { chips: [], note: [leftOut], images: [] },
+      "other · light": { chips: [], note: [], images: [dataOf(png(2))] },
+    });
+
+    // Captures of findings alone hold no image of either page: nothing is compared, and
+    // nothing is said to be identical.
+    const bare = new Map([
+      findingsOnly(captured(blank, [], {}, 1)),
+      findingsOnly(captured(other, [], {}, 1)),
+    ]);
+
+    expect(seen({ before: bare, after: bare })).toEqual({
+      tally: ["Screenshot files: 0 pairs compared, 0 identical, 0 differ, 2 not compared"],
+      "blank · light": { chips: [], note: [], images: [] },
+      "other · light": { chips: [], note: [], images: [] },
+    });
+    // One side's bundle alone compares nothing, and the counts say so.
+    expect(seen({ after: full })).toEqual({
+      tally: ["Screenshot files: 0 pairs compared, 0 identical, 0 differ, 2 not compared"],
+      "blank · light": { chips: [], note: [], images: [dataOf(png(1))] },
+      "other · light": { chips: [], note: [], images: [dataOf(png(2))] },
+    });
+  });
+
+  it("links a finding to its box only where the screenshot holding the box is drawn", () => {
+    const before = named("form", [edge(2.4)]);
+    const after = named("form", [edge(1.5)]);
+    const diff = diffOf([before], [after]);
+
+    const whole = {
+      before: new Map([captured(before, [box], {}, 1)]),
+      after: new Map([captured(after, [box], {}, 2)]),
+    };
+
+    const drawn = parse(Audit.formatHtml(diff, { artifacts: whole }));
+
+    expect(texts(drawn, ".locate a")).toEqual(["Show before", "Show after"]);
+    expect(dangling(drawn)).toEqual([]);
+
+    // A capture of findings alone holds each finding's box and crop, and no page to box it on.
+    const crops = {
+      before: new Map([findingsOnly(captured(before, [box], {}, 1))]),
+      after: new Map([findingsOnly(captured(after, [box], {}, 2))]),
+    };
+
+    const cropped = parse(Audit.formatHtml(diff, { artifacts: crops }));
+
+    expect(cropped.querySelectorAll(".shot, .locate a")).toHaveLength(0);
+    expect(
+      [...cropped.querySelectorAll(".crop img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1, 1)), dataOf(png(2, 1))]);
+    expect(texts(cropped, ".tally")).toEqual([
+      "Screenshot files: 0 pairs compared, 0 identical, 0 differ, 1 not compared",
+    ]);
+
+    // One side drawn: the link to the other side's box is the one left out.
+    const half = parse(
+      Audit.formatHtml(diff, { artifacts: { before: crops.before, after: whole.after } }),
+    );
+
+    expect(texts(half, ".locate a")).toEqual(["Show after"]);
+    expect(dangling(half)).toEqual([]);
+
+    // A snapshot's document holds the same link, and the same capture.
+    const alone = parse(Audit.formatHtml(before, { artifacts: crops.before }));
+
+    expect(alone.querySelectorAll(".crop img")).toHaveLength(1);
+    expect(alone.querySelectorAll(".locate a")).toHaveLength(0);
+  });
+});
+
 describe("what a page names, in the document", () => {
   // Each ends the text or the attribute it is in where one is not escaped: a tag, both quotes,
   // an attribute that runs a script, the end of the document's own script and style.
@@ -740,22 +1368,32 @@ describe("what a page names, in the document", () => {
     ),
   );
 
-  const options = { title: hostile, artifacts: bundle };
+  // One bundle holds every snapshot here, so it is a snapshot's and a report's, and each side's
+  // of a diff, linked or held the same on both.
+  const whole = (artifact: Audit.Snapshot | Audit.Report) => (links: string | undefined) =>
+    Audit.formatHtml(artifact, { title: hostile, artifacts: bundle, links });
+
+  const sided = (artifact: Audit.PageDiff | Audit.ReportDiff) => (links: string | undefined) =>
+    Audit.formatHtml(artifact, {
+      title: hostile,
+      artifacts: { before: bundle, after: bundle },
+      links: { before: links, after: links },
+    });
 
   it.each([
-    { kind: "a snapshot", artifact: first },
-    { kind: "a report", artifact: Audit.report([first, second]) },
-    { kind: "a page's diff", artifact: Audit.diff(first, changed) },
+    { kind: "a snapshot", printed: whole(first) },
+    { kind: "a report", printed: whole(Audit.report([first, second])) },
+    { kind: "a page's diff", printed: sided(Audit.diff(first, changed)) },
     {
       kind: "a report's diff",
-      artifact: Audit.diff(Audit.report([first, second]), Audit.report([changed])),
+      printed: sided(Audit.diff(Audit.report([first, second]), Audit.report([changed]))),
     },
-  ])("is text in $kind, whatever it holds", ({ artifact }) => {
+  ])("is text in $kind, whatever it holds", ({ printed }) => {
     const plain = elements(Audit.formatHtml(snapshot()));
     const known = new Set(plain.map(({ tag }) => tag));
 
     for (const links of [undefined, hostile]) {
-      const html = Audit.formatHtml(artifact, { ...options, links });
+      const html = printed(links);
       const found = elements(html);
       const document = parse(html);
 
@@ -796,6 +1434,34 @@ describe("what a page names, in the document", () => {
     }
   });
 
+  it("is text where a report's diff lists and marks a page by its screenshot files", () => {
+    // One page whose two files differ and whose findings do not, under the name given.
+    const listing = (name: string) => {
+      const blank = snapshot([], fields(name, name));
+
+      return Audit.formatHtml(Audit.diff(Audit.report([blank]), Audit.report([blank])), {
+        artifacts: {
+          before: new Map([captured(blank, [], {}, 1)]),
+          after: new Map([captured(blank, [], {}, 2)]),
+        },
+      });
+    };
+
+    const html = listing(hostile);
+    const document = parse(html);
+    const heading = document.querySelector("[data-section] h2")?.textContent;
+
+    // The elements and attributes of the same document under a name that is no markup.
+    expect(elements(html)).toEqual(elements(listing("plain")));
+    expect(heading).toContain(hostile);
+    expect([...document.querySelectorAll(".links a")].map((link) => link.textContent)).toEqual([
+      heading,
+    ]);
+    expect(document.querySelector(".matrix a.cell")?.getAttribute("aria-label")).toBe(
+      `${heading}: =, screenshot files differ`,
+    );
+  });
+
   it("is seen by the parser where it is written as markup, so the check above can fail", () => {
     const html = Audit.formatHtml(first).replace(
       "&lt;script&gt;alert(1)&lt;/script&gt;",
@@ -808,13 +1474,30 @@ describe("what a page names, in the document", () => {
 
 const node = NodeServices.layer;
 
-const statements = Audit.StatementsRead.cases.Unread.make({ because: "no build" });
+const unbuilt = Audit.StatementsRead.cases.Unread.make({ because: "no build" });
+
+// A build that states nothing, read: its pages compare.
+const built = Audit.StatementsRead.cases.Read.make({
+  manifest: {
+    version: 1,
+    stylesheet: null,
+    report: [],
+    overrides: [],
+    surfaced: [],
+    surfaces: [],
+    drawings: [],
+  },
+});
 
 const encodeResponse = Schema.encodeSync(ResponseJson);
 
 // A page as the JSON a host answers in, whose screenshots are the bytes above: what a run of
 // `layerArtifactsFile` writes is then the files a real run would.
-const hosted = (observations: ReadonlyArray<Observation>, seed: number) =>
+const hosted = (
+  observations: ReadonlyArray<Observation>,
+  seed: number,
+  statements: Audit.StatementsRead,
+) =>
   Layer.merge(
     Layer.succeed(Audit.Statements)({ read: Effect.succeed(statements) }),
     Layer.succeed(Audit.Host)({
@@ -835,9 +1518,17 @@ const hosted = (observations: ReadonlyArray<Observation>, seed: number) =>
     }),
   );
 
-const recordedIn = (directory: string, observations: ReadonlyArray<Observation>, seed: number) =>
-  Audit.snapshot("account").pipe(
-    Effect.provide(Layer.merge(hosted(observations, seed), Audit.layerArtifactsFile(directory))),
+const recordedIn = (
+  directory: string,
+  observations: ReadonlyArray<Observation>,
+  seed: number,
+  statements: Audit.StatementsRead = unbuilt,
+  name = "account",
+) =>
+  Audit.snapshot(name).pipe(
+    Effect.provide(
+      Layer.merge(hosted(observations, seed, statements), Audit.layerArtifactsFile(directory)),
+    ),
   );
 
 const temporary = Effect.flatMap(FileSystem.FileSystem, (fileSystem) =>
@@ -914,6 +1605,231 @@ describe("writeHtml", () => {
       const slug = fileNameOf(before.key).slice(0, -".json".length);
 
       expect(yield* sources).toEqual([`before/${slug}.page.png`, `after/${slug}.page.png`]);
+    }).pipe(Effect.provide(node)),
+  );
+
+  it.effect(
+    "leaves out the images of a report's diff that are one file where it holds them, and links both where it does not",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* temporary;
+        const artifacts = { before: path.join(root, "before"), after: path.join(root, "after") };
+        const before = yield* recordedIn(artifacts.before, [], 5, built);
+        const after = yield* recordedIn(artifacts.after, [], 5, built);
+        const diff = Audit.diff(Audit.report([before]), Audit.report([after]));
+        const file = path.join(root, "diff.html");
+
+        yield* Audit.writeHtml(file, diff, { artifacts });
+
+        const held = yield* fileSystem.readFileString(file);
+
+        expect(texts(parse(held), ".inspector .note")).toEqual([
+          "Screenshot files identical on both sides, not shown",
+        ]);
+        expect(held).not.toContain("<img");
+        expect(held).not.toContain(Buffer.from(png(5)).toString("base64"));
+
+        // Linked, the two files are where they were written, and each is a path in the document.
+        yield* Audit.writeHtml(file, diff, { artifacts, embed: false });
+
+        const slug = fileNameOf(before.key).slice(0, -".json".length);
+        const linked = parse(yield* fileSystem.readFileString(file));
+
+        expect(
+          [...linked.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+        ).toEqual([`before/${slug}.page.png`, `after/${slug}.page.png`]);
+        expect(linked.querySelectorAll(".inspector .note")).toHaveLength(0);
+      }).pipe(Effect.provide(node)),
+  );
+
+  it.effect("reads once a directory that both sides of a diff name by one path", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const shots = path.join(root, "shots");
+      const apart = path.join(root, "apart");
+      // Two snapshots of one page that one directory keeps under two names, as `compare` does.
+      const before = yield* recordedIn(shots, [], 1, unbuilt, "menu (before)");
+      const after = yield* recordedIn(shots, [], 2, unbuilt, "menu (after)");
+
+      yield* recordedIn(apart, [], 3, unbuilt, "menu (after)");
+
+      const file = path.join(root, "diff.html");
+      const listed = yield* Ref.make<ReadonlyArray<string>>([]);
+
+      const counting = {
+        ...fileSystem,
+        readDirectoryEntries: (directory: string) =>
+          Effect.andThen(
+            Ref.update(listed, (seen) => [...seen, directory]),
+            fileSystem.readDirectoryEntries(directory),
+          ),
+      };
+
+      const written = (options: Audit.WriteHtmlOptions<Audit.PageDiff>) =>
+        Effect.gen(function* () {
+          yield* Ref.set(listed, []);
+          yield* Audit.writeHtml(file, Audit.diff(before, after), options).pipe(
+            Effect.provideService(FileSystem.FileSystem, counting),
+          );
+
+          return {
+            read: yield* Ref.get(listed),
+            images: [
+              ...parse(yield* fileSystem.readFileString(file)).querySelectorAll(".shot img"),
+            ].map((image) => image.getAttribute("src")),
+          };
+        });
+
+      const held = [dataOf(png(1)), dataOf(png(2))];
+
+      // Each side finds its own snapshot in the one bundle.
+      expect(yield* written({ artifacts: { before: shots, after: shots } })).toEqual({
+        read: [shots],
+        images: held,
+      });
+      // Under another spelling it is read again: only the file system says whether two paths
+      // are one directory, and the two reads give the same images.
+      expect(yield* written({ artifacts: { before: shots, after: `${root}/./shots/` } })).toEqual({
+        read: [shots, `${root}/./shots/`],
+        images: held,
+      });
+
+      const slug = (taken: Audit.Snapshot) => fileNameOf(taken.key).slice(0, -".json".length);
+
+      expect(yield* written({ artifacts: { before: shots, after: shots }, embed: false })).toEqual({
+        read: [shots],
+        images: [`shots/${slug(before)}.page.png`, `shots/${slug(after)}.page.png`],
+      });
+      // Two directories are read each.
+      expect(yield* written({ artifacts: { before: shots, after: apart } })).toEqual({
+        read: [shots, apart],
+        images: [dataOf(png(1)), dataOf(png(3))],
+      });
+    }).pipe(Effect.provide(node)),
+  );
+
+  it.effect("reads each side's own directory where two paths only look like one", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const shots = path.join(root, "shots");
+      const elsewhere = path.join(root, "elsewhere");
+
+      // `via` is a link into `elsewhere`, so `via/../shots` is `elsewhere/shots`: another
+      // directory than `shots`, which the two paths read as text do not show.
+      yield* fileSystem.makeDirectory(path.join(elsewhere, "inner"), { recursive: true });
+      yield* fileSystem.symlink(path.join(elsewhere, "inner"), path.join(root, "via"));
+
+      const through = `${root}/via/../shots`;
+      const before = yield* recordedIn(shots, [], 5, built);
+      const after = yield* recordedIn(path.join(elsewhere, "shots"), [], 6, built);
+      const file = path.join(root, "diff.html");
+
+      const images = Effect.map(fileSystem.readFileString(file), (html) =>
+        [...parse(html).querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+      );
+
+      yield* Audit.writeHtml(file, Audit.diff(before, after), {
+        artifacts: { before: shots, after: through },
+      });
+
+      expect(yield* images).toEqual([dataOf(png(5)), dataOf(png(6))]);
+
+      // In a report's diff, one read for both sides would make the pair one file and leave
+      // both images out.
+      yield* Audit.writeHtml(file, Audit.diff(Audit.report([before]), Audit.report([after])), {
+        artifacts: { before: shots, after: through },
+      });
+
+      expect(yield* images).toEqual([dataOf(png(5)), dataOf(png(6))]);
+      expect(texts(parse(yield* fileSystem.readFileString(file)), ".tally")).toEqual([
+        "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+      ]);
+
+      // Linked, each image is the file its side read: followed from the document as a browser
+      // follows it, the two links reach the bytes of two directories. A link made of the paths
+      // as text would name `shots` on both sides, under a tally that says the files differ.
+      const followed = Effect.flatMap(images, (sources) =>
+        Effect.forEach(sources, (source) =>
+          Effect.map(
+            fileSystem.readFile(path.resolve(path.dirname(file), decodeURIComponent(source ?? ""))),
+            (bytes) => [...bytes],
+          ),
+        ),
+      );
+
+      const pages = [[...png(5)], [...png(6)]];
+
+      yield* Audit.writeHtml(file, Audit.diff(before, after), {
+        artifacts: { before: shots, after: through },
+        embed: false,
+      });
+
+      expect(yield* followed).toEqual(pages);
+
+      yield* Audit.writeHtml(file, Audit.diff(Audit.report([before]), Audit.report([after])), {
+        artifacts: { before: shots, after: through },
+        embed: false,
+      });
+
+      expect(yield* followed).toEqual(pages);
+      expect(texts(parse(yield* fileSystem.readFileString(file)), ".tally")).toEqual([
+        "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+      ]);
+
+      // One snapshot's, and from a document in a directory of its own that is made for it.
+      const file2 = path.join(root, "made/report.html");
+
+      yield* Audit.writeHtml(file2, after, { artifacts: through, embed: false });
+
+      expect(
+        yield* Effect.flatMap(fileSystem.readFileString(file2), (html) =>
+          Effect.forEach([...parse(html).querySelectorAll(".shot img")], (image) =>
+            Effect.map(
+              fileSystem.readFile(
+                path.resolve(
+                  path.dirname(file2),
+                  decodeURIComponent(image.getAttribute("src") ?? ""),
+                ),
+              ),
+              (bytes) => [...bytes],
+            ),
+          ),
+        ),
+      ).toEqual([[...png(6)]]);
+
+      // A path through a directory that is not there names nothing, whatever follows it.
+      const nowhere = `${root}/absent/../shots`;
+
+      const error = yield* Effect.flip(
+        Audit.writeHtml(file, Audit.diff(before, after), {
+          artifacts: { before: shots, after: nowhere },
+        }),
+      );
+
+      expect(
+        Audit.AuditReportErrorReason.guards.Unreadable(error.reason) && error.reason.path,
+      ).toBe(nowhere);
+
+      // Linked too, and before the document's directory is made.
+      const unmade = path.join(root, "unmade");
+
+      const unlinked = yield* Effect.flip(
+        Audit.writeHtml(path.join(unmade, "diff.html"), Audit.diff(before, after), {
+          artifacts: { before: shots, after: nowhere },
+          embed: false,
+        }),
+      );
+
+      expect(
+        Audit.AuditReportErrorReason.guards.Unreadable(unlinked.reason) && unlinked.reason.path,
+      ).toBe(nowhere);
+      expect(yield* fileSystem.exists(unmade)).toBe(false);
     }).pipe(Effect.provide(node)),
   );
 
@@ -1060,8 +1976,89 @@ describe("strict-css audit --format html", () => {
           "--allow-unchecked-statements",
         );
 
+        const images = (html: string) =>
+          [...parse(html).querySelectorAll(".shot img")].map((image) => image.getAttribute("src"));
+
         expect(allowed).toMatchObject({ code: undefined, err: "" });
-        expect(parse(allowed.out).querySelectorAll(".shot img")).toHaveLength(1);
+        expect(images(allowed.out)).toEqual([dataOf(png(2))]);
+
+        // Either side alone is that side's screenshot.
+        const first = yield* cli(
+          "audit",
+          "diff",
+          before,
+          after,
+          "--format",
+          "html",
+          "--before-artifacts",
+          shots.before,
+        );
+
+        expect(images(first.out)).toEqual([dataOf(png(1))]);
+      }).pipe(Effect.provide(node)),
+  );
+
+  it.effect(
+    "diff of two reports names the page whose screenshot files alone differ, and refuses for its findings alone",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const root = yield* temporary;
+
+        // One page a side, with a finding that does not change, drawn anew on the side after.
+        const side = Effect.fnUntraced(function* (name: string, seed: number) {
+          const shots = path.join(root, name, "shots");
+          const file = path.join(root, `${name}.json`);
+
+          yield* Audit.writeReport(
+            file,
+            Audit.report([yield* recordedIn(shots, [unseen], seed, built)]),
+          );
+
+          return { file, shots };
+        });
+
+        const before = yield* side("before", 1);
+        const after = yield* side("after", 2);
+
+        const given = [
+          "audit",
+          "diff",
+          before.file,
+          after.file,
+          "--format",
+          "html",
+          "--before-artifacts",
+          before.shots,
+          "--after-artifacts",
+          after.shots,
+        ];
+
+        const refused = yield* cli(...given);
+        const allowed = yield* cli(...given, "--allow", "Unmeasured");
+
+        expect(refused.code).toBe(1);
+        expect(refused.err.split("\n")).toEqual([
+          "Refused (1)",
+          "  Unmeasured  account · light: a finding is still left to a person: #badge Unmeasured.Unseen",
+        ]);
+        // With the finding allowed nothing is refused: the files that differ refuse nothing.
+        expect(allowed).toMatchObject({ code: undefined, err: "" });
+
+        for (const { out } of [refused, allowed]) {
+          const document = parse(out);
+
+          expect(texts(document, ".verdict")).toEqual(["No finding changes"]);
+          expect(texts(document, ".tally")).toEqual([
+            "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+          ]);
+          expect(texts(document, "[data-section] .sec .chip")).toEqual([
+            "▣ screenshot files differ",
+          ]);
+          expect(
+            [...document.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+          ).toEqual([dataOf(png(1)), dataOf(png(2))]);
+        }
       }).pipe(Effect.provide(node)),
   );
 
@@ -1115,7 +2112,7 @@ describe("strict-css audit --format html", () => {
       ).toEqual({
         code: 1,
         out: "",
-        err: "strict-css: --after-artifacts is read by --format html alone, and --format is json.",
+        err: "strict-css: --after-artifacts is read by --format html, text and markdown, and --format is json.",
       });
     }).pipe(Effect.provide(node)),
   );
