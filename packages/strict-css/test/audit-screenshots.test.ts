@@ -289,6 +289,7 @@ describe("a ScreenshotDiff as text and as Markdown", () => {
       "a`b`",
       "https://example.org review",
     ].map((name) => snapshot(name));
+
     const bundle = (seed: number) => new Map(pages.map((taken) => kept(taken, png(seed))));
 
     const screenshots = Audit.diffScreenshots(

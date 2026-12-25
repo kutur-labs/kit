@@ -505,7 +505,7 @@ const settled = ({ before, after, findings }: PageDiff): boolean =>
 // file wrote: it may call unchanged two findings that differ, or leave out of its `context` that
 // its sides are two addresses. The snapshots are the evidence, as they are for the policy, so
 // the page is held to the diff they give as well as to its own.
-const agreed = (page: PageDiff): { readonly comparable: boolean; readonly settled: boolean } => {
+const agreed = (page: PageDiff) => {
   const real = diffSnapshots(page.before, page.after);
 
   return {
