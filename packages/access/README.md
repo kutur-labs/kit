@@ -169,12 +169,23 @@ const page = Effect.gen(function* () {
 });
 ```
 
-The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean` and `double precision`. `numeric`, `real`, `char` and string-mode `bigint` columns are rejected.
+The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, their serial types, `boolean` and `double precision`. `numeric`, `real`, `char`, array and string-mode `bigint` columns are rejected.
+
+Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. Pass the table or an object of its columns as it is. Columns annotated as `Drizzle.Columns<T>` are refused, since the annotation hides which values they take: write `satisfies Drizzle.Columns<T>` instead.
+
+A function that passes the columns of any target on to `where` takes them as `Drizzle.AcceptingColumns`:
+
+```ts
+const allowedIn = <T, C extends Drizzle.Columns<T>>(
+  columns: Drizzle.AcceptingColumns<T, C>,
+  condition: Condition.Condition<T>,
+) => Drizzle.where<T, C>(columns, condition);
+```
 
 A value its column cannot hold, such as a fraction for an `integer`, matches no row. `where` throws for values it cannot compare exactly:
 
 - `uuid` values that are not lowercase and canonical.
-- Integers beyond `Number.MAX_SAFE_INTEGER` or its negative for a `bigint` column in number mode. Drizzle rounds stored values beyond them, so one number can stand for several rows. Use `mode: "bigint"` for such columns.
+- Integers beyond `Number.MAX_SAFE_INTEGER` or its negative for a `bigint` or `bigserial` column in number mode. Drizzle rounds stored values beyond them, so one number can stand for several rows. Use `mode: "bigint"` for such columns.
 - Values missing from the enum in your schema, as the database's enum can have more and rows can hold them.
 
 Text compares byte by byte, whatever the column's collation: `Ada` does not match `ada` in a case-insensitive column. The query compares with the column's own collation as well, so an ordinary index on the column serves it. An index whose collation differs from the column's, `C` included, does not.
@@ -208,7 +219,7 @@ const invoiceColumns = {
 Drizzle.where(invoiceColumns, condition);
 ```
 
-Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. The types accept these declarations when the column's `driverData` is as listed:
+Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. The declared type must be one literal, not a union. The types accept these declarations when the column's `driverData` is as listed:
 
 | SQL type                                  | `driverData` |
 | ----------------------------------------- | ------------ |
@@ -217,7 +228,9 @@ Conditions hold application values. `where` encodes them with the column's `toDr
 | `bigint`                                  | `bigint`     |
 | `boolean`                                 | `boolean`    |
 
-`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type. `where` throws when an encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses. This includes `0` in a `double precision` column whose `fromDriver` tells `-0` from `0`, which PostgreSQL finds equal.
+Declare a serial column as its integer type, such as `serial` as `integer`. The field must have exactly the column's values: a column of any string does not fit a branded field.
+
+`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type. A value the SQL type cannot hold matches no row and is never passed to `fromDriver`. `where` throws when another encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses. This includes `0` in a `double precision` column whose `fromDriver` tells `-0` from `0`, which PostgreSQL finds equal.
 
 Declare only columns whose `fromDriver` reads different stored values as different values. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. `where` throws when the numbers next to an encoded value, the other boolean, or its text in lowercase, in uppercase or with a space before or after it, read as the same value. It does not detect other losses, such as normalized accents.
 

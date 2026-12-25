@@ -9,13 +9,16 @@ import { getColumns, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import {
   bigint,
+  bigserial,
   boolean,
   customType,
   doublePrecision,
   integer,
   pgEnum,
   pgTable,
+  serial,
   smallint,
+  smallserial,
   text,
   uuid,
   varchar,
@@ -72,6 +75,22 @@ const halved = customType<{ data: number; driverData: number }>({
   fromDriver: (stored) => stored * 2,
 });
 
+/** A column that writes any value but refuses to read those its SQL type cannot hold. */
+const strict = <Value>(schema: Schema.Codec<Value>, sqlType: string) =>
+  customType<{ data: Value; driverData: Value }>({
+    dataType: () => sqlType,
+    fromDriver: Schema.decodeSync(schema),
+  })();
+
+const Int32 = Schema.Int.check(Schema.isBetween({ minimum: -(2 ** 31), maximum: 2 ** 31 - 1 }));
+
+const Int64 = Schema.BigInt.check(
+  Schema.isBetweenBigInt({ minimum: -(2n ** 63n), maximum: 2n ** 63n - 1n }),
+);
+
+// Without NUL, and counting characters as PostgreSQL does.
+const Label = Schema.String.check(Schema.isPattern(/^[^\0]{0,4}$/u));
+
 // PostgreSQL folds the name unless it is quoted.
 const stage = pgEnum("Stage", [
   "idea",
@@ -104,6 +123,13 @@ const documents = pgTable("documents", {
   unlisted: negated().notNull(),
   position: offset(),
   weight: halved().notNull(),
+  shelf: smallserial().notNull(),
+  invoice: serial().notNull(),
+  ticket: bigserial({ mode: "number" }).notNull(),
+  revision: bigserial({ mode: "bigint" }).notNull(),
+  receipt: strict(Int32, "serial").notNull(),
+  edition: strict(Int64, "bigint").notNull(),
+  label: strict(Label, "varchar(4)"),
 });
 
 const columns = {
@@ -113,6 +139,9 @@ const columns = {
   unlisted: Drizzle.comparable(documents.unlisted, "boolean"),
   position: Drizzle.comparable(documents.position, "bigint"),
   weight: Drizzle.comparable(documents.weight, "double precision"),
+  receipt: Drizzle.comparable(documents.receipt, "integer"),
+  edition: Drizzle.comparable(documents.edition, "bigint"),
+  label: Drizzle.comparable(documents.label, "varchar"),
 };
 
 type Document = typeof documents.$inferSelect;
@@ -168,6 +197,14 @@ const values = {
   unlisted: [true, false],
   position: [0, -1_000, 5_000_000_000, null],
   weight: [0, -0, 1, 0.1 + 0.2, Number.NaN],
+  // Sequences count from 1, but the columns take any integer of their size.
+  shelf: [1, 0, -(2 ** 15), 2 ** 15 - 1],
+  invoice: [1, 2, -(2 ** 31), 2 ** 31 - 1],
+  ticket: [1, 5_000_000_000, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER],
+  revision: [1n, 9_007_199_254_740_993n, -(2n ** 63n), 2n ** 63n - 1n],
+  receipt: [1, 2, 3, 2 ** 31 - 1],
+  edition: [1n, 2n, 2n ** 63n - 1n, -(2n ** 63n)],
+  label: ["acme", "a", "📄📄📄📄", "a   ", null],
 } satisfies { readonly [K in keyof Omit<Document, "id">]: ReadonlyArray<Document[K]> };
 
 // Values of the fields' types that their columns cannot hold, so no row has them.
@@ -178,6 +215,13 @@ const unstorable = {
   views: [2n ** 63n, -(2n ** 64n)],
   reads: [1.4, Number.NaN, Infinity],
   code: ["acme-corp", "a    "],
+  shelf: [1.4, 2 ** 15, -(2 ** 15) - 1],
+  invoice: [1.4, 5_000_000_000, 2 ** 31, Number.NaN],
+  ticket: [1.4, Number.NaN, -Infinity],
+  revision: [2n ** 63n, -(2n ** 63n) - 1n],
+  receipt: [1.4, 2 ** 31, 5_000_000_000],
+  edition: [2n ** 63n, -(2n ** 63n) - 1n],
+  label: ["acme-corp", "a    ", "a\0"],
 } satisfies { readonly [K in keyof typeof values]?: ReadonlyArray<Document[K]> };
 
 const hasUnstorable = (field: string): field is keyof typeof unstorable => field in unstorable;
@@ -217,6 +261,13 @@ const inserted: ReadonlyArray<Document> = Array.from({ length: 120 }, (_, index)
   unlisted: cycle(values.unlisted, index * 53),
   position: cycle(values.position, index * 59),
   weight: cycle(values.weight, index * 61),
+  shelf: cycle(values.shelf, index * 73),
+  invoice: cycle(values.invoice, index * 79),
+  ticket: cycle(values.ticket, index * 83),
+  revision: cycle(values.revision, index * 89),
+  receipt: cycle(values.receipt, index * 97),
+  edition: cycle(values.edition, index * 101),
+  label: cycle(values.label, index * 103),
 }));
 
 const where = Condition.make<Document>();
@@ -300,6 +351,14 @@ const policies: ReadonlyArray<readonly [string, Condition.Condition<Document>]> 
   ["the word NULL next to unknown", where.oneOf("title", ["NULL", "Plans\n"])],
   ["enum values that differ in case and spaces", where.oneOf("stage", ["Outline", "NULL"])],
   ["quotes, braces and backslashes in lists", where.oneOf("stage", ["idea", 'say "{a,b}\\"'])],
+  ["one serial number", where.eq("invoice", 1)],
+  ["serial numbers of each size", where.or(where.eq("shelf", 0), where.eq("ticket", 1))],
+  ["serial numbers next to fractions", where.oneOf("invoice", [2, 1.4, 2 ** 31])],
+  ["bigint serial numbers beyond 2^53", where.oneOf("revision", [1n, 9_007_199_254_740_993n])],
+  ["anything but a serial number out of range", where.not(where.eq("shelf", 2 ** 15))],
+  ["characters outside the basic plane", where.eq("label", "📄📄📄📄")],
+  ["fractions their column would refuse to read", where.eq("receipt", 1.4)],
+  ["anything but a string its column would refuse", where.not(where.eq("label", "acme-corp"))],
   ["all", where.all()],
   ["none", where.none()],
   ["empty and, empty or", where.or(where.and(), where.and(where.or()))],
@@ -515,6 +574,8 @@ it.effect("refuses numbers that name several bigints", () =>
       where.oneOf("reads", [1, -(2 ** 53)]),
       where.not(where.oneOf("reads", [2 ** 63, 1])),
       where.eq("reads", 1e300),
+      where.eq("ticket", 2 ** 53),
+      where.not(where.oneOf("ticket", [1, -(2 ** 53)])),
     ])
       expect(() => query(condition)).toThrow("is not a safe integer");
   }).pipe(Effect.scoped, Effect.provide(postgres)),

@@ -1,3 +1,5 @@
+import type { Condition } from "@kutur-kit/access";
+
 import * as Drizzle from "@kutur-kit/access/drizzle/postgres";
 import * as Audit from "@kutur-kit/audit/Audit";
 import * as AuditEvent from "@kutur-kit/audit/AuditEvent";
@@ -80,7 +82,7 @@ export class Documents extends Context.Service<
       const deleteDocumentFilter = yield* DeleteDocumentFilter;
 
       const ids = Effect.fnUntraced(function* <E>(
-        condition: Effect.Effect<Parameters<typeof Drizzle.where<Document>>[1], E, CurrentUser>,
+        condition: Effect.Effect<Condition.Condition<Document>, E, CurrentUser>,
         page: Page,
       ) {
         const rows = yield* database

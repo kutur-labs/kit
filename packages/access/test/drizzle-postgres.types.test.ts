@@ -1,8 +1,27 @@
-import { bigint, char, customType, numeric, pgTable, real, text } from "drizzle-orm/pg-core";
+import { getColumns } from "drizzle-orm";
+import { int as mysqlInt, mysqlTable } from "drizzle-orm/mysql-core";
+import {
+  alias,
+  bigint,
+  bigserial,
+  boolean,
+  char,
+  customType,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  real,
+  serial,
+  smallserial,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { Schema } from "effect";
 import { expectTypeOf, it } from "vitest";
 
 import * as Drizzle from "../src/drizzle/postgres.ts";
+import { Condition } from "../src/index.ts";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 
@@ -91,4 +110,183 @@ it("declares custom columns only as SQL types whose equality is JavaScript's", (
   };
 
   expectTypeOf(refused).toBeFunction();
+});
+
+it("declares a custom column as one SQL type", () => {
+  const refused = (
+    either: "uuid" | "integer",
+    alike: "uuid" | "text",
+    every: keyof Drizzle.DriverTypes,
+  ) => {
+    // @ts-expect-error -- an integer column's driver takes numbers
+    Drizzle.comparable(things.id, either);
+    // @ts-expect-error -- the values of both are strings, but the column has one type
+    Drizzle.comparable(things.id, alike);
+    // @ts-expect-error -- the column has one type
+    Drizzle.comparable(things.id, every);
+  };
+
+  expectTypeOf(refused).toBeFunction();
+});
+
+const status = pgEnum("status", ["draft", "published"]);
+
+const members = pgTable("members", {
+  id: text().primaryKey(),
+  nickname: text(),
+  age: integer().notNull(),
+  scores: integer().array().notNull(),
+  invoice: serial().notNull(),
+  shelf: smallserial().notNull(),
+  ticket: bigserial({ mode: "number" }).notNull(),
+  revision: bigserial({ mode: "bigint" }).notNull(),
+  account: uuid().notNull(),
+  active: boolean().notNull(),
+  creatorId: text().$type<typeof CreatorId.Type>().notNull(),
+  role: text({ enum: ["owner", "guest"] }).notNull(),
+  status: status().notNull(),
+  slug: customType<{ data: string; driverData: string }>({ dataType: () => "text" })().notNull(),
+});
+
+it("accepts every column whose values are the field's", () => {
+  type Member = Omit<typeof members.$inferSelect, "slug">;
+
+  expectTypeOf(members).toExtend<Drizzle.Columns<Member>>();
+  expectTypeOf(alias(members, "other")).toExtend<Drizzle.Columns<Member>>();
+  expectTypeOf(getColumns(members)).toExtend<Drizzle.Columns<Member>>();
+});
+
+it("refuses columns whose values are not the field's", () => {
+  expectTypeOf({ name: members.id }).toExtend<Drizzle.Columns<{ readonly name: string }>>();
+  expectTypeOf({ name: members.age }).not.toExtend<Drizzle.Columns<{ readonly name: string }>>();
+  expectTypeOf({ count: members.age }).toExtend<Drizzle.Columns<{ readonly count: number }>>();
+  expectTypeOf({ count: members.id }).not.toExtend<Drizzle.Columns<{ readonly count: number }>>();
+  expectTypeOf({ count: members.revision }).not.toExtend<
+    Drizzle.Columns<{ readonly count: number }>
+  >();
+  expectTypeOf({ count: members.scores }).not.toExtend<
+    Drizzle.Columns<{ readonly count: number }>
+  >();
+
+  const other = mysqlTable("other", { count: mysqlInt().notNull() });
+
+  expectTypeOf(other).not.toExtend<Drizzle.Columns<{ readonly count: number }>>();
+});
+
+it("refuses nullable columns for fields that are never null", () => {
+  expectTypeOf({ name: members.nickname }).not.toExtend<
+    Drizzle.Columns<{ readonly name: string }>
+  >();
+  expectTypeOf({ name: members.nickname }).toExtend<
+    Drizzle.Columns<{ readonly name: string | null }>
+  >();
+  expectTypeOf({ name: members.id }).toExtend<Drizzle.Columns<{ readonly name: string | null }>>();
+
+  const creatorId = Drizzle.comparable(things.creatorId, "uuid");
+  const slug = Drizzle.comparable(members.slug, "text");
+
+  expectTypeOf({ creatorId }).not.toExtend<
+    Drizzle.Columns<{ readonly creatorId: typeof CreatorId.Type }>
+  >();
+  expectTypeOf({ slug }).toExtend<Drizzle.Columns<{ readonly slug: string }>>();
+  expectTypeOf({ slug }).toExtend<Drizzle.Columns<{ readonly slug: string | null }>>();
+});
+
+it("refuses a custom column of any string for a field of some strings", () => {
+  const slug = Drizzle.comparable(members.slug, "text");
+
+  expectTypeOf({ id: slug }).not.toExtend<Drizzle.Columns<{ readonly id: typeof ThingId.Type }>>();
+  expectTypeOf({ role: slug }).not.toExtend<
+    Drizzle.Columns<{ readonly role: "owner" | "guest" }>
+  >();
+});
+
+it("translates conditions only over columns that take every value of the field", () => {
+  const where = Condition.make<{
+    readonly id: typeof ThingId.Type;
+    readonly role: "owner" | "guest";
+    readonly note: string;
+  }>().all();
+
+  const accepted = { id: members.id, role: members.role, note: members.id };
+
+  const checked = () => {
+    Drizzle.where(accepted, where);
+    // A text column says nothing about which strings it holds.
+    Drizzle.where({ ...accepted, role: members.id }, where);
+    Drizzle.where({ ...accepted, id: Drizzle.comparable(things.id, "uuid") }, where);
+    // @ts-expect-error -- the column has another entity's ids
+    Drizzle.where({ ...accepted, id: members.creatorId }, where);
+    // @ts-expect-error -- the column has other values
+    Drizzle.where({ ...accepted, role: members.status }, where);
+    // @ts-expect-error -- the enum lacks most strings, for which the runtime check throws
+    Drizzle.where({ ...accepted, note: members.status }, where);
+    // @ts-expect-error -- the column may be null
+    Drizzle.where({ ...accepted, note: members.nickname }, where);
+    // @ts-expect-error -- the column has numbers
+    Drizzle.where({ ...accepted, note: members.age }, where);
+    // @ts-expect-error -- `role` has no column
+    Drizzle.where({ id: members.id, note: members.id }, where);
+  };
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("refuses columns whose type hides which values they take", () => {
+  type Target = { readonly id: typeof ThingId.Type; readonly role: "owner" | "guest" };
+
+  const where = Condition.make<Target>().all();
+
+  const guests = pgTable("guests", {
+    id: text().$type<typeof ThingId.Type>().notNull(),
+    role: text({ enum: ["guest"] }).notNull(),
+  });
+
+  const checked = (isOther: boolean) => {
+    const annotated: Drizzle.Columns<Target> = { id: members.creatorId, role: members.role };
+
+    // @ts-expect-error -- `id` is another entity's, which the annotation hides
+    Drizzle.where(annotated, where);
+    Drizzle.where({ id: members.id, role: members.role } satisfies Drizzle.Columns<Target>, where);
+
+    // @ts-expect-error -- the type argument alone would skip the check of the columns
+    Drizzle.where<Target>({ id: members.creatorId, role: members.role }, where);
+
+    // @ts-expect-error -- one of the columns has another entity's ids
+    Drizzle.where({ id: isOther ? members.creatorId : guests.id, role: members.role }, where);
+    // @ts-expect-error -- one of the columns lacks a value
+    Drizzle.where({ id: members.id, role: isOther ? guests.role : members.role }, where);
+    Drizzle.where({ id: members.id, role: isOther ? members.id : members.role }, where);
+  };
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("refuses a column of another kind that claims the field's values", () => {
+  const claims = pgTable("claims", {
+    name: integer().$type<string>().notNull(),
+    count: text().$type<number>().notNull(),
+    total: integer().$type<number>().notNull(),
+  });
+
+  expectTypeOf({ name: claims.name }).not.toExtend<Drizzle.Columns<{ readonly name: string }>>();
+  expectTypeOf({ count: claims.count }).not.toExtend<Drizzle.Columns<{ readonly count: number }>>();
+  expectTypeOf({ count: claims.total }).toExtend<Drizzle.Columns<{ readonly count: number }>>();
+});
+
+it("lets a function over any target pass its columns on", () => {
+  const page = <T, C extends Drizzle.Columns<T>>(
+    columns: Drizzle.AcceptingColumns<T, C>,
+    condition: Condition.Condition<T>,
+  ) => Drizzle.where<T, C>(columns, condition);
+
+  const where = Condition.make<{ readonly id: typeof ThingId.Type }>();
+
+  const checked = () => {
+    page({ id: members.id }, where.all());
+    // @ts-expect-error -- the column has another entity's ids
+    page({ id: members.creatorId }, where.all());
+  };
+
+  expectTypeOf(checked).toBeFunction();
 });

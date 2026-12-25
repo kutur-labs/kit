@@ -10,10 +10,12 @@ import {
   boolean,
   char,
   customType,
+  doublePrecision,
   integer,
   numeric,
   pgEnum,
   pgTable,
+  real,
   text,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -91,23 +93,37 @@ it.effect("selects exactly the rows a condition matches in memory", () =>
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 
 // Columns whose SQL equality differs from JavaScript's: numeric values arrive
-// as decimal text, char values space padded, citext compares ignoring case.
+// as decimal text, char values space padded, citext compares ignoring case and
+// real rounds what it is compared with. An array equals no single value.
 const ledger = pgTable("ledger", {
   id: text().primaryKey(),
   balance: numeric().notNull(),
   code: char({ length: 5 }).notNull(),
   handle: citext().notNull(),
   account: uuid().notNull(),
+  rate: real().notNull(),
+  tags: text().array().notNull(),
 });
 
-type Entry = typeof ledger.$inferSelect;
+type Entry = Omit<typeof ledger.$inferSelect, "tags"> & { readonly tags: string };
 
 const entry = Condition.make<Entry>();
 
 const ledgerColumns: object = ledger;
 
+// The columns the types take for the same values.
+const comparableLedger = pgTable("ledger", {
+  id: text().primaryKey(),
+  balance: text().notNull(),
+  code: text().notNull(),
+  handle: text().notNull(),
+  account: uuid().notNull(),
+  rate: doublePrecision().notNull(),
+  tags: text().notNull(),
+});
+
 // SAFETY: deliberately bypasses the type check the runtime check backs up.
-const unchecked = ledgerColumns as Drizzle.Columns<Entry>;
+const unchecked = ledgerColumns as typeof comparableLedger;
 
 test("rejects columns whose SQL equality differs from JavaScript's", () => {
   expect(() => Drizzle.where(unchecked, entry.eq("balance", "1.00"))).toThrow(
@@ -118,6 +134,13 @@ test("rejects columns whose SQL equality differs from JavaScript's", () => {
   );
   expect(() => Drizzle.where(unchecked, entry.oneOf("handle", ["ada"]))).toThrow(
     "Column handle (citext) is a custom type, which Drizzle.comparable must declare",
+  );
+  // 0.5 has an exact real, and only refusing the column refuses it.
+  expect(() => Drizzle.where(unchecked, entry.eq("rate", 0.5))).toThrow(
+    "Column rate (real) compares differently in PostgreSQL than in JavaScript",
+  );
+  expect(() => Drizzle.where(unchecked, entry.eq("tags", "a"))).toThrow(
+    "Column tags (text[]) compares differently in PostgreSQL than in JavaScript",
   );
 });
 
@@ -154,8 +177,8 @@ const custom = <Value, Driver>(sqlType: string, toDriver: (value: Value) => Driv
 const profiles = pgTable("profiles", {
   handle: custom("citext", (value: string) => value),
   balance: custom("numeric(10, 2)", (value: string) => value),
-  tag: custom("text", (value: string) => value.toLowerCase()),
-  account: custom("uuid", (value: string) => value),
+  tag: custom("text", (value: string) => value.toLowerCase()).notNull(),
+  account: custom("uuid", (value: string) => value).notNull(),
   aliases: custom("text[]", (value: string) => value),
   code: custom("CHARACTER VARYING(8)", (value: string) => value),
 });
@@ -312,6 +335,8 @@ test("rejects values a custom column also reads from others it could store", () 
   refuse(reading.eq("shouted", "ADA"), "Column shouted reads both ADA and ada as ADA");
   refuse(reading.eq("leading", "ada"), "Column leading reads both ada and  ada as ada");
   refuse(reading.eq("trailing", "ada"), "Column trailing reads both ada and ada  as ada");
+  // A full column has no room for the space, so no row reads as this value too.
+  expect(() => Drizzle.where(readingColumns, reading.eq("trailing", "a".repeat(20)))).not.toThrow();
   refuse(reading.eq("always", true), "Column always reads both true and false as true");
 
   // Not reading a neighbour at all is not reading it as the same value.
@@ -390,10 +415,13 @@ test("rejects codecs that change what a custom column's fromDriver receives", ()
 test("rejects values missing from an enum, as rows may hold ones the schema lacks", () => {
   const stage = pgEnum("stage", ["idea", "outline"]);
   const drafts = pgTable("drafts", { stage: stage().notNull() });
-  const draft = Condition.make<{ readonly stage: string }>();
+  const draft = Condition.make<typeof drafts.$inferSelect>();
+
+  // As from a condition another version of the app serialized.
+  const added = new Condition.Eq({ field: "stage", value: "final" });
 
   expect(() => Drizzle.where(drafts, draft.eq("stage", "idea"))).not.toThrow();
-  expect(() => Drizzle.where(drafts, draft.not(draft.eq("stage", "final")))).toThrow(
+  expect(() => Drizzle.where(drafts, draft.not(added))).toThrow(
     "Column stage cannot compare final, which is not a value of its enum",
   );
 });

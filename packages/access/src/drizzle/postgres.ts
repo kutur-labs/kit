@@ -1,7 +1,12 @@
 import type * as Condition from "../Condition.ts";
 
-import { and, type Column, is, isNull, or, type SQL, sql } from "drizzle-orm";
-import { PgEnumColumn, PgEnumObjectColumn } from "drizzle-orm/pg-core";
+import { and, type ColumnType, is, isNull, type IsUnion, or, type SQL, sql } from "drizzle-orm";
+import {
+  type PgColumn,
+  type PgColumnBaseConfig,
+  PgEnumColumn,
+  PgEnumObjectColumn,
+} from "drizzle-orm/pg-core";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -9,24 +14,9 @@ import * as Predicate from "effect/Predicate";
 
 import { isValue, same } from "../internal/value.ts";
 
-/**
- * Column kinds whose SQL equality is JavaScript's, so a query selects exactly
- * the rows Condition.matches accepts. Excluded: numeric (decimal text), real
- * (rounds what it is compared with), char (space padded) and string-mode
- * bigints. Custom types hide theirs, so `comparable` declares them.
- */
-type Comparable =
-  | "string"
-  | "string enum"
-  | "string uuid"
-  | "number int16"
-  | "number int32"
-  | "number int53"
-  | "bigint int64"
-  | "boolean"
-  | "number double";
-
 type Scalar = NonNullable<Condition.Value>;
+
+type Column = PgColumn<ColumnType>;
 
 /** How a SQL type stores the values PostgreSQL's driver sends and returns. */
 interface Stored {
@@ -73,10 +63,14 @@ const stored = <A extends Scalar>(
   };
 };
 
-const string = (type: string) =>
+const string = (type: string, maxCharacters = Infinity) =>
   stored(sql.raw(type), "a string", Predicate.isString, {
-    // PostgreSQL refuses NUL, and clients send lone surrogates as U+FFFD.
-    holds: (value) => !value.includes("\0") && !/\p{Surrogate}/u.test(value),
+    // PostgreSQL refuses NUL, and clients send lone surrogates as U+FFFD. It
+    // counts characters, of which a string has at most as many as UTF-16 units.
+    holds: (value) =>
+      !value.includes("\0") &&
+      !/\p{Surrogate}/u.test(value) &&
+      (value.length <= maxCharacters || Array.from(value).length <= maxCharacters),
     near: (value) => [value.toLowerCase(), value.toUpperCase(), ` ${value}`, `${value} `],
     collated: true,
   });
@@ -123,7 +117,7 @@ const isCanonicalUuid = (value: unknown): value is string =>
 
 const types = {
   text: string("text"),
-  // Without its length, as a cast to a length truncates.
+  // Cast without its length, as a cast to a length truncates.
   varchar: string("varchar"),
   uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid),
   smallint: integer("smallint", 16),
@@ -161,11 +155,21 @@ const builtIn: ReadonlyMap<string, Stored> = new Map([
   ["PgInteger", types.integer],
   ["PgBigInt53", bigintAsNumber],
   ["PgBigInt64", types.bigint],
+  ["PgSmallSerial", types.smallint],
+  ["PgSerial", types.integer],
+  ["PgBigSerial53", bigintAsNumber],
+  ["PgBigSerial64", types.bigint],
   ["PgBoolean", types.boolean],
   ["PgDoublePrecision", types["double precision"]],
 ]);
 
+/** A column's SQL type, with the brackets Drizzle leaves out of an array's. */
+const sqlTypeOf = (column: Column) => column.getSQLType() + "[]".repeat(column.dimensions);
+
 const storedBy = (column: Column): Stored | undefined => {
+  // An array column has the class of its elements.
+  if (column.dimensions > 0) return undefined;
+
   if (is(column, PgEnumColumn) || is(column, PgEnumObjectColumn)) {
     const names: ReadonlySet<string> = new Set(column.enumValues);
 
@@ -193,33 +197,38 @@ export interface DriverTypes {
   readonly "double precision": number;
 }
 
-// The names PostgreSQL and Drizzle's codecs have for each type.
+// The names PostgreSQL and Drizzle's codecs have for each type. Serial types are
+// integers with a sequence.
 const spellings: Readonly<Record<keyof DriverTypes, ReadonlyArray<string>>> = {
   text: ["text"],
   varchar: ["varchar", "character varying"],
   uuid: ["uuid"],
-  smallint: ["smallint", "int2"],
-  integer: ["integer", "int", "int4"],
-  bigint: ["bigint", "int8"],
+  smallint: ["smallint", "int2", "smallserial", "serial2"],
+  integer: ["integer", "int", "int4", "serial", "serial4"],
+  bigint: ["bigint", "int8", "bigserial", "serial8"],
   boolean: ["boolean", "bool"],
   "double precision": ["double precision", "float8"],
 };
 
-/** A SQL type as `spellings` has it: in lowercase and without a length. */
-const nameOf = (sqlType: string) => sqlType.toLowerCase().replace(/\s*\(\s*\d+\s*\)$/, "");
-
-type CustomColumn<Driver> = Column & {
-  readonly dataType: "custom";
-  readonly _: {
+type CustomColumn<Driver> = PgColumn<
+  ColumnType,
+  PgColumnBaseConfig & {
+    readonly dataType: "custom";
     readonly data: Scalar;
     readonly driverParam: Driver;
-  };
-};
+  }
+>;
 
 class Declared extends Data.Class<{ readonly column: Column; readonly stored: Stored }> {}
 
-/** A custom column declared comparable. The phantom member ties it to the values it encodes. */
-export type ComparableColumn<Value> = Declared & { readonly "~value"?: (value: Value) => void };
+/**
+ * A custom column declared comparable. The phantom members tie it to exactly
+ * the values it encodes and to whether it can be null.
+ */
+export type ComparableColumn<Value, NotNull extends boolean = boolean> = Declared & {
+  readonly "~value"?: (value: Value) => Value;
+  readonly "~notNull"?: NotNull;
+};
 
 /**
  * Declares that a `customType` column can be compared, and as which SQL type.
@@ -238,10 +247,15 @@ export const comparable = <
   C extends CustomColumn<DriverTypes[S]>,
 >(
   column: C,
-  sqlType: S,
-): ComparableColumn<C["_"]["data"]> => {
-  if (!spellings[sqlType].includes(nameOf(column.getSQLType())))
-    throw new Error(`Column ${column.name} is ${column.getSQLType()}, not ${sqlType}`);
+  // A union would only say that the column has one of several types.
+  sqlType: IsUnion<S> extends true ? never : S,
+): ComparableColumn<C["_"]["data"], C["_"]["notNull"]> => {
+  const declared = sqlTypeOf(column);
+
+  const [, name = "", length] = /^(.*?)\s*(?:\(\s*(\d+)\s*\))?$/.exec(declared.toLowerCase()) ?? [];
+
+  if (!spellings[sqlType].includes(name))
+    throw new Error(`Column ${column.name} is ${declared}, not ${sqlType}`);
 
   // Drizzle's codecs convert before `fromDriver`: bigint:number rounds. No type shows them.
   if (
@@ -251,21 +265,98 @@ export const comparable = <
   )
     throw new Error(`Column ${column.name} has the codec ${column.codec}, not ${sqlType}'s`);
 
-  return new Declared({ column, stored: types[sqlType] });
+  return new Declared({
+    column,
+    stored:
+      sqlType === "varchar" && length !== undefined
+        ? string("varchar", Number(length))
+        : types[sqlType],
+  });
 };
+
+/** The type of all values of the same kind, such as every string for a brand. */
+type Widened<Value> = Value extends string
+  ? string
+  : Value extends number
+    ? number
+    : Value extends bigint
+      ? bigint
+      : Value extends boolean
+        ? boolean
+        : never;
+
+/**
+ * Column kinds whose SQL equality is JavaScript's, so a query selects exactly
+ * the rows Condition.matches accepts. Excluded: numeric (decimal text), real
+ * (rounds what it is compared with), char (space padded) and string-mode
+ * bigints. Custom types hide theirs, so `comparable` declares them.
+ *
+ * By the values they hold, as `$type` can claim others.
+ */
+type Comparable<Value> = Value extends string
+  ? "string" | "string enum" | "string uuid"
+  : Value extends number
+    ? "number int16" | "number int32" | "number int53" | "number double"
+    : Value extends bigint
+      ? "bigint int64"
+      : Value extends boolean
+        ? "boolean"
+        : never;
+
+type NotNull<Value> = null extends Value ? boolean : true;
 
 /**
  * A comparable column for every field a condition over `T` can compare; a
- * Drizzle table without custom columns qualifies.
+ * Drizzle table without custom columns qualifies. Only a field that can be null
+ * takes a nullable column.
+ *
+ * A built-in column qualifies for a brand or some literals too, such as a `text`
+ * column for a branded id. A custom column must have exactly the field's values.
  */
 export type Columns<T> = {
   readonly [K in Condition.Field<T>]:
-    | (Column & { readonly dataType: Comparable })
-    | ComparableColumn<NonNullable<T[K]>>;
+    | PgColumn<
+        ColumnType,
+        PgColumnBaseConfig & {
+          readonly dataType: Comparable<T[K]>;
+          readonly data: Widened<T[K]>;
+          readonly notNull: NotNull<T[K]>;
+        }
+      >
+    | ComparableColumn<NonNullable<T[K]>, NotNull<T[K]>>;
+};
+
+/** Values a condition may compare that the column's type does not have. */
+interface MissingValues<Value> {
+  readonly "~missing": Value;
+}
+
+/** The values that some column of a union does not take. A declared column has exactly its field's. */
+type Missing<Held, Value> = Held extends { readonly _: { readonly data: infer Data } }
+  ? Exclude<Value, Data>
+  : never;
+
+/**
+ * `C`, if each of its columns takes every value of its field, so none has
+ * another brand or fewer literals. `Columns` cannot say this by itself, and a
+ * function that passes the columns of any `T` on to `where` takes them as this.
+ *
+ * Columns annotated as `Columns<T>` are refused, as the annotation hides which
+ * values they take. Check them with `satisfies` instead.
+ */
+export type AcceptingColumns<T, C extends Columns<T>> = C & {
+  readonly [K in Condition.Field<T> & keyof C]: [Columns<T>[K]] extends [C[K]]
+    ? MissingValues<NonNullable<T[K]>>
+    : [Missing<C[K], NonNullable<T[K]>>] extends [never]
+      ? unknown
+      : MissingValues<Missing<C[K], NonNullable<T[K]>>>;
 };
 
 /** Translates a condition, such as a PermissionFilter's, into a PostgreSQL `where` clause. */
-export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>): SQL => {
+export const where = <T, C extends Columns<T>>(
+  columns: AcceptingColumns<T, C>,
+  condition: Condition.Condition<T>,
+): SQL => {
   const byField = new Map<string, Column | Declared>(Object.entries(columns));
 
   const resolve = (field: string) => {
@@ -281,8 +372,8 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
     if (known === undefined)
       throw new Error(
         found.dataType === "custom"
-          ? `Column ${field} (${found.getSQLType()}) is a custom type, which Drizzle.comparable must declare`
-          : `Column ${field} (${found.getSQLType()}) compares differently in PostgreSQL than in JavaScript`,
+          ? `Column ${field} (${sqlTypeOf(found)}) is a custom type, which Drizzle.comparable must declare`
+          : `Column ${field} (${sqlTypeOf(found)}) compares differently in PostgreSQL than in JavaScript`,
       );
 
     return { column: found, stored: known, isDeclared: false };
@@ -310,8 +401,11 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
         return isValue(decoded) ? decoded : undefined;
       };
 
-      // Rows holding these values would be selected without matching.
-      for (const selected of [encoded, ...target.equals(encoded)]) {
+      const isHeld = target.holds(encoded);
+
+      // Rows holding these values would be selected without matching. None holds
+      // a value the column cannot, which `fromDriver` may refuse to read.
+      for (const selected of isHeld ? [encoded, ...target.equals(encoded)] : []) {
         const decoded = read(selected);
 
         if (!same(decoded, value))
@@ -329,7 +423,7 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
             `Column ${field} reads both ${String(encoded)} and ${String(other)} as ${String(value)}`,
           );
 
-      if (!target.holds(encoded)) return [];
+      if (!isHeld) return [];
 
       // As text, since @effect/sql-pg types array elements one by one and
       // refuses integers next to fractions.
