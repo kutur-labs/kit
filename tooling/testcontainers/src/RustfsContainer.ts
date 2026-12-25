@@ -24,8 +24,8 @@ export class RustfsContainer extends Context.Service<
 >()("@kutur-kit/testcontainers/RustfsContainer") {
   /**
    * Uses `TEST_S3_ENDPOINT` with `TEST_S3_ACCESS_KEY_ID` and
-   * `TEST_S3_SECRET_ACCESS_KEY` when set, such as a CI service. Otherwise
-   * reuses the container every process of every run shares, starting it if
+   * `TEST_S3_SECRET_ACCESS_KEY` when set, such as a CI service, which must
+   * also serve each bucket at a host name of its own. Otherwise reuses the container every process of every run shares, starting it if
    * needed. `TESTCONTAINERS_REUSE_ENABLE=false` gives the scope its own container.
    */
   static readonly layer = Layer.effect(
@@ -56,7 +56,12 @@ export class RustfsContainer extends Context.Service<
       const container = yield* Effect.acquireRelease(
         Effect.promise(() =>
           new GenericContainer(image)
-            .withEnvironment({ RUSTFS_ACCESS_KEY: accessKeyId, RUSTFS_SECRET_KEY: secretAccessKey })
+            .withEnvironment({
+              RUSTFS_ACCESS_KEY: accessKeyId,
+              RUSTFS_SECRET_KEY: secretAccessKey,
+              // Also serves a bucket at `<bucket>.localhost`, which systems resolve to loopback.
+              RUSTFS_SERVER_DOMAINS: "localhost",
+            })
             .withExposedPorts(port)
             .withWaitStrategy(Wait.forHttp("/health", port))
             .withReuse()
