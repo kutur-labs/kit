@@ -1,6 +1,11 @@
 name: Setup
 description: Installs the pinned Node and pnpm, the workspace's dependencies and Turbo's last cache.
 
+inputs:
+  cache-scope:
+    description: Names the Turbo cache of one leg of a matrix job, whose legs share github.job.
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -15,13 +20,15 @@ runs:
       run: pnpm install --frozen-lockfile
     # A cache entry cannot be overwritten and jobs run different tasks, so each
     # job saves its own entry per commit and restores its latest one before it;
-    # Turbo then skips unchanged tasks. github.job names the calling job. Pull
-    # requests read their base branch's entries but save only their own.
+    # Turbo then skips unchanged tasks. github.job names the calling job, and
+    # cache-scope the leg of a matrix job: its legs would otherwise reserve the
+    # same key, and all but the first would fail to save. Pull requests read
+    # their base branch's entries but save only their own.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.sha }}
-        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
+        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}-${{ github.sha }}
+        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}-
     # Restored entries would otherwise accumulate from run to run.
     - shell: bash
       run: echo "TURBO_CACHE_MAX_AGE=7d" >> "$GITHUB_ENV"
