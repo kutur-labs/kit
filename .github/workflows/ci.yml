@@ -94,9 +94,10 @@ jobs:
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
     # WebKit, and installs its tarball with strict-css's the same way. The docs and gallery tests
-    # drive their production builds in Chromium, and the gallery's keep what the audit measured
-    # of each page as a report: the job prints it in its summary and uploads it with its
-    # screenshots, and compares a pull request's with main's in a diff it uploads beside it.
+    # drive their production builds in Chromium, and the docs' draw one page in Firefox and
+    # WebKit too. The gallery's keep what the audit measured of each page as a report: the job
+    # prints it in its summary and uploads it with its screenshots, and compares a pull
+    # request's with main's in a diff it uploads beside it.
     # Each suite runs on a runner of its own, so none waits for another.
     #
     # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
@@ -114,7 +115,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: strict-css
+          - suite: strict-css-drawn
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:drawn test:packed
             browsers: chromium firefox webkit
