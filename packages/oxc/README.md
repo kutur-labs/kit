@@ -104,6 +104,7 @@ It reports more than the build refuses where the file does not say enough:
 - Any other pattern or `base` starts from Vite's root, behind an alias or in a package, which the file does not locate. Each pattern of such a call is read by its text and reported unless no style module's name can end as it does. So `/src/icons/*.ts` is reported whatever it matches, and `/src/pages/*.tsx` is not. The same holds for a call that is not a valid glob, or whose directories cannot be read.
 - A pattern that leaves files out is ignored where it starts from the root, behind an alias or in a package, as `!/src/page.css.ts`. In a call read by its text only one written as `!**/*` and the end of a file name counts: `!**/*.css.*` leaves out every style module.
 - A pattern that matches a style module in `node_modules` is reported whether or not `libraries` of `strictCss()` names its package.
+- Where the file system ignores case, as on macOS and Windows, a pattern that names a directory in another case than the disk can be reported though the build matches nothing with it.
 - Every namespace import in a `.cts` file is reported, whatever reads it and whatever the option says: Vite leaves the types of such a file to the bundler.
 
 Write the patterns relative to the file, or add `!**/*.css.*`, where such a report is wrong.

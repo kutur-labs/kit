@@ -103,8 +103,8 @@ export const filesOf = ({
 
   try {
     return located.map((each) =>
-      // A pattern that ends in `/` names a directory, and the walk would take every file in it.
-      each.glob.endsWith("/")
+      // One that names a directory matches no file, and the walk would take every file in it.
+      each.glob === "" || each.glob.endsWith("/")
         ? []
         : globSync(below(base, each), {
             cwd: base,

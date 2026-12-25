@@ -327,6 +327,7 @@ const taken: ReadonlyArray<Case> = [
     'import.meta.glob(["./group/*", "!./group/*"], { eager: true, exhaustive: true })',
     'import.meta.glob(["./group/.secret.css.ts", "!./group/*"], { eager: true })',
     'import.meta.glob("./deep/er/", { eager: true })',
+    'import.meta.glob(["./deep/er/", "./plain.ts"], { eager: true })',
     'import.meta.glob("./missing/*.css.ts", { eager: true })',
     'import.meta.glob("./a*b.css.ts", { eager: true })',
     'import.meta.glob("./links/plain.css.ts", { eager: true })',
