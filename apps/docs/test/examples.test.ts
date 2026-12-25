@@ -5,11 +5,17 @@ import * as Audit from "@kutur-kit/strict-css/Audit";
 import { toggleGroup, segmentedTabs } from "@kutur-kit/ui/audit";
 import { Effect } from "effect";
 import { chromium, firefox, webkit } from "playwright";
+import { vi } from "vitest";
 
 import { entries } from "../../effect-ui-gallery/src/catalog.ts";
 import { useDocs } from "./docs.ts";
 
 const { open } = useDocs();
+
+// A group's audit puts each member through every state, one after another. The segmented tabs'
+// took 27 s on a GitHub runner while the suite was one file with nothing beside it, and this
+// file now shares the runner's four cores with two others.
+vi.setConfig({ testTimeout: 60_000 });
 
 it.effect("offers the dialog outside its frame and draws a single picker edge", () =>
   Effect.gen(function* () {

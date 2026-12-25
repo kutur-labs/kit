@@ -117,7 +117,8 @@ jobs:
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
     # and the mutations drive Chromium alone. `minutes` is about twice what a leg takes without
-    # Turbo's cache.
+    # Turbo's cache. The docs' and the gallery's are twice what their suites took as one file
+    # each, 8 and 12.5 minutes: no run on GitHub has timed them divided.
     strategy:
       fail-fast: false
       matrix:
@@ -146,12 +147,12 @@ jobs:
             filter: --filter=@kutur-kit/docs
             tasks: test:browser
             browsers: chromium firefox webkit
-            minutes: 10
+            minutes: 15
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
             tasks: test:browser
             browsers: chromium
-            minutes: 15
+            minutes: 25
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
