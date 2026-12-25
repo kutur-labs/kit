@@ -3,17 +3,21 @@ import { it } from "@effect/vitest";
 import * as PostgresContainer from "@kutur-kit/testcontainers/PostgresContainer";
 import { postgres } from "@kutur-kit/testcontainers/vitest";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api-postgres";
+import { getColumns } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import {
   bigint,
   boolean,
+  customType,
   doublePrecision,
   integer,
+  pgEnum,
   pgTable,
   text,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Schema, SchemaTransformation } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import { expect } from "vitest";
 
@@ -22,6 +26,50 @@ import { Condition } from "../src/index.ts";
 
 // Drizzle.where must select exactly the rows Condition.matches accepts, or a
 // list would show what a check refuses or hide what it allows.
+
+const CreatorId = Schema.TemplateLiteral(["crtr_", Schema.String]).pipe(Schema.brand("CreatorId"));
+
+const Slug = Schema.String.pipe(Schema.brand("Slug"));
+
+const CreatorIdFromUuid = Schema.String.check(Schema.isUUID()).pipe(
+  Schema.decodeTo(
+    CreatorId,
+    SchemaTransformation.transform({
+      decode: (stored) => `crtr_${stored.replaceAll("-", "")}` as const,
+      encode: (id) =>
+        id.slice("crtr_".length).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"),
+    }),
+  ),
+);
+
+/** A column of a schema's decoded values, as apps declare them for branded and prefixed ids. */
+const schemaColumn = <Value, Driver>(schema: Schema.Codec<Value, Driver>, sqlType: string) =>
+  customType<{ data: Value; driverData: Driver }>({
+    dataType: () => sqlType,
+    toDriver: Schema.encodeSync(schema),
+    fromDriver: Schema.decodeSync(schema),
+  })();
+
+const negated = customType<{ data: boolean; driverData: boolean }>({
+  dataType: () => "boolean",
+  toDriver: (value) => !value,
+  fromDriver: (stored) => !stored,
+});
+
+const offset = customType<{ data: number; driverData: bigint }>({
+  dataType: () => "bigint",
+  toDriver: (value) => BigInt(value) + 1_000n,
+  fromDriver: (stored) => Number(stored - 1_000n),
+});
+
+const halved = customType<{ data: number; driverData: number }>({
+  dataType: () => "double precision",
+  toDriver: (value) => value / 2,
+  fromDriver: (stored) => stored * 2,
+});
+
+// PostgreSQL folds the name unless it is quoted.
+const stage = pgEnum("Stage", ["idea", "Outline"]);
 
 const documents = pgTable("documents", {
   id: text().primaryKey(),
@@ -35,8 +83,25 @@ const documents = pgTable("documents", {
   priority: integer(),
   score: doublePrecision().notNull(),
   views: bigint({ mode: "bigint" }).notNull(),
+  reads: bigint({ mode: "number" }).notNull(),
   ref: uuid(),
+  code: varchar({ length: 4 }),
+  stage: stage().notNull(),
+  creatorId: schemaColumn(CreatorIdFromUuid, "uuid"),
+  slug: schemaColumn(Slug, "character varying(8)").notNull(),
+  unlisted: negated().notNull(),
+  position: offset(),
+  weight: halved().notNull(),
 });
+
+const columns = {
+  ...getColumns(documents),
+  creatorId: Drizzle.comparable(documents.creatorId, "uuid"),
+  slug: Drizzle.comparable(documents.slug, "varchar"),
+  unlisted: Drizzle.comparable(documents.unlisted, "boolean"),
+  position: Drizzle.comparable(documents.position, "bigint"),
+  weight: Drizzle.comparable(documents.weight, "double precision"),
+};
 
 type Document = typeof documents.$inferSelect;
 
@@ -51,8 +116,31 @@ const values = {
   priority: [0, 1, -1, 5, null],
   score: [0, 0.1 + 0.2, 0.3, -2.5, 1e21, Number.NaN],
   views: [0n, 9_007_199_254_740_993n, -5n, 42n],
+  reads: [0, 1, 5_000_000_000],
   ref: ["0190a5e2-0000-7000-8000-000000000001", "ffffffff-ffff-4fff-bfff-ffffffffffff", null],
+  code: ["acme", "a", "", null],
+  stage: ["idea", "Outline"],
+  creatorId: [
+    CreatorId.make("crtr_0190a5e2000070008000000000000001"),
+    CreatorId.make("crtr_ffffffffffff4fffbfffffffffffffff"),
+    null,
+  ],
+  slug: ["plans", "Plans", 'a"b,{c}'].map((slug) => Slug.make(slug)),
+  unlisted: [true, false],
+  position: [0, -1_000, 5_000_000_000, null],
+  weight: [0, 1, 0.1 + 0.2, Number.NaN],
 } satisfies { readonly [K in keyof Omit<Document, "id">]: ReadonlyArray<Document[K]> };
+
+// Values of the fields' types that their columns cannot hold, so no row has them.
+const unstorable = {
+  title: ["\ud800", "a\0"],
+  priority: [1.4, 5_000_000_000],
+  views: [2n ** 64n],
+  reads: [1.4],
+  code: ["acme-corp"],
+} satisfies { readonly [K in keyof typeof values]?: ReadonlyArray<Document[K]> };
+
+const hasUnstorable = (field: string): field is keyof typeof unstorable => field in unstorable;
 
 const cycle = <A>(pool: ReadonlyArray<A>, index: number): A => {
   const position = index % pool.length;
@@ -76,7 +164,15 @@ const rows: ReadonlyArray<Document> = Array.from({ length: 120 }, (_, index) => 
   priority: cycle(values.priority, index * 19),
   score: cycle(values.score, index * 23),
   views: cycle(values.views, index * 29),
+  reads: cycle(values.reads, index * 67),
   ref: cycle(values.ref, index * 31),
+  code: cycle(values.code, index * 37),
+  stage: cycle(values.stage, index * 41),
+  creatorId: cycle(values.creatorId, index * 43),
+  slug: cycle(values.slug, index * 47),
+  unlisted: cycle(values.unlisted, index * 53),
+  position: cycle(values.position, index * 59),
+  weight: cycle(values.weight, index * 61),
 }));
 
 const where = Condition.make<Document>();
@@ -131,6 +227,17 @@ const policies: ReadonlyArray<readonly [string, Condition.Condition<Document>]> 
   ["zero priority is not unknown", where.eq("priority", 0)],
   ["bigints beyond 2^53", where.eq("views", 9_007_199_254_740_993n)],
   ["negative bigints", where.oneOf("views", [-5n, 42n])],
+  ["integers next to fractions", where.oneOf("score", [0, 0.3])],
+  ["fractions no integer column holds", where.oneOf("priority", [1.4])],
+  ["bigints out of range", where.oneOf("views", [2n ** 64n, 42n])],
+  ["integers of different sizes", where.oneOf("reads", [1, 5_000_000_000])],
+  ["strings longer than the column", where.oneOf("code", ["acme-corp"])],
+  ["enum values", where.oneOf("stage", ["Outline"])],
+  ["encoded ids", where.eq("creatorId", CreatorId.make("crtr_0190a5e2000070008000000000000001"))],
+  ["encoded ids in a list, including unknown", where.oneOf("creatorId", values.creatorId.slice(1))],
+  ["anything but an encoded id", where.not(where.eq("creatorId", cycle(values.creatorId, 1)))],
+  ["values encoded to others of their type", where.eq("unlisted", true)],
+  ["values encoded to another type", where.oneOf("position", [0, 5_000_000_000])],
   ["all", where.all()],
   ["none", where.none()],
   ["empty and, empty or", where.or(where.and(), where.and(where.or()))],
@@ -159,7 +266,12 @@ const generate = (
 
   if (kind < 2) {
     const field = cycle(fields, next(fields.length));
-    const pool: ReadonlyArray<unknown> = values[field];
+
+    const pool: ReadonlyArray<unknown> = [
+      ...values[field],
+      ...(hasUnstorable(field) ? unstorable[field] : []),
+    ];
+
     const pick = () => pool[next(pool.length)];
 
     // SAFETY: values pairs each field with values of that field's type.
@@ -194,7 +306,10 @@ const seeded = Effect.gen(function* () {
   );
 
   const statements = yield* Effect.promise(async () =>
-    generateMigration(await generateDrizzleJson({}), await generateDrizzleJson({ documents })),
+    generateMigration(
+      await generateDrizzleJson({}),
+      await generateDrizzleJson({ stage, documents }),
+    ),
   );
 
   yield* Effect.forEach(statements, (statement) => client.unsafe(statement), { discard: true });
@@ -204,7 +319,7 @@ const seeded = Effect.gen(function* () {
     database
       .select({ id: documents.id })
       .from(documents)
-      .where(Drizzle.where(documents, condition))
+      .where(Drizzle.where(columns, condition))
       .orderBy(documents.id)
       .pipe(Effect.map((selected) => selected.map(({ id }) => id)));
 }).pipe(Effect.provide(Reactivity.layer));

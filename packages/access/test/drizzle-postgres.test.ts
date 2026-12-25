@@ -114,7 +114,7 @@ test("rejects columns whose SQL equality differs from JavaScript's", () => {
     "Column code (char(5)) compares differently in PostgreSQL than in JavaScript",
   );
   expect(() => Drizzle.where(unchecked, entry.oneOf("handle", ["ada"]))).toThrow(
-    "Column handle (citext) compares differently in PostgreSQL than in JavaScript",
+    "Column handle (citext) is a custom type, which Drizzle.comparable must declare",
   );
 });
 
@@ -123,9 +123,51 @@ test("rejects uuids PostgreSQL would read differently from how JavaScript compar
 
   expect(() => Drizzle.where(unchecked, entry.eq("account", canonical))).not.toThrow();
   expect(() => Drizzle.where(unchecked, entry.eq("account", canonical.toUpperCase()))).toThrow(
-    `Uuid ${canonical.toUpperCase()} is not lowercase and canonical`,
+    `Column account cannot compare ${canonical.toUpperCase()}, which is not a lowercase and canonical uuid`,
   );
   expect(() => Drizzle.where(unchecked, entry.oneOf("account", ["{" + canonical + "}"]))).toThrow(
-    "is not lowercase and canonical",
+    "is not a lowercase and canonical uuid",
   );
+});
+
+const custom = <Value, Driver>(sqlType: string, toDriver: (value: Value) => Driver) =>
+  customType<{ data: Value; driverData: Driver }>({ dataType: () => sqlType, toDriver })();
+
+const profiles = pgTable("profiles", {
+  handle: custom("citext", (value: string) => value),
+  balance: custom("numeric(10, 2)", (value: string) => value),
+  tag: custom("text", (value: string) => value.toLowerCase()),
+  account: custom("uuid", (value: string) => value),
+  aliases: custom("text[]", (value: string) => value),
+  code: custom("CHARACTER VARYING(8)", (value: string) => value),
+});
+
+test("declares custom columns only as the SQL type they have", () => {
+  expect(() => Drizzle.comparable(profiles.handle, "text")).toThrow(
+    "Column handle is citext, not text",
+  );
+  expect(() => Drizzle.comparable(profiles.balance, "text")).toThrow(
+    "Column balance is numeric(10, 2), not text",
+  );
+  expect(() => Drizzle.comparable(profiles.aliases, "text")).toThrow(
+    "Column aliases is text[], not text",
+  );
+  expect(() => Drizzle.comparable(profiles.code, "varchar")).not.toThrow();
+});
+
+test("rejects values a custom column would store as another value", () => {
+  const profile = Condition.make<{ readonly tag: string; readonly account: string }>();
+
+  const columns = {
+    tag: Drizzle.comparable(profiles.tag, "text"),
+    account: Drizzle.comparable(profiles.account, "uuid"),
+  };
+
+  expect(() => Drizzle.where(columns, profile.oneOf("tag", ["ada"]))).not.toThrow();
+  expect(() => Drizzle.where(columns, profile.oneOf("tag", ["ada", "Ada"]))).toThrow(
+    "Column tag stores Ada as ada, which reads back as ada",
+  );
+  expect(() =>
+    Drizzle.where(columns, profile.eq("account", "0190A5E2-0000-7000-8000-000000000001")),
+  ).toThrow("is not a lowercase and canonical uuid");
 });

@@ -169,9 +169,49 @@ const page = Effect.gen(function* () {
 });
 ```
 
-The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean`, `real` and `double precision`. `numeric`, `char`, `citext` and other custom types are rejected, and `uuid` values must be lowercase and canonical. `oneOf` sends its values as one array parameter, however many there are.
+The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean` and `double precision`. `numeric`, `real`, `char` and string-mode `bigint` columns are rejected, `uuid` values must be lowercase and canonical, and a value its column cannot hold matches no row. `oneOf` sends its values as one array parameter, however many there are.
 
 Pagination is the query's own: the condition combines with a cursor as above, or with `LIMIT` and `OFFSET`.
+
+#### Custom types
+
+Drizzle's types do not say what a `customType` column stores, so declare each one with `Drizzle.comparable` and its SQL type:
+
+```ts
+const entityId = <Id extends string>(fromUuid: Schema.Codec<Id, string>) =>
+  customType<{ data: Id; driverData: string }>({
+    dataType: () => "uuid",
+    toDriver: Schema.encodeSync(fromUuid),
+    fromDriver: Schema.decodeSync(fromUuid),
+  })();
+
+const invoices = pgTable("invoices", {
+  id: entityId(InvoiceIdFromUuid).primaryKey(),
+  orgId: entityId(OrgIdFromUuid).notNull(),
+  amount: integer().notNull(),
+});
+
+const invoiceColumns = {
+  ...getColumns(invoices),
+  id: Drizzle.comparable(invoices.id, "uuid"),
+  orgId: Drizzle.comparable(invoices.orgId, "uuid"),
+};
+
+Drizzle.where(invoiceColumns, condition);
+```
+
+Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. The types accept these declarations when the column's `driverData` is as listed:
+
+| SQL type                                  | `driverData` |
+| ----------------------------------------- | ------------ |
+| `text`, `varchar`, `uuid`                 | `string`     |
+| `smallint`, `integer`, `double precision` | `number`     |
+| `bigint`                                  | `bigint`     |
+| `boolean`                                 | `boolean`    |
+
+`comparable` throws when the column's `dataType` names another SQL type, such as `citext`. `where` throws when an encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses.
+
+Declare only columns whose `fromDriver` reads different stored values as different values. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. Nothing detects this.
 
 ### Keeping filters and policies in agreement
 
@@ -199,7 +239,15 @@ export const ApprovePayoutLayer = ApprovePayout.toLayer(policy).pipe(
 );
 ```
 
-Every `require` records an audit event named by the permission's id, with outcome `Allow` or `Deny`, the policy's reason and details of what refused. Checks only answer questions and are not recorded, nor are the requires their policies make. Writes are isolated from the caller's transaction, so refusals stay recorded when the request rolls back. The recorded Layer requires an `AuditLog`.
+By default, every `require` records an audit event named by the permission's id, with outcome `Allow` or `Deny`, the policy's reason and details of what refused. Checks only answer questions and are not recorded, nor are the requires their policies make. Writes are isolated from the caller's transaction, so refusals stay recorded when the request rolls back. The recorded Layer requires an `AuditLog`.
+
+To record refusals only, for example for a permission that every read requires, choose the outcomes:
+
+```ts
+PermissionAudit.record(ViewInvoice, { outcomes: ["Deny"] });
+```
+
+Other decisions then write nothing and do not depend on the log being available.
 
 `view` chooses what is recorded of the target, as for any audit event. Without it, the fields marked with `AuditKey.key` are recorded.
 
