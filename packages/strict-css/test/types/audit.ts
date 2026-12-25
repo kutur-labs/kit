@@ -610,6 +610,27 @@ declare const snapshotOrDiff: Audit.Snapshot | Audit.PageDiff;
 // @ts-expect-error -- a snapshot or a diff is of an unknown kind as well
 Audit.formatHtml(snapshotOrDiff, oneBundle);
 
+// Inside a function whose value is typed by a type parameter, the parameter is not yet a kind,
+// whatever it extends: the value takes a title alone, and its screenshots are given once it is
+// typed as a snapshot or as a diff.
+export const htmlOfBounded = <T extends Audit.Snapshot>(value: T): string =>
+  Audit.formatHtml(value, { title: "Release" });
+
+export const htmlOfBoundedDiff = <T extends Audit.PageDiff | Audit.ReportDiff>(value: T): string =>
+  Audit.formatHtml(value, { title: "Release" });
+
+export const htmlOfBoundedBundle = <T extends Audit.Snapshot>(value: T): string =>
+  // @ts-expect-error -- a parameter that extends a snapshot is not known to take one bundle
+  Audit.formatHtml(value, { artifacts: bundle });
+
+export const htmlOfBoundedSides = <T extends Audit.PageDiff | Audit.ReportDiff>(value: T): string =>
+  // @ts-expect-error -- nor one that extends a diff to take two sides
+  Audit.formatHtml(value, { artifacts: { before: bundle, after: bundle } });
+
+export const htmlOfBoundedVariable = <T extends Audit.Snapshot>(value: T): string =>
+  // @ts-expect-error -- the same through a variable
+  Audit.formatHtml(value, oneBundle);
+
 // @ts-expect-error -- an image is linked where `links` names its directory; `embed` is `writeHtml`'s
 Audit.formatHtml(first, { artifacts: bundle, embed: false });
 
