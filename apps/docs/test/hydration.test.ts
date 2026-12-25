@@ -1,0 +1,168 @@
+// What a page of the docs does while it loads: before its scripts run, through hydration, as
+// its previews arrive and on a reload.
+import { describe, expect, it } from "@effect/vitest";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect } from "effect";
+
+import { families, anchorOf } from "../../effect-ui-gallery/src/catalog.ts";
+import { routes, useDocs } from "./docs.ts";
+
+const { open } = useDocs();
+
+it.effect("disables the playground before JavaScript loads", () =>
+  Effect.gen(function* () {
+    const { page } = yield* open(Audit.variations[0], "/docs/guides/storage", "disabled");
+    const run = page.getByRole("button", { name: "Run example" });
+    expect(yield* Effect.promise(() => run.isDisabled())).toBe(true);
+  }),
+);
+
+it.effect("holds the article in place while the table of contents arrives", () =>
+  Effect.gen(function* () {
+    // A long article can paint before the parser reaches the table of contents, and so before
+    // React hydrates. A page changed by hand and hydrated after it is one that React rebuilds.
+    const { page, host } = yield* open(
+      Audit.variation("light"),
+      "/docs/effect-ui/components/forms",
+      "missing",
+    );
+
+    const toc = yield* Effect.promise(() =>
+      page.locator("#nd-toc").evaluateHandle((node) => {
+        node.remove();
+
+        return node;
+      }),
+    );
+
+    yield* Audit.checkStability(
+      { root: "#nd-docs-layout", items: "#nd-page, h1" },
+      Effect.promise(() =>
+        page.locator("#nd-docs-layout").evaluate((root, node) => {
+          root.append(node);
+        }, toc),
+      ),
+    ).pipe(Effect.provide(host));
+  }),
+);
+
+it.effect.each(["Macintosh", "Windows NT 10.0", "X11; Linux x86_64"])(
+  "keeps shortcut keys compact and stable on %s",
+  (platform) =>
+    Effect.gen(function* () {
+      const light = Audit.variation("light");
+
+      const variation = {
+        ...light,
+        context: { ...light.context, userAgent: "Mozilla/5.0 (" + platform + ")" },
+      };
+
+      const { page, layout, host } = yield* open(variation, "/docs", "after-paint");
+      const keys = page.locator("[data-search-full] kbd");
+      const mac = platform === "Macintosh";
+      expect(yield* Effect.promise(() => keys.allInnerTexts())).toEqual([mac ? "⌘" : "Ctrl", "K"]);
+
+      const sizes = yield* Effect.promise(() =>
+        keys.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().width)),
+      );
+
+      if (mac) expect(sizes[0]).toBe(sizes[1]);
+      expect((yield* layout).stability).toEqual({ cls: 0, shifts: [] });
+      const audit = Audit.checkControls({ root: "[data-search-full]" }).pipe(Effect.provide(host));
+      yield* audit;
+      yield* Effect.promise(() =>
+        page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        }),
+      );
+      yield* audit;
+      yield* Effect.promise(() =>
+        page.evaluate(() => {
+          document.documentElement.style.removeProperty("font-size");
+        }),
+      );
+      yield* Effect.promise(async () => {
+        await page.keyboard.press(mac ? "Meta+k" : "Control+k");
+        await page.getByRole("combobox").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      });
+    }),
+);
+
+describe.each(Audit.variations.filter(({ name }) => name === "light" || name === "touch"))(
+  "page layout in $name",
+  (variation) => {
+    it.effect.each(routes)("stays stable through hydration on %s", (path) =>
+      Effect.gen(function* () {
+        const { layout, errors } = yield* open(variation, path, "after-paint");
+        const report = yield* layout;
+
+        expect(errors).toEqual([]);
+        expect(report.overflowX).toBe(0);
+        expect(report.stability).toEqual({ cls: 0, shifts: [] });
+      }),
+    );
+  },
+);
+
+const tall = {
+  ...Audit.variation("dark"),
+  context: { ...Audit.variation("dark").context, viewport: { width: 1463, height: 1040 } },
+};
+
+describe.each([tall, Audit.variation("touch")])("lazy previews in $name", (variation) => {
+  it.effect.each(families)("keeps $name previews in place while scrolling", (family) =>
+    Effect.gen(function* () {
+      const { page, host } = yield* open(
+        variation,
+        "/docs/effect-ui/components/" + anchorOf(family),
+        "after-paint",
+      );
+
+      yield* Audit.checkStability(
+        { root: "main", items: "iframe, .kit-preview + *, h2" },
+        Effect.promise(async () => {
+          const frames = await page.locator("main iframe").all();
+          expect(frames).toHaveLength(family.pages.length);
+
+          for (const frame of frames) {
+            await frame.scrollIntoViewIfNeeded();
+            await frame
+              .contentFrame()
+              .locator("#example option")
+              .first()
+              .waitFor({ state: "attached" });
+          }
+        }),
+      ).pipe(Effect.provide(host));
+    }),
+  );
+});
+
+it.effect("restores the ToggleGroup reading position on reload", () =>
+  Effect.gen(function* () {
+    const { page } = yield* open(tall, "/docs/effect-ui/components/actions", "after-paint");
+
+    yield* Effect.promise(async () => {
+      const title = page.locator("#togglegroup");
+      // The router starts tracking a scroll target on its first scroll event.
+      await title.evaluate(async (node) => {
+        const scrolled = new Promise<void>((resolve) =>
+          document.addEventListener("scroll", () => resolve(), { once: true }),
+        );
+
+        node.scrollIntoView({ block: "center", behavior: "instant" });
+        await scrolled;
+      });
+      const before = await title.boundingBox();
+      await page.reload({ waitUntil: "networkidle" });
+      await page
+        .frameLocator('iframe[title="ToggleGroup examples"]')
+        .getByRole("button", { name: "Centre", exact: true })
+        .waitFor();
+      const after = await title.boundingBox();
+      expect(after?.y).toBe(before?.y);
+    });
+  }),
+);

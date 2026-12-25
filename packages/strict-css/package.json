@@ -204,7 +204,9 @@
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "test:browser": "pnpm run test:browser:drawn && pnpm run test:browser:built",
+    "test:browser:built": "vitest run --config vitest.built.config.ts",
+    "test:browser:drawn": "vitest run --config vitest.browser.config.ts",
     "test:mutation": "node scripts/mutations.ts",
     "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
