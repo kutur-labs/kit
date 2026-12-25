@@ -43,6 +43,7 @@ export const pnpmCommands = [
   "cache",
   "cat-file",
   "cat-index",
+  "catalog",
   "change",
   "ci",
   "clean",
@@ -163,7 +164,6 @@ export const pnpmCommands = [
   "whoami",
   "why",
   "with",
-  "xmas",
 ];
 
 // These commands run the script of their name in each selected package: the
