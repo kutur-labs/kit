@@ -1,4 +1,4 @@
-import { type ESTree, defineRule } from "@oxlint/plugins";
+import { type ESTree, type SourceCode, defineRule } from "@oxlint/plugins";
 
 import { isPath, posixPath } from "../rules/module-sources.ts";
 
@@ -26,25 +26,69 @@ const namesStyleModule = (specifier: string) =>
   (isPath(specifier) || alias.test(specifier)) &&
   !/(?:^|\/)node_modules\//.test(posixPath(specifier));
 
-// The places where a namespace's name is read by types alone: a qualified name, `typeof`, and the
-// clauses that name an interface.
+// JavaScript has no import that only types read: Vite keeps each one, read or not.
+const javascript = /\.[cm]?jsx?$/;
+
+const declarationFile = /\.d\.[cm]?ts$/;
+
+// The places where a namespace's name is read by types alone: a qualified name, `typeof`, the
+// clauses that name an interface, and the computed names of members that no build writes.
 const typeParents = new Set<ESTree.Node["type"]>([
+  "TSAbstractMethodDefinition",
+  "TSAbstractPropertyDefinition",
   "TSClassImplements",
   "TSInterfaceHeritage",
+  "TSMethodSignature",
+  "TSPropertySignature",
   "TSQualifiedName",
   "TSTypeQuery",
 ]);
 
-const isReadByTypes = ({ parent }: ESTree.Node): boolean => {
+// Whether anything but types reads a name that `node` declares.
+const isReadByValue = (sourceCode: SourceCode, node: ESTree.Node): boolean =>
+  sourceCode
+    .getDeclaredVariables(node)
+    .some(({ references }) =>
+      references.some(({ identifier }) => !isReadByTypes(sourceCode, identifier)),
+    );
+
+const isReadByTypes = (sourceCode: SourceCode, node: ESTree.Node): boolean => {
+  const { parent } = node;
+
   if (parent === null) return false;
 
-  if (parent.type === "MemberExpression") return isReadByTypes(parent);
+  // `looks.card`, of a value, of a type or of `import card = looks.card`.
+  if (
+    parent.type === "MemberExpression" ||
+    (parent.type === "TSQualifiedName" && parent.parent.type === "TSImportEqualsDeclaration")
+  ) {
+    return isReadByTypes(sourceCode, parent);
+  }
+
+  // The alias holds the value where a value reads it, and always where it is exported or in a
+  // namespace, for which Vite keeps the import whatever reads the alias.
+  if (parent.type === "TSImportEqualsDeclaration") {
+    return parent.parent.type === "Program" && !isReadByValue(sourceCode, parent);
+  }
 
   // `export { type looks }` and `export type { looks }`.
   if (parent.type === "ExportSpecifier") {
     return (
       parent.exportKind === "type" ||
       (parent.parent.type === "ExportNamedDeclaration" && parent.parent.exportKind === "type")
+    );
+  }
+
+  // `declare class Card extends looks.Base {}`.
+  if (parent.type === "ClassDeclaration") return parent.declare === true;
+
+  // The computed name of a member that is declared alone, or in a class that is.
+  if (parent.type === "PropertyDefinition" || parent.type === "MethodDefinition") {
+    const { parent: declaration } = parent.parent;
+
+    return (
+      (parent.type === "PropertyDefinition" && parent.declare === true) ||
+      (declaration?.type === "ClassDeclaration" && declaration.declare === true)
     );
   }
 
@@ -67,28 +111,32 @@ export const namespaceImport = defineRule({
     },
   },
   createOnce(context) {
-    const reports = (source: ESTree.StringLiteral) =>
-      namesStyleModule(source.value) && !styleModule.test(context.filename);
+    // A build reads no declaration file, and nothing inside `declare module`.
+    const reports = ({ parent, source }: ESTree.ImportDeclaration | ESTree.ExportAllDeclaration) =>
+      parent.type === "Program" &&
+      namesStyleModule(source.value) &&
+      !styleModule.test(context.filename) &&
+      !declarationFile.test(context.filename);
 
     return {
-      ImportDeclaration({ importKind, source, specifiers }) {
-        if (importKind === "type" || !reports(source)) return;
+      ImportDeclaration(declaration) {
+        if (declaration.importKind === "type" || !reports(declaration)) return;
 
-        for (const node of specifiers) {
+        for (const node of declaration.specifiers) {
           if (
             node.type === "ImportNamespaceSpecifier" &&
-            context.sourceCode
-              .getDeclaredVariables(node)
-              .some(({ references }) =>
-                references.some(({ identifier }) => !isReadByTypes(identifier)),
-              )
+            (javascript.test(context.filename) || isReadByValue(context.sourceCode, node))
           ) {
-            context.report({ node, messageId: "import", data: { source: source.value } });
+            context.report({
+              node,
+              messageId: "import",
+              data: { source: declaration.source.value },
+            });
           }
         }
       },
       ExportAllDeclaration(node) {
-        if (node.exported !== null && node.exportKind !== "type" && reports(node.source)) {
+        if (node.exported !== null && node.exportKind !== "type" && reports(node)) {
           context.report({ node, messageId: "export", data: { source: node.source.value } });
         }
       },

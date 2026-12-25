@@ -486,6 +486,73 @@ export const queried = { versioned, subpathVersioned, fragment, rawish };
     ],
   },
   {
+    // An `import =` of a member makes a value of it, unless only types read that value. Vite keeps
+    // one that is exported or written in a namespace whatever reads it.
+    file: "namespace-alias-bad.tsx",
+    code: `import * as read from "./looks.css.ts";
+import * as whole from "./looks.css.ts";
+import * as deep from "./looks.css.ts";
+import * as named from "./looks.css.ts";
+import * as exported from "./looks.css.ts";
+import * as inner from "./looks.css.ts";
+import * as drawn from "./looks.css.ts";
+import * as extended from "./looks.css.ts";
+import * as key from "./looks.css.ts";
+import * as method from "./looks.css.ts";
+
+import card = read.card;
+import all = whole;
+import part = deep.card;
+import title = part.title;
+import handed = named.card;
+export import again = exported.card;
+
+namespace Inner {
+  import card = inner.card;
+  export type Card = typeof card;
+}
+
+export { handed };
+export const values = [card, all, title, <drawn.card />];
+export class Held extends extended.Base {
+  [key.name] = 1;
+  [method.name]() {}
+}
+`,
+    errors: [
+      "strict-css-namespace-import:1",
+      "strict-css-namespace-import:2",
+      "strict-css-namespace-import:3",
+      "strict-css-namespace-import:4",
+      "strict-css-namespace-import:5",
+      "strict-css-namespace-import:6",
+      "strict-css-namespace-import:7",
+      "strict-css-namespace-import:8",
+      "strict-css-namespace-import:9",
+      "strict-css-namespace-import:10",
+    ],
+  },
+  ...["js", "mjs", "jsx"].map((extension) => ({
+    // JavaScript has no type to read an import, so Vite keeps one that nothing reads.
+    file: `namespace-bad.${extension}`,
+    code: `import * as unread from "./looks.css.ts";
+import card, * as beside from "./looks.css.ts";
+import * as text from "./looks.css.ts?raw";
+
+export { card };
+`,
+    errors: ["strict-css-namespace-import:1", "strict-css-namespace-import:2"],
+  })),
+  ...["d.ts", "d.mts", "d.cts"].map((extension) => ({
+    // A declaration file is in no build.
+    file: `namespace-good.${extension}`,
+    code: `import * as looks from "./looks.css.ts";
+export * as named from "./looks.css.ts";
+export { looks };
+`,
+    errors: [],
+  })),
+  {
     // What a build takes. An import only types read is gone before the compiler sees the module,
     // `export *` and `import()` pass where every export of the module does, and a package's
     // module is a style module only where the package is one of the build's libraries. A query
@@ -506,7 +573,39 @@ import * as text from "./looks.css.ts?raw";
 import * as address from "./looks.css.ts?v=2&url";
 import * as worker from "./looks.css.ts?worker";
 import * as part from "./looks.ts?from=page.css.ts";
+import * as aliased from "./looks.css.ts";
+import * as unreadAlias from "./looks.css.ts";
+import * as declared from "./looks.css.ts";
+import * as member from "./looks.css.ts";
 
+import look = aliased.card;
+import title = look.title;
+import never = unreadAlias.card;
+
+declare module "acme" {
+  import * as looks from "./looks.css.ts";
+  export * as named from "./looks.css.ts";
+  export { looks };
+}
+
+declare class Declared extends declared.Base {
+  [member.name]: 1;
+  [member.method](): void;
+}
+
+export type { look };
+export type Title = typeof title;
+export type Instance = Declared;
+export type Keyed = { [member.name]: 1 };
+export interface AlsoKeyed {
+  [member.name]: 1;
+  [member.name](): void;
+}
+export abstract class Abstract {
+  declare [member.name]: 1;
+  abstract [member.other]: 1;
+  abstract [member.method](): void;
+}
 export type { handedOn };
 export { type handedOn as again };
 export type * as named from "./looks.css.ts";
