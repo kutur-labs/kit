@@ -140,13 +140,12 @@ test("rejects uuids PostgreSQL would read differently from how JavaScript compar
 });
 
 test("rejects a field without a column", () => {
-  const { id }: { readonly id: Drizzle.Columns<Entry>["id"] } = unchecked;
-  const columns: object = { id };
+  // As from a condition another version of the app serialized.
+  const removed = new Condition.Eq({ field: "removed", value: "acme" });
 
-  expect(() =>
-    // SAFETY: deliberately bypasses the type check the runtime check backs up.
-    Drizzle.where(columns as Drizzle.Columns<Entry>, entry.not(entry.eq("code", "ab"))),
-  ).toThrow("No column for condition field code");
+  expect(() => Drizzle.where(rows, where.not(removed))).toThrow(
+    "No column for condition field removed",
+  );
 });
 
 const custom = <Value, Driver>(sqlType: string, toDriver: (value: Value) => Driver) =>
