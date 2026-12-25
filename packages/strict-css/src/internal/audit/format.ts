@@ -522,6 +522,29 @@ const isQuiet = (diff: PageDiff): boolean =>
 
 // Text
 
+// A page's name on the one line it is listed on, whatever the page named itself.
+const oneLine = (text: string): string => text.replaceAll(/\r\n?|\n/g, " ");
+
+// A control character as its code. A page names itself, and a terminal obeys an escape sequence
+// in a name as it does the program's own: one may clear the screen or rewrite the lines above.
+const visible = (text: string): string =>
+  text.replaceAll(
+    /\p{Cc}/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
+// A page's name as a terminal prints it, wherever the text names the page: in a heading, a
+// row of a table, a list and a refusal.
+const inert = (text: string): string => visible(oneLine(text));
+
+const inertLabel = (snapshot: Snapshot): string => inert(snapshotLabel(snapshot));
+
+const inertTitle = (diff: PageDiff): string => inert(diffTitle(diff));
+
+// A table by page, whose first cell of each row is a page's name.
+const inertGrid = (table: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<string> =>
+  grid(table.map((row) => row.map(inert)));
+
 const indent = (lines: ReadonlyArray<string>, by = "  "): ReadonlyArray<string> =>
   lines.map((line) => `${by}${line}`);
 
@@ -595,7 +618,7 @@ const snapshotRows = (snapshot: Snapshot): ReadonlyArray<readonly [string, strin
 
 const snapshotText = (snapshot: Snapshot, title = "Audit snapshot: "): string =>
   blocks([
-    [`${title}${snapshotLabel(snapshot)}`, ...rows(snapshotRows(snapshot))],
+    [`${title}${inertLabel(snapshot)}`, ...rows(snapshotRows(snapshot))],
     ...findingsText(snapshot.observations),
   ]);
 
@@ -609,7 +632,7 @@ const sharedText = (report: Report): ReadonlyArray<string> => {
         `Shared by two or more snapshots (${plural(shared.length, "group")}): fix each once, in what the pages share`,
         ...shared.flatMap((group) => [
           `  ${sharedHead(group)}: ${sharedSpread(group)}`,
-          `    ${group.snapshots.map((key) => labels.get(key) ?? key).join(", ")}`,
+          `    ${group.snapshots.map((key) => inert(labels.get(key) ?? key)).join(", ")}`,
         ]),
       ];
 };
@@ -623,7 +646,7 @@ const specificText = (report: Report): ReadonlyArray<string> => {
         "Page-specific findings",
         ...rows(
           own.map(([snapshot, observations]) => [
-            snapshotLabel(snapshot),
+            inertLabel(snapshot),
             String(observations.length),
           ]),
         ),
@@ -651,7 +674,7 @@ const reportText = (report: Report): string => {
     ],
     report.snapshots.length === 0
       ? []
-      : ["Findings by page and variation", ...grid(reportMatrix(report, "-"))],
+      : ["Findings by page and variation", ...inertGrid(reportMatrix(report, "-"))],
     sharedText(report),
     specificText(report),
     ...report.snapshots.map((snapshot) => [snapshotText(snapshot, "Snapshot: ")]),
@@ -676,8 +699,8 @@ const changesText = (diff: PageDiff): ReadonlyArray<ReadonlyArray<string>> => {
 const sidesRows = (diff: PageDiff): ReadonlyArray<readonly [string, string]> =>
   isCrossPage(diff)
     ? [
-        ["before", `${snapshotLabel(diff.before)}: ${placeOf(diff.before)}`],
-        ["after", `${snapshotLabel(diff.after)}: ${placeOf(diff.after)}`],
+        ["before", `${inertLabel(diff.before)}: ${placeOf(diff.before)}`],
+        ["after", `${inertLabel(diff.after)}: ${placeOf(diff.after)}`],
       ]
     : [["page", placeOf(diff.before)]];
 
@@ -687,7 +710,7 @@ const pageDiffText = (diff: PageDiff, title = "Audit diff: "): string => {
 
   return blocks([
     [
-      `${title}${diffTitle(diff)}`,
+      `${title}${inertTitle(diff)}`,
       ...rows([
         ...sidesRows(diff),
         ...incompatibilities(diff),
@@ -715,7 +738,7 @@ const sharedChangesText = (diff: ReportDiff): ReadonlyArray<string> => {
         `Changed alike in two or more pages (${plural(shared.length, "group")})`,
         ...shared.flatMap(({ kind, head, pages }) => [
           `  ${kind}: ${head}`,
-          `    ${pages.join(", ")}`,
+          `    ${pages.map(inert).join(", ")}`,
         ]),
       ];
 };
@@ -727,7 +750,7 @@ const listed = (title: string, snapshots: ReadonlyArray<Snapshot>): ReadonlyArra
         `${title} (${snapshots.length})`,
         ...snapshots.map(
           (snapshot) =>
-            `  ${snapshotLabel(snapshot)}: ${plural(snapshot.observations.length, "finding")}`,
+            `  ${inertLabel(snapshot)}: ${plural(snapshot.observations.length, "finding")}`,
         ),
       ];
 
@@ -745,19 +768,16 @@ const reportDiffText = (diff: ReportDiff): string => {
     ],
     pagedOf(diff).length === 0
       ? []
-      : ["Changes by page and variation", ...grid(diffMatrix(diff, "-")), `  ${legend}`],
+      : ["Changes by page and variation", ...inertGrid(diffMatrix(diff, "-")), `  ${legend}`],
     sharedChangesText(diff),
     ...diff.pages.flatMap((page) => (isQuiet(page) ? [] : [[pageDiffText(page, "Page: ")]])),
     quiet.length === 0
       ? []
-      : [`Unchanged (${quiet.length})`, ...quiet.map((page) => `  ${diffTitle(page)}`)],
+      : [`Unchanged (${quiet.length})`, ...quiet.map((page) => `  ${inertTitle(page)}`)],
     listed("Pages added", diff.added),
     listed("Pages removed", diff.removed),
   ]);
 };
-
-// A page's name on the one line it is listed on, whatever the page named itself.
-const oneLine = (text: string): string => text.replaceAll(/\r\n?|\n/g, " ");
 
 export const screenshotCounts = ({
   compared,
@@ -767,16 +787,8 @@ export const screenshotCounts = ({
 }: ScreenshotDiffSummary): string =>
   `${plural(compared, "pair")} compared, ${identical} identical, ${differing} ${differing === 1 ? "differs" : "differ"}, ${notCompared} not compared`;
 
-// A control character as its code. A page names itself, and a terminal obeys an escape sequence
-// in a name as it does the program's own: one may clear the screen or rewrite the lines above.
-const visible = (text: string): string =>
-  text.replaceAll(
-    /\p{Cc}/gu,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-
 const withStatus = ({ pages }: ScreenshotDiff, status: ScreenshotStatus): ReadonlyArray<string> =>
-  pages.flatMap((page) => (page.status === status ? [visible(oneLine(page.label))] : []));
+  pages.flatMap((page) => (page.status === status ? [inert(page.label)] : []));
 
 // The headings name the files: under a diff, `Differs (1)` is a kind of finding change.
 const screenshotsText = (diff: ScreenshotDiff): string => {
@@ -1277,7 +1289,7 @@ export const formatRefusals = (
     ...rows(
       reasons.map((reason) => [
         reason._tag,
-        `${labels.get(reason.key) ?? reason.key}: ${refusalOf(reason, pageOf(diff, reason.key))}`,
+        `${inert(labels.get(reason.key) ?? reason.key)}: ${refusalOf(reason, pageOf(diff, reason.key))}`,
       ]),
     ),
   ].join("\n");
