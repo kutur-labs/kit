@@ -5,7 +5,7 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { Logs } from "../app/logs.ts";
 import {
@@ -66,8 +66,11 @@ it.live(
         return document.elementFromPoint(x + width / 2, y + height / 2);
       };
 
+      // An earlier test file leaves the pointer where it used it last, which may be over the area.
+      yield* Effect.promise(() => userEvent.unhover(viewport("Release notes")));
+
       // Hidden, it leaves the press to the viewport under it.
-      expect(getComputedStyle(bar).opacity).toBe("0");
+      yield* eventually(() => getComputedStyle(bar).opacity, "0");
       expect(viewport("Release notes").contains(pressed())).toBe(true);
 
       yield* Effect.promise(() => page.elementLocator(viewport("Release notes")).hover());
