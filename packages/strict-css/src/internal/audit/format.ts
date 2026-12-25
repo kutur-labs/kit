@@ -831,13 +831,22 @@ export const formatText: Formatter.Formatter<Reportable | ScreenshotDiff> = (val
 const prose = (text: string): string => oneLine(text).replaceAll(/[\\*_`[\]()|<>#@~&]/g, "\\$&");
 
 // A code span that holds any text: its fence is longer than the text's longest run of backticks.
+// The runs are counted one at a time, since a call takes only so many arguments and a name may
+// hold more runs than that. A renderer takes one space off each end of a span that has one at
+// both and is not spaces alone, so a text is padded where a backtick at an end would join the
+// fence and where its own two spaces would be taken. A span of nothing cannot be written: two
+// backticks begin a span, so an empty text is a span of one space.
 const code = (value: string): string => {
   const text = oneLine(value);
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
-  const fence = "`".repeat(longest + 1);
-  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  let longest = 0;
 
-  return `${fence}${pad}${text}${pad}${fence}`;
+  for (const [run] of text.matchAll(/`+/g)) longest = Math.max(longest, run.length);
+
+  const fence = "`".repeat(longest + 1);
+  const spaced = text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "";
+  const pad = text === "" || text.startsWith("`") || text.endsWith("`") || spaced ? " " : "";
+
+  return text === "" ? `${fence} ${fence}` : `${fence}${pad}${text}${pad}${fence}`;
 };
 
 const tableCode = (text: string): string => code(text).replaceAll("|", "\\|");

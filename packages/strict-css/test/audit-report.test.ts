@@ -1392,3 +1392,32 @@ describe("a page's name in the text a terminal prints", () => {
     }).pipe(Effect.provide(node)),
   );
 });
+
+describe("a code span of the Markdown", () => {
+  const shown = (selector: string) =>
+    Audit.formatMarkdown(
+      snapshot([{ subject: Subject.cases.Selector.make({ selector }), finding: target().finding }]),
+    )
+      .split("\n")
+      .at(-1);
+
+  const rest = String.raw` **Target.Undersized** (WCAG 2.5.8): a\#nav is 20px wide. Give it 24px.`;
+
+  it("holds a text with more runs of backticks than a call takes arguments", () => {
+    const text = "x`".repeat(150_000);
+
+    expect(shown(text)).toBe(`- \`\` ${text} \`\`${rest}`);
+  });
+
+  it("holds a text that is empty, and one that begins and ends with a space", () => {
+    // Two backticks with nothing between them are no code span: they begin one that the next
+    // pair in the line ends. A span of one space is the nearest to a span of nothing.
+    expect(shown("")).toBe(`- \` \`${rest}`);
+    // A renderer takes one space off each end of a span that has one at both, so one is added.
+    expect(shown(" a ")).toBe(`- \`  a  \`${rest}`);
+    // It takes none off a span of spaces alone, or one with a space at one end.
+    expect(shown("  ")).toBe(`- \`  \`${rest}`);
+    expect(shown(" a")).toBe(`- \` a\`${rest}`);
+    expect(shown("a`")).toBe(`- \`\` a\` \`\`${rest}`);
+  });
+});
