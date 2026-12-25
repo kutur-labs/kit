@@ -1,7 +1,16 @@
-import type { DevEnvironment, HtmlTagDescriptor, Plugin, TransformResult } from "vite";
+import type {
+  DevEnvironment,
+  HtmlTagDescriptor,
+  IndexHtmlTransformContext,
+  Plugin,
+  TransformResult,
+} from "vite";
+
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import * as Schema from "effect/Schema";
-import { isCSSRequest, parseSync } from "vite";
+import { isCSSRequest, normalizePath, parseSync } from "vite";
 
 /**
  * Links the page's styles into the head of a dev document: each stylesheet that the document's
@@ -13,17 +22,33 @@ import { isCSSRequest, parseSync } from "vite";
  * another dev server passes to `server.transformIndexHtml`. The `pre`
  * hook runs before Vite adds `base` to the document's URLs, so the scripts it reads and the
  * links it writes have none. Vite's client adopts a link whose `data-vite-dev-id`
- * names the module instead of adding its rules again. The walk stops at a module that does not
- * transform, such as a script in `public/` or one with an error, which the browser then loads and
- * reports as it would without the links. Stylesheets behind a virtual module are not linked.
+ * names the module instead of adding its rules again, and a script beside this module takes the
+ * rules of each compiled style module out of the last link once the module adds them. The walk stops
+ * at a module that does not transform, such as a script in `public/` or one with an error, which the
+ * browser then loads and reports as it would without the links. Stylesheets behind a virtual module
+ * are not linked.
  */
 export const devStylesheets: Plugin = {
   name: "@kutur-kit/ui:dev-stylesheets",
   apply: "serve",
+  resolveId: (source) => (source === pageScript ? pageScriptFile : undefined),
+  // Read here, since `server.fs.allow` need not hold this package's directory.
+  load: (id) => (id === pageScriptFile ? readFile(pageScriptFile, "utf8") : undefined),
+  // With the style modules, not in the document: a page whose server writes its own document and
+  // links the stylesheet in it has the script too.
+  transform(code, id) {
+    return id === adoptingModule && this.environment.config.consumer === "client"
+      ? { code: `${code}import ${JSON.stringify(pageScript)};\n`, map: null }
+      : undefined;
+  },
   transformIndexHtml: {
     order: "pre",
-    handler: async (html, { server }) => {
+    handler: async (written, context) => {
+      const { server } = context;
+
       if (server === undefined) return [];
+
+      const html = withLooksHref(written, server.config.base, context);
 
       // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
       // requested so far have been transformed. A walk that started before then would wait for
@@ -40,17 +65,16 @@ export const devStylesheets: Plugin = {
         appScripts(tags),
       );
 
-      return tags.some(drawsLooks) ? links : [...links, looksLink];
+      return { html, tags: tags.some(drawsLooks) ? links : [...links, looksLink] };
     },
   },
 };
 
 // Where @kutur-kit/strict-css's plugin serves the rules of every style module compiled so far, from
-// the root: Vite adds `base`. By the time a browser asks for it, the
-// walk and the server's render have compiled the page's. It is linked whatever the walk finds:
-// Effect's plugin keeps a document's links until `index.html` changes, and the page may import
-// its first style module after that. A module that runs adds its rules in a `<style>` after the
-// link, so what an edit changes is drawn over it.
+// the root: Vite adds `base`. By the time a browser asks for it, the walk and the server's render
+// have compiled the page's. It is linked whatever the walk finds: Effect's plugin keeps a
+// document's links until `index.html` changes, and the page may import its first style module after
+// that.
 const looksHref = "/@strict-css/sheet.css";
 
 const looksLink = {
@@ -59,9 +83,27 @@ const looksLink = {
   injectTo: "head",
 } satisfies HtmlTagDescriptor;
 
+// The module through which every compiled style module adds its rules in a page.
+const adoptingModule = "\0virtual:strict-css/dev";
+
+const pageScript = "virtual:@kutur-kit/ui/dev-stylesheets";
+
+// TypeScript where the package is linked.
+const pageScriptFile = normalizePath(
+  fileURLToPath(
+    new URL(
+      `./dev-stylesheets-page.${import.meta.url.endsWith(".ts") ? "ts" : "js"}`,
+      import.meta.url,
+    ),
+  ),
+);
+
 interface Tag {
   readonly name: string;
   readonly attributes: ReadonlyMap<string, string>;
+  /** The tag as written, and where it starts in the document. */
+  readonly text: string;
+  readonly start: number;
 }
 
 // An attribute, its value in double quotes, in single quotes or without. A value without quotes
@@ -80,12 +122,15 @@ const MARKUP = new RegExp(
   "gi",
 );
 
+const attributeName = (attribute: string) =>
+  /^[\s/]*([^\s=]*)/.exec(attribute)?.[1]?.toLowerCase() ?? "";
+
 const attributesIn = (text: string): ReadonlyMap<string, string> => {
   const attributes = new Map<string, string>();
 
   for (const [attribute] of text.matchAll(new RegExp(ATTRIBUTE, "g"))) {
-    const [written = "", ...value] = attribute.replace(/^[\s/]+/, "").split("=");
-    const name = written.trim().toLowerCase();
+    const [, ...value] = attribute.split("=");
+    const name = attributeName(attribute);
 
     // Of an attribute written twice a browser reads the first.
     if (attributes.has(name)) continue;
@@ -108,7 +153,7 @@ const activeTags = (html: string): ReadonlyArray<Tag> => {
   const tags: Array<Tag> = [];
   let templates = 0;
 
-  for (const { groups = {} } of html.matchAll(MARKUP)) {
+  for (const { 0: text, index: start, groups = {} } of html.matchAll(MARKUP)) {
     const name = (groups["text"] ?? groups["name"])?.toLowerCase();
     const isEnd = groups["end"] === "/";
 
@@ -118,22 +163,60 @@ const activeTags = (html: string): ReadonlyArray<Tag> => {
 
     const attributes = attributesIn(groups["textAttributes"] ?? groups["attributes"] ?? "");
 
-    tags.push({ name, attributes });
+    tags.push({ name, attributes, text, start });
   }
 
   return tags;
 };
 
-// A document an app writes without an `index.html` links the stylesheet itself, by the `href` of
-// `virtual:strict-css`. Under a `base` that `href` holds it already, and Vite adds it once more, so
-// only this package's link loads there. A link that a browser does not draw the page with, such as
-// a preload, an alternate stylesheet or one for print, leaves the page unstyled.
+// Whether a URL of the document is the stylesheet's. Vite adds `base` to one from the root, and to
+// a relative one in the `index.html` it answers another path with. The `href` of
+// `virtual:strict-css` holds `base` already. Any origin serves to read a path.
+const isLooks = (
+  url: string,
+  base: string,
+  { path, originalUrl }: Pick<IndexHtmlTransformContext, "path" | "originalUrl">,
+) => {
+  const origin = "http://document.invalid";
+  const isFallback = path === "/index.html" && originalUrl !== undefined && originalUrl !== "/";
+  const from = isFallback ? base : (originalUrl ?? `${base}${path.slice(1)}`);
+  const read = URL.parse(url, URL.parse(from, origin)?.href ?? origin);
+
+  return (
+    read?.origin === origin &&
+    (read.pathname === `${base}${looksHref.slice(1)}` ||
+      (read.pathname === looksHref && url.trim().startsWith("/")))
+  );
+};
+
+// The document with every link to the stylesheet written from the root. Vite would add `base` a
+// second time to one that has it, and Effect's plugin answers every path with one document, from
+// which a relative one names another file on each.
+const withLooksHref = (
+  html: string,
+  base: string,
+  context: Pick<IndexHtmlTransformContext, "path" | "originalUrl">,
+) =>
+  activeTags(html).reduceRight((document, { name, attributes, text, start }) => {
+    const href = attributes.get("href");
+
+    if (name !== "link" || href === undefined || !isLooks(href, base, context)) return document;
+
+    const link = text.replaceAll(new RegExp(ATTRIBUTE, "g"), (attribute) =>
+      attributeName(attribute) === "href" ? ` href="${looksHref}"` : attribute,
+    );
+
+    return document.slice(0, start) + link + document.slice(start + text.length);
+  }, html);
+
+// A link that a browser does not draw the page with, such as a preload, an alternate stylesheet or
+// one for print, leaves the page unstyled.
 const drawsLooks = ({ name, attributes }: Tag) => {
   const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
 
   return (
     name === "link" &&
-    attributes.get("href")?.trim() === looksHref &&
+    attributes.get("href") === looksHref &&
     rel.includes("stylesheet") &&
     !rel.includes("alternate") &&
     !attributes.has("disabled") &&

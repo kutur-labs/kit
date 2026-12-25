@@ -504,6 +504,28 @@ describe("the packed package, installed outside the workspace", () => {
     expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
   });
 
+  // The preset serves a script of its own from the installed package, which takes the rules out of the
+  // document's link as the modules that add them run.
+  it("leaves no rule in the document's link once every style module runs in vite dev", async () => {
+    const server = await serving("dev", rendered, "--force");
+    const browser = await chromium.launch();
+
+    onTestFinished(() => browser.close());
+
+    const page = await browser.newPage();
+    const link = page.locator('link[href*="@strict-css/sheet.css"]');
+
+    await page.goto(server.url);
+    await page.locator('style[data-strict-css="page.css.ts"]').waitFor({ state: "attached" });
+
+    await expect.poll(() => link.count(), { message: server.output(), timeout: 10_000 }).toBe(0);
+    expect(
+      await page
+        .getByRole("button", { name: "Save changes" })
+        .evaluate((element) => getComputedStyle(element).display),
+    ).toBe("inline-flex");
+  });
+
   // The README's Playwright example, from the packed packages, on the built app in each
   // variation: the page with its dialog open passes with the preset, and a seeded faint edge
   // fails.

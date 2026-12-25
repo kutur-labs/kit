@@ -4,18 +4,18 @@
 // installed or linked, and one links a document's stylesheets before its scripts run.
 import type { ConfigEnv, Plugin } from "vite";
 
-import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import * as Predicate from "effect/Predicate";
-import { plugin as htmlServer } from "effect/ui/html/HtmlServerVite";
 import { request } from "playwright";
 import { createServer, resolveConfig } from "vite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { effectUi } from "../src/vite.ts";
+import { serverApp } from "./dev-server.ts";
 import { elements } from "./html.ts";
 
 const dev: ConfigEnv = { command: "serve", mode: "development" };
@@ -82,35 +82,9 @@ const devServer = async (base: string) => {
   return server;
 };
 
-// `vite dev` over the app in server-app/, copied out of this package with its dependencies linked,
-// as in a workspace: Effect's plugin renders its page and effectUi() compiles its styles.
-const serverApp = async (base: string) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "effect-ui-server-")));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-  await cp(join(import.meta.dirname, "server-app"), root, { recursive: true });
-  await mkdir(join(root, "node_modules/@kutur-kit"), { recursive: true });
-  await symlink(join(import.meta.dirname, ".."), join(root, "node_modules/@kutur-kit/ui"));
-
-  for (const name of ["@kutur-kit/strict-css", "effect"]) {
-    await symlink(
-      join(import.meta.dirname, "../node_modules", name),
-      join(root, "node_modules", name),
-    );
-  }
-
-  const server = await createServer({
-    configFile: false,
-    logLevel: "silent",
-    root,
-    base,
-    plugins: [effectUi(), htmlServer({ entry: "/entry.server.ts" })],
-    server: { host: "127.0.0.1", port: 0, ws: false },
-  });
-
-  onTestFinished(() => server.close());
-  await server.listen();
-
-  const [origin = ""] = server.resolvedUrls?.local ?? [];
+// The app in server-app/, read as a browser with no scripts does.
+const documents = async (base: string) => {
+  const { origin } = await serverApp({ base, server: { ws: false } });
   const api = await request.newContext();
 
   onTestFinished(() => api.dispose());
@@ -231,7 +205,7 @@ describe("effectUi", () => {
       `links a rule for every class Effect's server rendering draws in dev, under base ${base}`,
       { timeout: 60_000 },
       async () => {
-        const get = await serverApp(base);
+        const get = await documents(base);
         const html = await get(base);
         const drawn = elements(html);
 
@@ -262,6 +236,10 @@ describe("effectUi", () => {
     { written: "with the link type last", link: `<link href='${compiled}' rel='stylesheet'/>` },
     { written: "without quotes", link: `<LINK REL=StyleSheet HREF=${compiled}>` },
     {
+      written: "with spaces around each =",
+      link: `<LINK Rel = "stylesheet" Href\n= "${compiled}">`,
+    },
+    {
       written: "for all media, over two lines, after a value with a >",
       link: `<link title="a > b" media="all"\n  rel="preload stylesheet" href="${compiled}">`,
     },
@@ -274,6 +252,68 @@ describe("effectUi", () => {
     );
 
     expect(html.split(compiled)).toHaveLength(2);
+  });
+
+  // Vite serves a relative `base` from the root in dev, and adds any other to the document's URLs
+  // that start with `/`: a link that has it already, as the `href` of `virtual:strict-css` does,
+  // would have it twice. A relative link is of the root's document, which Effect's plugin answers
+  // every path with.
+  it.each([
+    { base: "./", href: "./@strict-css/sheet.css", linked: "/@strict-css/sheet.css" },
+    { base: "./", href: "@strict-css/sheet.css", linked: "/@strict-css/sheet.css" },
+    { base: "/app/", href: "/app/@strict-css/sheet.css", linked: "/app/@strict-css/sheet.css" },
+    { base: "/app/", href: "./@strict-css/sheet.css", linked: "/app/@strict-css/sheet.css" },
+    { base: "/app/", href: "/@strict-css/sheet.css", linked: "/app/@strict-css/sheet.css" },
+    { base: "/app/", href: "/@strict-css/sheet.css?v=1", linked: "/app/@strict-css/sheet.css" },
+  ])("links $linked once for a link to $href under base $base", async ({ base, href, linked }) => {
+    const server = await devServer(base);
+
+    const html = await server.transformIndexHtml(
+      "/",
+      `<!doctype html><html><head><link rel="stylesheet" title=' href="/other.css"' href="${href}"></head><body></body></html>`,
+    );
+
+    // The title's own text stays.
+    expect(Array.from(html.matchAll(/ href="([^"]+)"/g), ([, value]) => value)).toEqual([
+      "/other.css",
+      linked,
+    ]);
+  });
+
+  // Each names another file than the server's stylesheet, and stays as it is written.
+  it.each([
+    { url: "/about/team.html", href: "./@strict-css/sheet.css" },
+    { url: "/", href: "https://cdn.example/@strict-css/sheet.css" },
+    { url: "/", href: "/other/@strict-css/sheet.css" },
+  ])("links the compiled styles beside a link to $href of $url", async ({ url, href }) => {
+    const server = await devServer("/");
+
+    const html = await server.transformIndexHtml(
+      url,
+      `<!doctype html><html><head><link rel="stylesheet" href="${href}"></head><body></body></html>`,
+    );
+
+    expect(
+      elements(html).flatMap(({ tag, attributes }) =>
+        tag === "link" ? [attributes.get("href")] : [],
+      ),
+    ).toEqual([href, compiled]);
+  });
+
+  // Vite answers a path that has no file with `index.html`, and writes its relative URLs from the
+  // root.
+  it("leaves a relative link of the document's own in the index.html of another path", async () => {
+    const server = await devServer("/");
+
+    const html = await server.transformIndexHtml(
+      "/index.html",
+      '<!doctype html><html><head><link rel="stylesheet" href="./@strict-css/sheet.css"></head><body></body></html>',
+      "/about/team",
+    );
+
+    expect(
+      Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+    ).toEqual([compiled]);
   });
 
   // The markup names the stylesheet, and no browser draws the page with it.
