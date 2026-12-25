@@ -736,6 +736,36 @@ it.effect.each([
   }).pipe(Effect.scoped),
 );
 
+// PostgreSQL refuses the statement, so the adapter never sees what the catalog says of the view.
+it.effect("stores nothing in a view that PostgreSQL cannot insert into", () =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const first = new Audit.Entry(personal);
+    const second = new Audit.Entry({ ...personal, id: "0190a5e2-0000-7000-8000-000000000002" });
+
+    yield* prepared.log.record(first, { isolated: true });
+    yield* prepared.client.unsafe(`ALTER TABLE "${name}" RENAME TO former`);
+    yield* prepared.client.unsafe(
+      `CREATE VIEW "${name}" AS SELECT * FROM former UNION SELECT * FROM former`,
+    );
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects, text } = yield* report(write(second));
+
+      expect(defects, way).toEqual([
+        new Postgres.EntryNotStored({
+          table: name,
+          reason: "UnknownError",
+          operation: "query",
+          code: "55000",
+        }),
+      ]);
+      expect(text, way).not.toMatch(recorded);
+      expect(yield* prepared.reader.entries, way).toEqual([first]);
+    }
+  }).pipe(Effect.scoped),
+);
+
 // PostgreSQL itself refuses the insert, which has `ON CONFLICT`, for a table with either rule.
 it.effect.each(["UPDATE", "INSERT"])("stores nothing in a table with a rule on %s", (event) =>
   Effect.gen(function* () {

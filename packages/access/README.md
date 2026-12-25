@@ -246,7 +246,7 @@ Declare only columns whose `fromDriver` reads different stored values as values 
 
 - When the SQL type cannot hold the encoded value, such as text longer than a `varchar(n)` or a fraction for an `integer`. A row may still read as that value, and only your `fromDriver` knows. This differs from built-in columns.
 - When the encoded value does not read back as the value it was given.
-- When a stored value next to the encoded one reads as the same value: the next number, the other boolean, a uuid or text with another first or last character, or the text in lowercase, in uppercase, with a space before or after it or with a minus sign. A `fromDriver` that cuts off a prefix must therefore check it. `where` does not detect other losses, such as normalized accents.
+- When a stored value next to the encoded one reads as the same value: the next number, the other boolean, a uuid or text with another first or last character (a Unicode code point), or the text in lowercase, in uppercase, with a space before or after it or with a minus sign. A `fromDriver` that cuts off a prefix must therefore check it. `where` does not detect other losses, such as normalized accents.
 
 Conditions find `0` and `-0` equal. If `toDriver` writes them as different text, `where` compares with both. It throws for `0` in a `double precision` column whose `fromDriver` tells them apart, which PostgreSQL does not.
 

@@ -76,13 +76,27 @@ const stored = <A extends Scalar>(
   };
 };
 
-/** A text with another first and with another last character, which a uuid can have too. */
+/**
+ * Other characters than one, by code point as PostgreSQL counts them: one that a
+ * uuid can have too, and one as long in UTF-16 and UTF-8, for a `fromDriver` that
+ * cuts text by its units or bytes.
+ */
+const otherCharacters = (character: string): ReadonlyArray<string> => [
+  character === "0" ? "1" : "0",
+  // The last bit never makes a surrogate or changes how many units or bytes a code point takes.
+  character.replace(/./su, (one) => String.fromCodePoint((one.codePointAt(0) ?? 0) ^ 1)),
+];
+
+/** A text with other first and with other last characters. */
 const altered = (value: string): ReadonlyArray<string> => {
-  const other = (character: string) => (character === "0" ? "1" : "0");
+  const characters = Array.from(value);
+  const [first = "", ...afterFirst] = characters;
+  const last = characters.at(-1) ?? "";
+  const beforeLast = characters.slice(0, -1).join("");
 
   return [
-    `${other(value.slice(0, 1))}${value.slice(1)}`,
-    `${value.slice(0, -1)}${other(value.slice(-1))}`,
+    ...otherCharacters(first).map((other) => other + afterFirst.join("")),
+    ...otherCharacters(last).map((other) => beforeLast + other),
   ];
 };
 

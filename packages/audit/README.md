@@ -148,7 +148,7 @@ Rows that your triggers add to the table under other ids are not entries of the 
 
 #### Failures
 
-Each write inserts the entry, reads the row back and compares every column with the entry. If they differ, the write is rolled back and `log` dies with `EntryNotStored`. This covers a trigger that dropped or changed the entry, a different entry under the same `id` and a value that PostgreSQL cannot keep. An entry that an earlier try stored passes.
+Each write inserts the entry, reads the row back and compares every column with the entry. If they differ, the write is rolled back and `log` dies with `EntryNotStored`. This covers a trigger that dropped or changed the entry, a different entry under the same `id` and a value that PostgreSQL stores as another. It dies with `EntryNotStored` too when PostgreSQL refuses a statement. An entry that an earlier try stored passes.
 
 The write is a transaction of its own, or a savepoint of the caller's transaction, so a caller that goes on after the defect does not commit what a trigger made of the entry.
 
@@ -180,6 +180,8 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | `DifferentRow`          | The table has something else under the entry's `id`, or the entry under another `id`.            |
 | `UnsupportedTable`      | The entries table is of a kind the adapter refuses. See [The entries table](#the-entries-table). |
 | `SharedConstraint`      | A deferrable constraint of the entries table shares its name. See the same section.              |
+
+PostgreSQL can refuse a statement before the adapter reads the catalog's answer or compares the row. `EntryNotStored` then has the reason and the SQLSTATE of that error in place of a reason from the second table. An entries table that is a simple view, which PostgreSQL can insert into, gives `UnsupportedTable`. A view with `UNION` gives `UnknownError` with code `55000`, and a foreign table also gives an error of PostgreSQL.
 
 PostgreSQL's messages, details and names of columns and constraints are left out, since a constraint or a trigger can quote the entry in each. Look for them in the server's log. The SQL statement is not traced for the same reason. Each write has one span, `AuditLog.record`, with the table and whether the entry is isolated.
 

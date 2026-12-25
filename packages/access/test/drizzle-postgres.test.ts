@@ -508,6 +508,27 @@ const stockColumns = {
     (value: string) => value,
     (stored) => (stored === "a" ? "long" : stored),
   ),
+  // Each cuts off one character of two UTF-16 units, by characters or by units.
+  badge: read(
+    "text",
+    (value: string) => `😀${value}`,
+    (stored) => Array.from(stored).slice(1).join(""),
+  ),
+  seal: read(
+    "text",
+    (value: string) => `${value}😀`,
+    (stored) => Array.from(stored).slice(0, -1).join(""),
+  ),
+  badgeUnits: read(
+    "text",
+    (value: string) => `😀${value}`,
+    (stored) => stored.slice(2),
+  ),
+  sealUnits: read(
+    "text",
+    (value: string) => `${value}😀`,
+    (stored) => stored.slice(0, -2),
+  ),
 };
 
 it.effect("selects what declared columns read as a value, or refuses the value", () =>
@@ -522,13 +543,14 @@ it.effect("selects what declared columns read as a value, or refuses the value",
 
     yield* client.unsafe(`create table stock (
       id integer primary key, signed text, short varchar(1), unsigned text, capped smallint,
-      fraction integer, wide bigint, code varchar(3)
+      fraction integer, wide bigint, code varchar(3),
+      badge text, seal text, "badgeUnits" text, "sealUnits" text
     )`);
 
     yield* client.unsafe(`insert into stock values
-      (1, '0', '0', '0', 0, 0, 0, 'a'),
-      (2, '-0', null, '-0', 1, 1, 1, 'b'),
-      (3, '1', '1', '1', 2, 2, 2, null)`);
+      (1, '0', '0', '0', 0, 0, 0, 'a', '😀ada', 'ada😀', '😀ada', 'ada😀'),
+      (2, '-0', null, '-0', 1, 1, 1, 'b', '0ada', 'ada0', '😎ada', 'ada😎'),
+      (3, '1', '1', '1', 2, 2, 2, null, '😀bob', 'bob😀', '😀bob', 'bob😀')`);
 
     const rows = yield* database.select().from(stock).orderBy(stock.id);
 
@@ -541,6 +563,10 @@ it.effect("selects what declared columns read as a value, or refuses the value",
       fraction: Drizzle.comparable(stock.fraction, "integer"),
       wide: Drizzle.comparable(stock.wide, "bigint"),
       code: Drizzle.comparable(stock.code, "varchar"),
+      badge: Drizzle.comparable(stock.badge, "text"),
+      seal: Drizzle.comparable(stock.seal, "text"),
+      badgeUnits: Drizzle.comparable(stock.badgeUnits, "text"),
+      sealUnits: Drizzle.comparable(stock.sealUnits, "text"),
     };
 
     const item = Condition.make<typeof stock.$inferSelect>();
@@ -611,6 +637,26 @@ it.effect("selects what declared columns read as a value, or refuses the value",
         condition: item.eq("code", "long"),
         matching: [1],
         message: "Column code cannot hold long, as which it stores long",
+      },
+      {
+        condition: item.eq("badge", "ada"),
+        matching: [1, 2],
+        message: "Column badge reads both 😀ada and",
+      },
+      {
+        condition: item.eq("seal", "ada"),
+        matching: [1, 2],
+        message: "Column seal reads both ada😀 and",
+      },
+      {
+        condition: item.eq("badgeUnits", "ada"),
+        matching: [1, 2],
+        message: "Column badgeUnits reads both 😀ada and",
+      },
+      {
+        condition: item.eq("sealUnits", "ada"),
+        matching: [1, 2],
+        message: "Column sealUnits reads both ada😀 and",
       },
     ]) {
       expect(
