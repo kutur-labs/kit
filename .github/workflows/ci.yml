@@ -81,9 +81,9 @@ jobs:
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
     # WebKit, and installs its tarball with strict-css's the same way. The docs and gallery tests
     # drive their production builds in Chromium, and the gallery's keep what the audit measured
-    # of each page as a report: the job prints it in its summary, compares a pull request's
-    # with main's and uploads it with its screenshots. Each suite runs on a runner of its own,
-    # so none waits for another.
+    # of each page as a report: the job prints it in its summary and uploads it with its
+    # screenshots, and compares a pull request's with main's in a diff it uploads beside it.
+    # Each suite runs on a runner of its own, so none waits for another.
     strategy:
       fail-fast: false
       matrix:
@@ -105,28 +105,73 @@ jobs:
     timeout-minutes: ${{ matrix.minutes }}
     permissions:
       contents: read
-      # A pull request downloads the audit report main's last run uploaded.
+      # A pull request downloads an audit report a run on main uploaded.
       actions: read
     steps:
-      # The report of the latest run on main that uploaded one: a run that failed before its
-      # tests has none, and an artifact expires. First, so the token is gone from the job's
-      # steps before anything of the repository runs.
+      # The report a pull request's is compared with: the one the run of its base commit uploaded,
+      # or else the one of the latest of main's ten last completed runs that has one. A completed
+      # run counts whatever its conclusion, since one whose `check` failed has uploaded its report
+      # all the same; a run that failed before its tests has none, and an artifact expires. A
+      # pull request that starts before its base's run has uploaded takes an older report, and
+      # the summary says so: waiting for that run would put a step with the token after the
+      # repository's code. First, so the token is gone from the job's steps before anything of
+      # the repository runs.
       - name: Download main's audit report
         id: baseline
         if: github.event_name == 'pull_request' && matrix.suite == 'gallery'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          runs=$(gh run list --workflow ci.yml --branch main --event push --status completed --limit 10 --json databaseId --jq '.[].databaseId') || true
-          for run in $runs; do
-            rm -rf "$RUNNER_TEMP/main-audit"
-            if gh run download "$run" --name gallery-audit-report --dir "$RUNNER_TEMP/main-audit"; then
-              echo "directory=$RUNNER_TEMP/main-audit" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "::notice::No audit report of main to compare this one with."
+          completed() {
+            gh run list --workflow ci.yml --branch main --event push --status completed --limit 10 \
+              --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' "$@"
+          }
+          directory="$RUNNER_TEMP/main-audit"
+          tried=" "
+          # Downloads the report of the first of the runs listed on its input that has one, and
+          # sets the outputs. A run already tried is passed over: the base's is in both lists.
+          download() {
+            local run sha
+            while read -r run sha; do
+              if [ -z "$run" ]; then continue; fi
+              case "$tried" in *" $run "*) continue ;; esac
+              tried="$tried$run "
+              rm -rf "$directory"
+              if gh run download "$run" --name gallery-audit-report --dir "$directory" < /dev/null && [ -f "$directory/report.json" ]; then
+                {
+                  echo "directory=$directory"
+                  echo "run=$run"
+                  echo "sha=$sha"
+                  echo "exact=$([ "$sha" = "$BASE_SHA" ] && echo true || echo false)"
+                } >> "$GITHUB_OUTPUT"
+                return 0
+              fi
+            done
+            return 1
+          }
+          # Each listing is asked for and used by itself, so one that fails does not cost the
+          # report the other leads to.
+          unlisted=()
+          if base=$(completed --commit "$BASE_SHA"); then
+            if download <<< "$base"; then exit 0; fi
+          else
+            unlisted+=(base)
+          fi
+          if latest=$(completed); then
+            if download <<< "$latest"; then exit 0; fi
+          else
+            unlisted+=(latest)
+          fi
+          rm -rf "$directory"
+          case "${unlisted[*]}" in
+            "base latest") reason="main's runs could not be listed" ;;
+            base) reason="the runs of the pull request's base commit could not be listed, and none of main's ten latest completed runs has a report to download" ;;
+            latest) reason="main's ten latest completed runs could not be listed, and the run of the pull request's base commit has no report to download" ;;
+            *) reason="none of main's ten latest completed runs has a report to download" ;;
+          esac
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -145,16 +190,20 @@ jobs:
         run: pnpm --filter @kutur-kit/strict-css test:mutation
 
       # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
-      # is in the report, with each finding boxed on its screenshot. They are skipped where the
-      # suite stopped before it wrote the report.
-      - name: Summarize the gallery's audit
-        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
-        working-directory: apps/effect-ui-gallery
-        run: pnpm exec strict-css audit report audit-out/report.json --format markdown >> "$GITHUB_STEP_SUMMARY"
+      # is in the report, with each finding boxed on its screenshot. Those that read the report
+      # are skipped where the suite stopped before it wrote it.
+      #
       # `audit diff` prints the diff and then exits 1 where it refuses a change, such as a
       # finding added: the tests decide the job, so its status is not the step's. Where it
-      # prints nothing, as of a report main kept in an older format, no diff.html is left.
+      # prints nothing, as of a report main kept in an older format, it leaves no output set.
+      # The Markdown says which screenshot files differ, and is printed without them where that
+      # prints nothing: a directory of screenshots that cannot be read then costs that section
+      # and not the findings' diff. The HTML is written without them in the same case, and
+      # `without_screenshots` says so to the summary, which would otherwise link a diff with no
+      # image in it and no word of why. Both files are written outside the workspace, where
+      # `hashFiles` does not look, so the outputs say which of them hold a diff.
       - name: Compare the gallery's audit with main's
+        id: compare
         if: ${{ !cancelled() && steps.baseline.outputs.directory != '' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
         working-directory: apps/effect-ui-gallery
         env:
@@ -163,18 +212,106 @@ jobs:
           compare() {
             pnpm exec strict-css audit diff "$MAIN/report.json" audit-out/report.json "$@" || true
           }
-          compare --format markdown >> "$GITHUB_STEP_SUMMARY"
-          compare --format html --before-artifacts "$MAIN/artifacts" --after-artifacts audit-out/artifacts > "$RUNNER_TEMP/diff.html"
-          if [ -s "$RUNNER_TEMP/diff.html" ]; then
-            mv "$RUNNER_TEMP/diff.html" audit-out/diff.html
+          screenshots=(--before-artifacts "$MAIN/artifacts" --after-artifacts audit-out/artifacts)
+          markdown="$RUNNER_TEMP/gallery-audit-diff.md"
+          html="$RUNNER_TEMP/gallery-audit-diff.html"
+
+          compare --format markdown "${screenshots[@]}" > "$markdown"
+          if [ ! -s "$markdown" ]; then
+            compare --format markdown > "$markdown"
+            if [ -s "$markdown" ]; then
+              printf '\n%s\n' 'The screenshot files were not compared: `strict-css audit diff` printed nothing when given the screenshots of both sides. The log of the step that compares the two has its error.' >> "$markdown"
+            fi
           fi
+          if [ -s "$markdown" ]; then
+            echo "has_markdown=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          compare --format html "${screenshots[@]}" > "$html"
+          if [ ! -s "$html" ]; then
+            compare --format html > "$html"
+            if [ -s "$html" ]; then
+              echo "without_screenshots=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          if [ -s "$html" ]; then
+            echo "has_diff=true" >> "$GITHUB_OUTPUT"
+          fi
+      # An artifact of its own, which the summary links: its reader does not download the
+      # report's screenshots with it. Left zipped: a diff that shows no screenshot is markup,
+      # which deflates well, and GitHub serves an unarchived file as a download too.
+      - name: Upload the gallery's audit diff
+        id: diff
+        if: ${{ !cancelled() && steps.compare.outputs.has_diff == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-audit-diff
+          path: ${{ runner.temp }}/gallery-audit-diff.html
+          if-no-files-found: error
+          retention-days: 7
+      # The summary is written by three steps, since one whose summary passes 1 MiB loses all of
+      # it: a long diff or report then leaves this header standing. It says what the pull
+      # request was compared with, or why no comparison was made.
+      - name: Summarize the comparison with main
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.suite == 'gallery' }}
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASELINE_RUN: ${{ steps.baseline.outputs.run }}
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+          BASELINE_EXACT: ${{ steps.baseline.outputs.exact }}
+          BASELINE_REASON: ${{ steps.baseline.outputs.reason }}
+          REPORT: ${{ hashFiles('apps/effect-ui-gallery/audit-out/report.json') }}
+          HAS_DIFF: ${{ steps.compare.outputs.has_diff }}
+          WITHOUT_SCREENSHOTS: ${{ steps.compare.outputs.without_screenshots }}
+          DIFF_URL: ${{ steps.diff.outputs.artifact-url }}
+        run: |
+          header() {
+            echo "# Audit comparison with main"
+            echo
+            if [ -z "$BASELINE_RUN" ]; then
+              echo "No comparison was made: ${BASELINE_REASON:-the step that downloads the report of main did not finish}."
+              return
+            fi
+
+            baseline="[\`${BASELINE_SHA:0:7}\`]($REPOSITORY_URL/commit/$BASELINE_SHA), [run $BASELINE_RUN]($REPOSITORY_URL/actions/runs/$BASELINE_RUN)"
+            if [ "$BASELINE_EXACT" = true ]; then
+              echo "Baseline: main at $baseline. It is the pull request's base."
+            else
+              echo "Baseline: main at $baseline. It is not the pull request's base, \`${BASE_SHA:0:7}\`: no report of that commit could be downloaded when this job started."
+            fi
+            echo
+
+            if [ -z "$REPORT" ]; then
+              echo "No comparison was made: the suite stopped before it wrote its report."
+            elif [ "$HAS_DIFF" != true ]; then
+              echo "No HTML diff was written: \`strict-css audit diff\` printed none, and the log of the step that compares the two has its error."
+            elif [ -z "$DIFF_URL" ]; then
+              echo "The HTML diff was written and its upload failed."
+            elif [ "$WITHOUT_SCREENSHOTS" = true ]; then
+              echo "[Download the HTML diff]($DIFF_URL), the artifact \`gallery-audit-diff\`. It shows no screenshot: \`strict-css audit diff\` printed nothing when given the screenshots of both sides, and the log of the step that compares the two has its error."
+            else
+              echo "[Download the HTML diff]($DIFF_URL), the artifact \`gallery-audit-diff\`."
+            fi
+          }
+          header >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize the gallery's audit diff
+        if: ${{ !cancelled() && steps.compare.outputs.has_markdown == 'true' }}
+        run: cat "$RUNNER_TEMP/gallery-audit-diff.md" >> "$GITHUB_STEP_SUMMARY"
+      # The report's summary and upload need no baseline: a push to main has them too.
+      - name: Summarize the gallery's audit
+        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        working-directory: apps/effect-ui-gallery
+        run: pnpm exec strict-css audit report audit-out/report.json --format markdown >> "$GITHUB_STEP_SUMMARY"
+      # Main's reports are what pull requests are compared with, so they are kept through a
+      # month without a push; any other is read from its own run.
       - name: Upload the gallery's audit report
         if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-audit-report
           path: apps/effect-ui-gallery/audit-out
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on

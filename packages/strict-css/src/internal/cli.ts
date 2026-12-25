@@ -8,7 +8,8 @@
 //   strict-css audit report f        print a snapshot or a report the audit kept as a file, as
 //                                    text, Markdown, JSON or an HTML document
 //   strict-css audit diff a b        print what changed between two, and fail where a policy
-//                                    refuses the change
+//                                    refuses the change; with both sides' screenshots, also
+//                                    which screenshot files differ
 
 import type { Store } from "./store.ts";
 
@@ -24,7 +25,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { readArtifacts } from "./audit/artifacts.ts";
+import { type ArtifactBundle, readArtifacts } from "./audit/artifacts.ts";
 import {
   ContextAxis,
   type DiffFailureReason,
@@ -43,7 +44,8 @@ import {
   type Reportable,
   ReportableJson,
 } from "./audit/format.ts";
-import { formatHtml, type HtmlOptions } from "./audit/html.ts";
+import { formatHtml } from "./audit/html.ts";
+import { diffScreenshots, type ScreenshotDiff } from "./audit/screenshots.ts";
 import { AuditReportError, AuditReportErrorReason, Report, Snapshot } from "./audit/snapshot.ts";
 import { readReportable } from "./audit/snapshots.ts";
 import { holdTo } from "./baseline.ts";
@@ -417,50 +419,91 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
   }),
 ).pipe(Command.withDescription("Run style modules and report what a build would refuse"));
 
-type Captured = Pick<HtmlOptions, "artifacts">;
-
 const encodeJson = Schema.encodeSync(ReportableJson);
 
-// Each takes the screenshots, and the HTML alone shows them: the others are given the artifact
-// and nothing more, so what `encodeSync` takes second is never a set of screenshots.
-const printers: Readonly<
-  Record<"text" | "markdown" | "json" | "html", (value: Reportable, captured: Captured) => string>
-> = {
-  text: (value) => formatText(value),
-  markdown: (value) => formatMarkdown(value),
-  json: (value) => encodeJson(value),
-  html: formatHtml,
+// The formats that print an artifact and nothing more. The HTML is not among them: it also takes
+// screenshots, as one bundle for a report and as two sides for a diff, so each command calls
+// `formatHtml` where it knows which of the two it holds.
+const printers: Readonly<Record<"text" | "markdown" | "json", (value: Reportable) => string>> = {
+  text: formatText,
+  markdown: formatMarkdown,
+  json: encodeJson,
 };
 
-const format = Flag.Literals("format", Struct.keys(printers)).pipe(
+type Format = keyof typeof printers | "html";
+
+const format = Flag.Literals("format", [...Struct.keys(printers), "html"]).pipe(
   Flag.withDescription("How to print it: text (the default), markdown, json or html"),
-  Flag.withDefault<keyof typeof printers>("text"),
+  Flag.withDefault<Format>("text"),
 );
 
-const screenshots = (name: string, of: string) =>
+const screenshots = (name: string, of: string, readBy = "which --format html shows") =>
   Flag.String(name).pipe(
-    Flag.withDescription(
-      `The directory of the screenshots a run kept of ${of}, which --format html shows`,
-    ),
+    Flag.withDescription(`The directory of the screenshots a run kept of ${of}, ${readBy}`),
     Flag.optional,
   );
 
-// The screenshots of the directory a flag names. Only the HTML shows them, so another format
-// given one is refused: printed without them, it would look as if the run kept none.
-const capturedFrom = (as: keyof typeof printers, flag: string, directory: Option.Option<string>) =>
+// A side of a diff's screenshots, which text and Markdown read with the other side's.
+const sideScreenshots = (name: string, of: string, other: string) =>
+  screenshots(
+    name,
+    of,
+    `which --format html shows. Given with --${other}, --format text and markdown say which screenshot files differ`,
+  );
+
+const flagRefused = (issue: string) =>
+  new AuditReportError({ reason: AuditReportErrorReason.cases.InvalidInvariant.make({ issue }) });
+
+// The screenshots of the directory a flag names. Only the HTML shows a report's, so another
+// format given one is refused: printed without them, it would look as if the run kept none.
+const capturedFrom = (as: Format, flag: string, directory: Option.Option<string>) =>
   Option.match(directory, {
     onNone: () => Effect.undefined,
     onSome: (named) =>
       as === "html"
         ? readArtifacts(named)
         : Effect.fail(
-            new AuditReportError({
-              reason: AuditReportErrorReason.cases.InvalidInvariant.make({
-                issue: `--${flag} is read by --format html alone, and --format is ${as}.`,
-              }),
-            }),
+            flagRefused(`--${flag} is read by --format html alone, and --format is ${as}.`),
           ),
   });
+
+interface Sides {
+  readonly before: ArtifactBundle | undefined;
+  readonly after: ArtifactBundle | undefined;
+}
+
+// The screenshots of a diff's two sides. The HTML shows either side's. Text and Markdown say
+// which files differ between the two, so they take both directories or neither: one alone would
+// print as if nothing had been compared. JSON is the diff alone.
+const sidesFrom = (
+  as: Format,
+  before: Option.Option<string>,
+  after: Option.Option<string>,
+): Effect.Effect<Sides, AuditReportError, FileSystem.FileSystem | Path.Path> => {
+  const flags = [
+    ["before-artifacts", before],
+    ["after-artifacts", after],
+  ] as const;
+
+  const [given] = flags.flatMap(([flag, named]) => (Option.isSome(named) ? [flag] : []));
+  const [absent] = flags.flatMap(([flag, named]) => (Option.isNone(named) ? [flag] : []));
+
+  if (given !== undefined && as === "json")
+    return Effect.fail(
+      flagRefused(`--${given} is read by --format html, text and markdown, and --format is json.`),
+    );
+
+  if (given !== undefined && absent !== undefined && as !== "html")
+    return Effect.fail(
+      flagRefused(
+        `--${given} is given without --${absent}, and --format ${as} compares the screenshots of both sides.`,
+      ),
+    );
+
+  const read = Option.match({ onNone: () => Effect.undefined, onSome: readArtifacts });
+
+  return Effect.all({ before: read(before), after: read(after) });
+};
 
 // An artifact that is not there or is no artifact is said in a sentence, as a path is.
 const artifactReported = <A, R>(
@@ -485,7 +528,9 @@ const auditReport = Command.make(
 
         const artifacts = yield* capturedFrom(given.format, "artifacts", given.artifacts);
 
-        yield* Console.log(printers[given.format](read, { artifacts }));
+        yield* Console.log(
+          given.format === "html" ? formatHtml(read, { artifacts }) : printers[given.format](read),
+        );
       }),
     ),
 ).pipe(Command.withDescription("Print a snapshot or a report of the audit"));
@@ -531,14 +576,39 @@ const compared = (
 const kindOf = (read: Snapshot | Report): string =>
   read instanceof Snapshot ? "a snapshot" : "a report";
 
-// The diff on the output, as asked, and what refuses it on the error output.
+// A diff's HTML takes the sides that were given, and one of them at least.
+const sidesGiven = ({ before, after }: Sides) => {
+  if (after !== undefined) return { before, after };
+
+  return before === undefined ? undefined : { before };
+};
+
+// The diff as asked. Text and Markdown given both sides' screenshots print the comparison of
+// their files after the diff, which a caller of the library prints with the same expression.
+const diffPrinted = (diff: PageDiff | ReportDiff, as: Format, sides: Sides): string => {
+  if (as === "html") return formatHtml(diff, { artifacts: sidesGiven(sides) });
+
+  if (as === "json") return printers.json(diff);
+
+  const { before, after } = sides;
+
+  const printed: ReadonlyArray<PageDiff | ReportDiff | ScreenshotDiff> =
+    before === undefined || after === undefined
+      ? [diff]
+      : [diff, diffScreenshots(diff, { before, after })];
+
+  return printed.map(as === "text" ? formatText : formatMarkdown).join("\n\n");
+};
+
+// The diff on the output, and what refuses it on the error output. A screenshot file that
+// differs refuses nothing.
 const shown = (
   [diff, reasons]: NonNullable<ReturnType<typeof compared>>,
-  as: keyof typeof printers,
-  captured: Captured,
+  as: Format,
+  sides: Sides,
 ): Effect.Effect<void> =>
   Effect.andThen(
-    Console.log(printers[as](diff, captured)),
+    Console.log(diffPrinted(diff, as, sides)),
     reasons.length === 0
       ? Effect.void
       : Effect.andThen(Console.error(formatRefusals(diff, reasons)), failed),
@@ -550,8 +620,16 @@ const auditDiff = Command.make(
     before: artifact("before"),
     after: artifact("after"),
     format,
-    beforeArtifacts: screenshots("before-artifacts", "the first file's snapshots"),
-    afterArtifacts: screenshots("after-artifacts", "the second file's snapshots"),
+    beforeArtifacts: sideScreenshots(
+      "before-artifacts",
+      "the first file's snapshots",
+      "after-artifacts",
+    ),
+    afterArtifacts: sideScreenshots(
+      "after-artifacts",
+      "the second file's snapshots",
+      "before-artifacts",
+    ),
     allow: Flag.Literals("allow", Struct.keys(allowable)).pipe(
       Flag.withDescription("A reason to let through, by its tag, such as Added; may repeat"),
       Flag.atLeast(0),
@@ -575,12 +653,7 @@ const auditDiff = Command.make(
         const before = yield* readReportable(given.before);
         const after = yield* readReportable(given.after);
 
-        const captured = {
-          artifacts: {
-            before: yield* capturedFrom(given.format, "before-artifacts", given.beforeArtifacts),
-            after: yield* capturedFrom(given.format, "after-artifacts", given.afterArtifacts),
-          },
-        };
+        const sides = yield* sidesFrom(given.format, given.beforeArtifacts, given.afterArtifacts);
 
         const found = compared(before, after, {
           allow: given.allow,
@@ -595,7 +668,7 @@ const auditDiff = Command.make(
               ),
               failed,
             )
-          : shown(found, given.format, captured);
+          : shown(found, given.format, sides);
       }),
     ),
 ).pipe(

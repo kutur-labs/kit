@@ -9,17 +9,18 @@
 import type { ArtifactBundle, LoadedSnapshotArtifacts } from "./artifacts.ts";
 import type { Finding } from "./finding.ts";
 import type { Box } from "./protocol.ts";
-import type * as FileSystem from "effect/FileSystem";
+import type { ScreenshotDiff } from "./screenshots.ts";
 
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Equal from "effect/Equal";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { readArtifacts } from "./artifacts.ts";
-import { type DiffSummary, FindingDiff, type PageDiff, type ReportDiff } from "./diff.ts";
+import { readArtifacts, unreadable } from "./artifacts.ts";
+import { type DiffSummary, FindingDiff, type PageDiff, repaired, type ReportDiff } from "./diff.ts";
 import { RuleName } from "./finding.ts";
 import {
   cellOf,
@@ -38,6 +39,7 @@ import {
   reasonOf,
   Reportable,
   reportDiffHead,
+  screenshotCounts,
   sharedChangeKey,
   sharedChanges,
   snapshotLabel,
@@ -47,6 +49,7 @@ import {
   unalike,
 } from "./format.ts";
 import { Observation, RuleCoverage, Subject } from "./protocol.ts";
+import { diffScreenshots } from "./screenshots.ts";
 import {
   type AuditReportError,
   recurrenceKey,
@@ -58,49 +61,118 @@ import {
   subjectLabel,
   variationKey,
 } from "./snapshot.ts";
-import { writeArtifact } from "./snapshots.ts";
+import { physical, unwritable, writeArtifact } from "./snapshots.ts";
+
+interface Titled {
+  readonly title?: string | undefined;
+}
+
+// What each side of a diff is given. One side may be absent, and never both: `artifacts` that
+// held no side would read as screenshots given and show none.
+type Sides<Held> =
+  | { readonly before: Held; readonly after?: Held | undefined }
+  | { readonly before?: Held | undefined; readonly after: Held };
+
+// An artifact of unknown kind takes nothing of a run's screenshots: its `artifacts` would be one
+// bundle or two sides, and its type does not say which. `any` is of unknown kind and is turned
+// away first: it passes for a snapshot, and one bundle given for what is a diff shows no
+// screenshot.
+interface Unshown {
+  readonly artifacts?: never;
+  readonly links?: never;
+  readonly embed?: never;
+}
+
+// A link names a file of a bundle, so `links` is taken where the bundle is: for a snapshot or a
+// report beside `artifacts`, for a diff by the side. The other side may still be absent or
+// `undefined`, and a caller that holds `ArtifactBundle | undefined` gives it as it is. A diff's
+// `links` that names no directory links nothing, so it is taken whichever side has the bundle:
+// a caller whose sides are decided at run time matches no one shape below it.
+type HtmlShots<T> = 0 extends 1 & T
+  ? Unshown
+  : [T] extends [Snapshot | Report]
+    ? | { readonly artifacts?: ArtifactBundle | undefined; readonly links?: undefined }
+      | { readonly artifacts: ArtifactBundle; readonly links?: string | undefined }
+    : [T] extends [PageDiff | ReportDiff]
+      ? | {
+            readonly artifacts?: Sides<ArtifactBundle> | undefined;
+            readonly links?:
+              | { readonly before?: undefined; readonly after?: undefined }
+              | undefined;
+          }
+        | {
+            readonly artifacts: {
+              readonly before: ArtifactBundle;
+              readonly after?: ArtifactBundle | undefined;
+            };
+            readonly links?:
+              | { readonly before?: string | undefined; readonly after?: undefined }
+              | undefined;
+          }
+        | {
+            readonly artifacts: {
+              readonly before?: ArtifactBundle | undefined;
+              readonly after: ArtifactBundle;
+            };
+            readonly links?:
+              | { readonly before?: undefined; readonly after?: string | undefined }
+              | undefined;
+          }
+        | {
+            readonly artifacts: {
+              readonly before: ArtifactBundle;
+              readonly after: ArtifactBundle;
+            };
+            readonly links?:
+              | { readonly before?: string | undefined; readonly after?: string | undefined }
+              | undefined;
+          }
+      : Unshown;
 
 /**
- * What `formatHtml` takes beside the artifact. `artifacts` are the screenshots: one bundle for a
- * snapshot, a report or both sides of a diff, or a bundle for each side of a diff. Without
- * `links` each image is held in the document. With `links`, a directory as the page will reach
- * it, each image is linked by its file's name under that directory; a side with no directory
- * holds its images.
+ * What `formatHtml` takes beside the artifact `T`. `artifacts` are the screenshots: one bundle
+ * for a snapshot or a report, and for a diff a bundle for each side as `{ before, after }`, one
+ * of them at least. Without `links` each image is held in the document. `links` is a directory
+ * as the page will reach it, under which each image is linked by its file's name: one for a
+ * snapshot or a report, and one for each side of a diff that has a bundle; a side given none
+ * holds its images. An artifact whose type does not say its kind takes a `title` alone: one
+ * typed `Reportable` or `any`, or by a type parameter. A function that gives screenshots takes
+ * the artifact as `Snapshot | Report` or as `PageDiff | ReportDiff`.
  *
  * @since 0.3.0
  * @category formatting
  */
-export interface HtmlOptions {
-  readonly title?: string | undefined;
-  readonly artifacts?:
-    | ArtifactBundle
-    | {
-        readonly before?: ArtifactBundle | undefined;
-        readonly after?: ArtifactBundle | undefined;
-      }
-    | undefined;
-  readonly links?:
-    | string
-    | { readonly before?: string | undefined; readonly after?: string | undefined }
-    | undefined;
-}
+export type HtmlOptions<T extends Reportable = Reportable> = Titled & {
+  readonly embed?: never;
+} & HtmlShots<T>;
+
+// `embed: false` links the images of a directory, so it is taken where one is given.
+type Embedding<Directories> =
+  | { readonly artifacts?: Directories | undefined; readonly embed?: true | undefined }
+  | { readonly artifacts: Directories; readonly embed?: boolean | undefined };
+
+type WriteShots<T> = 0 extends 1 & T
+  ? Unshown
+  : [T] extends [Snapshot | Report]
+    ? Embedding<string>
+    : [T] extends [PageDiff | ReportDiff]
+      ? Embedding<Sides<string>>
+      : Unshown;
 
 /**
- * What `writeHtml` takes. `artifacts` are directories `layerArtifactsFile` wrote, read with
- * `readArtifacts`: one for the whole artifact, or one for each side of a diff. With
- * `embed: false` the file links each image where it is, by its path from the file's directory.
+ * What `writeHtml` takes beside the artifact `T`. `artifacts` are directories
+ * `layerArtifactsFile` wrote, read with `readArtifacts`: one for a snapshot or a report, and for
+ * a diff one for each side as `{ before, after }`, one of them at least. With `embed: false`,
+ * which needs `artifacts`, the file links each image where it is, by its path from the file's
+ * directory. An artifact whose type does not say its kind takes a `title` alone, as it does for
+ * `formatHtml`.
  *
  * @since 0.3.0
  * @category formatting
  */
-export interface WriteHtmlOptions {
-  readonly title?: string | undefined;
-  readonly artifacts?:
-    | string
-    | { readonly before?: string | undefined; readonly after?: string | undefined }
-    | undefined;
-  readonly embed?: boolean | undefined;
-}
+export type WriteHtmlOptions<T extends Reportable = Reportable> = Titled & {
+  readonly links?: never;
+} & WriteShots<T>;
 
 // Markup
 
@@ -281,10 +353,12 @@ interface View {
   readonly shot: Shot | undefined;
 }
 
+// `paged` is false for a page image the document leaves out: it is then not encoded either.
 const shotOf = (
   held: LoadedSnapshotArtifacts,
   snapshot: Snapshot,
   base: string | undefined,
+  paged: boolean,
 ): Shot => {
   const { meta } = held;
 
@@ -317,7 +391,7 @@ const shotOf = (
 
   return {
     viewport: meta.viewport,
-    page: source(meta.pageImage, held.pagePng),
+    page: paged ? source(meta.pageImage, held.pagePng) : undefined,
     video: meta.video,
     trace: meta.trace,
     crop: (index) => {
@@ -348,35 +422,140 @@ const shotOf = (
   };
 };
 
-type Viewer = (key: View["key"], snapshot: Snapshot, label?: View["label"]) => View;
+type Viewer = (
+  key: View["key"],
+  snapshot: Snapshot,
+  label?: View["label"],
+  paged?: boolean,
+) => View;
 
-type Side = "before" | "after" | undefined;
+// The screenshots of one snapshot, one report or one side of a diff, with the directory their
+// images are linked under, or none where the document holds them.
+interface Held {
+  readonly bundle: ArtifactBundle;
+  readonly base: string | undefined;
+}
 
-// One bundle is every side's. A snapshot or a report has no side, and takes nothing of two.
-const bundleOf = (artifacts: HtmlOptions["artifacts"], side: Side): ArtifactBundle | undefined => {
-  if (artifacts === undefined || Symbol.iterator in artifacts) return artifacts;
+// What the document is drawn from, whichever entry point was called and however its options were
+// written: `whole` is a snapshot's or a report's, and a diff reads its two sides. A shape the
+// types refuse, one bundle for a diff or two sides for a snapshot, fills the part its document
+// does not read and shows no screenshot.
+interface Captures {
+  readonly whole: Held | undefined;
+  readonly before: Held | undefined;
+  readonly after: Held | undefined;
+}
 
-  return side === undefined ? undefined : artifacts[side];
-};
+const uncaptured: Captures = { whole: undefined, before: undefined, after: undefined };
 
-const linkedFrom = (links: HtmlOptions["links"], side: Side): string | undefined => {
-  if (links === undefined || Predicate.isString(links)) return links;
+const viewerOf = (captures: Captures): Viewer => {
+  const sides = { p: "whole", b: "before", a: "after" } as const;
 
-  return side === undefined ? undefined : links[side];
-};
-
-const viewerOf = ({ artifacts, links }: HtmlOptions): Viewer => {
-  const sides = { p: undefined, b: "before", a: "after" } as const;
-
-  return (key, snapshot, label) => {
-    const held = bundleOf(artifacts, sides[key])?.get(snapshot.key);
+  return (key, snapshot, label, paged = true) => {
+    const held = captures[sides[key]];
+    const kept = held?.bundle.get(snapshot.key);
 
     return {
       key,
       label,
       snapshot,
-      shot: held === undefined ? undefined : shotOf(held, snapshot, linkedFrom(links, sides[key])),
+      shot:
+        held === undefined || kept === undefined
+          ? undefined
+          : shotOf(kept, snapshot, held.base, paged),
     };
+  };
+};
+
+// What a report's diff does with the two page images of one compared page. `omitted` leaves both
+// out. `screenshotOnly` is a page whose files differ and whose findings are all unchanged: the
+// counts of changes say nothing of it, so the document names it apart.
+interface Pair {
+  readonly omitted: boolean;
+  readonly screenshotOnly: boolean;
+}
+
+interface Pairs {
+  readonly screenshots: ScreenshotDiff;
+  readonly pages: ReadonlyArray<Pair>;
+}
+
+const absent: ArtifactBundle = new Map();
+
+const sameViewport = (
+  a: LoadedSnapshotArtifacts["meta"]["viewport"],
+  b: LoadedSnapshotArtifacts["meta"]["viewport"],
+): boolean => validViewport(a) && validViewport(b) && a.width === b.width && a.height === b.height;
+
+// Whether a diff lists no finding of a page as changed. A decoded diff may hold findings its
+// `findings` omits or list ones its sides do not hold, so each side's observations are counted
+// against the list: a change that is none pairs one finding of each side.
+const settled = ({ before, after, findings }: PageDiff): boolean =>
+  findings.every(FindingDiff.guards.Unchanged) &&
+  before.observations.length === findings.length &&
+  after.observations.length === findings.length;
+
+// What a page's two snapshots say of it, beside what its diff lists. A decoded diff is what its
+// file wrote: it may call unchanged two findings that differ, or leave out of its `context` that
+// its sides are two addresses. The snapshots are the evidence, as they are for the policy, so
+// the page is held to `real`, the diff they give, as well as to its own.
+const agreed = (page: PageDiff, real: PageDiff) => ({
+  comparable: page.comparable && real.comparable,
+  settled: settled(page) && settled(real),
+});
+
+// The screenshot files of a report's diff, compared once and before any is encoded. Two page
+// images are left out only where they show nothing the document does not say: the same bytes,
+// drawn at the same size, of a page with no finding to box on either. A linked image stays,
+// since a link adds a path to the document and no bytes.
+const pairsOf = (diff: ReportDiff, captures: Captures): Pairs | undefined => {
+  const before = captures.before?.bundle;
+  const after = captures.after?.bundle;
+
+  if (before === undefined && after === undefined) return undefined;
+
+  const screenshots = diffScreenshots(diff, { before: before ?? absent, after: after ?? absent });
+  const embedded = captures.before?.base === undefined && captures.after?.base === undefined;
+
+  // The pairs a report makes of the diff's snapshots, by the snapshot before. A file may pair
+  // two that a report does not: two names, or a name and variation that another page of the
+  // file has as well. From those snapshots a report has pages added and removed, and no
+  // screenshot of one stands for another's.
+  const real = new Map(repaired(diff).pages.map((page) => [page.before, page]));
+
+  return {
+    screenshots,
+    pages: diff.pages.map((page, index) => {
+      const status = screenshots.pages[index]?.status;
+      const first = before?.get(page.before.key);
+      const second = after?.get(page.after.key);
+
+      const pair = real.get(page.before);
+
+      // Neither is said of a pair that was not compared, or that is none.
+      if (
+        status === undefined ||
+        status === "NotCompared" ||
+        pair === undefined ||
+        pair.after !== page.after
+      )
+        return { omitted: false, screenshotOnly: false };
+
+      const held = agreed(page, pair);
+
+      return {
+        omitted:
+          status === "Identical" &&
+          embedded &&
+          held.comparable &&
+          held.settled &&
+          page.findings.length === 0 &&
+          first !== undefined &&
+          second !== undefined &&
+          sameViewport(first.meta.viewport, second.meta.viewport),
+        screenshotOnly: status === "Differs" && held.settled,
+      };
+    }),
   };
 };
 
@@ -407,8 +586,10 @@ interface Section {
   readonly heading: string;
   readonly name: string;
   readonly variation: string;
-  readonly tag: Markup | null;
+  readonly tags: ReadonlyArray<Markup>;
   readonly body: Markup | null;
+  /** Said where the screenshots would be. */
+  readonly note: string | null;
   readonly views: ReadonlyArray<View>;
   readonly cards: ReadonlyArray<Card>;
   readonly grouped: boolean;
@@ -579,9 +760,18 @@ const compared = (
 
 const boxId = (card: Card, { view, index }: Place): string => `${card.id}-${view.key}${index}`;
 
+// Whether a capture's page image is drawn. A capture of `capture: "findings"` holds boxes and no
+// page image, and a report's diff leaves some images out.
+const drawn = (shot: Shot | undefined): shot is Shot & { readonly page: string } =>
+  shot?.page !== undefined && validViewport(shot.viewport);
+
 const cardOf = (section: Section, card: Card): Markup => {
   const { finding } = card.shown;
-  const located = card.places.filter(({ view, index }) => view.shot?.box(index) !== undefined);
+
+  // A link leads to a box, which only a drawn screenshot holds.
+  const located = card.places.filter(
+    ({ view, index }) => drawn(view.shot) && view.shot.box(index) !== undefined,
+  );
 
   const crops = card.places.flatMap(({ view, index }) => {
     const source = view.shot?.crop(index);
@@ -624,7 +814,7 @@ const cardOf = (section: Section, card: Card): Markup => {
 const figureOf = (view: View, cards: ReadonlyArray<Card>): Markup | null => {
   const { shot, label, snapshot } = view;
 
-  if (shot?.page === undefined || !validViewport(shot.viewport)) return null;
+  if (!drawn(shot)) return null;
 
   const { width, height } = shot.viewport;
   const radius = Math.max(9, Math.round(width / 90));
@@ -677,11 +867,11 @@ const mediaOf = ({ shot, label }: View): ReadonlyArray<Markup> =>
     ];
   });
 
-const inspectorOf = ({ views, cards }: Section): Markup | null => {
+const inspectorOf = ({ views, cards, note }: Section): Markup | null => {
   const figures = views.flatMap((view) => figureOf(view, cards) ?? []);
   const badges = views.flatMap(mediaOf);
 
-  if (figures.length === 0 && badges.length === 0) return null;
+  if (figures.length === 0 && badges.length === 0 && note === null) return null;
 
   // Two sides are one grid: side by side, or one over the other at the opacity the range sets.
   // Each image is in the document once.
@@ -690,9 +880,9 @@ const inspectorOf = ({ views, cards }: Section): Markup | null => {
       ? h`<div class="sides">${figures}</div>`
       : h`<div class="compare" data-compare data-view="side"><div class="bar js-only"><span class="seg" role="group" aria-label="How the two screenshots are compared"><button type="button" data-view="side" aria-pressed="true">Side by side</button><button type="button" data-view="overlay" aria-pressed="false">Overlay</button></span><label class="mix">Before <input type="range" min="0" max="100" value="50" aria-label="How much of the screenshot after shows over the one before"> After</label></div><div class="sides">${figures}</div></div>`;
 
-  return h`<div class="inspector">${figures.length === 0 ? null : shots}${
-    badges.length === 0 ? null : h`<p class="badges">${badges}</p>`
-  }</div>`;
+  return h`<div class="inspector">${note === null ? null : h`<p class="note">${note}</p>`}${
+    figures.length === 0 ? null : shots
+  }${badges.length === 0 ? null : h`<p class="badges">${badges}</p>`}</div>`;
 };
 
 const listOf = (section: Section, cards: ReadonlyArray<Card>): Markup =>
@@ -718,7 +908,7 @@ const sectionOf = (section: Section): Markup => {
           })
         : listOf(section, cards);
 
-  return h`<section class="panel page" id="${id}" tabindex="-1" data-section aria-labelledby="${id}-h"><div class="sec"><h2 id="${id}-h">${section.heading}</h2>${section.tag}</div>${section.body}${inspectorOf(section)}${list}</section>`;
+  return h`<section class="panel page" id="${id}" tabindex="-1" data-section aria-labelledby="${id}-h"><div class="sec"><h2 id="${id}-h">${section.heading}</h2>${section.tags}</div>${section.body}${inspectorOf(section)}${list}</section>`;
 };
 
 // Tables
@@ -864,9 +1054,24 @@ const byRuleTable = ({ byRule }: DiffSummary): Markup | null =>
         "Changes by rule",
       );
 
+const screenshotsDiffer = "screenshot files differ";
+
+// A sign none of the statuses has: `~` is a finding that differs.
+const screenshotMark = h`<span class="mark t-warn" aria-hidden="true">▣</span>`;
+
+const screenshotChip = (text: string): Markup =>
+  h`<span class="chip t-warn">${screenshotMark} ${text}</span>`;
+
 // One row a page and one column a variation, each cell a link to the page's part of the document.
+// A cell counts changes to findings. `screenshotOnly` marks one whose page changed in its
+// screenshot files alone, in the cell and in the name a screen reader reads of it.
 const matrix = (
-  entries: ReadonlyArray<{ readonly section: Section; readonly cell: string; readonly tone: Tone }>,
+  entries: ReadonlyArray<{
+    readonly section: Section;
+    readonly cell: string;
+    readonly tone: Tone;
+    readonly screenshotOnly?: boolean | undefined;
+  }>,
   label: string,
 ): Markup | null => {
   const columns = columnsOf(entries.flatMap(({ section }) => section.views[0]?.snapshot ?? []));
@@ -880,9 +1085,11 @@ const matrix = (
           (name) =>
             h`<tr><th scope="row">${name}</th>${columns.map(
               (column) =>
-                h`<td>${entries.map(({ section, cell, tone }) =>
+                h`<td>${entries.map(({ section, cell, tone, screenshotOnly }) =>
                   section.name === name && section.variation === column
-                    ? h`<a class="cell t-${tone}" href="#${section.id}" aria-label="${section.heading}: ${cell}">${cell}</a> `
+                    ? h`<a class="cell t-${tone}" href="#${section.id}" aria-label="${section.heading}: ${cell}${
+                        screenshotOnly === true ? `, ${screenshotsDiffer}` : ""
+                      }">${cell}${screenshotOnly === true ? screenshotMark : null}</a> `
                     : null,
                 )}</td>`,
             )}</tr>`,
@@ -980,6 +1187,8 @@ interface Document {
   readonly title: string;
   readonly lede: string;
   readonly verdict: Verdict;
+  /** Said beside the verdict, which counts findings alone. */
+  readonly beside?: string | undefined;
   readonly kpis: ReadonlyArray<Kpi>;
   readonly overview: ReadonlyArray<Markup | null>;
   readonly sections: ReadonlyArray<Section>;
@@ -1056,8 +1265,9 @@ const snapshotDocument = (snapshot: Snapshot, viewer: Viewer): Document => {
         heading: "Findings",
         name: snapshot.name,
         variation: variationKey(snapshot.page),
-        tag: null,
+        tags: [],
         body: null,
+        note: null,
         views: [view],
         cards: numbered("s0", found(view, "finding")),
         grouped: false,
@@ -1071,15 +1281,16 @@ const snapshotSection = (
   id: string,
   view: View,
   status: Status,
-  tag: Markup | null,
+  tags: ReadonlyArray<Markup>,
   shared?: ReadonlyMap<string, unknown>,
 ): Section => ({
   id,
   heading: snapshotLabel(view.snapshot),
   name: view.snapshot.name,
   variation: variationKey(view.snapshot.page),
-  tag,
+  tags,
   body: factsOf(view.snapshot),
+  note: null,
   views: [view],
   cards: numbered(id, found(view, status, shared)),
   grouped: false,
@@ -1094,7 +1305,7 @@ const reportDocument = (report: Report, viewer: Viewer): Document => {
   const shared = sharedBy(report.snapshots);
 
   const sections = report.snapshots.map((snapshot, index) =>
-    snapshotSection(`s${index}`, viewer("p", snapshot), "finding", null, shared),
+    snapshotSection(`s${index}`, viewer("p", snapshot), "finding", [], shared),
   );
 
   const byKey = new Map(
@@ -1186,7 +1397,7 @@ const diffVerdict = (summary: DiffSummary, comparable: boolean, grew = false): V
 
   return summary.improved + summary.removed > 0
     ? { tone: "good", text: "Improved" }
-    : { tone: "quiet", text: "No changes" };
+    : { tone: "quiet", text: "No finding changes" };
 };
 
 const comparableKpi = (comparable: boolean): Kpi => ({
@@ -1202,17 +1413,23 @@ const diffSection = (
   heading: string,
   body: Markup | null,
   shared?: ReadonlySet<string>,
+  pair?: Pair,
 ): Section => {
-  const before = viewer("b", diff.before, "Before");
-  const after = viewer("a", diff.after, "After");
+  const paged = pair?.omitted !== true;
+  const before = viewer("b", diff.before, "Before", paged);
+  const after = viewer("a", diff.after, "After", paged);
 
   return {
     id,
     heading,
     name: diff.before.name,
     variation: variationKey(diff.before.page),
-    tag: diff.comparable ? null : h`<span class="chip t-warn">not comparable</span>`,
+    tags: [
+      ...(diff.comparable ? [] : [h`<span class="chip t-warn">not comparable</span>`]),
+      ...(pair?.screenshotOnly === true ? [screenshotChip(screenshotsDiffer)] : []),
+    ],
     body,
+    note: paged ? null : "Screenshot files identical on both sides, not shown",
     views: [before, after],
     cards: numbered(id, compared(diff, before, after, shared)),
     grouped: true,
@@ -1235,7 +1452,11 @@ const pageDiffDocument = (diff: PageDiff, viewer: Viewer): Document => ({
   sections: [diffSection("s0", diff, viewer, "Changes", null)],
 });
 
-const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
+const reportDiffDocument = (
+  diff: ReportDiff,
+  viewer: Viewer,
+  pairs: Pairs | undefined,
+): Document => {
   const { summary } = diff;
   const alike = sharedChanges(diff);
   const shared = new Set(alike.map(({ key }) => key));
@@ -1248,8 +1469,11 @@ const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
       diffTitle(page),
       compatibilityOf(page, false),
       shared.size === 0 ? undefined : shared,
+      pairs?.pages[index],
     ),
   );
+
+  const screenshotOnly = pages.filter((_, index) => pairs?.pages[index]?.screenshotOnly === true);
 
   const listed = (
     snapshots: ReadonlyArray<Snapshot>,
@@ -1258,12 +1482,9 @@ const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
     status: "added" | "removed",
   ) =>
     snapshots.map((snapshot, index) =>
-      snapshotSection(
-        `s${from + index}`,
-        viewer(key, snapshot),
-        status,
+      snapshotSection(`s${from + index}`, viewer(key, snapshot), status, [
         h`<span class="chip t-${status === "added" ? "bad" : "quiet"}">page ${status}</span>`,
-      ),
+      ]),
     );
 
   const added = listed(diff.added, pages.length, "a", "added");
@@ -1278,6 +1499,10 @@ const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
       diff.comparable,
       diff.added.some(({ observations }) => observations.length > 0),
     ),
+    beside:
+      pairs === undefined
+        ? undefined
+        : `Screenshot files: ${screenshotCounts(pairs.screenshots.summary)}`,
     kpis: [
       ...summaryKpis(summary),
       { name: "Pages compared", value: diff.pages.length },
@@ -1291,7 +1516,7 @@ const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
     ],
     overview: [
       panel(
-        "Changes by page and variation",
+        "Finding changes by page and variation",
         h`${matrix(
           [
             ...pages.map((section, index) => {
@@ -1301,14 +1526,23 @@ const reportDiffDocument = (diff: ReportDiff, viewer: Viewer): Document => {
                 section,
                 cell: page === undefined ? "=" : cellOf(page.summary),
                 tone: page === undefined ? "quiet" : toneOf(page.summary),
+                screenshotOnly: pairs?.pages[index]?.screenshotOnly,
               };
             }),
             ...added.map((section) => ({ section, cell: "added", tone: "bad" as const })),
             ...removed.map((section) => ({ section, cell: "removed", tone: "quiet" as const })),
           ],
-          "Changes by page and variation",
-        )}<p class="legend">${changes.map((status) => chipOf(status))}</p>`,
+          "Finding changes by page and variation",
+        )}<p class="legend">${changes.map((status) => chipOf(status))}${
+          screenshotOnly.length === 0 ? null : screenshotChip("Screenshot files differ")
+        }</p>`,
       ),
+      screenshotOnly.length === 0
+        ? null
+        : panel(
+            "Screenshot files differ with no finding change",
+            h`<ul class="links">${screenshotOnly.map((section) => h`<li>${linkTo(section)}</li>`)}</ul>`,
+          ),
       shared.size === 0
         ? null
         : h`<div class="two">${panel(
@@ -1466,6 +1700,10 @@ td.meter i{display:block;min-inline-size:2px;block-size:8px;border-radius:4px;ba
 .matrix th,.matrix td{white-space:nowrap}
 .cell{display:inline-flex;justify-content:center;min-inline-size:2.6em;padding:2px 10px;border:1px solid color-mix(in srgb,var(--tone) 35%,transparent);border-radius:999px;background:var(--tone-bg);color:var(--tone);font-weight:650;font-variant-numeric:tabular-nums;text-decoration:none}
 .cell:hover{text-decoration:underline}
+.mark{color:var(--tone)}
+.cell .mark{margin-inline-start:6px}
+.links{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;padding:0;list-style:none;font-size:.9rem}
+.tally{color:var(--muted);font-size:.88rem}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border:1px solid transparent;border-radius:999px;background:var(--tone-bg);color:var(--tone);font-size:.8rem;font-weight:650;white-space:nowrap}
 .legend,.badges{display:flex;flex-wrap:wrap;gap:6px 8px}
 .filters{position:sticky;inset-block-start:8px;z-index:5;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 90%,transparent);box-shadow:var(--shadow);backdrop-filter:blur(10px)}
@@ -1642,11 +1880,13 @@ const script = `
 const scriptPolicy = "sha256-Ft6XYxLAM8ZXOoLnVqLgKN65LnSJoq5MWD33aUTPgxY=";
 
 const documentOf = (
-  { kind, title, lede, verdict, kpis, overview, sections }: Document,
+  { kind, title, lede, verdict, beside, kpis, overview, sections }: Document,
   given: string | undefined,
 ): string =>
   `<!doctype html>\n${
-    h`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="script-src '${scriptPolicy}'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark"><meta name="generator" content="@kutur-kit/strict-css"><title>${given ?? title}</title><style>${constant(style)}</style></head><body><div class="wrap"><header class="top"><div><p class="eyebrow">${kind}</p><h1>${given ?? title}</h1><p class="lede">${given === undefined ? lede : `${title}: ${lede}`}</p></div><div class="aside"><span class="verdict t-${verdict.tone}">${verdict.text}</span><button type="button" class="ghost js-only" data-theme-toggle aria-pressed="false">Dark theme</button></div></header><dl class="kpis">${kpis.map(
+    h`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="script-src '${scriptPolicy}'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark"><meta name="generator" content="@kutur-kit/strict-css"><title>${given ?? title}</title><style>${constant(style)}</style></head><body><div class="wrap"><header class="top"><div><p class="eyebrow">${kind}</p><h1>${given ?? title}</h1><p class="lede">${given === undefined ? lede : `${title}: ${lede}`}</p></div><div class="aside"><span class="verdict t-${verdict.tone}">${verdict.text}</span>${
+      beside === undefined ? null : h`<span class="tally">${beside}</span>`
+    }<button type="button" class="ghost js-only" data-theme-toggle aria-pressed="false">Dark theme</button></div></header><dl class="kpis">${kpis.map(
       ({ name, value, tone }) =>
         h`<div class="kpi${tone === undefined ? null : h` t-${tone}`}"><dt>${name}</dt><dd${
           Predicate.isNumber(value) ? null : h` class="words"`
@@ -1656,60 +1896,159 @@ const documentOf = (
     ]
   }`;
 
-/**
- * A snapshot, a report or a diff as one HTML document: the counts, pages by variation, what the
- * pages share, how each was measured, then each finding or change with the colors it measured.
- * Given what a run captured, each finding is boxed on its page's screenshot, and a diff shows its
- * two sides beside each other or one over the other. The same input gives the same text.
- */
-export const formatHtml = (reportable: Reportable, options: HtmlOptions = {}): string => {
-  const viewer = viewerOf(options);
+const rendered = (
+  reportable: Reportable,
+  title: string | undefined,
+  captures: Captures,
+): string => {
+  const viewer = viewerOf(captures);
 
   return documentOf(
     Reportable.match(reportable, {
       Snapshot: (snapshot) => snapshotDocument(snapshot, viewer),
       Report: (report) => reportDocument(report, viewer),
       PageDiff: (diff) => pageDiffDocument(diff, viewer),
-      ReportDiff: (diff) => reportDiffDocument(diff, viewer),
+      ReportDiff: (diff) => reportDiffDocument(diff, viewer, pairsOf(diff, captures)),
     }),
-    options.title,
+    title,
   );
+};
+
+// Whether a document shows two sides: a diff's, where a snapshot's and a report's shows one.
+const paired = (reportable: Reportable): reportable is PageDiff | ReportDiff =>
+  Predicate.isTagged(reportable, "PageDiff") || Predicate.isTagged(reportable, "ReportDiff");
+
+const heldOf = (bundle: ArtifactBundle | undefined, base: string | undefined): Held | undefined =>
+  bundle === undefined ? undefined : { bundle, base };
+
+// The options of every kind of artifact at once, which the implementations read: a call's own
+// type lets through the shapes of its artifact's kind alone.
+interface AnyHtmlOptions extends Titled {
+  readonly artifacts?:
+    | ArtifactBundle
+    | {
+        readonly before?: ArtifactBundle | undefined;
+        readonly after?: ArtifactBundle | undefined;
+      }
+    | undefined;
+  readonly links?:
+    | string
+    | { readonly before?: string | undefined; readonly after?: string | undefined }
+    | undefined;
+}
+
+interface AnyWriteHtmlOptions extends Titled {
+  readonly artifacts?:
+    | string
+    | { readonly before?: string | undefined; readonly after?: string | undefined }
+    | undefined;
+  readonly embed?: boolean | undefined;
+}
+
+/**
+ * A snapshot, a report or a diff as one HTML document: the counts, pages by variation, what the
+ * pages share, how each was measured, then each finding or change with the colors it measured.
+ * Given what a run captured, each finding is boxed on its page's screenshot, and a diff shows its
+ * two sides beside each other or one over the other. A report's diff leaves out the two page
+ * images of a page where both are one file held in the document and the page has no finding, and
+ * names the pages whose screenshot files differ while no finding changed. The same input gives
+ * the same text.
+ */
+export const formatHtml: <T extends Reportable>(
+  reportable: T,
+  options?: NoInfer<HtmlOptions<T>>,
+) => string = (reportable: Reportable, { title, artifacts, links }: AnyHtmlOptions = {}) => {
+  if (artifacts === undefined) return rendered(reportable, title, uncaptured);
+
+  // What the document is of says which shape it was given, as the options' types do. What the
+  // value has does not: an object of two sides may iterate, as a bundle does.
+  if (!paired(reportable))
+    return rendered(reportable, title, {
+      ...uncaptured,
+      whole: heldOf(
+        "get" in artifacts ? artifacts : undefined,
+        Predicate.isString(links) ? links : undefined,
+      ),
+    });
+
+  const sides = "before" in artifacts || "after" in artifacts ? artifacts : {};
+  const bases = links === undefined || Predicate.isString(links) ? {} : links;
+
+  return rendered(reportable, title, {
+    ...uncaptured,
+    before: heldOf(sides.before, bases.before),
+    after: heldOf(sides.after, bases.after),
+  });
 };
 
 /**
  * Writes `formatHtml` of an artifact as a file, in a directory it makes where there is none,
  * with the screenshots of each directory it is given. Fails with `AuditReportError` where a
  * directory cannot be read or the file cannot be written. With `embed: false` the file links
- * the images where they are, relative to itself.
+ * the images where they are, relative to itself. Two sides of a diff given the same path read
+ * its directory once.
  */
-export const writeHtml: (
+export const writeHtml: <T extends Reportable>(
   path: string,
-  reportable: Reportable,
-  options?: WriteHtmlOptions,
+  reportable: T,
+  options?: NoInfer<WriteHtmlOptions<T>>,
 ) => Effect.Effect<void, AuditReportError, FileSystem.FileSystem | Path.Path> = Effect.fn(
   "Audit.writeHtml",
-)(function* (path: string, reportable: Reportable, options: WriteHtmlOptions = {}) {
+)(function* (path: string, reportable: Reportable, options: AnyWriteHtmlOptions = {}) {
+  const fileSystem = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
   const { artifacts: directories, embed, title } = options;
 
-  const linkTo = (directory: string | undefined) =>
-    directory === undefined
-      ? undefined
-      : paths.relative(paths.dirname(path), directory).split(paths.sep).join("/");
-
-  const read = (directory: string | undefined) =>
-    directory === undefined ? Effect.undefined : readArtifacts(directory);
-
-  const [artifacts, links] =
+  // `Audit.compare` keeps both of its snapshots in one directory, under two names: read once,
+  // each side finds its own. Only the same path is taken for the same directory. Two paths
+  // that resolve to one as text may be two directories, since `..` after a link leaves the
+  // link's target, and one of them may name nothing: each is read, and fails, as itself.
+  const named: { readonly [Part in keyof Captures]?: string | undefined } =
     directories === undefined || Predicate.isString(directories)
-      ? [yield* read(directories), linkTo(directories)]
-      : [
-          { before: yield* read(directories.before), after: yield* read(directories.after) },
-          { before: linkTo(directories.before), after: linkTo(directories.after) },
-        ];
+      ? { whole: directories }
+      : directories;
+
+  const given = [
+    ...new Set([named.whole, named.before, named.after].filter(Predicate.isNotUndefined)),
+  ];
+
+  // Every directory is read before anything is made: one that cannot be read leaves no output.
+  const bundles = new Map(
+    yield* Effect.forEach(given, (directory) =>
+      Effect.map(readArtifacts(directory), (bundle) => [directory, bundle] as const),
+    ),
+  );
+
+  // A link is followed from where the document is to where the files are, and a path says
+  // neither as text: `..` after a link leaves the link's target. So the document's directory
+  // is made first, and both ends are named as the file system names them. Both, since one
+  // alone would be relative to a path the other is not under, as `/tmp` is `/private/tmp`.
+  const linked = Effect.gen(function* () {
+    const home = paths.dirname(path);
+
+    const from = yield* fileSystem
+      .makeDirectory(home, { recursive: true })
+      .pipe(Effect.andThen(physical(home)), Effect.mapError(unwritable(path)));
+
+    return yield* Effect.forEach(given, (directory) =>
+      Effect.map(
+        Effect.mapError(physical(directory), unreadable(directory)),
+        (to) => [directory, paths.relative(from, to).split(paths.sep).join("/")] as const,
+      ),
+    );
+  });
+
+  const bases = new Map(embed === false && given.length > 0 ? yield* linked : []);
+
+  const held = (directory: string | undefined) =>
+    directory === undefined ? undefined : heldOf(bundles.get(directory), bases.get(directory));
 
   yield* writeArtifact(
     path,
-    formatHtml(reportable, { title, artifacts, links: embed === false ? links : undefined }),
+    rendered(reportable, title, {
+      whole: held(named.whole),
+      before: held(named.before),
+      after: held(named.after),
+    }),
   );
 });

@@ -1285,3 +1285,139 @@ it.effect("still refuses findings on a new page with --allow PageAdded", () =>
     expect(refused.err).toContain("a finding was added: #save Edge.LowContrast");
   }).pipe(Effect.provide(node)),
 );
+
+describe("a page's name in the text a terminal prints", () => {
+  // An escape sequence that clears a terminal, a line break, a bell and a second way to begin a
+  // sequence: a terminal obeys each as it does the program's own.
+  const hostile = "\u001B[2Jdash\nboard\u0007\u009B1m";
+  const printed = String.raw`\u001b[2Jdash board\u0007\u009b1m`;
+
+  const named = (
+    name: string,
+    observations: ReadonlyArray<Observation> = [],
+    variation: typeof page | typeof dark = page,
+  ) => snapshot(observations, { name, page: { ...variation, where: `/${name.length}` } });
+
+  // Every character of a text that is a control character, but the line feeds between its lines.
+  const controls = (text: string) => text.match(/[^\P{Cc}\n]/gu) ?? [];
+
+  const before = Audit.report([
+    named(hostile, [edge(2), target()]),
+    named(hostile, [target()], dark),
+    named(`${hostile} quiet`),
+    named(`${hostile} old`),
+  ]);
+
+  const after = Audit.report([
+    named(hostile, [edge(1.5), target(), edge(1, "new")]),
+    named(hostile, [target(), edge(1, "new")], dark),
+    named(`${hostile} quiet`),
+    named(`${hostile} new`, [target()]),
+  ]);
+
+  it("is printed with each control character as its code, in a report and in a diff", () => {
+    const report = Audit.formatText(before);
+
+    // The check below can fail: the name as it is given holds three beside its line feed.
+    expect(controls(hostile)).toHaveLength(3);
+    expect(controls(report)).toEqual([]);
+    // The matrix, what the snapshots share, each page's own, and each snapshot's heading.
+    expect(report.split("\n")).toEqual(
+      expect.arrayContaining([
+        `  ${printed}        2      1`,
+        `    ${printed} · dark, ${printed} · light`,
+        `  ${printed} · light  1`,
+        `Snapshot: ${printed} · dark`,
+      ]),
+    );
+
+    const diff = Audit.formatText(Audit.diff(before, after));
+
+    expect(controls(diff)).toEqual([]);
+    // The matrix, what changed alike, a page's heading, and the pages unchanged, added and
+    // removed.
+    expect(diff.split("\n")).toEqual(
+      expect.arrayContaining([
+        `  ${printed}        +1 ↓1    +1`,
+        `    ${printed} · dark, ${printed} · light`,
+        `Page: ${printed} · light`,
+        `  ${printed} quiet · light`,
+        `  ${printed} new · light: 1 finding`,
+        `  ${printed} old · light: 0 findings`,
+      ]),
+    );
+
+    // Two pages' diff names both sides.
+    const pages = Audit.formatText(Audit.diff(named(hostile), named(`${hostile} new`)));
+
+    expect(controls(pages)).toEqual([]);
+    expect(pages.split("\n")).toEqual(
+      expect.arrayContaining([
+        `Audit diff: ${printed} · light → ${printed} new · light`,
+        `  before      ${printed} · light: /${hostile.length} (light, fine pointer, 1280×720px), playwright host`,
+      ]),
+    );
+  });
+
+  it.effect("is printed so in a refusal, and by the command on both outputs", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const root = yield* directory;
+      const diff = Audit.diff(before, after);
+      const failed = yield* Effect.flip(Audit.checkDiff(diff));
+
+      expect(controls(failed.message)).toEqual([]);
+      expect(failed.message.split("\n")).toEqual(
+        expect.arrayContaining([
+          `  Worsened     ${printed} · light: a finding worsened: #save Edge.LowContrast`,
+          `  PageAdded    ${printed} new · light: the page was added`,
+        ]),
+      );
+
+      const files = {
+        before: path.join(root, "before.json"),
+        after: path.join(root, "after.json"),
+      };
+
+      yield* Audit.writeReport(files.before, before);
+      yield* Audit.writeReport(files.after, after);
+
+      const refused = yield* cli("audit", "diff", files.before, files.after);
+
+      expect(refused.code).toBe(1);
+      expect(refused.out).toBe(Audit.formatText(diff));
+      expect(refused.err).toBe(failed.message.slice(Audit.formatText(diff).length + 2));
+      expect(controls(`${refused.out}${refused.err}`)).toEqual([]);
+      expect(controls((yield* cli("audit", "report", files.before)).out)).toEqual([]);
+    }).pipe(Effect.provide(node)),
+  );
+});
+
+describe("a code span of the Markdown", () => {
+  const shown = (selector: string) =>
+    Audit.formatMarkdown(
+      snapshot([{ subject: Subject.cases.Selector.make({ selector }), finding: target().finding }]),
+    )
+      .split("\n")
+      .at(-1);
+
+  const rest = String.raw` **Target.Undersized** (WCAG 2.5.8): a\#nav is 20px wide. Give it 24px.`;
+
+  it("holds a text with more runs of backticks than a call takes arguments", () => {
+    const text = "x`".repeat(150_000);
+
+    expect(shown(text)).toBe(`- \`\` ${text} \`\`${rest}`);
+  });
+
+  it("holds a text that is empty, and one that begins and ends with a space", () => {
+    // Two backticks with nothing between them are no code span: they begin one that the next
+    // pair in the line ends. A span of one space is the nearest to a span of nothing.
+    expect(shown("")).toBe(`- \` \`${rest}`);
+    // A renderer takes one space off each end of a span that has one at both, so one is added.
+    expect(shown(" a ")).toBe(`- \`  a  \`${rest}`);
+    // It takes none off a span of spaces alone, or one with a space at one end.
+    expect(shown("  ")).toBe(`- \`  \`${rest}`);
+    expect(shown(" a")).toBe(`- \` a\`${rest}`);
+    expect(shown("a`")).toBe(`- \`\` a\` \`\`${rest}`);
+  });
+});
