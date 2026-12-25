@@ -327,7 +327,12 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
 
     expect(
       rows.filter((row) => computed(row.name) !== now.includes(row.name)).map((row) => row.name),
-    ).toEqual(changedPseudos.has(pseudo) ? changedKeys : []);
+    ).toEqual(
+      changedPseudos.has(pseudo)
+        ? // WebKit applies `dynamic-range-limit` to no line, so its absence differs nowhere there.
+          changedKeys.filter((key) => !pseudo.startsWith("::first-") || key !== "dynamicRangeLimit")
+        : [],
+    );
   });
 });
 
@@ -503,7 +508,11 @@ describe(`what ${engine} reads that is no property`, () => {
       asked.map((one) => `${one.kind}|${one.id}`).filter((id) => says(held[id]) !== reads.has(id)),
     ).toEqual(
       webkitGtk
-        ? ["selector|:picture-in-picture", ...extraTech.map((tech) => `query|font-tech(${tech})`)]
+        ? [
+            "selector|:picture-in-picture",
+            "value|display-mode:picture-in-picture",
+            ...extraTech.map((tech) => `query|font-tech(${tech})`),
+          ]
         : [],
     );
   });
