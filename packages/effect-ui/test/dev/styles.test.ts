@@ -433,6 +433,33 @@ for (const engine of [chromium, firefox, webkit]) {
       expect(await having(page, "word-spacing: 7px")).toHaveLength(1);
     });
 
+    // Of what a browser reads as text, where Vite would write a plugin's tags.
+    it.each([
+      { inert: "a comment", written: "<!-- insert before </head> -->" },
+      { inert: "JSON", written: '<script type="application/json">{"end":"</head>"}</script>' },
+    ])("draws a page with scripts off whose head has $inert that ends it", async ({ written }) => {
+      const { page, origin } = await visited(
+        "/app/",
+        {
+          "index.html": `<!doctype html><html><head><link rel="stylesheet" href="/@strict-css/sheet.css">${written}</head><body><!--app-html--><script type="module" src="./entry.client.ts"></script></body></html>\n`,
+        },
+        { javaScriptEnabled: false },
+      );
+
+      await page.goto(origin);
+
+      expect(
+        await page
+          .locator('head > link[rel="stylesheet"]')
+          .evaluateAll((links) =>
+            links.map((link) => link.getAttribute("href")?.split("/").at(-1)),
+          ),
+      ).toEqual(["reset.css", "plain.css", "sheet.css"]);
+      expect(await sources(page, "opacity: 0.25")).toEqual(["link"]);
+      expect(await spacing(page, "h1")).toBe("3px");
+      expect(await having(page, "word-spacing: 7px")).toHaveLength(1);
+    });
+
     // A page takes a module's style out when no module imports it any more, and the server keeps the
     // module for as long as its file is there.
     it("keeps out the rules of a module that ran and whose style is gone", async () => {
@@ -554,3 +581,74 @@ for (const engine of [chromium, firefox, webkit]) {
     });
   });
 }
+
+// The stylesheet elements out of the page that its scripts can still reach, by tag.
+const detached = async (page: Page) => {
+  const session = await page.context().newCDPSession(page);
+
+  const count = async (element: "HTMLLinkElement" | "HTMLStyleElement") => {
+    const { result } = await session.send("Runtime.evaluate", {
+      expression: `${element}.prototype`,
+      objectGroup: "detached",
+    });
+
+    // Collects what nothing reaches before it answers.
+    const { objects } = await session.send("Runtime.queryObjects", {
+      prototypeObjectId: result.objectId ?? "",
+      objectGroup: "detached",
+    });
+
+    const counted = await session.send("Runtime.callFunctionOn", {
+      objectId: objects.objectId ?? "",
+      functionDeclaration: "function () { return this.filter((each) => !each.isConnected).length }",
+      returnByValue: true,
+    });
+
+    await session.send("Runtime.releaseObjectGroup", { objectGroup: "detached" });
+
+    return Schema.decodeUnknownSync(Schema.Int)(counted.result.value);
+  };
+
+  const counts = { links: await count("HTMLLinkElement"), styles: await count("HTMLStyleElement") };
+  await session.detach();
+
+  return counts;
+};
+
+// Only Chromium's debugger lists the objects of a class that a page holds.
+describe("the elements a page in vite dev holds, in chromium", () => {
+  it("holds none that the edits and the deletions of style modules took out of it", async () => {
+    const { origin, server, write, remove } = await serverApp({ base: "/", files });
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+
+    const page = await browser.newPage();
+    await page.goto(origin);
+    await adopted(page, "page.css.ts");
+
+    const before = await detached(page);
+    const held = await page.evaluateHandle(() => document.createElement("link"));
+    expect(await detached(page)).toEqual({ ...before, links: before.links + 1 });
+    await held.dispose();
+
+    await page.evaluate(() => (document.body.dataset["loaded"] = "once"));
+
+    for (const size of ["11", "12", "13"]) {
+      // One that has not run, whose rules are the link's.
+      await write("later.css.ts", styles("lede", `${size}px`, quick));
+      await expect.poll(() => sources(page, `letter-spacing: ${size}px`)).toEqual(["link"]);
+      await remove("later.css.ts");
+      await expect.poll(() => having(page, `letter-spacing: ${size}px`)).toEqual([]);
+
+      // One that ran, whose style goes with what Vite sends for a module that none imports.
+      server.environments.client.hot.send({ type: "prune", paths: ["/page.css.ts"] });
+      await expect.poll(() => having(page, "letter-spacing: 3px")).toEqual([]);
+      await write("page.css.ts", styles("title", "3px", `old: { opacity: 0.${size} }`));
+      await expect.poll(() => sources(page, `opacity: 0.${size}`)).toEqual(["module"]);
+    }
+
+    await expect.poll(() => detached(page)).toEqual(before);
+    // A page that loads again holds nothing of the one before.
+    expect(await page.locator("body").getAttribute("data-loaded")).toBe("once");
+  });
+});

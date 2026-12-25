@@ -57,11 +57,22 @@ const discardModules = (sheet: CSSStyleSheet, isGone: (name: string) => boolean)
   if (gone.size > 0) discard(sheet, (_, index) => gone.has(names[index] ?? ""));
 };
 
-// The links another took the place of, which stay for the rules the page's markup holds.
-const superseded = new Set<HTMLLinkElement>();
+// The links another took the place of, which stay in the page for the rules its markup holds. One
+// that left the page is held by nothing here, however many edits a page sees.
+const superseded = new WeakSet<HTMLLinkElement>();
 
-// The styles of every module that ran, with those of a module the page no longer has.
-const ran = new Set<HTMLStyleElement>();
+// The name of every module that ran, with those of a module the page no longer has.
+const ran = new Set<string>();
+
+// Never in the page: it has a module's name in turn, for a rule's selector to match.
+const probe = document.createElement("style");
+
+const hasRun = (selector: string) =>
+  [...ran].some((module) => {
+    probe.dataset["strictCss"] = module;
+
+    return probe.matches(selector);
+  });
 
 // The last link stays once every module ran, with no rules: an edit reads it again, and may bring
 // back a module that has not run.
@@ -70,7 +81,7 @@ const release = (link: HTMLLinkElement) => {
 
   if (sheet === null || !isReadable(link)) return;
 
-  discardModules(sheet, (name) => name !== "" && [...ran].some((style) => style.matches(name)));
+  discardModules(sheet, (name) => name !== "" && hasRun(name));
 
   if (superseded.has(link) && sheet.cssRules.length === 0) link.remove();
 };
@@ -138,58 +149,78 @@ const textOf = (link: HTMLLinkElement) =>
     ? Array.from(link.sheet?.cssRules ?? [], ({ cssText }) => cssText).join("\n")
     : undefined;
 
-// The last read for each link, which applies to nothing until it takes the link's place. One that an
-// earlier edit asked for may load after it.
+// The link each read is for, by the link that reads. A read applies to nothing until it takes the
+// link's place. One that an edit asked for may end after a later one's, which takes it out of here.
 const reads = new Map<HTMLLinkElement, HTMLLinkElement>();
+
+const settle = (next: HTMLLinkElement, link: HTMLLinkElement) => {
+  const { sheet } = next;
+
+  release(next);
+
+  if (!link.isConnected || sheet === null || !isReadable(next) || textOf(next) === textOf(link)) {
+    next.remove();
+
+    return;
+  }
+
+  // Of the stylesheet, not the element: a browser may load a link again whose attribute changes.
+  sheet.media.mediaText = link.sheet?.media.mediaText ?? link.media;
+  superseded.add(link);
+
+  for (const each of linksOf()) {
+    if (superseded.has(each)) supersede(each, sheet);
+  }
+};
+
+// Outside `read`, since a listener made there would hold `link` for as long as the page has `next`,
+// and through it every link before.
+const settled = ({ type, currentTarget: next }: Event) => {
+  if (!(next instanceof HTMLLinkElement)) return;
+
+  const link = reads.get(next);
+  reads.delete(next);
+
+  if (link === undefined || type === "error") next.remove();
+  else settle(next, link);
+};
 
 const read = (link: HTMLLinkElement) => {
   const next = document.createElement("link");
 
   for (const { name, value } of link.attributes) next.setAttribute(name, value);
 
-  reads.get(link)?.remove();
-  reads.set(link, next);
+  for (const [earlier, of] of reads) {
+    if (of === link) {
+      reads.delete(earlier);
+      earlier.remove();
+    }
+  }
+
+  reads.set(next, link);
   next.media = "not all";
   next.nonce = link.nonce;
   // Scripts may then read it, where the dev server shares its files with a page of another origin.
   next.crossOrigin = link.crossOrigin ?? "anonymous";
   next.href = `${link.href.replace(/[?#].*$/, "")}?t=${performance.now()}`;
-  next.addEventListener("error", () => next.remove());
-  next.addEventListener("load", () => {
-    const { sheet } = next;
-
-    if (reads.get(link) !== next) return;
-
-    reads.delete(link);
-    release(next);
-
-    if (!link.isConnected || sheet === null || !isReadable(next) || textOf(next) === textOf(link)) {
-      next.remove();
-
-      return;
-    }
-
-    // Of the stylesheet, not the element: a browser may load a link again whose attribute changes.
-    sheet.media.mediaText = link.sheet?.media.mediaText ?? link.media;
-    superseded.add(link);
-
-    for (const each of superseded) supersede(each, sheet);
-  });
+  next.addEventListener("load", settled);
+  next.addEventListener("error", settled);
   link.after(next);
 };
 
 // Reads the server's stylesheet again, and draws with it in place of what the page links.
 const refresh = () => {
-  const pending = new Set(reads.values());
+  // Listed before the first read, which takes an earlier read of its link out of `reads`.
+  const current = Array.from(linksOf()).filter(
+    (link) => !link.disabled && !superseded.has(link) && !reads.has(link),
+  );
 
-  for (const link of linksOf()) {
-    if (!link.disabled && !superseded.has(link) && !pending.has(link)) read(link);
-  }
+  for (const link of current) read(link);
 };
 
 const update = () => {
   for (const style of document.querySelectorAll<HTMLStyleElement>("style[data-strict-css]")) {
-    ran.add(style);
+    ran.add(style.dataset["strictCss"] ?? "");
   }
 
   for (const link of linksOf()) release(link);

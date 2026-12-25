@@ -1,10 +1,4 @@
-import type {
-  DevEnvironment,
-  HtmlTagDescriptor,
-  IndexHtmlTransformContext,
-  Plugin,
-  TransformResult,
-} from "vite";
+import type { DevEnvironment, IndexHtmlTransformContext, Plugin, TransformResult } from "vite";
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -22,10 +16,11 @@ import { isCSSRequest, normalizePath, parseSync } from "vite";
  * stylesheets only once the script runs, and a compiled style module is a script that adds its
  * rules, so a page the server rendered first paints without either. The hook runs for an
  * `index.html`, which `effect/ui/html/HtmlServerVite` renders each page into, and for a document
- * another dev server passes to `server.transformIndexHtml`. The `pre`
- * hook runs before Vite adds `base` to the document's URLs, so the scripts it reads and the
- * links it writes have none. Vite's client adopts a link whose `data-vite-dev-id`
- * names the module instead of adding its rules again, and a script beside this module, which every
+ * another dev server passes to `server.transformIndexHtml`. The `pre` hook runs before Vite adds
+ * `base` and `html.cspNonce` to the document's elements, so the scripts it reads and the elements it
+ * writes have neither. It writes them into the document itself: Vite puts the tags a plugin returns
+ * before the first text `</head>`, even in a comment or a script. Vite's client adopts a link whose
+ * `data-vite-dev-id` names the module instead of adding its rules again, and a script beside this module, which every
  * such document runs, keeps the last link to the style modules that have not run in the page, as the
  * server has them now. The document's own links to that stylesheet are taken out, whatever they say
  * of media or type, so that the page has it once and for all media, as from a build. The walk stops
@@ -109,6 +104,7 @@ export const devStylesheets = (): Plugin => {
 
         const place = { base: server.config.base, ...context };
         const html = withoutLooks(written, place);
+        const tags = activeTags(html);
 
         // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
         // requested so far have been transformed. A walk that started before then would wait for
@@ -120,10 +116,12 @@ export const devStylesheets = (): Plugin => {
         const links = await stylesheetLinks(
           server.environments.client,
           server.config.base,
-          appScripts(activeTags(html), place),
+          appScripts(tags, place),
         );
 
-        return { html, tags: [...links, looksLink, looksScript] };
+        const at = headEnd(tags);
+
+        return `${html.slice(0, at)}\n${[...links, looksLink, looksScript].join("\n")}\n${html.slice(at)}`;
       },
     },
   };
@@ -136,11 +134,7 @@ export const devStylesheets = (): Plugin => {
 // that.
 const looksHref = "/@strict-css/sheet.css";
 
-const looksLink = {
-  tag: "link",
-  attrs: { rel: "stylesheet", href: looksHref },
-  injectTo: "head",
-} satisfies HtmlTagDescriptor;
+const looksLink = `<link rel="stylesheet" href="${looksHref}">`;
 
 // The module through which every compiled style module adds its rules in a page.
 const adoptingSource = "virtual:strict-css/dev";
@@ -154,11 +148,7 @@ const pageScript = "virtual:@kutur-kit/ui/dev-stylesheets";
 const documentScript = `\0${pageScript}/document`;
 
 // As Vite writes the URL of a module with such an id.
-const looksScript = {
-  tag: "script",
-  attrs: { type: "module", src: `/@id/${documentScript.replace("\0", "__x00__")}` },
-  injectTo: "head",
-} satisfies HtmlTagDescriptor;
+const looksScript = `<script type="module" src="/@id/${documentScript.replace("\0", "__x00__")}"></script>`;
 
 // TypeScript where the package is linked.
 const pageScriptFile = normalizePath(
@@ -215,6 +205,7 @@ const looks = async (
 };
 
 interface Tag {
+  /** In lower case: `/head` for an end tag and `!doctype` for the document type. */
   readonly name: string;
   readonly attributes: ReadonlyMap<string, string>;
   /** The tag as written, and where it starts in the document. */
@@ -223,17 +214,20 @@ interface Tag {
 }
 
 // An attribute, its value in double quotes, in single quotes or without. A value without quotes
-// ends at a space or at the tag's end, so a text has one reading and a long one takes no longer.
-const ATTRIBUTE = String.raw`[\s/]+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+(?=[\s>]|$)))?`;
+// ends at a space or at the tag's end, so a text has one reading and a long one takes no longer. After
+// a quoted value a browser needs no space, and minifiers write none.
+const ATTRIBUTE = String.raw`(?:[\s/]+|(?<=["']))[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+(?=[\s>]|$)))?`;
 
 const ATTRIBUTES = String.raw`(?:${ATTRIBUTE})*[\s/]*`;
 
-// A comment, an element whose content a browser with scripts reads as text, or another tag.
+// A comment, an element whose content a browser with scripts reads as text, another tag, or what
+// starts as a declaration or an end tag, which a browser reads as a comment up to the next `>`.
 const MARKUP = new RegExp(
   [
     String.raw`<!--(?:-?>|[^]*?(?:--!?>|$))`,
     String.raw`<(?<text>iframe|noembed|noframes|noscript|script|style|textarea|title|xmp)(?<textAttributes>${ATTRIBUTES})>[^]*?(?:</\k<text>(?=[\s/>])|$)`,
-    String.raw`<(?<end>/?)(?<name>[a-z][^\s/>]*)(?<attributes>${ATTRIBUTES})>`,
+    String.raw`<(?<name>/?[a-z][^\s/>]*)(?<attributes>${ATTRIBUTES})>`,
+    String.raw`<(?:(?<doctype>!doctype)|[!?]|/[^a-z>])[^>]*>`,
   ].join("|"),
   "gi",
 );
@@ -263,27 +257,50 @@ const attributesIn = (text: string): ReadonlyMap<string, string> => {
   return attributes;
 };
 
-// The start tags a browser acts on, in order: none in a comment, in the text of a script or in a
-// `<template>`. A tag this misreads costs a document a link its scripts add later anyway.
+// The tags a browser acts on, in order: none in a comment, in the text of a script or in a
+// `<template>`. The end of an element that holds text is none of them.
 const activeTags = (html: string): ReadonlyArray<Tag> => {
   const tags: Array<Tag> = [];
   let templates = 0;
 
   for (const { 0: text, index: start, groups = {} } of html.matchAll(MARKUP)) {
-    const name = (groups["text"] ?? groups["name"])?.toLowerCase();
-    const isEnd = groups["end"] === "/";
+    const name = (groups["text"] ?? groups["name"] ?? groups["doctype"])?.toLowerCase();
 
-    if (name === "template") templates = Math.max(0, templates + (isEnd ? -1 : 1));
+    if (name === "/template") templates = Math.max(0, templates - 1);
 
-    if (name === undefined || isEnd || templates > 0) continue;
+    if (name !== undefined && templates === 0) {
+      const attributes = attributesIn(groups["textAttributes"] ?? groups["attributes"] ?? "");
 
-    const attributes = attributesIn(groups["textAttributes"] ?? groups["attributes"] ?? "");
+      tags.push({ name, attributes, text, start });
+    }
 
-    tags.push({ name, attributes, text, start });
+    if (name === "template") templates += 1;
   }
 
   return tags;
 };
+
+// Where the preset writes in a document, in the order of places Vite has for a plugin's tags: at the
+// end tag of the head, at the body's start tag where the document leaves that out, or first in the
+// head where it leaves out both.
+const headEnd = (tags: ReadonlyArray<Tag>) => {
+  const end = tags.find(({ name }) => name === "/head" || name === "body");
+
+  if (end !== undefined) return end.start;
+
+  const opening = ["head", "html", "!doctype"].flatMap(
+    (opened) => tags.find(({ name }) => name === opened) ?? [],
+  )[0];
+
+  return opening === undefined ? 0 : opening.start + opening.text.length;
+};
+
+const escaped = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 
 // Where a document is served, and with what `base`.
 type Place = Readonly<{ base: string }> & Pick<IndexHtmlTransformContext, "path" | "originalUrl">;
@@ -389,7 +406,7 @@ const stylesheetLinks = async (
   client: DevEnvironment,
   base: string,
   scripts: ReadonlyArray<string>,
-): Promise<Array<HtmlTagDescriptor>> => {
+): Promise<Array<string>> => {
   try {
     return await walk(client, base, scripts);
   } catch (error) {
@@ -403,9 +420,9 @@ const walk = async (
   client: DevEnvironment,
   base: string,
   scripts: ReadonlyArray<string>,
-): Promise<Array<HtmlTagDescriptor>> => {
+): Promise<Array<string>> => {
   const visited = new Set<string>();
-  const links: Array<HtmlTagDescriptor> = [];
+  const links: Array<string> = [];
 
   const visit = async (url: string): Promise<void> => {
     visited.add(url);
@@ -432,15 +449,9 @@ const walk = async (
         await visit(imported.url);
       } else if (imported.id !== null && !STYLESHEET_VALUE_QUERY.test(imported.url)) {
         visited.add(imported.url);
-        links.push({
-          tag: "link",
-          attrs: {
-            rel: "stylesheet",
-            href: imported.url,
-            "data-vite-dev-id": imported.id,
-          },
-          injectTo: "head",
-        });
+        links.push(
+          `<link rel="stylesheet" href="${escaped(imported.url)}" data-vite-dev-id="${escaped(imported.id)}">`,
+        );
       }
     }
   };

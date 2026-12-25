@@ -41,7 +41,7 @@ export default defineConfig({ plugins: [effectUi()] });
 
 `vite dev` serves a style module as a script that adds its rules, and adds the stylesheets a script imports once the script runs. For the first paint the preset adds these links to every document that passes through Vite's `transformIndexHtml`, which includes `index.html` and the pages Effect's `HtmlServerVite` renders:
 
-- One to the compiled style modules, as a build has. It holds each module that the dev server has loaded: those your client entries import and those your server imports to render the page. It is the last link in the head, as in a build. The preset takes out the document's own `<link>` elements to that stylesheet, wherever they are and whatever their `media` or `type`.
+- One to the compiled style modules, as a build has. It holds each module that the dev server has loaded: those your client entries import and those your server imports to render the page. It is the last link in the head, as in a build. In a document that writes neither `</head>` nor `<body>`, the links come first in the head. The preset takes out the document's own `<link>` elements to that stylesheet, wherever they are and whatever their `media` or `type`.
 - One to each plain stylesheet that a `<script type="module" src="…">` of the document reaches through static imports. The `src` is a path on the dev server, from the root or relative to the document.
 
 A script the preset adds to the document then keeps the first link up to date, also where the client imports no style module. The rules of a module leave the link when the module runs in the browser. Editing or deleting a module that has not run updates the link in the open page.

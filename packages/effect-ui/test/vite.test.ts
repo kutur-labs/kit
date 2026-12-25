@@ -40,7 +40,7 @@ const page =
 // A dev server over an app whose entry imports stylesheets directly, as a value, through a
 // re-exported module and a named re-export, and a module from another origin, which Vite's module
 // graph does not know.
-const devServer = async (base: string) => {
+const devServer = async (base: string, cspNonce?: string) => {
   const root = await mkdtemp(join(tmpdir(), "effect-ui-dev-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
 
@@ -72,6 +72,7 @@ const devServer = async (base: string) => {
     root,
     base,
     plugins: own(),
+    ...(cspNonce !== undefined && { html: { cspNonce } }),
     // Pre-transforms would transform the client's imports whatever the walk does.
     server: { middlewareMode: true, ws: false, preTransformRequests: false },
   });
@@ -424,6 +425,75 @@ describe("effectUi", () => {
       },
     );
   }
+
+  // Vite writes a plugin's tags before the first text that reads as the end of the head, which a
+  // browser may read as no tag.
+  const inHead = (written: string) =>
+    `<!doctype html><html><head>${written}</head><body><script type="module" src="./relative.ts"></script></body></html>`;
+
+  it.each([
+    { inert: "a comment", written: "<!-- insert before </head> -->" },
+    { inert: "a bogus comment", written: "<!insert before </head>" },
+    { inert: "JSON", written: '<script type="application/json">{"end":"</head>"}</script>' },
+    {
+      inert: "JSON whose tag has no space between its attributes",
+      written: `<script type="application/json"id="end">{"end":" '</head>"}</script>`,
+    },
+    { inert: "a style", written: '<style>.end::after{content:"</head>"}</style>' },
+    { inert: "a title", written: "<title>The </head> tag</title>" },
+    { inert: "an attribute", written: '<meta name="description" content="The </head> tag">' },
+    { inert: "a template", written: "<template></head></template>" },
+  ])("links at the end of a head with $inert that names it", async ({ written }) => {
+    const server = await devServer("/app/");
+    const html = await server.transformIndexHtml("/", inHead(written));
+
+    // What names the end stays as it is written, and the links are between it and the end.
+    expect(html).toContain(written);
+    expect(
+      Array.from(
+        html
+          .slice(html.indexOf(written) + written.length, html.lastIndexOf("</head>"))
+          .matchAll(/<link rel="stylesheet" href="([^"]+)"|<script type="module" src="([^"]+)"/g),
+        ([, href, src]) => href ?? src,
+      ),
+    ).toEqual([
+      "/app/relative.css",
+      "/app/@strict-css/sheet.css",
+      expect.stringContaining("/app/@id/"),
+    ]);
+  });
+
+  // A browser ends the head without its tag, and a document type after an element is none.
+  it.each([
+    { written: "<!doctype html><html><head><!-- </head> --><body>", before: "<body>" },
+    { written: "<!-- <body> --><!doctype html><html><head><p>", before: "<p>" },
+    { written: "<!-- <html> --><!doctype html><html><p>", before: "<p>" },
+    { written: "<!-- <html> --><!doctype html><p>", before: "<p>" },
+    { written: "<p>", before: "<p>" },
+  ])("links before the body of a document that writes $written", async ({ written, before }) => {
+    const server = await devServer("/");
+    const html = await server.transformIndexHtml("/", `${written}Text`);
+    const [head = "", body] = html.split(`${before}Text`);
+
+    expect(body).toBe("");
+    // No comment of the document's holds the link.
+    expect(linksIn(head.replaceAll(/<!--[^]*?-->/g, "")).map((link) => link["href"])).toEqual([
+      compiled,
+    ]);
+    expect(head.lastIndexOf("<!doctype html>")).toBeLessThan(head.indexOf("<link"));
+  });
+
+  it("gives what it writes the nonce of Vite's html.cspNonce", async () => {
+    const server = await devServer("/app/", "a1b2");
+    const html = await server.transformIndexHtml("/", inHead("<!-- insert before </head> -->"));
+
+    expect(
+      Array.from(
+        html.replaceAll(/<!--[^]*?-->/g, "").matchAll(/<(link|script) [^>]*>/g),
+        ([tag]) => /nonce="([^"]*)"/.exec(tag)?.[1],
+      ),
+    ).toEqual(["a1b2", "a1b2", "a1b2", "a1b2", "a1b2"]);
+  });
 
   it("links no stylesheets of a script that the document does not run", async () => {
     const server = await devServer("/");
