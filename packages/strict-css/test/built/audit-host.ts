@@ -5,6 +5,7 @@
 // another build's, is refused by name. The program reads the page's pixels through a screenshot
 // that Node takes while the run waits on it in the page.
 
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
@@ -30,6 +31,9 @@ const rejected = <A, E, R>(effect: Effect.Effect<A, E, R>, defect: string) =>
     }),
   );
 
+// Two screenshots compared by their digests, so one that differs prints two lines and not two PNGs.
+const sha1 = (png: Uint8Array) => createHash("sha1").update(png).digest("hex");
+
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
 
 const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
@@ -48,6 +52,11 @@ const tabs = `<div role="tablist"><button role="tab" id="overview" aria-selected
 // scrolls it into view and reads the screenshot.
 const halves = `<div style="height: 1600px"></div><div id="backdrop" style="background: linear-gradient(to right, #000 50%, #fff 50%); padding: 20px; width: 400px; forced-color-adjust: none"><input id="name" aria-label="Name" style="box-sizing: border-box; width: 300px; height: 48px; border: 4px solid #333333; background: transparent; outline: none; border-radius: 0"></div><div style="height: 1600px"></div>`;
 
+// A card whose ring is a box-shadow, around a region that scrolls, above the field of `halves`:
+// the run lays the card's text out again for Clipped, then scrolls the card out of view to read
+// the field's edge in a screenshot, and back.
+const carded = `<div id="card" style="position: relative; width: 384px; height: 224px; margin: 40px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); forced-color-adjust: none"><div role="region" aria-label="Notes" tabindex="0" style="height: 100%; overflow: scroll; scrollbar-width: none; border-radius: inherit">${"<p>Builds reuse the cache of the branch they came from.</p>".repeat(8)}</div></div>${halves}`;
+
 // Focus rings read in pixels that pass: a field's white ring on black 2400px down a page that
 // goes on below it, a focusable region taller than the viewport, and an inset ring of an oval
 // button, each over a gradient. Centred for its screenshot, each ring shows whole, and the area
@@ -62,6 +71,7 @@ const pages = new Map([
   ["/own", { body: own, csp: undefined }],
   ["/rings", { body: rings, csp: undefined }],
   ["/halves", { body: halves, csp: undefined }],
+  ["/carded", { body: carded, csp: undefined }],
   ["/halves-strict", { body: halves, csp: "script-src 'self'" }],
   ["/faint", { body: faint, csp: undefined }],
   ["/tabs", { body: tabs, csp: undefined }],
@@ -3213,6 +3223,49 @@ const tests = (engine: Engine) => {
         ]);
         expect(scrolled).toBe(0);
       }),
+  );
+
+  // The capture is taken straight after the run, which has just scrolled the page back; the
+  // screenshot it is held to is taken two frames later, of the page at rest. Chromium drew the
+  // card without its shadow in the first frame after the scroll back, in about half of the pages
+  // a browser opened after its first, so the test opens several.
+  it.effect("captures the page as it shows at rest, after a run that scrolled it away", () =>
+    Effect.gen(function* () {
+      const captures = yield* Effect.forEach([1, 2, 3, 4], () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          return yield* Effect.gen(function* () {
+            yield* goto(page, "/carded");
+            const taken = yield* Audit.snapshot("carded", { rules: ["Clipped", "Edge"] });
+            const captured = (yield* Audit.MemoryArtifacts).get(taken.key)?.pagePng;
+
+            yield* Effect.promise(() =>
+              page.evaluate(
+                "new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))",
+              ),
+            );
+
+            const atRest = yield* Effect.promise(() =>
+              page.screenshot({ scale: "css", animations: "disabled" }),
+            );
+
+            return {
+              captured: Predicate.isNullish(captured) ? "no capture" : sha1(captured),
+              atRest: sha1(atRest),
+            };
+          }).pipe(
+            Effect.provide(
+              Layer.merge(hosted(page), Audit.layerArtifactsMemory({ capture: "page" })),
+            ),
+          );
+        }),
+      );
+
+      expect(captures.map(({ captured }) => captured)).toEqual(
+        captures.map(({ atRest }) => atRest),
+      );
+    }),
   );
 
   it.effect.each(["light", "dark"] as const)(

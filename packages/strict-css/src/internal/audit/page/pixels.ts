@@ -356,7 +356,7 @@ export const answer = Effect.fn("Audit.pixels")(function* (asks: ReadonlyArray<A
   if (asks.length === 0) return [];
   const pixels = yield* Pixels;
 
-  return yield* Effect.scoped(
+  const found = yield* Effect.scoped(
     Effect.gen(function* () {
       const { hear } = yield* Still.hold;
       const found: Array<ReadonlyArray<LocatedObservation>> = [];
@@ -377,6 +377,15 @@ export const answer = Effect.fn("Audit.pixels")(function* (asks: ReadonlyArray<A
       return found;
     }),
   );
+
+  // The page drawn as it was put back, before the run answers. Chromium draws the first frame
+  // after the scroll back without what it had to paint again while that was out of view, such as
+  // a card's shadow, and the frame after it whole: a screenshot a host takes straight after the
+  // run, as an artifacts layer's of the page, would hold the first. The first callback runs
+  // before that frame is drawn and the second after it.
+  yield* twoFrames;
+
+  return found;
 });
 
 /** A box as its four edges, in CSS px of the viewport. */
