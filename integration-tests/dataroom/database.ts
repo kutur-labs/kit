@@ -7,7 +7,7 @@ import { postgres } from "@kutur-kit/testcontainers/vitest";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api-postgres";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
-import { Context, Effect, Layer, Semaphore } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 import { storage, users } from "./accounts.ts";
 
@@ -48,10 +48,7 @@ export const auditEntries = AuditPostgres.auditEntries("audit_entries");
 /** Connections in the pool. */
 export const poolSize = 10;
 
-/**
- * Runs changes in transactions. A decision recorded inside one is written on
- * another connection to outlive a rollback, so one connection stays free.
- */
+/** Runs changes in transactions. A database that fails is a defect. */
 export class Transactions extends Context.Service<
   Transactions,
   {
@@ -62,15 +59,10 @@ export class Transactions extends Context.Service<
     Transactions,
     Effect.gen(function* () {
       const database = yield* Database;
-      const permits = yield* Semaphore.make(poolSize - 1);
 
       return Transactions.of({
         run: (effect) =>
-          effect.pipe(
-            database.$client.withTransaction,
-            Effect.catchTag("SqlError", Effect.die),
-            Semaphore.withPermit(permits),
-          ),
+          effect.pipe(database.$client.withTransaction, Effect.catchTag("SqlError", Effect.die)),
       });
     }),
   );

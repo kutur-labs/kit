@@ -122,6 +122,8 @@ catalogs:
     effect: ^4.2.2
     # The strict-css command line runs on it. It is versioned with effect.
     "@effect/platform-node": ^4.2.2
+    # @kutur-kit/audit/drizzle/postgres opens a pool with it. It is versioned with effect.
+    "@effect/sql-pg": ^4.2.2
     vite: ">=8.3.6 <9.0.0"
     "@effect/tsgo": ~0.80.0
     oxlint: ~1.99.0

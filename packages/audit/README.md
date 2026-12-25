@@ -87,9 +87,14 @@ Without a `view`, an event records only the marked fields of its target, found t
 - store an entry once per `id`, so retried writes do not duplicate it;
 - return entries ordered by `at`, with every field as recorded;
 - write `isolated` entries outside the caller's transaction, so they survive its rollback, and other entries inside it, so they commit with the action;
-- die rather than fail, so an action whose entry is not stored does not complete.
+- write `isolated` entries without a connection of the pool that transactions use, so callers in transactions never wait for each other;
+- die rather than fail, so an action whose entry is not stored does not complete, and leave what the entry records out of the defect.
 
 ### PostgreSQL with Drizzle
+
+```sh
+pnpm add drizzle-orm @effect/sql-pg
+```
 
 `@kutur-kit/audit/drizzle/postgres` stores entries in a table you include in your Drizzle schema, so your migrations create it:
 
@@ -101,9 +106,29 @@ export const auditEntries = AuditPostgres.auditEntries("audit_entries");
 export const AuditLogLive = AuditPostgres.layer(database, auditEntries);
 ```
 
-`database` is a Drizzle Effect PostgreSQL database such as one from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`. Isolated entries run on their own pooled connection, so the client needs more than one connection.
+`database` is a database from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`.
 
 The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor.
+
+#### Connections
+
+The layer opens a second pool for isolated entries, with the config of the database's `PgClient`. A transaction that logs an isolated entry already holds a connection. If the entry had to take another one from the same pool, as many such transactions as the pool has connections would wait for each other.
+
+Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one insert, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
+
+```ts
+AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
+```
+
+#### Failures
+
+When the database does not store an entry, `log` dies with `EntryNotStored`. It is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry. It has the table, the `reason` of the `SqlError`, the SQLSTATE and the column or constraint. It has no message, detail or parameter of PostgreSQL or Drizzle, as these can quote the entry:
+
+```
+EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError, operation query, code 23514, constraint no_mail
+```
+
+The defect is reported like any other: it does not set `ErrorReporter.ignore`.
 
 ### Testing
 
@@ -125,13 +150,13 @@ The isolation and failure requirements depend on the database, so test them agai
 ## Requirements
 
 - `effect` 4.2.2 or later 4.x.
-- `@kutur-kit/audit/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.6.
+- `@kutur-kit/audit/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.6 and `@effect/sql-pg` 4.2.2 or later 4.x.
 
   Drizzle's own declarations do not type-check with `skipLibCheck: false`.
 
 ## Limitations
 
 - The storage adapter supports PostgreSQL only.
-- Isolated writes need a client with a connection pool. Single-connection clients, such as PGlite, wait for the open transaction and deadlock.
+- The storage adapter does not accept PGlite, which has a single connection. Use `TestAuditLog` in tests without a server.
 - The definition check does not follow `Schema.suspend`. Recursive views are only stopped when a `Redacted` value is logged.
 - Entries are written one at a time while the action waits. There is no batching or outbox.
