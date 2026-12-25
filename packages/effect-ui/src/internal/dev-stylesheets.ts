@@ -17,16 +17,17 @@ import { isCSSRequest, normalizePath, parseSync } from "vite";
  * rules, so a page the server rendered first paints without either. The hook runs for an
  * `index.html`, which `effect/ui/html/HtmlServerVite` renders each page into, and for a document
  * another dev server passes to `server.transformIndexHtml`. The `pre` hook runs before Vite adds
- * `base` and `html.cspNonce` to the document's elements, so the scripts it reads and the elements it
- * writes have neither. It writes them into the document itself: Vite puts the tags a plugin returns
- * before the first text `</head>`, even in a comment or a script. Vite's client adopts a link whose
- * `data-vite-dev-id` names the module instead of adding its rules again, and a script beside this module, which every
- * such document runs, keeps the last link to the style modules that have not run in the page, as the
- * server has them now. The document's own links to that stylesheet are taken out, whatever they say
- * of media or type, so that the page has it once and for all media, as from a build. The walk stops
- * at a module that does not transform, such as a script in `public/` or one with an error, which the
- * browser then loads and reports as it would without the links. Stylesheets behind a virtual module
- * or an inline script are not linked. The README's "Development styles" says what is covered.
+ * `base` and `html.cspNonce` to the document's elements, so the scripts it reads and the elements
+ * it writes have neither. It writes them into the document itself: Vite puts the tags a plugin
+ * returns before the first text `</head>`, even in a comment or a script. Vite's client adopts a
+ * link whose `data-vite-dev-id` names the module instead of adding its rules again, and a script
+ * beside this module, which every such document runs, keeps the last link to the style modules that
+ * have not run in the page, as the server has them now. The document's own links to that stylesheet
+ * are taken out, whatever they say of media or type, so that the page has it once and for all
+ * media, as from a build. The walk stops at a module that does not transform, such as a script in
+ * `public/` or one with an error, which the browser then loads and reports as it would without the
+ * links. Stylesheets behind a virtual module or an inline script are not linked. The README's
+ * "Development styles" says what is covered.
  */
 export const devStylesheets = (): Plugin => {
   // The files of the style modules that a page or the server has loaded.
