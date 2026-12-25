@@ -91,6 +91,36 @@ export const readArtifactText = Effect.fnUntraced(function* (path: string) {
   return yield* unduplicated(path, json);
 });
 
+// A file of a directory, by the directory's path as it was given. `Path.join` normalizes the
+// whole path as text and takes `link/../shots` for `shots`, which past a link is another
+// directory: what is written, listed and read of one directory goes by this one path.
+export const fileIn = (paths: Path.Path, directory: string, name: string): string =>
+  `${directory}${directory.endsWith(paths.sep) ? "" : paths.sep}${name}`;
+
+// A directory by the path the file system names it by, with no link and no `..` in it. Node's
+// `realpath` is not asked for the whole path: in some versions, 26.5 among them, it resolves
+// the path as text first, and so follows `link/../shots` to `shots`. It is asked a part at a
+// time, of paths that hold no `..`, and the parent of a path with no link in it is the parent
+// its text names.
+export const physical = Effect.fnUntraced(function* (directory: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+  const { root } = paths.parse(directory);
+  const from = yield* fileSystem.realPath(root === "" ? "." : root);
+
+  return yield* Effect.reduce(
+    directory.slice(root.length).split(paths.sep === "/" ? "/" : /[\\/]/),
+    () => from,
+    (real, part) => {
+      if (part === "" || part === ".") return Effect.succeed(real);
+
+      return part === ".."
+        ? Effect.succeed(paths.dirname(real))
+        : fileSystem.realPath(paths.join(real, part));
+    },
+  );
+});
+
 // The text goes to a file of its own directory beside the artifact, which a rename puts in place: a reader finds
 // the artifact whole, as the last write left it or as this one does, and a write that fails
 // leaves it as it was.
@@ -98,20 +128,28 @@ export const writeArtifact = Effect.fnUntraced(function* (path: string, data: st
   const fileSystem = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
   const directory = paths.dirname(path);
+  const name = paths.basename(path);
 
   return yield* fileSystem.makeDirectory(directory, { recursive: true }).pipe(
-    // The system names the directory, so two writes at once never share a temporary file.
-    Effect.andThen(fileSystem.makeTempDirectoryScoped({ directory, prefix: ".audit-" })),
-    Effect.flatMap((own) => {
-      const temporary = paths.join(own, paths.basename(path));
+    // The directory the system made, by its own path, so the temporary file is beside the
+    // artifact and not where the path given reads as text.
+    Effect.andThen(physical(directory)),
+    Effect.flatMap((home) =>
+      // The system names the directory, so two writes at once never share a temporary file.
+      Effect.flatMap(
+        fileSystem.makeTempDirectoryScoped({ directory: home, prefix: ".audit-" }),
+        (own) => {
+          const temporary = paths.join(own, name);
 
-      return Effect.andThen(
-        Predicate.isString(data)
-          ? fileSystem.writeFileString(temporary, `${data}\n`)
-          : fileSystem.writeFile(temporary, data),
-        fileSystem.rename(temporary, path),
-      );
-    }),
+          return Effect.andThen(
+            Predicate.isString(data)
+              ? fileSystem.writeFileString(temporary, `${data}\n`)
+              : fileSystem.writeFile(temporary, data),
+            fileSystem.rename(temporary, paths.join(home, name)),
+          );
+        },
+      ),
+    ),
     Effect.scoped,
     Effect.mapError(unwritable(path)),
   );

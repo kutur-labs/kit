@@ -275,3 +275,63 @@ it.effect(
       );
     }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect("keeps a run in the directory its path names, and reads it back from there", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const paths = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const shots = paths.join(root, "shots");
+    const elsewhere = paths.join(root, "elsewhere");
+
+    // `via` is a link into `elsewhere`, so `via/../shots` is `elsewhere/shots`: another
+    // directory than `shots`, which the path read as text takes it for.
+    yield* fs.makeDirectory(paths.join(elsewhere, "inner"), { recursive: true });
+    yield* fs.symlink(paths.join(elsewhere, "inner"), paths.join(root, "via"));
+
+    const through = `${root}/via/../shots`;
+
+    const kept = (directory: string) =>
+      Effect.gen(function* () {
+        const names = (yield* fs.readDirectory(directory)).sort();
+
+        return yield* Effect.forEach(names, (name) =>
+          Effect.map(fs.readFile(paths.join(directory, name)), (bytes) => [name, [...bytes]]),
+        );
+      });
+
+    const recorded = (directory: string, capture: Audit.CaptureMode, video: string) =>
+      Effect.gen(function* () {
+        const taken = yield* Audit.snapshot("terms");
+        yield* Audit.attachMedia(taken, { video });
+
+        return taken;
+      }).pipe(
+        Effect.provide(Layer.merge(hosted([]), Audit.layerArtifactsFile(directory, { capture }))),
+      );
+
+    // With no `shots` yet, a temporary file made where the path reads as text has no directory.
+    yield* recorded(through, "both", "first.webm");
+
+    expect(yield* fs.exists(shots)).toBe(false);
+
+    // Another run's, of the same page: a write that took the path for `shots` would replace it.
+    yield* recorded(shots, "page", "other.webm");
+
+    const other = yield* kept(shots);
+    const taken = yield* recorded(through, "both", "this.webm");
+    const slug = fileNameOf(taken.key).slice(0, -5);
+    const saved = (yield* Audit.readArtifacts(through)).get(taken.key);
+
+    expect(saved?.meta.video).toBe("this.webm");
+    expect([...(saved?.pagePng ?? [])]).toEqual([...full]);
+    expect([...(saved?.findingPngs.get(0) ?? [])]).toEqual([...detail]);
+    // Its files and no other, a temporary one included, are where the path leads.
+    expect((yield* kept(paths.join(elsewhere, "shots"))).map(([name]) => name)).toEqual([
+      `${slug}.finding-0.png`,
+      `${slug}.meta.json`,
+      `${slug}.page.png`,
+    ]);
+    expect(yield* kept(shots)).toEqual(other);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { Box, Subject, Viewport } from "./protocol.ts";
 import { AuditReportError, AuditReportErrorReason } from "./snapshot.ts";
 import {
+  fileIn,
   fileNameOf,
   readArtifactText,
   strict,
@@ -347,7 +348,9 @@ export const layerArtifactsFile = (
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const paths = yield* Path.Path;
-      const pathOf = (key: string) => paths.join(directory, `${slugOf(key)}.meta.json`);
+      // Each file by the path `readArtifacts` reads it by, so a run is read from where it was kept.
+      const within = (name: string) => fileIn(paths, directory, name);
+      const pathOf = (key: string) => within(`${slugOf(key)}.meta.json`);
 
       const provide = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
         effect.pipe(
@@ -362,13 +365,13 @@ export const layerArtifactsFile = (
             const { meta, pagePng, findingPngs } = yield* captureImages(capture, input);
             yield* meta.pageImage === null || pagePng === null
               ? Effect.void
-              : writeArtifact(paths.join(directory, meta.pageImage), pagePng);
+              : writeArtifact(within(meta.pageImage), pagePng);
 
             for (const [index, png] of findingPngs) {
               const image = meta.findings[index]?.image;
               yield* image === undefined || image === null
                 ? Effect.fail(invalid(`Missing filename for finding ${index}.`))
-                : writeArtifact(paths.join(directory, image), png);
+                : writeArtifact(within(image), png);
             }
 
             yield* writeMeta(pathOf(meta.key), meta);
@@ -388,7 +391,7 @@ export const layerArtifactsFile = (
     }),
   );
 
-const unreadable = (path: string) => (error: { readonly message: string }) =>
+export const unreadable = (path: string) => (error: { readonly message: string }) =>
   new AuditReportError({
     reason: AuditReportErrorReason.cases.Unreadable.make({ path, issue: error.message }),
   });
@@ -415,11 +418,8 @@ export const readArtifacts: (
 
   const files = new Set(entries.filter(({ type }) => type === "File").map(({ name }) => name));
 
-  // A file of the directory that was listed. `paths.join` would normalize the whole path as
-  // text and take `link/../shots` for `shots`, which past a link is another directory: the
-  // files would be listed in one and read in the other.
-  const within = (name: string) =>
-    `${directory}${directory.endsWith(paths.sep) ? "" : paths.sep}${name}`;
+  // A file of the directory that was listed, by the path it was listed under.
+  const within = (name: string) => fileIn(paths, directory, name);
 
   const readPng = (name: string | null) => {
     if (name === null) return Effect.succeed(null);
