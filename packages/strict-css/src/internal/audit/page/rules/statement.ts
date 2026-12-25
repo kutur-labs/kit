@@ -10,7 +10,7 @@ import type { Candidate, Drawings } from "../drawings.ts";
 import * as Effect from "effect/Effect";
 
 import { Statement, StatementReason } from "../../finding.ts";
-import { ancestry, describe, Dom, hex, ratio, shown, style } from "../dom.ts";
+import { observe, ancestry, describe, Dom, hex, ratio, shown, style } from "../dom.ts";
 import { alphaOf, behind, pseudos } from "../paint.ts";
 
 // Seen: rendered, not faded out, and more than a pixel each way, as visually hidden text is not.
@@ -314,15 +314,18 @@ export const statement = Effect.fn("Audit.rule.Statement")(function* (
     .map(([element, classes]) => {
       const at = describe(element);
 
-      return new Statement({
-        at,
-        pseudo: null,
-        wcag: [],
-        statement: null,
-        drawings: [],
-        reason: StatementReason.cases.Unidentified.make({ classes }),
-        message: `${at} holds the classes ${classes.join(" ")} of the build, and no look or recipe of the build draws them together, so what it states cannot be checked. Draw it with Style.on, or read the statements of the build the page is served from.`,
-      });
+      return observe(
+        element,
+        new Statement({
+          at,
+          pseudo: null,
+          wcag: [],
+          statement: null,
+          drawings: [],
+          reason: StatementReason.cases.Unidentified.make({ classes }),
+          message: `${at} holds the classes ${classes.join(" ")} of the build, and no look or recipe of the build draws them together, so what it states cannot be checked. Draw it with Style.on, or read the statements of the build the page is served from.`,
+        }),
+      );
     });
 
   const drawn = drawnOnce();
@@ -341,15 +344,18 @@ export const statement = Effect.fn("Audit.rule.Statement")(function* (
       const names = [...new Set(candidates.map((candidate) => candidate.drawing.name))];
 
       return [
-        new Statement({
-          at,
-          pseudo: null,
-          wcag: [found.wcag],
-          statement: kind.statement,
-          drawings: names,
-          reason: found.reason,
-          message: `${at}, drawn with ${names.join(" or ")}, ${found.message}`,
-        }),
+        observe(
+          element,
+          new Statement({
+            at,
+            pseudo: null,
+            wcag: [found.wcag],
+            statement: kind.statement,
+            drawings: names,
+            reason: found.reason,
+            message: `${at}, drawn with ${names.join(" or ")}, ${found.message}`,
+          }),
+        ),
       ];
     });
   });

@@ -1,14 +1,15 @@
 // The page as one run sees it: what is in scope, how an element is named, colors read through a
 // canvas, and the elements every rule checks. A rule reads it as the `Dom` service.
 
+import type { Finding } from "../finding.ts";
 import type { Options } from "../options.ts";
-import type { AuditedPage } from "../protocol.ts";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { hex as hexOf, ratio as ratioOf } from "../../color.ts";
 import { AuditError, AuditErrorReason } from "../error.ts";
+import { type AuditedPage, type Box, type Observation, Subject } from "../protocol.ts";
 import { complexSelectors, parses } from "./selector.ts";
 
 /** A color as `[r, g, b, alpha]`, each from 0 to 1, as the canvas painted it. */
@@ -74,14 +75,23 @@ export const describe = (element: Element): string => {
   return `${tag}${key}${name === "" ? "" : ` "${name}"`}`;
 };
 
-/**
- * A selector that finds the element again: its id, or the path to it from the nearest ancestor
- * with one, or from the body, by each step's tag and place among its siblings.
- */
+const hasUniqueId = (element: Element): boolean => {
+  if (element.id === "") return false;
+  const matches = document.querySelectorAll(`#${CSS.escape(element.id)}`);
+
+  return matches.length === 1 && matches[0] === element;
+};
+
+// An id two elements share finds neither alone. `selectorOf` steps around it, and what names a
+// control by its id refuses it.
+export const sharesId = (element: Element): boolean => element.id !== "" && !hasUniqueId(element);
+
+// A selector that finds the element again: its id, or the path to it from the nearest ancestor
+// with one, or from the body, by each step's tag and place among its siblings.
 export const selectorOf = (element: Element): string => {
-  if (element.id !== "") return `#${CSS.escape(element.id)}`;
+  if (hasUniqueId(element)) return `#${CSS.escape(element.id)}`;
   const parent = element.parentElement;
-  const tag = element.tagName.toLowerCase();
+  const tag = CSS.escape(element.localName);
 
   if (parent === null || element === document.body) return tag;
   const place = [...parent.children].indexOf(element) + 1;
@@ -89,10 +99,36 @@ export const selectorOf = (element: Element): string => {
   return `${selectorOf(parent)} > ${tag}:nth-child(${place})`;
 };
 
-/**
- * An element as `describe` gives it where that names it alone, by an id, a role or text, or
- * else with the selector that finds it, as `span at #app > div:nth-child(2) > span:nth-child(1)`.
- */
+export const subjectOf = (element: Element): Subject =>
+  hasUniqueId(element)
+    ? Subject.cases.Id.make({ id: element.id })
+    : Subject.cases.Selector.make({ selector: selectorOf(element) });
+
+// Keep the owner until focus and scrolling have been restored. Looking up its selector
+// again can find a different element after the app handles focus.
+export interface LocatedObservation extends Observation {
+  readonly element: Element | null;
+}
+
+export const boxOf = (element: Element): Box | null => {
+  if (!element.isConnected) return null;
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  const x = Math.max(0, left);
+  const y = Math.max(0, top);
+  const width = Math.min(window.innerWidth, right) - x;
+  const height = Math.min(window.innerHeight, bottom) - y;
+
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+};
+
+export const observe = (element: Element, finding: Finding): LocatedObservation => ({
+  element,
+  subject: subjectOf(element),
+  finding,
+});
+
+// An element as `describe` gives it where that names it alone, by an id, a role or text, or
+// else with the selector that finds it, as `span at #app > div:nth-child(2) > span:nth-child(1)`.
 export const located = (element: Element): string => {
   const described = describe(element);
 
@@ -101,21 +137,17 @@ export const located = (element: Element): string => {
     : described;
 };
 
-/**
- * A box a finding names as what lies behind an element: its tag with its id, or with the
- * selector that finds it. Not by its text, which is the text of all it holds, the element's own
- * among it.
- */
+// A box a finding names as what lies behind an element: its tag with its id, or with the
+// selector that finds it. Not by its text, which is the text of all it holds, the element's own
+// among it.
 export const backdropName = (element: Element): string =>
   element.id === ""
     ? `${element.tagName.toLowerCase()} at ${selectorOf(element)}`
     : `${element.tagName.toLowerCase()}#${element.id}`;
 
-/**
- * Which way to move a color so it stands apart from `fixed`: toward black where `fixed` stands
- * further from black than from white, else toward white. A border dark on a dark backdrop is
- * lightened, not darkened.
- */
+// Which way to move a color so it stands apart from `fixed`: toward black where `fixed` stands
+// further from black than from white, else toward white. A border dark on a dark backdrop is
+// lightened, not darkened.
 export const toward = (fixed: Rgba): "darken" | "lighten" =>
   ratioOf(fixed, [0, 0, 0, 1]) >= ratioOf(fixed, [1, 1, 1, 1]) ? "darken" : "lighten";
 
@@ -175,10 +207,8 @@ const withPanels = (
   return panels.length === 0 ? found : withPanels(new Set([...found, ...panels]), panels);
 };
 
-/**
- * Where the page is, and what the browser emulates, for a failure a reader reproduces: `where`
- * as the host gives it, or the page's URL.
- */
+// Where the page is, and what the browser emulates, for a failure a reader reproduces: `where`
+// as the host gives it, or the page's URL.
 export const audited = (where?: string): AuditedPage => ({
   where: where ?? location.href,
   scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
@@ -189,7 +219,8 @@ export const audited = (where?: string): AuditedPage => ({
     : matchMedia("(pointer: fine)").matches
       ? "fine"
       : "none",
-  width: document.documentElement.clientWidth,
+  width: window.innerWidth,
+  height: window.innerHeight,
 });
 
 const invalid = (option: string, value: string, expected: string) =>
@@ -280,11 +311,9 @@ export interface Own {
 
 const noneOwn: Own = { exclude: null, checkedByEye: [] };
 
-/**
- * The scope of a run. Fails with `InvalidOption` where a selector does not parse, `RootNotFound`
- * where `root` matches nothing, and `MatchesNothing` where a selector of the call's own `exclude`
- * or `checkedByEye` matches nothing in scope or around it.
- */
+// The scope of a run. Fails with `InvalidOption` where a selector does not parse, `RootNotFound`
+// where `root` matches nothing, and `MatchesNothing` where a selector of the call's own `exclude`
+// or `checkedByEye` matches nothing in scope or around it.
 export const scope = (options: Options, own: Own = noneOwn): Effect.Effect<Scoped, AuditError> =>
   Effect.suspend(() => {
     const refused = unparsed(options);

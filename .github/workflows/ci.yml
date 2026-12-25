@@ -80,8 +80,10 @@ jobs:
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
     # WebKit, and installs its tarball with strict-css's the same way. The docs and gallery tests
-    # drive their production builds in Chromium. Each suite runs on a runner of its own, so
-    # none waits for another.
+    # drive their production builds in Chromium, and the gallery's keep what the audit measured
+    # of each page as a report: the job prints it in its summary, compares a pull request's
+    # with main's and uploads it with its screenshots. Each suite runs on a runner of its own,
+    # so none waits for another.
     strategy:
       fail-fast: false
       matrix:
@@ -101,17 +103,76 @@ jobs:
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
+    permissions:
+      contents: read
+      # A pull request downloads the audit report main's last run uploaded.
+      actions: read
     steps:
+      # The report of the latest run on main that uploaded one: a run that failed before its
+      # tests has none, and an artifact expires. First, so the token is gone from the job's
+      # steps before anything of the repository runs.
+      - name: Download main's audit report
+        id: baseline
+        if: github.event_name == 'pull_request' && matrix.suite == 'gallery'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs=$(gh run list --workflow ci.yml --branch main --event push --status completed --limit 10 --json databaseId --jq '.[].databaseId') || true
+          for run in $runs; do
+            rm -rf "$RUNNER_TEMP/main-audit"
+            if gh run download "$run" --name gallery-audit-report --dir "$RUNNER_TEMP/main-audit"; then
+              echo "directory=$RUNNER_TEMP/main-audit" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::notice::No audit report of main to compare this one with."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/browsers
       - run: pnpm exec turbo run test:browser test:packed --concurrency=1 ${{ matrix.filter }}
+        env:
+          # The gallery's suite keeps its audit report there, and Turbo restores it where the
+          # suite is cached.
+          STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
 
       - name: Check Strict CSS audit mutations
         if: matrix.suite == 'strict-css'
         run: pnpm --filter @kutur-kit/strict-css test:mutation
+
+      # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
+      # is in the report, with each finding boxed on its screenshot. They are skipped where the
+      # suite stopped before it wrote the report.
+      - name: Summarize the gallery's audit
+        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        working-directory: apps/effect-ui-gallery
+        run: pnpm exec strict-css audit report audit-out/report.json --format markdown >> "$GITHUB_STEP_SUMMARY"
+      # `audit diff` prints the diff and then exits 1 where it refuses a change, such as a
+      # finding added: the tests decide the job, so its status is not the step's. Where it
+      # prints nothing, as of a report main kept in an older format, no diff.html is left.
+      - name: Compare the gallery's audit with main's
+        if: ${{ !cancelled() && steps.baseline.outputs.directory != '' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        working-directory: apps/effect-ui-gallery
+        env:
+          MAIN: ${{ steps.baseline.outputs.directory }}
+        run: |
+          compare() {
+            pnpm exec strict-css audit diff "$MAIN/report.json" audit-out/report.json "$@" || true
+          }
+          compare --format markdown >> "$GITHUB_STEP_SUMMARY"
+          compare --format html --before-artifacts "$MAIN/artifacts" --after-artifacts audit-out/artifacts > "$RUNNER_TEMP/diff.html"
+          if [ -s "$RUNNER_TEMP/diff.html" ]; then
+            mv "$RUNNER_TEMP/diff.html" audit-out/diff.html
+          fi
+      - name: Upload the gallery's audit report
+        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-audit-report
+          path: apps/effect-ui-gallery/audit-out
+          retention-days: 7
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on

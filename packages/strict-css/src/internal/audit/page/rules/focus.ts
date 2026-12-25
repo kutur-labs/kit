@@ -3,16 +3,17 @@
 // computed styles cannot judge, with neither an outline nor a ring, or a ring over an image, a
 // gradient or a translucent layer, is read in pixels before and after focus.
 
-import type { Unmeasured } from "../../finding.ts";
-import type { Page, Rgba } from "../dom.ts";
+import type { LocatedObservation, Page, Rgba } from "../dom.ts";
 import type { Pseudo } from "../paint.ts";
-import type { Ask, Box, Image } from "../pixels.ts";
+import type { Box, Image } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../../error.ts";
 import { Focus, FocusReason } from "../../finding.ts";
 import {
+  observe,
+  subjectOf,
   ancestry,
   backdropName,
   describe,
@@ -45,6 +46,8 @@ import {
 } from "../paint.ts";
 import {
   ask,
+  Ask,
+  isAsk,
   cornersOf,
   differs,
   grownCorners,
@@ -57,7 +60,7 @@ import {
 import { blur, focusRestorer } from "../still.ts";
 import { unseen } from "./unmeasured.ts";
 
-type Found = Focus | Unmeasured | Ask;
+type Found = LocatedObservation | Ask;
 
 type Focusable = HTMLElement | SVGElement;
 
@@ -248,10 +251,13 @@ const finding = (
   wcag: ReadonlyArray<string>,
   reason: Focus["reason"],
   message: string,
-): Focus => {
+): LocatedObservation => {
   const at = describe(element);
 
-  return new Focus({ at, pseudo: null, wcag, reason, message: `${at} ${message}` });
+  return observe(
+    element,
+    new Focus({ at, pseudo: null, wcag, reason, message: `${at} ${message}` }),
+  );
 };
 
 const unchanged = (element: Element) =>
@@ -433,54 +439,57 @@ const sampledFocus = (
     reach = reachOf(target, changed);
   };
 
-  return ask(target, (shoot) =>
-    Effect.map(
-      Effect.all([shoot({}), shoot({ focus: { element, heard }, read })]),
-      ([before, after]) => {
-        const shownBox = meetsViewport(box);
-        // Where focus may draw, at rest and focused.
-        const rest = reachOf(target, changed);
+  return ask(
+    target,
+    (shoot) =>
+      Effect.map(
+        Effect.all([shoot({}), shoot({ focus: { element, heard }, read })]),
+        ([before, after]) => {
+          const shownBox = meetsViewport(box);
+          // Where focus may draw, at rest and focused.
+          const rest = reachOf(target, changed);
 
-        if (shownBox.right <= shownBox.left || shownBox.bottom <= shownBox.top) {
-          return unseen(page, element, "focus", under);
-        }
+          if (shownBox.right <= shownBox.left || shownBox.bottom <= shownBox.top) {
+            return unseen(page, element, "focus", under);
+          }
 
-        const {
-          changed: changedArea,
-          area,
-          most,
-        } = tally(
-          pointsIn({
-            left: Math.min(reach.left, rest.left),
-            top: Math.min(reach.top, rest.top),
-            right: Math.max(reach.right, rest.right),
-            bottom: Math.max(reach.bottom, rest.bottom),
-          }),
-          before,
-          after,
-        );
-
-        if (changedArea === 0) return isWaived(element) ? [] : [unchanged(element)];
-        const required = requiredOf(page, target, box, viewportBox());
-
-        if (meets(area, required)) return [];
-        const over = under === element ? "" : ` over ${backdropName(under)}`;
-
-        return [
-          finding(
-            element,
-            page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
-            FocusReason.cases.SmallChange.make({
-              area,
-              required,
-              contrast: most,
-              changed: changedArea,
+          const {
+            changed: changedArea,
+            area,
+            most,
+          } = tally(
+            pointsIn({
+              left: Math.min(reach.left, rest.left),
+              top: Math.min(reach.top, rest.top),
+              right: Math.max(reach.right, rest.right),
+              bottom: Math.max(reach.bottom, rest.bottom),
             }),
-            `changes ${changedArea} CSS px² under keyboard focus, read in pixels${over}: ${area} of them change by 3:1 or more, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest change is ${shown(most)}. Give :focus-visible an outline of ${page.isStrict ? "2px" : "1px"} or more at 3:1.`,
-          ),
-        ];
-      },
-    ),
+            before,
+            after,
+          );
+
+          if (changedArea === 0) return isWaived(element) ? [] : [unchanged(element)];
+          const required = requiredOf(page, target, box, viewportBox());
+
+          if (meets(area, required)) return [];
+          const over = under === element ? "" : ` over ${backdropName(under)}`;
+
+          return [
+            finding(
+              element,
+              page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
+              FocusReason.cases.SmallChange.make({
+                area,
+                required,
+                contrast: most,
+                changed: changedArea,
+              }),
+              `changes ${changedArea} CSS px² under keyboard focus, read in pixels${over}: ${area} of them change by 3:1 or more, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest change is ${shown(most)}. Give :focus-visible an outline of ${page.isStrict ? "2px" : "1px"} or more at 3:1.`,
+            ),
+          ];
+        },
+      ),
+    element,
   );
 };
 
@@ -524,79 +533,82 @@ const sampledOutline = (
     ink = faded(page.rgba(outlineColor), alphaOf(member));
   };
 
-  return ask(member, (shoot) =>
-    Effect.map(
-      Effect.all([
-        shoot({ focus: { element, heard }, read }),
-        shoot({
-          focus: { element, heard },
-          hide: { element: member, part: "outline", shadow },
-        }),
-      ]),
-      ([ringed, bare]) => {
-        const reach = Math.max(0, offset + width);
-        const radii = cornersOf(member, box.right - box.left, box.bottom - box.top);
+  return ask(
+    member,
+    (shoot) =>
+      Effect.map(
+        Effect.all([
+          shoot({ focus: { element, heard }, read }),
+          shoot({
+            focus: { element, heard },
+            hide: { element: member, part: "outline", shadow },
+          }),
+        ]),
+        ([ringed, bare]) => {
+          const reach = Math.max(0, offset + width);
+          const radii = cornersOf(member, box.right - box.left, box.bottom - box.top);
 
-        // The CSS px the auto outline covers, between its offset and its width, following the
-        // box's corners; else all around the box a halo may cover too.
-        const points = auto
-          ? pointsIn(meetsViewport(grown(box, offset + width))).filter(
-              ([x, y]) =>
-                isInsideRounded(
-                  grown(box, offset + width),
-                  grownCorners(radii, offset + width),
-                  x,
-                  y,
-                ) && !isInsideRounded(grown(box, offset), grownCorners(radii, offset), x, y),
-            )
-          : pointsIn(meetsViewport(grown(box, reach))).filter(
-              ([x, y]) =>
-                !isInsideRounded(
-                  grown(box, Math.min(0, offset)),
-                  grownCorners(radii, Math.min(0, offset)),
-                  x,
-                  y,
-                ),
-            );
+          // The CSS px the auto outline covers, between its offset and its width, following the
+          // box's corners; else all around the box a halo may cover too.
+          const points = auto
+            ? pointsIn(meetsViewport(grown(box, offset + width))).filter(
+                ([x, y]) =>
+                  isInsideRounded(
+                    grown(box, offset + width),
+                    grownCorners(radii, offset + width),
+                    x,
+                    y,
+                  ) && !isInsideRounded(grown(box, offset), grownCorners(radii, offset), x, y),
+              )
+            : pointsIn(meetsViewport(grown(box, reach))).filter(
+                ([x, y]) =>
+                  !isInsideRounded(
+                    grown(box, Math.min(0, offset)),
+                    grownCorners(radii, Math.min(0, offset)),
+                    x,
+                    y,
+                  ),
+              );
 
-        const {
-          changed: changedArea,
-          area,
-          most,
-          weakest,
-        } = auto ? inkTally(points, bare, ink) : tally(points, bare, ringed, ink);
+          const {
+            changed: changedArea,
+            area,
+            most,
+            weakest,
+          } = auto ? inkTally(points, bare, ink) : tally(points, bare, ringed, ink);
 
-        const isSeen = isReachable(
-          member,
-          (hit) => reaches(page, element, hit) || (hit !== null && member.contains(hit)),
-        );
+          const isSeen = isReachable(
+            member,
+            (hit) => reaches(page, element, hit) || (hit !== null && member.contains(hit)),
+          );
 
-        if (changedArea === 0 && !isSeen) return unseen(page, element, "focus", under);
-        // The part of the box whose outline the viewport shows whole.
-        const required = requiredOf(page, member, box, grown(viewportBox(), -reach));
+          if (changedArea === 0 && !isSeen) return unseen(page, element, "focus", under);
+          // The part of the box whose outline the viewport shows whole.
+          const required = requiredOf(page, member, box, grown(viewportBox(), -reach));
 
-        if (meets(area, required) || (thin && most >= 3)) return [];
+          if (meets(area, required) || (thin && most >= 3)) return [];
 
-        const advice =
-          most >= 3
-            ? "Widen the outline, or give it a halo, a band of a color 9:1 from it, so more of it stands 3:1 from what lies under it"
-            : `${weakest === undefined ? "Darken" : towardAtStart(weakest)} the outline, or give it a halo, a band of a color 9:1 from it, so it stands apart from every backdrop`;
+          const advice =
+            most >= 3
+              ? "Widen the outline, or give it a halo, a band of a color 9:1 from it, so more of it stands 3:1 from what lies under it"
+              : `${weakest === undefined ? "Darken" : towardAtStart(weakest)} the outline, or give it a halo, a band of a color 9:1 from it, so it stands apart from every backdrop`;
 
-        return [
-          finding(
-            element,
-            page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
-            FocusReason.cases.SmallChange.make({
-              area,
-              required,
-              contrast: most,
-              changed: changedArea,
-            }),
-            `shows a focus outline over ${backdropName(under)}: ${area} of the ${changedArea} CSS px² it draws, read in pixels, stand apart from what lies under them by 3:1, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest contrast is ${shown(most)}. ${advice}.`,
-          ),
-        ];
-      },
-    ),
+          return [
+            finding(
+              element,
+              page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
+              FocusReason.cases.SmallChange.make({
+                area,
+                required,
+                contrast: most,
+                changed: changedArea,
+              }),
+              `shows a focus outline over ${backdropName(under)}: ${area} of the ${changedArea} CSS px² it draws, read in pixels, stand apart from what lies under them by 3:1, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest contrast is ${shown(most)}. ${advice}.`,
+            ),
+          ];
+        },
+      ),
+    element,
   );
 };
 
@@ -923,7 +935,7 @@ const leastFactor = 0.5;
 // own or an ancestor's opacity, or shrunk by a scale, a zoom or a transform (round keys1 P2,
 // P2c, P3b: a button at an opacity of 0, inside a box at 0, and scaled to 4px wide kept the
 // browser's ring and were taken).
-const unseenOf = (element: Focusable): Focus | undefined => {
+const unseenOf = (element: Focusable): LocatedObservation | undefined => {
   const opacity = ancestry(element).reduce(
     (product, each) => product * Number(style(each).opacity),
     1,
@@ -1105,6 +1117,15 @@ export const throughApp = Effect.fn("Audit.rule.Focus.throughApp")(function* (
   const autoColors = waiting.length === 0 ? new Set<string>() : autoRingColors();
 
   for (const element of waiting) {
+    // A popup can mount before the control and change its :nth-child during focus.
+    const subject = subjectOf(element);
+
+    const identify = ({ finding }: LocatedObservation): LocatedObservation => ({
+      element,
+      subject,
+      finding,
+    });
+
     const before = looksBefore(page, familyOf(element));
     yield* focusAsKeyboard(element);
     yield* nextFrame;
@@ -1114,13 +1135,23 @@ export const throughApp = Effect.fn("Audit.rule.Focus.throughApp")(function* (
       (member) => before.get(member)?.paint !== paintOf(page, member),
     );
 
-    found.push(
-      ...(changed.length > 0
+    const results =
+      changed.length > 0
         ? checkRing(page, element, changed, before, true, isWaived, autoColors)
         : isWaived(element)
           ? []
-          : [unchanged(element)]),
-    );
+          : [unchanged(element)];
+
+    for (const result of results) {
+      found.push(
+        isAsk(result)
+          ? new Ask(result.element, (shoot) =>
+              Effect.map(result.answer(shoot), (answers) => answers.map(identify)),
+            )
+          : identify(result),
+      );
+    }
+
     blur();
     yield* nextFrame;
     yield* nextFrame;

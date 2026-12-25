@@ -91,7 +91,8 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
         forcedColors: matchMedia("(forced-colors: active)").matches,
         pointer: matchMedia("(pointer: coarse)").matches ? "coarse" : "fine",
-        width: document.documentElement.clientWidth,
+        width: window.innerWidth,
+        height: window.innerHeight,
       } as const;
 
       expect(failed).toEqual(new Audit.AuditFailed({ findings: found, unchecked: because, page }));
@@ -102,7 +103,7 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
         ...(page.reducedMotion ? ["reduced motion"] : []),
         ...(page.forcedColors ? ["forced colors"] : []),
         `${page.pointer} pointer`,
-        `${page.width}px wide`,
+        `${page.width}×${page.height}px`,
       ].join(", ");
 
       expect(failed.message).toBe(

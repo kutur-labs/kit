@@ -3,7 +3,8 @@
   "tasks": {
     "test:browser": {
       "dependsOn": ["build"],
-      "outputs": []
+      "env": ["STRICT_CSS_AUDIT_OUT"],
+      "outputs": ["audit-out/**"]
     }
   }
 }

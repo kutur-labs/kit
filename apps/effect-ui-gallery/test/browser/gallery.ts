@@ -1,7 +1,10 @@
+import type { AuditReport } from "./global-setup.ts";
+
 // What every test of the production build shares: the gallery's pages, a browser connection per
 // file, the audit with axe-core beside it and reads of computed styles. A component's own checks
 // go in test/browser/<page>.test.ts.
 import { readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -10,7 +13,7 @@ import * as Audit from "@kutur-kit/strict-css/Audit";
 import * as EffectUiAudit from "@kutur-kit/ui/audit";
 import { Effect, Layer } from "effect";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
-import { afterAll, beforeAll, inject, onTestFinished } from "vitest";
+import { afterAll, beforeAll, expect, inject, onTestFinished } from "vitest";
 
 /** The light and dark variations, in which each component's own checks run. */
 export const schemes = [Audit.variation("light"), Audit.variation("dark")];
@@ -50,8 +53,13 @@ export type GalleryPage = Readonly<{
 /** What axe-core found, with its rule id after `axe:`. */
 export type AxeFinding = Readonly<{ rule: `axe:${string}`; at: string; message: string }>;
 
-/** What a run of the checks takes: the part of the page they cover, and what they leave out. */
-export type Checked = Readonly<{ root: string; exclude?: string }>;
+/**
+ * What a run of the checks takes: the part of the page they cover, and what they leave out.
+ * `state` says what the test opened or changed before the run, such as `the confirmation`. A kept
+ * report names the run by it after the page, `dialog: the confirmation`, and a test that audits
+ * a page another test audits says one, so the two have names of their own.
+ */
+export type Checked = Readonly<{ root: string; exclude?: string; state?: string }>;
 
 /** A page of the gallery with the audit's host in it, and the checks to run on it. */
 export type AuditedPage = GalleryPage &
@@ -65,7 +73,10 @@ export type AuditedPage = GalleryPage &
      */
     findings: (
       checked: Checked,
-    ) => Effect.Effect<ReadonlyArray<Audit.Finding | AxeFinding>, Audit.AuditError>;
+    ) => Effect.Effect<
+      ReadonlyArray<Audit.Finding | AxeFinding>,
+      Audit.AuditError | Audit.AuditReportError
+    >;
   }>;
 
 // What the build's style modules state, which the audit holds each page to.
@@ -79,6 +90,42 @@ const auditing = (page: Page) =>
     Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset] }),
     Audit.layerStatementsFile(statements),
   ).pipe(Layer.provide(NodeServices.layer));
+
+// The test that took each snapshot this file kept, by the snapshot's key.
+const takenBy = new Map<string, string>();
+
+// One run kept for the report: its screenshots in the report's artifacts, and its snapshot as a
+// file in this test file's directory, so no two files write one. A name another test of the file
+// kept in the same variation fails the test: the second snapshot would replace the first, and
+// the report would list one run for two. A test that runs again replaces its own.
+const kept = (report: AuditReport, name: string, options: Audit.Options) =>
+  Effect.gen(function* () {
+    const snapshots = yield* Audit.Snapshots;
+    const snapshot = yield* Audit.snapshot(name, options);
+    const { currentTestName: test = "" } = expect.getState();
+    const first = takenBy.get(snapshot.key) ?? test;
+
+    takenBy.set(snapshot.key, first);
+
+    yield* first === test
+      ? snapshots.write(snapshot)
+      : Effect.die(
+          new Error(
+            `"${first}" and "${test}" both keep the audit snapshot ${snapshot.key}. Give one a state.`,
+          ),
+        );
+
+    return snapshot.findings;
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Audit.layerArtifactsFile(report.artifacts, { capture: "both" }),
+        Audit.layerSnapshotsFile(
+          join(report.snapshots, basename(expect.getState().testPath ?? "", ".test.ts")),
+        ),
+      ).pipe(Layer.provide(NodeServices.layer)),
+    ),
+  );
 
 // What axe-core finds under `root`, as findings beside the audit's.
 const axeFindings = async (page: Page, { root, exclude }: Checked) => {
@@ -144,7 +191,7 @@ const load = async (page: Page, path: string, { status = 200, rewrite }: OpenOpt
  * once the app has hydrated; the context closes when the test that opened it finishes, passed or
  * failed. `audited` does the same in a scope, and builds the audit's host before the first
  * navigation, so it records motion from the start; the host and the context close with the
- * scope.
+ * scope. Where global-setup.ts names a report, each run of `findings` is kept for it.
  */
 export const useGallery = () => {
   let browser: Browser | undefined;
@@ -203,9 +250,28 @@ export const useGallery = () => {
 
       yield* Effect.promise(() => load(page, path, options));
 
-      const findings = (checked: Checked) =>
+      const report = inject("auditReport");
+
+      // The page as src/pages names it, then the state: `dialog: the confirmation`. A name this
+      // page was audited under before is numbered, as `Audit.recorded` numbers one.
+      const runs = new Map<string, number>();
+
+      const named = (state: string | undefined) => {
+        const file = path === "/" ? "overview" : path.slice(1);
+        const name = state === undefined ? file : `${file}: ${state}`;
+        const run = (runs.get(name) ?? 0) + 1;
+
+        runs.set(name, run);
+
+        return run === 1 ? name : `${name} (#${run})`;
+      };
+
+      const findings = ({ state, ...checked }: Checked) =>
         Effect.gen(function* () {
-          const found = yield* Audit.run(checked).pipe(Effect.provide(host));
+          const found = yield* (
+            report === undefined ? Audit.run(checked) : kept(report, named(state), checked)
+          ).pipe(Effect.provide(host));
+
           const axe = yield* Effect.promise(() => axeFindings(page, checked));
 
           return [...found, ...axe];

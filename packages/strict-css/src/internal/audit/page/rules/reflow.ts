@@ -2,19 +2,23 @@
 // boxes, which scroll with nothing, take no part in that; a fixed box and what it holds must
 // instead fit the viewport. Content a clipping ancestor cuts off goes to the Clipped rule.
 
-import type { Page } from "../dom.ts";
+import type { LocatedObservation, Page } from "../dom.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Reflow, ReflowReason } from "../../finding.ts";
-import { ancestry, describe, Dom, style } from "../dom.ts";
+import { observe, ancestry, describe, Dom, style } from "../dom.ts";
 import { textBoxes } from "../paint.ts";
 import { clipsPaint } from "./clipped.ts";
 
 const wcag = ["1.4.10"];
 
 // The outermost boxes that make the page scroll sideways, or the page itself where none does.
-const scrolling = (page: Page, scroller: Element, viewport: number): ReadonlyArray<Reflow> => {
+const scrolling = (
+  page: Page,
+  scroller: Element,
+  viewport: number,
+): ReadonlyArray<LocatedObservation> => {
   if (scroller.scrollWidth <= viewport) return [];
 
   const isHeld = (element: Element) =>
@@ -59,16 +63,19 @@ const scrolling = (page: Page, scroller: Element, viewport: number): ReadonlyArr
 
     const at = describe(element);
 
-    return new Reflow({
-      at,
-      pseudo: null,
-      wcag,
-      viewport,
-      side,
-      reach,
-      reason: ReflowReason.cases.Scrolls.make({}),
-      message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
-    });
+    return observe(
+      element,
+      new Reflow({
+        at,
+        pseudo: null,
+        wcag,
+        viewport,
+        side,
+        reach,
+        reason: ReflowReason.cases.Scrolls.make({}),
+        message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+      }),
+    );
   });
 };
 
@@ -88,7 +95,7 @@ const fixedBoxOf = (element: Element) => {
 
 // What reaches past the viewport in a fixed box. A box wholly outside it is hidden on purpose,
 // as a closed drawer is.
-const pastEdge = (page: Page, viewport: number): ReadonlyArray<Reflow> => {
+const pastEdge = (page: Page, viewport: number): ReadonlyArray<LocatedObservation> => {
   const isPastEdge = (element: Element) => {
     const { left, right } = element.getBoundingClientRect();
 
@@ -109,16 +116,19 @@ const pastEdge = (page: Page, viewport: number): ReadonlyArray<Reflow> => {
     const fixed = describe(box);
 
     return [
-      new Reflow({
-        at,
-        pseudo: null,
-        wcag,
-        viewport,
-        side,
-        reach,
-        reason: ReflowReason.cases.FixedPastEdge.make({ fixed }),
-        message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport. ${box === element ? "It is fixed" : `It lies in ${fixed}, which is fixed`}, so it does not scroll, and what lies past the edge cannot be reached at all (WCAG 1.4.10). Give it max-inline-size: 100% and let its content wrap.`,
-      }),
+      observe(
+        element,
+        new Reflow({
+          at,
+          pseudo: null,
+          wcag,
+          viewport,
+          side,
+          reach,
+          reason: ReflowReason.cases.FixedPastEdge.make({ fixed }),
+          message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport. ${box === element ? "It is fixed" : `It lies in ${fixed}, which is fixed`}, so it does not scroll, and what lies past the edge cannot be reached at all (WCAG 1.4.10). Give it max-inline-size: 100% and let its content wrap.`,
+        }),
+      ),
     ];
   });
 };

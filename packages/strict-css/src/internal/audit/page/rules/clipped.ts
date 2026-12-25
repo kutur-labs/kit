@@ -6,7 +6,7 @@ import type { Box } from "../paint.ts";
 import * as Effect from "effect/Effect";
 
 import { Clipped, ClippedReason } from "../../finding.ts";
-import { ancestry, describe, Dom, style } from "../dom.ts";
+import { observe, ancestry, describe, Dom, style } from "../dom.ts";
 import { textBoxes } from "../paint.ts";
 import { Still } from "../still.ts";
 
@@ -138,31 +138,40 @@ export const clipped = Effect.fn("Audit.rule.Clipped")(function* () {
       const at = describe(element);
 
       return isEllipsized(element)
-        ? new Clipped({
-            at,
-            pseudo: null,
-            wcag: ["1.4.10"],
-            reason: ClippedReason.cases.Ellipsis.make({}),
-            message: `${at} ends in an ellipsis, so part of its text cannot be read (WCAG 1.4.10). Let the text wrap instead of truncating it.`,
-          })
-        : new Clipped({
-            at,
-            pseudo: null,
-            wcag: ["1.4.10"],
-            reason: ClippedReason.cases.Cut.make({ by: describe(cutter) }),
-            message: `${at} is cut off by ${by(element, cutter)}, which hides its overflow, so part of the text cannot be read (WCAG 1.4.10). Let the box grow with its text, or let the text wrap.`,
-          });
+        ? observe(
+            element,
+            new Clipped({
+              at,
+              pseudo: null,
+              wcag: ["1.4.10"],
+              reason: ClippedReason.cases.Ellipsis.make({}),
+              message: `${at} ends in an ellipsis, so part of its text cannot be read (WCAG 1.4.10). Let the text wrap instead of truncating it.`,
+            }),
+          )
+        : observe(
+            element,
+            new Clipped({
+              at,
+              pseudo: null,
+              wcag: ["1.4.10"],
+              reason: ClippedReason.cases.Cut.make({ by: describe(cutter) }),
+              message: `${at} is cut off by ${by(element, cutter)}, which hides its overflow, so part of the text cannot be read (WCAG 1.4.10). Let the box grow with its text, or let the text wrap.`,
+            }),
+          );
     }),
     ...[...whenSpaced].map(([element, cutter]) => {
       const at = describe(element);
 
-      return new Clipped({
-        at,
-        pseudo: null,
-        wcag: ["1.4.12"],
-        reason: ClippedReason.cases.CutWhenSpaced.make({ by: describe(cutter) }),
-        message: `${at} is cut off by ${by(element, cutter)} once WCAG 1.4.12's text spacing applies (line height 1.5, letter spacing 0.12em, word spacing 0.16em), so people who widen the spacing lose text. Size the box with min-height and padding instead of a fixed height.`,
-      });
+      return observe(
+        element,
+        new Clipped({
+          at,
+          pseudo: null,
+          wcag: ["1.4.12"],
+          reason: ClippedReason.cases.CutWhenSpaced.make({ by: describe(cutter) }),
+          message: `${at} is cut off by ${by(element, cutter)} once WCAG 1.4.12's text spacing applies (line height 1.5, letter spacing 0.12em, word spacing 0.16em), so people who widen the spacing lose text. Size the box with min-height and padding instead of a fixed height.`,
+        }),
+      );
     }),
   ];
 });

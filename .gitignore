@@ -21,6 +21,7 @@ test-results/
 .vitest/
 playwright-report/
 reports/
+audit-out/
 .stryker-tmp/
 
 # Local environment and secrets (keep example files versioned)

@@ -122,6 +122,12 @@ export const StatementsStale = Schema.TaggedStruct("StatementsStale", {
   page: Schema.Array(Schema.String),
 });
 
+/**
+ * The run measured the page, and the artifacts layer could not keep its screenshots: a directory
+ * that cannot be written, or a file of them that did not decode.
+ */
+export const ArtifactsUnsaved = Schema.TaggedStruct("ArtifactsUnsaved", { issue: Schema.String });
+
 export const AuditErrorReason = Schema.Union([
   HostFailed,
   SecondHost,
@@ -142,6 +148,7 @@ export const AuditErrorReason = Schema.Union([
   UnsupportedHost,
   StatementsUnreadable,
   StatementsStale,
+  ArtifactsUnsaved,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 export type AuditErrorReason = typeof AuditErrorReason.Type;
@@ -193,6 +200,8 @@ const sentence = (reason: AuditErrorReason): string =>
       `The build's statements could not be read from ${from}: ${clause(issue)}. In Vitest put the plugin of @kutur-kit/strict-css/vite in the config and use Audit.layerStatementsServer(); after a build use Audit.layerStatementsFile with the build's .vite/strict-css-statements.json; where the app has no style modules, provide Audit.layerStatementsNone({ because }).`,
     StatementsStale: ({ manifest, page }) =>
       `The statements were read from the build of ${manifest}, and the page links ${page.join(", ")}: read the statements of the build the page is served from.`,
+    ArtifactsUnsaved: ({ issue }) =>
+      `The audit measured the page, and its screenshots were not saved: ${clause(issue)}.`,
     UnsupportedHost: ({ found }) =>
       `The audit needs a browser that lays out boxes, and found ${found}. Run it in Vitest browser mode or through Playwright.`,
   });

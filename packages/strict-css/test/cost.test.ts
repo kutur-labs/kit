@@ -362,7 +362,7 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
     // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
     // measured, with the tests of regions written alike in two packages, of copies two at a time
     // and of the places of a stack (size is no constraint now).
-    "of the package's sources and tests is within 5,570,000 instantiations",
+    "of the package's sources and tests is within 5,800,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
@@ -387,7 +387,14 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
       // 5,535,555 measured, with `Part.Keyed` the key itself or a sentence, the check of `any`,
       // a helper's key and their tests (size is no constraint now).
       // Group interactions, scenario checks and their tests bring the package to 5,553,213.
-      expect(counted.instantiations).toBeLessThanOrEqual(5_700_000);
+      // The audit's snapshots and diffs, with `Snapshot`, `Report`, `PageDiff` and `ReportDiff`
+      // as Schema classes, the formatters, `Snapshots`, the command's `audit` subcommands and
+      // their tests: test/audit-diff.test.ts, test/audit-report.test.ts,
+      // test/browser/audit/diff.test.ts and test/types/audit.ts (size is no constraint now).
+      // The audit's screenshots and HTML, with the artifacts' layers, `formatHtml`, `writeHtml`
+      // and their tests: test/audit-artifacts.test.ts, test/audit-html.test.ts and
+      // test/types/audit.ts: 5,641,353 measured, and 5,679,158 under Effect 4.2.2.
+      expect(counted.instantiations).toBeLessThanOrEqual(5_800_000);
     },
   );
 });
@@ -549,7 +556,7 @@ describe("what the package declares", { timeout: 60_000 }, () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,130,000 bytes of declarations", () => {
+  it("is within 1,170,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -589,8 +596,21 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // key in `Part`, `Override` and `Fitting`, `Part.Key` and `Part.Keyed` (size is no
       // constraint now). Round contracts1: 1,112,121 bytes measured, with `Part.also`,
       // `DuplicateKey`, `OverridesAlike`, the manifest's joined drawings and the evaluator's
-      // imported modules (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_130_000);
+      // imported modules (size is no constraint now). The audit's snapshots and diffs: 1,134,619
+      // bytes measured, of which `Audit` is 21,288 (what it exports of them, with their
+      // documentation) and src/internal/audit 95,129: `Snapshot`, `Report` and their summaries,
+      // `PageDiff`, `ReportDiff` and the reasons a policy refuses one for, the subjects and the
+      // coverage of the protocol, the formatters and `Snapshots` (size is no constraint now).
+      // The audit's screenshots and HTML: 1,145,368 bytes measured, of which `Audit` is 22,467
+      // and src/internal/audit 103,458: the artifacts' schemas and layers (5,200), `formatHtml`
+      // and `writeHtml` with their options (2,455), and what the HTML reads of the formatters,
+      // which their module now exports (size is no constraint now).
+      // The audit's 0.3.0 surface, documented: 1,151,649 bytes measured, of which `Audit` is
+      // 24,047 and src/internal/audit 109,473: the documentation of every export of the
+      // artifacts and of the HTML's options, `layerSnapshotsVitest` with `VitestCommands`,
+      // `Snapshot.key`, `compare`'s two signatures and the reason `ArtifactsUnsaved` (size is
+      // no constraint now). Beside the group and scenario checks: 1,162,141 bytes measured.
+      expect(bytes).toBeLessThanOrEqual(1_170_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

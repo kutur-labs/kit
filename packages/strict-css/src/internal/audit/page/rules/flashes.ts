@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import { luminance } from "../../../color.ts";
 import { bright, redness, tooMany, turnsOf } from "../../../flash.ts";
 import { Flashes, FlashesReason } from "../../finding.ts";
+import { Subject } from "../../protocol.ts";
 import { ancestry, Dom, faded, located, over, style } from "../dom.ts";
 import { alphaOf, behind } from "../paint.ts";
 import { unmeasuredFlashes } from "./unmeasured.ts";
@@ -309,18 +310,22 @@ export const flashes = Effect.fn("Audit.rule.Flashes")(function* () {
   const what = worst.kind === "Red" ? "between a saturated red and another color " : "";
 
   return [
-    new Flashes({
-      at,
-      pseudo: null,
-      wcag: ["2.3.1"],
-      reason: flashReason[worst.kind].make({
-        changes: worst.changes,
-        area: worst.area,
-        field: { x: worst.x, y: worst.y, ...field },
-        elements,
+    {
+      element: null,
+      subject: Subject.cases.Page.make({}),
+      finding: new Flashes({
+        at,
+        pseudo: null,
+        wcag: ["2.3.1"],
+        reason: flashReason[worst.kind].make({
+          changes: worst.changes,
+          area: worst.area,
+          field: { x: worst.x, y: worst.y, ...field },
+          elements,
+        }),
+        message: `${elements.join(", ")} change ${worst.changes} times ${what}in one second together, over ${Math.round(worst.area)} CSS px² of one field of 341×256 px, which is more than three ${worst.kind === "Red" ? "red " : ""}flashes over more than a quarter of it (WCAG 2.3.1). Slow them, or make them change less.`,
       }),
-      message: `${elements.join(", ")} change ${worst.changes} times ${what}in one second together, over ${Math.round(worst.area)} CSS px² of one field of 341×256 px, which is more than three ${worst.kind === "Red" ? "red " : ""}flashes over more than a quarter of it (WCAG 2.3.1). Slow them, or make them change less.`,
-    }),
+    },
     ...unmeasured,
   ];
 });

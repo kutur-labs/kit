@@ -2,14 +2,14 @@
 // is behind it. Where computed styles give no color for what is behind, over an image, a
 // gradient or a translucent layer, or for the mark, drawn as an image, it is read in pixels.
 
-import type { Unmeasured } from "../../finding.ts";
-import type { Page, Rgba } from "../dom.ts";
+import type { LocatedObservation, Page, Rgba } from "../dom.ts";
 import type { Ask, Read } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Edge, EdgeReason } from "../../finding.ts";
 import {
+  observe,
   backdropName,
   describe,
   Dom,
@@ -219,39 +219,50 @@ const sampledEdge = (page: Page, element: Element, under: Element): Ask =>
         const by = under === element ? at : backdropName(under);
 
         return [
-          new Edge({
-            at,
-            pseudo: null,
-            wcag,
-            part: "control",
-            reason: EdgeReason.cases.Sampled.make({
-              contrast: edge.contrast,
-              required: 3,
-              edge: hex(edge.first),
-              backdrop: hex(edge.second),
-              over: by,
+          observe(
+            element,
+            new Edge({
+              at,
+              pseudo: null,
+              wcag,
+              part: "control",
+              reason: EdgeReason.cases.Sampled.make({
+                contrast: edge.contrast,
+                required: 3,
+                edge: hex(edge.first),
+                backdrop: hex(edge.second),
+                over: by,
+              }),
+              message: `${at} has an edge of ${shown(edge.contrast)} against what is behind it, read in pixels over ${by === at ? "its own paint" : by} (${hex(edge.first)} on ${hex(edge.second)} where it reads least). A control's edge needs 3:1 so people can find it along all of it (WCAG 1.4.11). ${towardAtStart(edge.second)} its border, or give it a fill that stands apart from every part of what lies behind it.`,
             }),
-            message: `${at} has an edge of ${shown(edge.contrast)} against what is behind it, read in pixels over ${by === at ? "its own paint" : by} (${hex(edge.first)} on ${hex(edge.second)} where it reads least). A control's edge needs 3:1 so people can find it along all of it (WCAG 1.4.11). ${towardAtStart(edge.second)} its border, or give it a fill that stands apart from every part of what lies behind it.`,
-          }),
+          ),
         ];
       },
     ),
   );
 
 // What a button that draws no mark is told: why it shows none, then how to make it show one.
-const noMark = (page: Page, button: Element, why: string, advice: string): ReadonlyArray<Edge> => {
+const noMark = (
+  page: Page,
+  button: Element,
+  why: string,
+  advice: string,
+): ReadonlyArray<LocatedObservation> => {
   if (isChecked(page, button, "mark")) return [];
   const at = describe(button);
 
   return [
-    new Edge({
-      at,
-      pseudo: null,
-      wcag,
-      part: "mark",
-      reason: EdgeReason.cases.NoMark.make({}),
-      message: `${at} draws no mark: ${why}, so a button without text shows nothing that names it (WCAG 1.4.11). ${advice}`,
-    }),
+    observe(
+      button,
+      new Edge({
+        at,
+        pseudo: null,
+        wcag,
+        part: "mark",
+        reason: EdgeReason.cases.NoMark.make({}),
+        message: `${at} draws no mark: ${why}, so a button without text shows nothing that names it (WCAG 1.4.11). ${advice}`,
+      }),
+    ),
   ];
 };
 
@@ -303,20 +314,23 @@ const sampledMark = (page: Page, button: Element, under: Element, isOwn: boolean
         const by = under === button ? at : backdropName(under);
 
         return [
-          new Edge({
-            at,
-            pseudo: null,
-            wcag,
-            part: "mark",
-            reason: EdgeReason.cases.Sampled.make({
-              contrast: mark.contrast,
-              required: 3,
-              edge: hex(mark.first),
-              backdrop: hex(mark.second),
-              over: by,
+          observe(
+            button,
+            new Edge({
+              at,
+              pseudo: null,
+              wcag,
+              part: "mark",
+              reason: EdgeReason.cases.Sampled.make({
+                contrast: mark.contrast,
+                required: 3,
+                edge: hex(mark.first),
+                backdrop: hex(mark.second),
+                over: by,
+              }),
+              message: `${at} draws its mark at ${shown(mark.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image" : by} (${hex(mark.first)} on ${hex(mark.second)}, which a quarter of its pixels reach). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(mark.second)} the mark.`,
             }),
-            message: `${at} draws its mark at ${shown(mark.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image" : by} (${hex(mark.first)} on ${hex(mark.second)}, which a quarter of its pixels reach). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(mark.second)} the mark.`,
-          }),
+          ),
         ];
       },
     ),
@@ -325,7 +339,7 @@ const sampledMark = (page: Page, button: Element, under: Element, isOwn: boolean
 // A control is told apart by its most contrasting part: a border side, an outline it has at
 // rest, a ring of its shadow, its fill, or its mark while shown. A checked box may fill dark
 // inside a border the color of the page.
-const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasured | Ask> => {
+const checkEdge = (page: Page, control: Element): ReadonlyArray<LocatedObservation | Ask> => {
   const element = seen(page, control);
 
   if (element === control && isNative(control)) return [];
@@ -391,20 +405,23 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
 
   if (!isHairline) {
     return [
-      new Edge({
-        at,
-        pseudo: null,
-        wcag,
-        part: "control",
-        reason: EdgeReason.cases.LowContrast.make({
-          contrast,
-          required: 3,
-          edge: hex(edge),
-          surface: hex(surface),
-          by,
+      observe(
+        element,
+        new Edge({
+          at,
+          pseudo: null,
+          wcag,
+          part: "control",
+          reason: EdgeReason.cases.LowContrast.make({
+            contrast,
+            required: 3,
+            edge: hex(edge),
+            surface: hex(surface),
+            by,
+          }),
+          message: `${at} has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). ${towardAtStart(surface)} its border, or its fill where it has no border.${hairline === undefined && element.matches("input, textarea, select") ? " A field that rests at a faint edge with a fill of its own is named by the hairline option." : ""}`,
         }),
-        message: `${at} has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). ${towardAtStart(surface)} its border, or its fill where it has no border.${hairline === undefined && element.matches("input, textarea, select") ? " A field that rests at a faint edge with a fill of its own is named by the hairline option." : ""}`,
-      }),
+      ),
     ];
   }
 
@@ -413,20 +430,23 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
 
   return fillRatio < fillContrast
     ? [
-        new Edge({
-          at,
-          pseudo: null,
-          wcag,
-          part: "control",
-          reason: EdgeReason.cases.FaintFill.make({
-            edgeContrast: contrast,
-            fillContrast: fillRatio,
-            required: fillContrast,
-            fill: hex(filled),
-            surface: hex(surface),
+        observe(
+          element,
+          new Edge({
+            at,
+            pseudo: null,
+            wcag,
+            part: "control",
+            reason: EdgeReason.cases.FaintFill.make({
+              edgeContrast: contrast,
+              fillContrast: fillRatio,
+              required: fillContrast,
+              fill: hex(filled),
+              surface: hex(surface),
+            }),
+            message: `${at} has an edge of ${shown(contrast)} and a fill of ${shown(fillRatio)} against what is behind it (${hex(filled)} on ${hex(surface)}). It matches hairline, which lets a field rest at a faint edge only while a fill of its own, at least ${fillContrast}:1, marks it (WCAG 1.4.11). ${towardAtStart(surface)} its fill, or its border to 3:1.`,
           }),
-          message: `${at} has an edge of ${shown(contrast)} and a fill of ${shown(fillRatio)} against what is behind it (${hex(filled)} on ${hex(surface)}). It matches hairline, which lets a field rest at a faint edge only while a fill of its own, at least ${fillContrast}:1, marks it (WCAG 1.4.11). ${towardAtStart(surface)} its fill, or its border to 3:1.`,
-        }),
+        ),
       ]
     : [];
 };
@@ -480,7 +500,7 @@ const drawsSvgImage = (part: SVGElement) => {
 };
 
 // A button without text is known by its mark alone, which shows nothing when nothing paints.
-const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured | Ask> => {
+const checkMark = (page: Page, button: Element): ReadonlyArray<LocatedObservation | Ask> => {
   const { width, height } = button.getBoundingClientRect();
 
   // Text names it, and a button clipped to a pixel is for screen readers alone.
@@ -535,20 +555,23 @@ const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured
   const at = describe(button);
 
   return [
-    new Edge({
-      at,
-      pseudo: null,
-      wcag,
-      part: "mark",
-      reason: EdgeReason.cases.LowContrast.make({
-        contrast,
-        required: 3,
-        edge: hex(drawn),
-        surface: hex(surface),
-        by: "mark",
+    observe(
+      button,
+      new Edge({
+        at,
+        pseudo: null,
+        wcag,
+        part: "mark",
+        reason: EdgeReason.cases.LowContrast.make({
+          contrast,
+          required: 3,
+          edge: hex(drawn),
+          surface: hex(surface),
+          by: "mark",
+        }),
+        message: `${at} draws its mark at ${shown(contrast)} against what is behind it (${hex(drawn)} on ${hex(surface)}). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(surface)} the mark.`,
       }),
-      message: `${at} draws its mark at ${shown(contrast)} against what is behind it (${hex(drawn)} on ${hex(surface)}). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(surface)} the mark.`,
-    }),
+    ),
   ];
 };
 

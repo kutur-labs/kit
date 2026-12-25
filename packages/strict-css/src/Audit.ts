@@ -1,7 +1,8 @@
 import type { ContentOptions } from "./internal/audit/content.ts";
+import type { DiffPolicy } from "./internal/audit/diff.ts";
 import type { Options } from "./internal/audit/options.ts";
 import type { Capture } from "./internal/audit/page/pixels.ts";
-import type { Registry } from "./internal/audit/protocol.ts";
+import type { Box as Rect, Registry } from "./internal/audit/protocol.ts";
 
 /**
  * The accessibility audit of a page in a browser: what needs layout, focus and animations, which
@@ -17,6 +18,13 @@ import type { Registry } from "./internal/audit/protocol.ts";
  * translucent layer, and to see what focus changes, the program reads the page's pixels through
  * the host's screenshots.
  *
+ * A run is also kept as data. `Audit.snapshot` gives what one run measured, `Audit.diff` what
+ * changed between two, and `Audit.checkDiff` fails where a policy refuses the change;
+ * `Audit.compare` gives the diff across an action, `Audit.checkAgainst` holds a page to the
+ * snapshot a `Snapshots` layer keeps for it, and `Audit.recorded` collects the snapshots of
+ * every run in an effect as one report. `Audit.formatText`, `Audit.formatMarkdown` and
+ * `Audit.formatHtml` print each of them.
+ *
  * Test code only: no view imports this module, and nothing of it reaches an app's bundle.
  *
  * @since 0.1.0
@@ -24,14 +32,27 @@ import type { Registry } from "./internal/audit/protocol.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
+import * as Struct from "effect/Struct";
 
+import { Artifacts, saveArtifacts } from "./internal/audit/artifacts.ts";
+import {
+  diffReports,
+  diffSnapshots,
+  evaluatePageDiff,
+  evaluateReportDiff,
+  recomputed,
+  PageDiff,
+  ReportDiff,
+} from "./internal/audit/diff.ts";
 import { AuditError, AuditErrorReason } from "./internal/audit/error.ts";
 import { Finding, RuleName } from "./internal/audit/finding.ts";
+import { AuditDiffFailed, emulated, snapshotLabel } from "./internal/audit/format.ts";
 import {
   GroupContract,
   type GeometryOptions as MeasuredGeometry,
@@ -53,6 +74,7 @@ import {
   RequestJson,
   Response,
   ResponseJson,
+  statementCoverageOf,
   StatementsRead,
 } from "./internal/audit/protocol.ts";
 import {
@@ -61,6 +83,15 @@ import {
   type Scenario,
   type ScenarioFixture,
 } from "./internal/audit/scenarios.ts";
+import {
+  AuditReportError,
+  AuditReportErrorReason,
+  Report,
+  reportOf,
+  resolveOptions,
+  Snapshot,
+} from "./internal/audit/snapshot.ts";
+import { Snapshots } from "./internal/audit/snapshots.ts";
 
 /**
  * The finding classes, one per rule, and their union `Finding`: a tagged union of Schema, so
@@ -153,13 +184,191 @@ export type { Options } from "./internal/audit/options.ts";
  * @since 0.1.0
  * @category variations
  */
-export { variation, variations } from "./internal/audit/variation.ts";
+export { variation, variationOf, variations } from "./internal/audit/variation.ts";
 
 export type {
   Context as VariationContext,
   Name as VariationName,
   Variation,
 } from "./internal/audit/variation.ts";
+
+/**
+ * What one run measured, as data that is kept and compared. A `Snapshot` holds the page and what
+ * was emulated, the options as the run resolved them, which rules were checked (`RuleCoverage`)
+ * and whether the build's statements were (`StatementCoverage`), and each finding as a
+ * `FindingObservation`: the finding with its `Subject`, the element by its id or by a selector,
+ * which tells one element's findings from another's whatever their labels. `Observation` is an
+ * input `auditGroup` logged.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export {
+  Box,
+  Observation as FindingObservation,
+  RuleCoverage,
+  StatementCoverage,
+  Subject,
+} from "./internal/audit/protocol.ts";
+
+/**
+ * A `Snapshot` and a `Report`, the snapshots of several pages or variations, with their schemas
+ * as text (`SnapshotJson`, `ReportJson`). `snapshot.key` is the name and the variation as one
+ * string, which pairs snapshots in a diff and names the files kept of one; `summary` counts
+ * the findings by rule, reason, criterion and subject, and a report's also by page, with what
+ * its pages share. `AuditReportError` is what a file or a kept snapshot fails with, and
+ * `AuditReportErrorReason` the schema of its reasons.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export {
+  AuditReportError,
+  AuditReportErrorReason,
+  Report,
+  ReportJson,
+  ReportSummary,
+  ResolvedOptions,
+  Snapshot,
+  SnapshotJson,
+  snapshotKey,
+  SnapshotSummary,
+} from "./internal/audit/snapshot.ts";
+
+/**
+ * What changed between two snapshots (`PageDiff`) or two reports (`ReportDiff`). Each finding is
+ * a `FindingDiff`: added, removed, unchanged, changed with a `FieldDelta` for each field and a
+ * `ChangeTrend` when measures change, or ambiguous where several findings of one kind on one
+ * subject cannot be paired without a guess. Beside the findings a diff says what else differs
+ * between its sides: the context, the options, the rules' coverage and the statements'.
+ * `DiffFailureReason` is why a policy refuses a diff, and `AuditDiffFailed` the error that
+ * carries the reasons.
+ *
+ * @since 0.3.0
+ * @category diffs
+ */
+export {
+  ChangeTrend,
+  ContextAxis,
+  ContextChange,
+  CoverageChange,
+  DiffFailureReason,
+  FieldDelta,
+  FindingDiff,
+  OptionChange,
+  PageDiff,
+  PageDiffJson,
+  ReportDiff,
+  ReportDiffJson,
+  StatementDiff,
+} from "./internal/audit/diff.ts";
+
+/**
+ * What `checkDiff` lets through (`DiffPolicy`), and the counts of a diff's changes.
+ *
+ * @since 0.3.0
+ * @category diffs
+ */
+export type { DiffPolicy, DiffSummary, ReportDiffSummary } from "./internal/audit/diff.ts";
+
+/**
+ * A snapshot, a report or a diff as text for a terminal (`formatText`) or as Markdown
+ * (`formatMarkdown`), each an `effect/Formatter`. `Reportable` is the union of what they print,
+ * and `ReportableJson` its schema as text.
+ *
+ * @since 0.3.0
+ * @category formatting
+ */
+export {
+  AuditDiffFailed,
+  formatMarkdown,
+  formatText,
+  Reportable,
+  ReportableJson,
+} from "./internal/audit/format.ts";
+
+/**
+ * A snapshot, a report or a diff as one HTML document that loads nothing: `formatHtml` gives its
+ * text and `writeHtml` writes it as a file. Given what `layerArtifactsFile` or
+ * `layerArtifactsMemory` captured, each finding is boxed on its page's screenshot, and a diff
+ * shows its two sides beside each other or one over the other. Every string of a page is written
+ * as text.
+ *
+ * @since 0.3.0
+ * @category formatting
+ */
+export { formatHtml, writeHtml } from "./internal/audit/html.ts";
+
+/**
+ * @since 0.3.0
+ * @category formatting
+ */
+export type { HtmlOptions, WriteHtmlOptions } from "./internal/audit/html.ts";
+
+/**
+ * Snapshots and reports as files, and the snapshots a test holds its pages to. A file is decoded
+ * strictly, a field this version does not know refused, and written whole or not at all; each
+ * fails with `AuditReportError`. `Snapshots` is what `checkAgainst` reads and writes:
+ * `layerSnapshotsFile(directory)` keeps a file a snapshot, `layerSnapshotsVitest(commands,
+ * directory)` keeps the same files from a test in Vitest browser mode, and
+ * `layerSnapshotsMemory()` holds them for a test. Each takes `{ update: true }` to record what a
+ * run measures.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export {
+  layerSnapshotsFile,
+  layerSnapshotsMemory,
+  layerSnapshotsVitest,
+  readReport,
+  readSnapshot,
+  Snapshots,
+  writeReport,
+  writeSnapshot,
+} from "./internal/audit/snapshots.ts";
+
+/**
+ * What a layer of `Snapshots` takes, and what `layerSnapshotsVitest` calls on Vitest's `commands`.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export type { SnapshotsOptions, VitestCommands } from "./internal/audit/snapshots.ts";
+
+/**
+ * Save screenshots beside snapshots with `layerArtifactsFile` or read them in a test through
+ * `MemoryArtifacts` with `layerArtifactsMemory`. Both capture the viewport and finding crops
+ * by default. Without either layer a run takes only the screenshots its rules need. A run that
+ * measured the page and could not save them fails with `AuditError` of reason
+ * `ArtifactsUnsaved`. `readArtifacts` reads a directory back as an `ArtifactBundle`, and
+ * `attachMedia` records where a video or a trace was saved.
+ *
+ * @since 0.3.0
+ * @category artifacts
+ */
+export {
+  attachMedia,
+  CaptureMode,
+  FindingArtifact,
+  layerArtifactsFile,
+  layerArtifactsMemory,
+  MediaAttachment,
+  MemoryArtifacts,
+  readArtifacts,
+  SnapshotArtifacts,
+  SnapshotArtifactsJson,
+} from "./internal/audit/artifacts.ts";
+
+/**
+ * @since 0.3.0
+ * @category artifacts
+ */
+export type {
+  ArtifactBundle,
+  ArtifactsOptions,
+  LoadedSnapshotArtifacts,
+} from "./internal/audit/artifacts.ts";
 
 /**
  * The findings of a run that found any. Findings are no failure of the audit, so this is an
@@ -186,18 +395,8 @@ export class AuditFailed extends Schema.TaggedError<
    * were not checked.
    */
   override get message(): string {
-    const { where, scheme, reducedMotion, forcedColors, pointer, width } = this.page;
-
-    const emulated = [
-      scheme,
-      ...(reducedMotion ? ["reduced motion"] : []),
-      ...(forcedColors ? ["forced colors"] : []),
-      `${pointer} pointer`,
-      `${width}px wide`,
-    ].join(", ");
-
     return [
-      `${where} (${emulated}):`,
+      `${this.page.where} (${emulated(this.page)}):`,
       ...this.findings.map((finding) => finding.message),
       ...(this.unchecked === null
         ? []
@@ -332,7 +531,7 @@ export const Defaults = Context.Reference<Options>("@kutur-kit/strict-css/Audit/
  * @category host
  */
 export interface HostOptions {
-  readonly defaults?: ReadonlyArray<Options>;
+  readonly defaults?: ReadonlyArray<Options> | undefined;
 }
 
 const withDefaults = (
@@ -355,6 +554,8 @@ export class Host extends Context.Service<
     readonly page?: PlaywrightPage;
     /** One run in the page: a JSON request in, a JSON response out. */
     readonly run: (request: string) => Effect.Effect<string, AuditError>;
+    /** A PNG of the viewport, or a rectangle within it, at CSS scale. */
+    readonly screenshot?: (rect?: Rect) => Effect.Effect<Uint8Array, AuditError>;
   }
 >()("@kutur-kit/strict-css/Audit/Host") {}
 
@@ -384,14 +585,6 @@ const probe = Effect.suspend(() => {
     ? Effect.void
     : Effect.fail(unsupported(`a document that lays a 10px box out ${width}px wide`));
 });
-
-/** A rectangle of the viewport in CSS px, which a host's screenshot covers. */
-interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
 
 /**
  * What `layerVitest` calls on Vitest's `page`, from `vitest/browser`, with the Playwright
@@ -481,6 +674,17 @@ const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
 
       return Host.of({
         name: "vitest",
+        screenshot: (rect) =>
+          Effect.tryPromise({
+            try: async () => {
+              const png = await pixels.capture(
+                rect ?? { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight },
+              );
+
+              return Uint8Array.from(atob(png), (character) => character.codePointAt(0) ?? 0);
+            },
+            catch: hostFailed("vitest"),
+          }),
         run: (request) =>
           Effect.tryPromise({
             try: (signal) => installed.run(request, { ...pixels, where: vitestPlace() }, signal),
@@ -526,7 +730,7 @@ export interface PlaywrightPage extends Partial<InteractionPage> {
     ): Promise<R>;
   };
   readonly screenshot: (options: {
-    readonly clip: Rect;
+    readonly clip?: Rect;
     readonly scale: "css";
     readonly animations: "disabled";
   }) => Promise<Uint8Array>;
@@ -637,12 +841,17 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
 
       yield* holders !== undefined && holders > 1 ? Effect.fail(second("playwright")) : Effect.void;
 
-      const capture = async (rect: Rect) =>
-        base64(await page.screenshot({ clip: rect, scale: "css", animations: "disabled" }));
+      const settings = { scale: "css", animations: "disabled" } as const;
+
+      const screenshot = (rect?: Rect) =>
+        page.screenshot(rect === undefined ? settings : { ...settings, clip: rect });
+
+      const capture = async (rect: Rect) => base64(await screenshot(rect));
 
       return Host.of({
         name: "playwright",
         page,
+        screenshot: (rect) => Effect.tryPromise({ try: () => screenshot(rect), catch: failed }),
         run: (request) =>
           Effect.tryPromise({
             try: () =>
@@ -729,14 +938,61 @@ const validated = (options: Options): Effect.Effect<Options, AuditError> =>
 
 const decodeResponse = Schema.decodeUnknownEffect(ResponseJson);
 
-// One run: the findings, the page, and why the statements were not checked, where they were not.
-const measured = Effect.fn("Audit.measured")(function* (options: Options) {
+// What takes each snapshot a run makes. Ambient, and nothing by default, so `recorded` collects
+// the runs of an effect without the effect requiring anything more.
+const Recorder = Context.Reference<(snapshot: Snapshot) => Snapshot | undefined>(
+  "@kutur-kit/strict-css/Audit/Recorder",
+  { defaultValue: () => Function.constUndefined },
+);
+
+/**
+ * An effect with a report of every snapshot its runs made: each `snapshot`, `run`, `check`,
+ * `compare` and `checkAgainst` in it records what it measured. The effect requires nothing more
+ * and fails as it did. Repeated names in one variation get a suffix such as ` (#2)` in the
+ * report. An effect recorded inside another is recorded by both, under one name.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export const recorded = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<readonly [A, Report], E, R> =>
+  Effect.gen(function* () {
+    const outer = yield* Recorder;
+    const snapshots: Array<Snapshot> = [];
+    const counts = new Map<string, number>();
+
+    const value = yield* Effect.provideService(effect, Recorder, (measuredAs) => {
+      // The outer recorder numbers first, so every report and the files name a run alike.
+      const snapshot = outer(measuredAs) ?? measuredAs;
+      let taken = snapshot;
+      let number = counts.get(snapshot.key) ?? 1;
+
+      while (counts.has(taken.key)) {
+        number++;
+        taken = new Snapshot(Struct.assign(snapshot, { name: `${snapshot.name} (#${number})` }));
+      }
+
+      counts.set(taken.key, 1);
+      counts.set(snapshot.key, number);
+      snapshots.push(taken);
+
+      return taken;
+    });
+
+    return [value, reportOf(snapshots)] as const;
+  });
+
+// One run: what it measured as a snapshot, named, which the ambient recorder is given.
+const measured = Effect.fn("Audit.measured")(function* (options: Options, name?: string) {
   const host = yield* Host;
   const merged = yield* validated(merge(yield* Defaults, options));
   const statements = yield* (yield* Statements).read;
+  const artifacts = yield* Artifacts;
 
   const answer = yield* host.run(
     encodeRequest({
+      captureBoxes: artifacts !== undefined,
       options: merged,
       statements,
       own: {
@@ -748,18 +1004,54 @@ const measured = Effect.fn("Audit.measured")(function* (options: Options) {
 
   const response = yield* decodeResponse(answer).pipe(Effect.mapError(undecoded));
 
-  const { findings, page } = yield* Response.match(response, {
+  const { observations, coverage, page, viewport, boxes } = yield* Response.match(response, {
     Measured: (measuredPage) => Effect.succeed(measuredPage),
     Refused: ({ reason }) => Effect.fail(new AuditError({ reason })),
   });
 
-  const unchecked = StatementsRead.match(statements, {
-    Read: () => null,
-    Unread: ({ because }) => because,
+  const snapshot = new Snapshot({
+    version: 1,
+    name: name ?? page.where,
+    host: host.name,
+    page,
+    options: resolveOptions(merged),
+    statements: statementCoverageOf(statements),
+    coverage,
+    observations,
   });
 
-  return { findings, page, unchecked };
+  const recordedSnapshot = (yield* Recorder)(snapshot) ?? snapshot;
+
+  yield* artifacts === undefined
+    ? Effect.void
+    : saveArtifacts(artifacts, snapshot, {
+        snapshot: recordedSnapshot,
+        viewport,
+        boxes,
+        screenshot: host.screenshot,
+      }).pipe(
+        // The page was measured: what failed is the keeping of its screenshots, not the host.
+        Effect.mapError(
+          (error) =>
+            new AuditError({
+              reason: AuditErrorReason.cases.ArtifactsUnsaved.make({ issue: error.message }),
+            }),
+        ),
+      );
+
+  return snapshot;
 });
+
+const failedBy = (snapshot: Snapshot): Effect.Effect<void, AuditFailed> =>
+  snapshot.observations.length === 0
+    ? Effect.void
+    : Effect.fail(
+        new AuditFailed({
+          findings: snapshot.findings,
+          unchecked: snapshot.unchecked,
+          page: snapshot.page,
+        }),
+      );
 
 /**
  * The findings of one run of the page as it is now, `[]` where there are none. The options
@@ -785,11 +1077,197 @@ export const run: (
  * @category running
  */
 export const check = Effect.fn("Audit.check")(function* (options: Options = {}) {
-  const { findings, page, unchecked } = yield* measured(options);
+  return yield* failedBy(yield* measured(options));
+});
 
-  return yield* findings.length === 0
+/**
+ * One run as a snapshot: what `run` measures, kept with where and how it was measured. `name`
+ * is what the snapshot is known by in a report and paired by in a diff, such as a route or a
+ * state of the page; without one it is where the page was. Findings do not fail it.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export const snapshot = Effect.fn("Audit.snapshot")(function* (
+  name?: string,
+  options: Options = {},
+) {
+  return yield* measured(options, name);
+});
+
+/**
+ * Fails with `AuditFailed` where a snapshot holds findings, as `check` does of the run that
+ * made it.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export const checkSnapshot = (taken: Snapshot): Effect.Effect<void, AuditFailed> => failedBy(taken);
+
+/**
+ * A report of some snapshots, in the order of their names and variations whatever order they
+ * were taken in.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export const report: (snapshots: Iterable<Snapshot>) => Report = reportOf;
+
+/**
+ * What changed from one snapshot to another, or from one report to another, whose snapshots are
+ * paired by name and variation. Pure, and the same for the same two.
+ *
+ * @since 0.3.0
+ * @category diffs
+ */
+export const diff: {
+  (after: Snapshot): (before: Snapshot) => PageDiff;
+  (after: Report): (before: Report) => ReportDiff;
+  (before: Snapshot, after: Snapshot): PageDiff;
+  (before: Report, after: Report): ReportDiff;
+} = Function.dual(
+  2,
+  (before: Snapshot | Report, after: Snapshot | Report): PageDiff | ReportDiff => {
+    if (before instanceof Snapshot && after instanceof Snapshot)
+      return diffSnapshots(before, after);
+
+    if (before instanceof Report && after instanceof Report) return diffReports(before, after);
+    throw new TypeError("Audit.diff expects two snapshots or two reports.");
+  },
+);
+
+const isDiff = (value: unknown): value is PageDiff | ReportDiff =>
+  value instanceof PageDiff || value instanceof ReportDiff;
+
+const refusedBy = (
+  compared: PageDiff | ReportDiff,
+  policy: DiffPolicy | undefined,
+  kept: boolean,
+): Effect.Effect<void, AuditDiffFailed> => {
+  const reasons =
+    compared instanceof PageDiff
+      ? evaluatePageDiff(compared, policy, kept)
+      : evaluateReportDiff(compared, policy);
+
+  return reasons.length === 0
     ? Effect.void
-    : Effect.fail(new AuditFailed({ findings, unchecked, page }));
+    : Effect.fail(new AuditDiffFailed({ diff: recomputed(compared), reasons }));
+};
+
+/**
+ * Fails with `AuditDiffFailed` where a policy refuses a diff. With no policy that is every
+ * finding added, worsened or changed with no proven improvement, findings that cannot be
+ * paired, a finding still left to a person or to an unidentified drawing, a page added or
+ * removed, and any difference in how the two sides were measured: context, host, options,
+ * coverage or unread statements. `policy.allow` names the reasons to let through by their tags,
+ * `allowContextChanges` the axes of the context that may differ, as `["scheme"]` to compare a
+ * page's light and dark, and `allowUncheckedStatements` lets two sides stand that both left the
+ * statements unread for one reason. A removed finding and a proven improvement pass.
+ *
+ * @since 0.3.0
+ * @category diffs
+ */
+export const checkDiff: {
+  (policy?: DiffPolicy): (compared: PageDiff | ReportDiff) => Effect.Effect<void, AuditDiffFailed>;
+  (compared: PageDiff | ReportDiff, policy?: DiffPolicy): Effect.Effect<void, AuditDiffFailed>;
+} = Function.dual(
+  (args) => isDiff(args[0]),
+  (compared: PageDiff | ReportDiff, policy?: DiffPolicy) => refusedBy(compared, policy, false),
+);
+
+/**
+ * The page before and after an action, as a diff: a snapshot, the action, a second snapshot. For
+ * a state a test reaches, such as a menu it opens, held to what the page owed before:
+ * `open.pipe(Audit.compare("menu"), Effect.flatMap(Audit.checkDiff()))`. The snapshots are named
+ * `<name> (before)` and `<name> (after)`, or as `{ before, after }` names them, and both runs
+ * take `options`. The action's failure is the comparison's.
+ *
+ * @since 0.3.0
+ * @category diffs
+ */
+export const compare: {
+  (
+    name: string | { readonly before: string; readonly after: string },
+    options?: Options,
+  ): <E, R>(
+    action: Effect.Effect<unknown, E, R>,
+  ) => Effect.Effect<PageDiff, AuditError | E, Host | Statements | R>;
+  <E, R>(
+    action: Effect.Effect<unknown, E, R>,
+    name: string | { readonly before: string; readonly after: string },
+    options?: Options,
+  ): Effect.Effect<PageDiff, AuditError | E, Host | Statements | R>;
+} = Function.dual(
+  (args) => Effect.isEffect(args[0]),
+  Effect.fn("Audit.compare")(function* <E, R>(
+    action: Effect.Effect<unknown, E, R>,
+    name: string | { readonly before: string; readonly after: string },
+    options: Options = {},
+  ) {
+    const names = Predicate.isString(name)
+      ? { before: `${name} (before)`, after: `${name} (after)` }
+      : name;
+
+    const before = yield* measured(options, names.before);
+
+    yield* action;
+
+    const after = yield* measured(options, names.after);
+
+    return diffSnapshots(before, after);
+  }),
+);
+
+const missing = (current: Snapshot, path: string | undefined) => {
+  const baseline = snapshotLabel(current);
+
+  return new AuditReportError({
+    reason: AuditReportErrorReason.cases.Missing.make({ path: path ?? baseline, baseline }),
+  });
+};
+
+/**
+ * Holds the page to the snapshot `Snapshots` keeps under this name and the run's variation, and
+ * gives the diff from the kept one to the run's. Where the layer does not update, a page with no
+ * kept snapshot fails with `AuditReportError` of reason `Missing`, and a diff the policy refuses
+ * with `AuditDiffFailed`. Here a removed finding is refused too, as `Removed`: a kept snapshot
+ * that lists a finding the page no longer has is stale, and would let it come back unseen.
+ * `policy: { allow: ["Removed"] }` lets it through. Where the layer updates, the run's snapshot
+ * is written and nothing is refused: a first one compares to itself.
+ *
+ * @since 0.3.0
+ * @category snapshots
+ */
+export const checkAgainst = Effect.fn("Audit.checkAgainst")(function* (
+  name: string,
+  options: Options & { readonly policy?: DiffPolicy | undefined } = {},
+) {
+  const { policy, ...own } = options;
+  const snapshots = yield* Snapshots;
+  const current = yield* measured(own, name);
+
+  // An update replaces a file that no longer reads as this snapshot, such as an older version's.
+  const kept = yield* snapshots.read(current.key).pipe(
+    Effect.catchIf(
+      ({ reason }) =>
+        snapshots.update &&
+        AuditReportErrorReason.isAnyOf(["Undecoded", "InvalidInvariant"])(reason),
+      () => Effect.succeed(Option.none<Snapshot>()),
+    ),
+  );
+
+  const compared = diffSnapshots(
+    Option.getOrElse(kept, () => current),
+    current,
+  );
+
+  yield* snapshots.update
+    ? snapshots.write(current)
+    : Option.isNone(kept)
+      ? Effect.fail(missing(current, snapshots.fileOf?.(current.key)))
+      : refusedBy(compared, policy, true);
+
+  return compared;
 });
 
 /** @category layout */

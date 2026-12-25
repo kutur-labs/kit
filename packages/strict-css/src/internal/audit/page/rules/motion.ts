@@ -2,12 +2,14 @@
 // scope, as the recorder logged it, transitions declared on `::details-content`, and the Web
 // Animations a script started that still run.
 
+import type { Subject } from "../../protocol.ts";
+import type { LocatedObservation } from "../dom.ts";
 import type { Moved } from "../recorder.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Motion, MotionReason } from "../../finding.ts";
-import { describe, Dom, style } from "../dom.ts";
+import { subjectOf, describe, Dom, style } from "../dom.ts";
 import { changes, frame } from "../recorder.ts";
 
 // Fades and color changes move nothing.
@@ -133,37 +135,86 @@ const scripted = (page: {
       }));
     });
 
+// Whether a movement was reported before, given what the element is called now and was called as
+// it moved.
+type Reported = (
+  element: Element,
+  subject: Subject,
+  movement: {
+    readonly pseudo: string;
+    readonly property: string;
+    readonly duration: number;
+    readonly recorded?: Subject;
+  },
+) => boolean;
+
 // A finding for each script's animation that moves, once an element, pseudo-element and
 // property.
 const scriptedMotion = (
   page: Parameters<typeof scripted>[0],
-  reported: Set<string>,
-): ReadonlyArray<Motion> =>
+  reported: Reported,
+): ReadonlyArray<LocatedObservation> =>
   scripted(page).flatMap(({ target, pseudo, property, from, to, duration }) => {
     const at = describe(target);
 
-    if (!isMovement(property, from, to) || reported.has(`${at}${pseudo} ${property}`)) return [];
-    reported.add(`${at}${pseudo} ${property}`);
+    const subject = subjectOf(target);
+
+    if (
+      !isMovement(property, from, to) ||
+      reported(target, subject, { pseudo, property, duration })
+    )
+      return [];
 
     return [
-      new Motion({
-        at,
-        pseudo: pseudo === "" ? null : pseudo,
-        wcag: ["2.3.3"],
-        property,
-        from,
-        to,
-        duration,
-        reason: MotionReason.cases.Scripted.make({}),
-        message: `${at}${pseudo} moves (${property} ${from} → ${to}, ${duration}ms), animated by a script, ${advice}`,
-      }),
+      {
+        element: target,
+        subject,
+        finding: new Motion({
+          at,
+          pseudo: pseudo === "" ? null : pseudo,
+          wcag: ["2.3.3"],
+          property,
+          from,
+          to,
+          duration,
+          reason: MotionReason.cases.Scripted.make({}),
+          message: `${at}${pseudo} moves (${property} ${from} → ${to}, ${duration}ms), animated by a script, ${advice}`,
+        }),
+      },
     ];
   });
 
 export const motion = Effect.fn("Audit.rule.Motion")(function* (moved: ReadonlyArray<Moved>) {
   const page = yield* Dom;
-  const reported = new Set<string>();
-  const found: Array<Motion> = [];
+  const properties = new Map<Element, Set<string>>();
+
+  // An app that remounts an element moves it again as another one: the two are one finding, where
+  // one of them left the page and both moved alike under one subject. Two elements on the page
+  // are two findings, even where one took the other's place among its siblings.
+  const moving = new Map<string, Array<Element>>();
+
+  const reported: Reported = (
+    element,
+    subject,
+    { pseudo, property, duration, recorded = subject },
+  ) => {
+    const seen = properties.get(element) ?? new Set<string>();
+    const key = JSON.stringify([pseudo, property]);
+
+    const identity = JSON.stringify([recorded, subject, pseudo, property, duration]);
+    const alike = moving.get(identity) ?? [];
+
+    const duplicate =
+      seen.has(key) || alike.some((other) => !other.isConnected || !element.isConnected);
+
+    moving.set(identity, [...alike, element]);
+    seen.add(key);
+    properties.set(element, seen);
+
+    return duplicate;
+  };
+
+  const found: Array<LocatedObservation> = [];
   const wcag = ["2.3.3"];
 
   found.push(...scriptedMotion(page, reported));
@@ -172,10 +223,13 @@ export const motion = Effect.fn("Audit.rule.Motion")(function* (moved: ReadonlyA
     const at = describe(details);
     const pseudo = "::details-content";
 
-    if (reported.has(`${at}${pseudo} ${property}`)) continue;
-    reported.add(`${at}${pseudo} ${property}`);
-    found.push(
-      new Motion({
+    const subject = subjectOf(details);
+
+    if (reported(details, subject, { pseudo, property, duration })) continue;
+    found.push({
+      element: details,
+      subject,
+      finding: new Motion({
         at,
         pseudo,
         wcag,
@@ -186,22 +240,25 @@ export const motion = Effect.fn("Audit.rule.Motion")(function* (moved: ReadonlyA
         reason: MotionReason.cases.DetailsContent.make({}),
         message: `${at}${pseudo} moves (${property}, ${duration}ms) when it opens ${advice}`,
       }),
-    );
+    });
   }
 
-  for (const { path, pseudo, property, from, to, duration } of moved) {
+  for (const { subject: recorded, path, pseudo, property, from, to, duration } of moved) {
     const [target] = path;
 
     if (!(target instanceof Element) || !isMovement(property, from, to)) continue;
     const at = describe(target);
 
-    if (reported.has(`${at}${pseudo} ${property}`)) continue;
-    reported.add(`${at}${pseudo} ${property}`);
+    const subject = target.isConnected ? subjectOf(target) : recorded;
+
+    if (reported(target, subject, { pseudo, property, duration, recorded })) continue;
     // A transition's keyframes may read the same at both ends; see the recorder.
     const values = from === to ? "" : ` ${from} → ${to}`;
 
-    found.push(
-      new Motion({
+    found.push({
+      element: target,
+      subject,
+      finding: new Motion({
         at,
         pseudo: pseudo === "" ? null : pseudo,
         wcag,
@@ -212,7 +269,7 @@ export const motion = Effect.fn("Audit.rule.Motion")(function* (moved: ReadonlyA
         reason: MotionReason.cases.Recorded.make({}),
         message: `${at}${pseudo} moved (${property}${values}, ${duration}ms) ${advice}`,
       }),
-    );
+    });
   }
 
   return found;

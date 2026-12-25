@@ -3099,9 +3099,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         forcedColors: false,
         pointer: "fine",
         width: 320,
+        height: 640,
       });
       expect(failed.message.split("\n")[0]).toBe(
-        `${origin}/faint (light, fine pointer, 320px wide):`,
+        `${origin}/faint (light, fine pointer, 320×640px):`,
       );
     }),
   );

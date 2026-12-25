@@ -12,7 +12,7 @@ import {
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { discoverControls, checkKeycaps } from "./controls.ts";
-import { ancestry, located, nextFrame, selectorOf, unsupportedPalette } from "./dom.ts";
+import { ancestry, located, nextFrame, selectorOf, sharesId, unsupportedPalette } from "./dom.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
@@ -574,6 +574,7 @@ const interactionTarget = (command: Extract<typeof Command.Type, { op: "target" 
     matches.length !== 1 ||
     !items.includes(target) ||
     target.closest(disabled) ||
+    sharesId(target) ||
     document.querySelectorAll(selectorOf(target)).length !== 1
   )
     throw new Error("Expected one enabled group item for " + command.selector);
