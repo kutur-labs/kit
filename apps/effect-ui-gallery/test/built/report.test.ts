@@ -13,7 +13,7 @@ import { reportIn } from "../browser/global-setup.ts";
 
 describe("the audit's report", () => {
   it.effect(
-    "links the page image of every snapshot, and no image but a file of the run's screenshots",
+    "links each snapshot's page image in its own part, and no image but a file of the run's screenshots",
     ({ skip }) =>
       Effect.gen(function* () {
         const report = reportIn(
@@ -25,25 +25,41 @@ describe("the audit's report", () => {
         const { snapshots } = yield* Audit.readReport(report.json);
         const captures = yield* Audit.readArtifacts(report.artifacts);
 
+        const html = readFileSync(report.html, "utf8");
+
         const images = new Set(
-          Array.from(
-            readFileSync(report.html, "utf8").matchAll(/<img src="([^"]*)"/g),
-            ([, source = ""]) => source,
-          ),
+          Array.from(html.matchAll(/<img src="([^"]*)"/g), ([, source = ""]) => source),
         );
 
         const directory = `${relative(dirname(report.html), report.artifacts)}/`;
 
+        // Each snapshot's part of the document, in the report's order, from its section's start
+        // to the next one's: its page image is the one in the frame its findings are boxed on.
+        const sections = html.split(/<section class="panel page" id="s\d+"/).slice(1);
+
+        const framed = (section: string | undefined) =>
+          Array.from(
+            (section ?? "").matchAll(/<div class="frame"[^>]*><img src="([^"]*)"/g),
+            ([, source = ""]) => source,
+          );
+
         // The report is of the run: a test that read an empty one would hold it to nothing.
         expect(snapshots.length).toBeGreaterThan(0);
+        expect(sections).toHaveLength(snapshots.length);
 
-        // Each snapshot's page, by the file its capture names: a document that linked other
-        // images, or one image for every page, would leave these out.
+        // Each snapshot's page, by the file its own capture names and in its own part: a
+        // document that linked other images, one image for every page, or two pages' images
+        // under each other's headings would be listed here.
         expect(
-          snapshots.flatMap(({ key }) => {
+          snapshots.flatMap(({ key }, index) => {
             const file = captures.get(key)?.meta.pageImage;
+            const shown = framed(sections[index]);
 
-            return Predicate.isString(file) && images.has(`${directory}${file}`) ? [] : [key];
+            return Predicate.isString(file) &&
+              shown.length === 1 &&
+              shown[0] === `${directory}${file}`
+              ? []
+              : [{ key, file, shown }];
           }),
         ).toEqual([]);
 
