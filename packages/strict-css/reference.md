@@ -1884,7 +1884,21 @@ With an artifacts layer beside the host, each run keeps screenshots of what it m
 
 `formatText` and `formatMarkdown` are formatters of `effect/Formatter`. The HTML document gives the counts, the pages by variation, what the pages share, how each was measured, then each finding or change with what it measured. Its script searches and filters the findings and switches the theme; without the script every finding still shows. Every string of a page is written as text, and the document's policy lets its own script run and no other.
 
-Given `artifacts`, the document boxes each finding on its page's screenshot, and shows the two sides of a diff beside each other or one over the other. `artifacts` is one bundle, for a snapshot, a report or both sides of a diff, or `{ before, after }`, a bundle for each side. `formatHtml` holds each image in the document. With `links`, a directory as the document will reach it, or `{ before, after }`, it links each image by its file's name under that directory instead. `writeHtml` takes directories where `formatHtml` takes bundles and reads them with `readArtifacts`; with `embed: false` it links each image by its path from the document.
+Given `artifacts`, the document boxes each finding on its page's screenshot, and shows the two sides of a diff beside each other or one over the other. What `artifacts` and `links` take follows the value, and the shape of another kind is a type error:
+
+| Value                            | `artifacts`                                                    | `links`                                                       |
+| -------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| a snapshot or a report           | one bundle                                                     | one directory                                                 |
+| a diff                           | `{ before, after }`, a bundle for each side, one side at least | `{ before, after }`, a directory for a side that has a bundle |
+| a value typed `Audit.Reportable` | not taken                                                      | not taken                                                     |
+
+`formatHtml` holds each image in the document. `links` names a directory as the document will reach it, and each image is then linked by its file's name under that directory. A side of a diff with no directory holds its images. A link needs its bundle: `artifacts` that may be `undefined` is taken as it is where nothing is linked, and so is one side of a diff beside a side that is given.
+
+`writeHtml` takes directories where `formatHtml` takes bundles, in the same shapes, and reads each with `readArtifacts`. It has `embed` where `formatHtml` has `links`: with `embed: false`, which needs `artifacts`, it links each image by its path from the document.
+
+`Audit.HtmlOptions<T>` and `Audit.WriteHtmlOptions<T>` are the options of a value of type `T`. A value typed `Audit.Reportable` may be a snapshot or a diff, so it takes a `title` alone until it is narrowed, as `Audit.Reportable.match` does.
+
+A bundle maps `snapshot.key`, the snapshot's name and variation, to its capture, and a directory names its files by that key. Each side of a diff finds its snapshots in its own bundle. Two runs of the same pages have the same keys, so each run keeps its own directory. The types do not say which run a bundle is of: `before` is the run of the diff's first side and `after` the run of its second. `Audit.compare` names its two snapshots apart and one layer captures both, so its diff takes that bundle or directory as both sides, and `writeHtml` reads a directory that both sides name once.
 
 In a report's diff the document leaves out the two page images of a compared page where neither shows what the other does not: both are held in the document, their files are the same bytes, both were captured at the same viewport size, the page is comparable and it has no finding on either side. The page's section says `Screenshot files identical on both sides, not shown` and keeps the rest, the links to a recording among them. A linked image stays. So do the images of added and removed pages, and those of a snapshot, a report and the diff of one page. No option brings the images back: they are in the directory of the artifacts.
 

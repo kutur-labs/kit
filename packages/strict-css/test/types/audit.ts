@@ -432,24 +432,146 @@ Audit.formatText(findings);
 // @ts-expect-error -- an error is printed by its message
 Audit.formatMarkdown(failed);
 
-// The HTML document is text, of the artifacts the other formatters print, with what a run
-// captured named by the side it is of.
+// The HTML document is text, of the artifacts the other formatters print. What it takes of a
+// run's screenshots follows the artifact: one bundle for a snapshot or a report, a bundle for
+// each side of a diff. Each refused shape is refused as written in the call and as carried in a
+// variable, which no excess property check reads.
 declare const bundle: Audit.ArtifactBundle;
+
+declare const kept: Audit.ArtifactBundle | undefined;
+
+declare const either: Audit.Snapshot | Audit.Report;
+
+declare const eitherDiff: Audit.PageDiff | Audit.ReportDiff;
+
+declare const unknownKind: Audit.Reportable;
 
 export const html: string = Audit.formatHtml(first);
 
+export const htmlTitled: string = Audit.formatHtml(unknownKind, { title: "Release" });
+
+// A snapshot or a report: one bundle, and one directory its images are linked under.
+export const htmlOptions: Audit.HtmlOptions<Audit.Snapshot> = { artifacts: bundle, links: "shots" };
+
+export const htmlOfReport: string = Audit.formatHtml(either, { artifacts: bundle, links: "shots" });
+
+// A bundle that may be absent is given as it is where nothing is linked.
+export const htmlOfKept: string = Audit.formatHtml(reported, { title: "Nightly", artifacts: kept });
+
+// @ts-expect-error -- a link names a file of the bundle, and this bundle may be absent
+Audit.formatHtml(reported, { artifacts: kept, links: "shots" });
+
+// @ts-expect-error -- a link names a file of a bundle, and none is given
+Audit.formatHtml(first, { links: "shots" });
+
+const linksAlone = { links: "shots" };
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(first, linksAlone);
+
+// @ts-expect-error -- a snapshot has no sides: its screenshots are one bundle
+Audit.formatHtml(first, { artifacts: { before: bundle, after: bundle } });
+
+const bothSides = { artifacts: { before: bundle, after: bundle } };
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(reported, bothSides);
+
+// A diff: a bundle for each side, one of them at least, and a link for a side that has one.
 export const htmlOfDiff: string = Audit.formatHtml(reportDiff, {
   title: "Release",
   artifacts: { before: bundle, after: bundle },
   links: { before: "before", after: "after" },
 });
 
-export const htmlOptions: Audit.HtmlOptions = { artifacts: bundle, links: "shots" };
+export const htmlOfSides: string = Audit.formatHtml(eitherDiff, bothSides);
 
-export const htmlOfOneSide: Audit.HtmlOptions = { artifacts: { after: bundle } };
+export const htmlOfOneSide: Audit.HtmlOptions<Audit.PageDiff> = { artifacts: { after: bundle } };
+
+export const htmlOfBefore: string = Audit.formatHtml(pageDiff, {
+  artifacts: { before: bundle },
+  links: { before: "old" },
+});
+
+// The other side may be absent, and is given as it is.
+export const htmlOfAfter: string = Audit.formatHtml(reportDiff, {
+  artifacts: { before: kept, after: bundle },
+  links: { after: "new" },
+});
+
+// What `artifacts` and `links` take, read from the type, is what a call takes.
+export const htmlOfGiven = (
+  artifacts: Audit.HtmlOptions<Audit.ReportDiff>["artifacts"],
+  links: Audit.HtmlOptions<Audit.ReportDiff>["links"],
+): ReadonlyArray<string> => [
+  Audit.formatHtml(reportDiff, { artifacts }),
+  Audit.formatHtml(reportDiff, { artifacts: { before: bundle, after: bundle }, links }),
+];
+
+// A caller's own function passes on the options of the artifact it is given.
+export const htmlOf = <T extends Audit.Reportable>(
+  value: T,
+  options: Audit.HtmlOptions<T>,
+): string => Audit.formatHtml(value, options);
+
+export const htmlOfOwn: string = htmlOf(reportDiff, { artifacts: { after: bundle } });
+
+// @ts-expect-error -- one bundle of both sides is given under each side's name
+Audit.formatHtml(pageDiff, { artifacts: bundle });
+
+const oneBundle = { artifacts: bundle };
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(reportDiff, oneBundle);
+
+// @ts-expect-error -- a diff given screenshots is given one side's at least
+Audit.formatHtml(reportDiff, { artifacts: {} });
+
+// @ts-expect-error -- both sides may be absent here, and one is needed
+Audit.formatHtml(reportDiff, { artifacts: { before: kept, after: kept } });
+
+// @ts-expect-error -- one directory for both sides is named for each side
+Audit.formatHtml(reportDiff, { artifacts: { before: bundle, after: bundle }, links: "shots" });
+
+// @ts-expect-error -- a side is linked where it has a bundle, and the side after has none
+Audit.formatHtml(pageDiff, { artifacts: { before: bundle }, links: { after: "new" } });
+
+const linkedWithoutBundle = { artifacts: { before: bundle }, links: { after: "new" } };
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(pageDiff, linkedWithoutBundle);
+
+// @ts-expect-error -- a side is linked where it has a bundle, and the side before may have none
+Audit.formatHtml(reportDiff, {
+  artifacts: { before: kept, after: bundle },
+  links: { before: "old" },
+});
+
+// An artifact whose kind the type does not say takes a title alone: its screenshots would be a
+// bundle or two sides.
+export const htmlAnyOptions: Audit.HtmlOptions = { title: "Release" };
+
+// @ts-expect-error -- which shape `artifacts` has depends on a kind this type does not say
+Audit.formatHtml(unknownKind, { artifacts: bundle });
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(unknownKind, oneBundle);
+
+// @ts-expect-error -- and the same of two sides
+Audit.formatHtml(unknownKind, bothSides);
+
+declare const snapshotOrDiff: Audit.Snapshot | Audit.PageDiff;
+
+// @ts-expect-error -- a snapshot or a diff is of an unknown kind as well
+Audit.formatHtml(snapshotOrDiff, oneBundle);
 
 // @ts-expect-error -- an image is linked where `links` names its directory; `embed` is `writeHtml`'s
 Audit.formatHtml(first, { artifacts: bundle, embed: false });
+
+const embedded = { artifacts: bundle, embed: false };
+
+// @ts-expect-error -- the same through a variable
+Audit.formatHtml(first, embedded);
 
 // @ts-expect-error -- a side's bundle is under `artifacts`, as `{ before, after }`
 Audit.formatHtml(reportDiff, { beforeArtifacts: bundle });
@@ -463,7 +585,8 @@ Audit.formatHtml(first, { artifacts: "shots" });
 // @ts-expect-error -- `inline` is no option: an image is embedded or not
 Audit.formatHtml(first, { inline: true });
 
-// Written as a file, it reads each directory itself, and so needs files and paths.
+// Written as a file, it reads each directory itself, and so needs files and paths. Its
+// directories follow the artifact as the bundles do.
 export const htmlFile: Effect.Effect<
   void,
   Audit.AuditReportError,
@@ -473,13 +596,80 @@ export const htmlFile: Effect.Effect<
   embed: false,
 });
 
-export const writeOptions: Audit.WriteHtmlOptions = { title: "Nightly", artifacts: "shots" };
+export const writeOptions: Audit.WriteHtmlOptions<Audit.Report> = {
+  title: "Nightly",
+  artifacts: "shots",
+  embed: false,
+};
+
+declare const directory: string | undefined;
+
+declare const linked: boolean;
+
+// A directory that may be absent is given as it is where the images are held.
+export const htmlOfDirectory = Audit.writeHtml("report.html", either, {
+  artifacts: directory,
+  embed: true,
+});
+
+export const htmlOfOneDirectory = Audit.writeHtml("diff.html", eitherDiff, {
+  artifacts: { before: directory, after: "shots/after" },
+  embed: linked,
+});
+
+export const htmlFileTitled = Audit.writeHtml("report.html", unknownKind, { title: "Release" });
+
+// @ts-expect-error -- `embed: false` links the images of a directory, and none is given
+export const htmlLinkedNowhere = Audit.writeHtml("report.html", first, { embed: false });
+
+const linkedAlone = { embed: false };
+
+// @ts-expect-error -- the same through a variable
+export const htmlLinkedNowhereCarried = Audit.writeHtml("report.html", first, linkedAlone);
+
+// @ts-expect-error -- `embed: false` links the images of a directory, and this one may be absent
+export const htmlLinkedMaybe = Audit.writeHtml("report.html", reported, {
+  artifacts: directory,
+  embed: false,
+});
+
+// @ts-expect-error -- one directory of both sides is given under each side's name
+export const htmlOfSharedDirectory = Audit.writeHtml("diff.html", pageDiff, { artifacts: "shots" });
+
+const oneDirectory = { artifacts: "shots" };
+
+// @ts-expect-error -- the same through a variable
+export const htmlOfSharedDirectoryCarried = Audit.writeHtml("diff.html", reportDiff, oneDirectory);
+
+const twoDirectories = { artifacts: { before: "shots/before", after: "shots/after" } };
+
+// @ts-expect-error -- a report has no sides: its screenshots are in one directory
+export const htmlOfReportSides = Audit.writeHtml("report.html", reported, twoDirectories);
+
+// @ts-expect-error -- a diff given screenshots is given one side's at least
+export const htmlOfNoSide = Audit.writeHtml("diff.html", reportDiff, { artifacts: {} });
+
+const maybeNoSide = { artifacts: { before: directory, after: directory } };
+
+// @ts-expect-error -- both sides may be absent here, and one is needed
+export const htmlOfMaybeNoSide = Audit.writeHtml("diff.html", reportDiff, maybeNoSide);
+
+// @ts-expect-error -- which shape `artifacts` has depends on a kind this type does not say
+export const htmlOfUnknownDirectory = Audit.writeHtml("report.html", unknownKind, oneDirectory);
+
+// @ts-expect-error -- and so does whether there is a directory to link
+export const htmlOfUnknownEmbedded = Audit.writeHtml("report.html", unknownKind, { embed: true });
 
 export const htmlLinked = Audit.writeHtml("report.html", first, {
   artifacts: "shots",
   // @ts-expect-error -- `writeHtml` works out the links from the directories it reads
   links: "shots",
 });
+
+const linkedByHand = { artifacts: "shots", links: "shots" };
+
+// @ts-expect-error -- the same through a variable
+export const htmlLinkedCarried = Audit.writeHtml("report.html", first, linkedByHand);
 
 // @ts-expect-error -- the file's path comes first, and the artifact after it
 export const htmlBackwards = Audit.writeHtml(first, "report.html");

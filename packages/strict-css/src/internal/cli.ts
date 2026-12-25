@@ -44,7 +44,7 @@ import {
   type Reportable,
   ReportableJson,
 } from "./audit/format.ts";
-import { formatHtml, type HtmlOptions } from "./audit/html.ts";
+import { formatHtml } from "./audit/html.ts";
 import { diffScreenshots, type ScreenshotDiff } from "./audit/screenshots.ts";
 import { AuditReportError, AuditReportErrorReason, Report, Snapshot } from "./audit/snapshot.ts";
 import { readReportable } from "./audit/snapshots.ts";
@@ -419,24 +419,22 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
   }),
 ).pipe(Command.withDescription("Run style modules and report what a build would refuse"));
 
-type Captured = Pick<HtmlOptions, "artifacts">;
-
 const encodeJson = Schema.encodeSync(ReportableJson);
 
-// Each takes the screenshots, and the HTML alone shows them: the others are given the artifact
-// and nothing more, so what `encodeSync` takes second is never a set of screenshots.
-const printers: Readonly<
-  Record<"text" | "markdown" | "json" | "html", (value: Reportable, captured: Captured) => string>
-> = {
-  text: (value) => formatText(value),
-  markdown: (value) => formatMarkdown(value),
-  json: (value) => encodeJson(value),
-  html: formatHtml,
+// The formats that print an artifact and nothing more. The HTML is not among them: it also takes
+// screenshots, as one bundle for a report and as two sides for a diff, so each command calls
+// `formatHtml` where it knows which of the two it holds.
+const printers: Readonly<Record<"text" | "markdown" | "json", (value: Reportable) => string>> = {
+  text: formatText,
+  markdown: formatMarkdown,
+  json: encodeJson,
 };
 
-const format = Flag.Literals("format", Struct.keys(printers)).pipe(
+type Format = keyof typeof printers | "html";
+
+const format = Flag.Literals("format", [...Struct.keys(printers), "html"]).pipe(
   Flag.withDescription("How to print it: text (the default), markdown, json or html"),
-  Flag.withDefault<keyof typeof printers>("text"),
+  Flag.withDefault<Format>("text"),
 );
 
 const screenshots = (name: string, of: string, readBy = "which --format html shows") =>
@@ -458,7 +456,7 @@ const flagRefused = (issue: string) =>
 
 // The screenshots of the directory a flag names. Only the HTML shows a report's, so another
 // format given one is refused: printed without them, it would look as if the run kept none.
-const capturedFrom = (as: keyof typeof printers, flag: string, directory: Option.Option<string>) =>
+const capturedFrom = (as: Format, flag: string, directory: Option.Option<string>) =>
   Option.match(directory, {
     onNone: () => Effect.undefined,
     onSome: (named) =>
@@ -478,7 +476,7 @@ interface Sides {
 // which files differ between the two, so they take both directories or neither: one alone would
 // print as if nothing had been compared. JSON is the diff alone.
 const sidesFrom = (
-  as: keyof typeof printers,
+  as: Format,
   before: Option.Option<string>,
   after: Option.Option<string>,
 ): Effect.Effect<Sides, AuditReportError, FileSystem.FileSystem | Path.Path> => {
@@ -530,7 +528,9 @@ const auditReport = Command.make(
 
         const artifacts = yield* capturedFrom(given.format, "artifacts", given.artifacts);
 
-        yield* Console.log(printers[given.format](read, { artifacts }));
+        yield* Console.log(
+          given.format === "html" ? formatHtml(read, { artifacts }) : printers[given.format](read),
+        );
       }),
     ),
 ).pipe(Command.withDescription("Print a snapshot or a report of the audit"));
@@ -576,15 +576,21 @@ const compared = (
 const kindOf = (read: Snapshot | Report): string =>
   read instanceof Snapshot ? "a snapshot" : "a report";
 
+// A diff's HTML takes the sides that were given, and one of them at least.
+const sidesGiven = ({ before, after }: Sides) => {
+  if (after !== undefined) return { before, after };
+
+  return before === undefined ? undefined : { before };
+};
+
 // The diff as asked. Text and Markdown given both sides' screenshots print the comparison of
 // their files after the diff, which a caller of the library prints with the same expression.
-const diffPrinted = (
-  diff: PageDiff | ReportDiff,
-  as: keyof typeof printers,
-  { before, after }: Sides,
-): string => {
-  if (as !== "text" && as !== "markdown")
-    return printers[as](diff, { artifacts: { before, after } });
+const diffPrinted = (diff: PageDiff | ReportDiff, as: Format, sides: Sides): string => {
+  if (as === "html") return formatHtml(diff, { artifacts: sidesGiven(sides) });
+
+  if (as === "json") return printers.json(diff);
+
+  const { before, after } = sides;
 
   const printed: ReadonlyArray<PageDiff | ReportDiff | ScreenshotDiff> =
     before === undefined || after === undefined
@@ -598,7 +604,7 @@ const diffPrinted = (
 // differs refuses nothing.
 const shown = (
   [diff, reasons]: NonNullable<ReturnType<typeof compared>>,
-  as: keyof typeof printers,
+  as: Format,
   sides: Sides,
 ): Effect.Effect<void> =>
   Effect.andThen(

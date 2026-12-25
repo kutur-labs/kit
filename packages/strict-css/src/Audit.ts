@@ -330,6 +330,10 @@ export {
 export { formatHtml, writeHtml } from "./internal/audit/html.ts";
 
 /**
+ * What `formatHtml` and `writeHtml` take beside an artifact of type `T`. The screenshots follow
+ * its kind: one bundle or directory for a snapshot or a report, `{ before, after }` with one side
+ * at least for a diff, and none for an artifact typed `Reportable`, which takes a `title` alone.
+ *
  * @since 0.3.0
  * @category formatting
  */

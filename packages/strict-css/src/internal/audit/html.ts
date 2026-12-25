@@ -63,47 +63,94 @@ import {
 } from "./snapshot.ts";
 import { writeArtifact } from "./snapshots.ts";
 
-/**
- * What `formatHtml` takes beside the artifact. `artifacts` are the screenshots: one bundle for a
- * snapshot, a report or both sides of a diff, or a bundle for each side of a diff. Without
- * `links` each image is held in the document. With `links`, a directory as the page will reach
- * it, each image is linked by its file's name under that directory; a side with no directory
- * holds its images.
- *
- * @since 0.3.0
- * @category formatting
- */
-export interface HtmlOptions {
+interface Titled {
   readonly title?: string | undefined;
-  readonly artifacts?:
-    | ArtifactBundle
-    | {
-        readonly before?: ArtifactBundle | undefined;
-        readonly after?: ArtifactBundle | undefined;
-      }
-    | undefined;
-  readonly links?:
-    | string
-    | { readonly before?: string | undefined; readonly after?: string | undefined }
-    | undefined;
 }
 
+// What each side of a diff is given. One side may be absent, and never both: `artifacts` that
+// held no side would read as screenshots given and show none.
+type Sides<Held> =
+  | { readonly before: Held; readonly after?: Held | undefined }
+  | { readonly before?: Held | undefined; readonly after: Held };
+
+// A link names a file of a bundle, so `links` is taken where the bundle is: for a snapshot or a
+// report beside `artifacts`, for a diff by the side. The other side may still be absent or
+// `undefined`, and a caller that holds `ArtifactBundle | undefined` gives it as it is.
+type HtmlShots<T> = [T] extends [Snapshot | Report]
+  ? | { readonly artifacts?: ArtifactBundle | undefined; readonly links?: undefined }
+    | { readonly artifacts: ArtifactBundle; readonly links?: string | undefined }
+  : [T] extends [PageDiff | ReportDiff]
+    ? | { readonly artifacts?: Sides<ArtifactBundle> | undefined; readonly links?: undefined }
+      | {
+          readonly artifacts: {
+            readonly before: ArtifactBundle;
+            readonly after?: ArtifactBundle | undefined;
+          };
+          readonly links?:
+            | { readonly before?: string | undefined; readonly after?: undefined }
+            | undefined;
+        }
+      | {
+          readonly artifacts: {
+            readonly before?: ArtifactBundle | undefined;
+            readonly after: ArtifactBundle;
+          };
+          readonly links?:
+            | { readonly before?: undefined; readonly after?: string | undefined }
+            | undefined;
+        }
+      | {
+          readonly artifacts: {
+            readonly before: ArtifactBundle;
+            readonly after: ArtifactBundle;
+          };
+          readonly links?:
+            | { readonly before?: string | undefined; readonly after?: string | undefined }
+            | undefined;
+        }
+    : { readonly artifacts?: never; readonly links?: never };
+
 /**
- * What `writeHtml` takes. `artifacts` are directories `layerArtifactsFile` wrote, read with
- * `readArtifacts`: one for the whole artifact, or one for each side of a diff. With
- * `embed: false` the file links each image where it is, by its path from the file's directory.
+ * What `formatHtml` takes beside the artifact `T`. `artifacts` are the screenshots: one bundle
+ * for a snapshot or a report, and for a diff a bundle for each side as `{ before, after }`, one
+ * of them at least. Without `links` each image is held in the document. `links` is a directory
+ * as the page will reach it, under which each image is linked by its file's name: one for a
+ * snapshot or a report, and one for each side of a diff that has a bundle; a side given none
+ * holds its images. An artifact of a kind the type does not say, such as `Reportable`, takes a
+ * `title` alone.
  *
  * @since 0.3.0
  * @category formatting
  */
-export interface WriteHtmlOptions {
-  readonly title?: string | undefined;
-  readonly artifacts?:
-    | string
-    | { readonly before?: string | undefined; readonly after?: string | undefined }
-    | undefined;
-  readonly embed?: boolean | undefined;
-}
+export type HtmlOptions<T extends Reportable = Reportable> = Titled & {
+  readonly embed?: never;
+} & HtmlShots<T>;
+
+// `embed: false` links the images of a directory, so it is taken where one is given.
+type Embedding<Directories> =
+  | { readonly artifacts?: Directories | undefined; readonly embed?: true | undefined }
+  | { readonly artifacts: Directories; readonly embed?: boolean | undefined };
+
+type WriteShots<T> = [T] extends [Snapshot | Report]
+  ? Embedding<string>
+  : [T] extends [PageDiff | ReportDiff]
+    ? Embedding<Sides<string>>
+    : { readonly artifacts?: never; readonly embed?: never };
+
+/**
+ * What `writeHtml` takes beside the artifact `T`. `artifacts` are directories
+ * `layerArtifactsFile` wrote, read with `readArtifacts`: one for a snapshot or a report, and for
+ * a diff one for each side as `{ before, after }`, one of them at least. With `embed: false`,
+ * which needs `artifacts`, the file links each image where it is, by its path from the file's
+ * directory. An artifact of a kind the type does not say, such as `Reportable`, takes a `title`
+ * alone.
+ *
+ * @since 0.3.0
+ * @category formatting
+ */
+export type WriteHtmlOptions<T extends Reportable = Reportable> = Titled & {
+  readonly links?: never;
+} & WriteShots<T>;
 
 // Markup
 
@@ -360,35 +407,40 @@ type Viewer = (
   paged?: boolean,
 ) => View;
 
-type Side = "before" | "after" | undefined;
+// The screenshots of one snapshot, one report or one side of a diff, with the directory their
+// images are linked under, or none where the document holds them.
+interface Held {
+  readonly bundle: ArtifactBundle;
+  readonly base: string | undefined;
+}
 
-// One bundle is every side's. A snapshot or a report has no side, and takes nothing of two.
-const bundleOf = (artifacts: HtmlOptions["artifacts"], side: Side): ArtifactBundle | undefined => {
-  if (artifacts === undefined || Symbol.iterator in artifacts) return artifacts;
+// What the document is drawn from, whichever entry point was called and however its options were
+// written: `whole` is a snapshot's or a report's, and a diff reads its two sides. A shape the
+// types refuse, one bundle for a diff or two sides for a snapshot, fills the part its document
+// does not read and shows no screenshot.
+interface Captures {
+  readonly whole: Held | undefined;
+  readonly before: Held | undefined;
+  readonly after: Held | undefined;
+}
 
-  return side === undefined ? undefined : artifacts[side];
-};
+const uncaptured: Captures = { whole: undefined, before: undefined, after: undefined };
 
-const linkedFrom = (links: HtmlOptions["links"], side: Side): string | undefined => {
-  if (links === undefined || Predicate.isString(links)) return links;
-
-  return side === undefined ? undefined : links[side];
-};
-
-const viewerOf = ({ artifacts, links }: HtmlOptions): Viewer => {
-  const sides = { p: undefined, b: "before", a: "after" } as const;
+const viewerOf = (captures: Captures): Viewer => {
+  const sides = { p: "whole", b: "before", a: "after" } as const;
 
   return (key, snapshot, label, paged = true) => {
-    const held = bundleOf(artifacts, sides[key])?.get(snapshot.key);
+    const held = captures[sides[key]];
+    const kept = held?.bundle.get(snapshot.key);
 
     return {
       key,
       label,
       snapshot,
       shot:
-        held === undefined
+        held === undefined || kept === undefined
           ? undefined
-          : shotOf(held, snapshot, linkedFrom(links, sides[key]), paged),
+          : shotOf(kept, snapshot, held.base, paged),
     };
   };
 };
@@ -418,16 +470,14 @@ const sameViewport = (
 // drawn at the same size, of a page with no finding to box on either. A decoded diff may hold
 // findings its `findings` omits, so each side's observations are read too. A linked image stays,
 // since a link adds a path to the document and no bytes.
-const pairsOf = (diff: ReportDiff, { artifacts, links }: HtmlOptions): Pairs | undefined => {
-  const before = bundleOf(artifacts, "before");
-  const after = bundleOf(artifacts, "after");
+const pairsOf = (diff: ReportDiff, captures: Captures): Pairs | undefined => {
+  const before = captures.before?.bundle;
+  const after = captures.after?.bundle;
 
   if (before === undefined && after === undefined) return undefined;
 
   const screenshots = diffScreenshots(diff, { before: before ?? absent, after: after ?? absent });
-
-  const embedded =
-    linkedFrom(links, "before") === undefined && linkedFrom(links, "after") === undefined;
+  const embedded = captures.before?.base === undefined && captures.after?.base === undefined;
 
   return {
     screenshots,
@@ -1790,6 +1840,51 @@ const documentOf = (
     ]
   }`;
 
+const rendered = (
+  reportable: Reportable,
+  title: string | undefined,
+  captures: Captures,
+): string => {
+  const viewer = viewerOf(captures);
+
+  return documentOf(
+    Reportable.match(reportable, {
+      Snapshot: (snapshot) => snapshotDocument(snapshot, viewer),
+      Report: (report) => reportDocument(report, viewer),
+      PageDiff: (diff) => pageDiffDocument(diff, viewer),
+      ReportDiff: (diff) => reportDiffDocument(diff, viewer, pairsOf(diff, captures)),
+    }),
+    title,
+  );
+};
+
+const heldOf = (bundle: ArtifactBundle | undefined, base: string | undefined): Held | undefined =>
+  bundle === undefined ? undefined : { bundle, base };
+
+// The options of every kind of artifact at once, which the implementations read: a call's own
+// type lets through the shapes of its artifact's kind alone.
+interface AnyHtmlOptions extends Titled {
+  readonly artifacts?:
+    | ArtifactBundle
+    | {
+        readonly before?: ArtifactBundle | undefined;
+        readonly after?: ArtifactBundle | undefined;
+      }
+    | undefined;
+  readonly links?:
+    | string
+    | { readonly before?: string | undefined; readonly after?: string | undefined }
+    | undefined;
+}
+
+interface AnyWriteHtmlOptions extends Titled {
+  readonly artifacts?:
+    | string
+    | { readonly before?: string | undefined; readonly after?: string | undefined }
+    | undefined;
+  readonly embed?: boolean | undefined;
+}
+
 /**
  * A snapshot, a report or a diff as one HTML document: the counts, pages by variation, what the
  * pages share, how each was measured, then each finding or change with the colors it measured.
@@ -1799,54 +1894,75 @@ const documentOf = (
  * names the pages whose screenshot files differ while no finding changed. The same input gives
  * the same text.
  */
-export const formatHtml = (reportable: Reportable, options: HtmlOptions = {}): string => {
-  const viewer = viewerOf(options);
+export const formatHtml: <T extends Reportable>(
+  reportable: T,
+  options?: NoInfer<HtmlOptions<T>>,
+) => string = (reportable: Reportable, { title, artifacts, links }: AnyHtmlOptions = {}) => {
+  if (artifacts === undefined) return rendered(reportable, title, uncaptured);
 
-  return documentOf(
-    Reportable.match(reportable, {
-      Snapshot: (snapshot) => snapshotDocument(snapshot, viewer),
-      Report: (report) => reportDocument(report, viewer),
-      PageDiff: (diff) => pageDiffDocument(diff, viewer),
-      ReportDiff: (diff) => reportDiffDocument(diff, viewer, pairsOf(diff, options)),
-    }),
-    options.title,
-  );
+  if (Symbol.iterator in artifacts)
+    return rendered(reportable, title, {
+      ...uncaptured,
+      whole: heldOf(artifacts, Predicate.isString(links) ? links : undefined),
+    });
+
+  const bases = links === undefined || Predicate.isString(links) ? {} : links;
+
+  return rendered(reportable, title, {
+    ...uncaptured,
+    before: heldOf(artifacts.before, bases.before),
+    after: heldOf(artifacts.after, bases.after),
+  });
 };
 
 /**
  * Writes `formatHtml` of an artifact as a file, in a directory it makes where there is none,
  * with the screenshots of each directory it is given. Fails with `AuditReportError` where a
  * directory cannot be read or the file cannot be written. With `embed: false` the file links
- * the images where they are, relative to itself.
+ * the images where they are, relative to itself. Two sides of a diff that name one directory
+ * read it once.
  */
-export const writeHtml: (
+export const writeHtml: <T extends Reportable>(
   path: string,
-  reportable: Reportable,
-  options?: WriteHtmlOptions,
+  reportable: T,
+  options?: NoInfer<WriteHtmlOptions<T>>,
 ) => Effect.Effect<void, AuditReportError, FileSystem.FileSystem | Path.Path> = Effect.fn(
   "Audit.writeHtml",
-)(function* (path: string, reportable: Reportable, options: WriteHtmlOptions = {}) {
+)(function* (path: string, reportable: Reportable, options: AnyWriteHtmlOptions = {}) {
   const paths = yield* Path.Path;
   const { artifacts: directories, embed, title } = options;
 
-  const linkTo = (directory: string | undefined) =>
+  const held = (directory: string | undefined) =>
     directory === undefined
-      ? undefined
-      : paths.relative(paths.dirname(path), directory).split(paths.sep).join("/");
+      ? Effect.undefined
+      : Effect.map(readArtifacts(directory), (bundle) =>
+          heldOf(
+            bundle,
+            embed === false
+              ? paths.relative(paths.dirname(path), directory).split(paths.sep).join("/")
+              : undefined,
+          ),
+        );
 
-  const read = (directory: string | undefined) =>
-    directory === undefined ? Effect.undefined : readArtifacts(directory);
+  const sides = Effect.fnUntraced(function* (
+    given: Exclude<typeof directories, string | undefined>,
+  ) {
+    const before = yield* held(given.before);
 
-  const [artifacts, links] =
+    // `Audit.compare` keeps both of its snapshots in one directory, under two names: read once,
+    // each side finds its own.
+    const shared =
+      given.before !== undefined &&
+      given.after !== undefined &&
+      paths.resolve(given.before) === paths.resolve(given.after);
+
+    return { ...uncaptured, before, after: shared ? before : yield* held(given.after) };
+  });
+
+  const captures =
     directories === undefined || Predicate.isString(directories)
-      ? [yield* read(directories), linkTo(directories)]
-      : [
-          { before: yield* read(directories.before), after: yield* read(directories.after) },
-          { before: linkTo(directories.before), after: linkTo(directories.after) },
-        ];
+      ? Effect.map(held(directories), (whole) => ({ ...uncaptured, whole }))
+      : sides(directories);
 
-  yield* writeArtifact(
-    path,
-    formatHtml(reportable, { title, artifacts, links: embed === false ? links : undefined }),
-  );
+  yield* writeArtifact(path, rendered(reportable, title, yield* captures));
 });
