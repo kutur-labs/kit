@@ -254,15 +254,89 @@ describe("effectUi", () => {
     );
   }
 
-  it("leaves the link of a document that links the compiled styles itself", async () => {
+  const compiled = "/@strict-css/sheet.css";
+
+  // As a browser reads each: the document's own link draws the page, so a second is not added.
+  it.each([
+    { written: "in double quotes", link: `<link rel="stylesheet" href="${compiled}">` },
+    { written: "with the link type last", link: `<link href='${compiled}' rel='stylesheet'/>` },
+    { written: "without quotes", link: `<LINK REL=StyleSheet HREF=${compiled}>` },
+    {
+      written: "for all media, over two lines, after a value with a >",
+      link: `<link title="a > b" media="all"\n  rel="preload stylesheet" href="${compiled}">`,
+    },
+  ])("leaves the compiled styles' link of the document's own, $written", async ({ link }) => {
     const server = await devServer("/");
 
     const html = await server.transformIndexHtml(
       "/",
-      '<!doctype html><html><head><link rel="stylesheet" href="/@strict-css/sheet.css"></head><body></body></html>',
+      `<!doctype html><html><head>${link}</head><body></body></html>`,
     );
 
-    expect(html.split("/@strict-css/sheet.css")).toHaveLength(2);
+    expect(html.split(compiled)).toHaveLength(2);
+  });
+
+  // The markup names the stylesheet, and no browser draws the page with it.
+  for (const base of ["/", "/app/"]) {
+    it.each([
+      { inactive: "a preload", markup: `<link rel="preload" as="style" href="${compiled}">` },
+      { inactive: "a comment", markup: `<!-- <link rel="stylesheet" href="${compiled}"> -->` },
+      {
+        inactive: "a script's text",
+        markup: `<script>const link = '<link rel="stylesheet" href="${compiled}">';</script>`,
+      },
+      {
+        inactive: "a template",
+        markup: `<template><template></template><link rel="stylesheet" href="${compiled}"></template>`,
+      },
+      {
+        inactive: "a document without scripts",
+        markup: `<noscript><link rel="stylesheet" href="${compiled}"></noscript>`,
+      },
+      {
+        inactive: "a disabled stylesheet",
+        markup: `<link rel="stylesheet" href="${compiled}" disabled>`,
+      },
+      {
+        inactive: "an alternate stylesheet",
+        markup: `<link rel="alternate stylesheet" title="Dark" href="${compiled}">`,
+      },
+      {
+        inactive: "a print stylesheet",
+        markup: `<link rel="stylesheet" media="print" href="${compiled}">`,
+      },
+      {
+        inactive: "another attribute",
+        markup: `<link rel="stylesheet" data-href="${compiled}" href="/other.css">`,
+      },
+    ])(
+      `links the compiled styles beside $inactive that names them, under base ${base}`,
+      async ({ markup }) => {
+        const server = await devServer(base);
+
+        const html = await server.transformIndexHtml(
+          "/",
+          `<!doctype html><html><head>${markup}</head><body></body></html>`,
+        );
+
+        expect(html).toContain(`<link rel="stylesheet" href="${base}@strict-css/sheet.css">\n`);
+        expect(html.split("@strict-css/sheet.css")).toHaveLength(3);
+      },
+    );
+  }
+
+  it("links no stylesheets of a script that the document does not run", async () => {
+    const server = await devServer("/");
+    const script = '<script type="module" src="/entry.ts"></script>';
+
+    const html = await server.transformIndexHtml(
+      "/",
+      `<!doctype html><html><head><!-- ${script} --><template>${script}</template></head><body><script data-type="module" src="/entry.ts"></script><textarea>${script}</textarea></body></html>`,
+    );
+
+    expect(
+      Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+    ).toEqual([compiled]);
   });
 
   // On a cold start Vite holds the first pre-bundle until the modules requested so far have been

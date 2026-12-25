@@ -32,13 +32,15 @@ export const devStylesheets: Plugin = {
       // are none, and at once for every document after that.
       await server.waitForRequestsIdle();
 
+      const tags = activeTags(html);
+
       const links = await stylesheetLinks(
         server.environments.client,
         server.config.base,
-        appScripts(html),
+        appScripts(tags),
       );
 
-      return linksLooks(html) ? links : [...links, looksLink];
+      return tags.some(drawsLooks) ? links : [...links, looksLink];
     },
   },
 };
@@ -57,16 +59,87 @@ const looksLink = {
   injectTo: "head",
 } satisfies HtmlTagDescriptor;
 
+interface Tag {
+  readonly name: string;
+  readonly attributes: ReadonlyMap<string, string>;
+}
+
+// An attribute, its value in double quotes, in single quotes or without. A value without quotes
+// ends at a space or at the tag's end, so a text has one reading and a long one takes no longer.
+const ATTRIBUTE = String.raw`[\s/]+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+(?=[\s>]|$)))?`;
+
+const ATTRIBUTES = String.raw`(?:${ATTRIBUTE})*[\s/]*`;
+
+// A comment, an element whose content a browser with scripts reads as text, or another tag.
+const MARKUP = new RegExp(
+  [
+    String.raw`<!--(?:-?>|[^]*?(?:--!?>|$))`,
+    String.raw`<(?<text>iframe|noembed|noframes|noscript|script|style|textarea|title|xmp)(?<textAttributes>${ATTRIBUTES})>[^]*?(?:</\k<text>(?=[\s/>])|$)`,
+    String.raw`<(?<end>/?)(?<name>[a-z][^\s/>]*)(?<attributes>${ATTRIBUTES})>`,
+  ].join("|"),
+  "gi",
+);
+
+const attributesIn = (text: string): ReadonlyMap<string, string> => {
+  const attributes = new Map<string, string>();
+
+  for (const [attribute] of text.matchAll(new RegExp(ATTRIBUTE, "g"))) {
+    const [written = "", ...value] = attribute.replace(/^[\s/]+/, "").split("=");
+    const name = written.trim().toLowerCase();
+
+    // Of an attribute written twice a browser reads the first.
+    if (attributes.has(name)) continue;
+
+    attributes.set(
+      name,
+      value
+        .join("=")
+        .trim()
+        .replace(/^(["'])([^]*)\1$/, "$2"),
+    );
+  }
+
+  return attributes;
+};
+
+// The start tags a browser acts on, in order: none in a comment, in the text of a script or in a
+// `<template>`. A tag this misreads costs a document a link its scripts add later anyway.
+const activeTags = (html: string): ReadonlyArray<Tag> => {
+  const tags: Array<Tag> = [];
+  let templates = 0;
+
+  for (const { groups = {} } of html.matchAll(MARKUP)) {
+    const name = (groups["text"] ?? groups["name"])?.toLowerCase();
+    const isEnd = groups["end"] === "/";
+
+    if (name === "template") templates = Math.max(0, templates + (isEnd ? -1 : 1));
+
+    if (name === undefined || isEnd || templates > 0) continue;
+
+    const attributes = attributesIn(groups["textAttributes"] ?? groups["attributes"] ?? "");
+
+    tags.push({ name, attributes });
+  }
+
+  return tags;
+};
+
 // A document an app writes without an `index.html` links the stylesheet itself, by the `href` of
 // `virtual:strict-css`. Under a `base` that `href` holds it already, and Vite adds it once more, so
-// only this package's link loads there.
-const linksLooks = (html: string) =>
-  Array.from(html.matchAll(/<link\b[^>]*\bhref=["']?([^"'\s>]+)/g)).some(
-    ([, href]) => href === looksHref,
-  );
+// only this package's link loads there. A link that a browser does not draw the page with, such as
+// a preload, an alternate stylesheet or one for print, leaves the page unstyled.
+const drawsLooks = ({ name, attributes }: Tag) => {
+  const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
 
-// The `src` of each module script in the document, such as the app's client entry.
-const MODULE_SCRIPT = /<script\b(?=[^>]*\btype=["']?module\b)[^>]*\bsrc=["']([^"']+)["']/g;
+  return (
+    name === "link" &&
+    attributes.get("href")?.trim() === looksHref &&
+    rel.includes("stylesheet") &&
+    !rel.includes("alternate") &&
+    !attributes.has("disabled") &&
+    /^\s*(?:all\s*)?$/i.test(attributes.get("media") ?? "")
+  );
+};
 
 // `?inline`, `?raw` and `?url` import a stylesheet as a value, not as styles.
 const STYLESHEET_VALUE_QUERY = /[?&](?:inline|raw|url)\b/;
@@ -75,11 +148,17 @@ const STYLESHEET_VALUE_QUERY = /[?&](?:inline|raw|url)\b/;
 // unlike the one it is imported by, fails to transform once the dependency optimizer has run.
 const isViteClient = (url: string) => url.startsWith("/@vite/");
 
-// Scripts from another origin, or relative ones, are not walked.
-const appScripts = (html: string) =>
-  Array.from(html.matchAll(MODULE_SCRIPT)).flatMap(([, src]) =>
-    src?.startsWith("/") && !src.startsWith("//") && !isViteClient(src) ? [src] : [],
-  );
+// The `src` of each module script in the document, such as the app's client entry. Scripts from
+// another origin, or relative ones, are not walked.
+const appScripts = (tags: ReadonlyArray<Tag>) =>
+  tags.flatMap(({ name, attributes }) => {
+    const src = attributes.get("src")?.trim();
+    const isModule = name === "script" && /^\s*module\s*$/i.test(attributes.get("type") ?? "");
+
+    return isModule && src?.startsWith("/") && !src.startsWith("//") && !isViteClient(src)
+      ? [src]
+      : [];
+  });
 
 const isOutdatedDependency = Schema.is(
   Schema.Struct({ code: Schema.Literal("ERR_OUTDATED_OPTIMIZED_DEP") }),
