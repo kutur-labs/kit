@@ -13,6 +13,7 @@
       "dependsOn": ["^build", "build"],
       "outputs": []
     },
+    "test:mutation": { "outputs": [] },
     "test:packed": {
       "dependsOn": ["build"],
       "inputs": [

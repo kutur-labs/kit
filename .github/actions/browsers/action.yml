@@ -25,9 +25,10 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}
-    # The gallery's suite drives Chromium alone, and asks for it alone. The others run in the three
-    # engines: @kutur-kit/strict-css draws its looks in each, @kutur-kit/ui its components, and the
-    # docs' suite a page of theirs. The list is split into the command's arguments.
+    # The gallery's suite and the audit's mutations drive Chromium alone, and ask for it alone. The
+    # others run in the three engines: @kutur-kit/strict-css draws its looks in each,
+    # @kutur-kit/ui its components, and the docs' suite a page of theirs. The list is split into
+    # the command's arguments.
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
