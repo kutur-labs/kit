@@ -1105,6 +1105,85 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
     ).toEqual(["owed · light: =", "redrawn · light: =", "same · light: ="]);
   });
 
+  it("holds a page read from a file to the pair a report makes of its two snapshots", () => {
+    const read = (diff: Audit.ReportDiff) =>
+      Schema.decodeSync(Audit.ReportDiffJson)(Schema.encodeSync(Audit.ReportDiffJson)(diff));
+
+    const shown = (diff: Audit.ReportDiff, seeds: readonly [number, number]) => {
+      const [page] = diff.pages;
+
+      const document = parse(
+        Audit.formatHtml(diff, {
+          artifacts: {
+            before: new Map(page === undefined ? [] : [captured(page.before, [], {}, seeds[0])]),
+            after: new Map(page === undefined ? [] : [captured(page.after, [], {}, seeds[1])]),
+          },
+        }),
+      );
+
+      return {
+        sections: Object.values(sections(document)).slice(0, 1),
+        marks: document.querySelectorAll(".matrix .mark").length,
+        listed: panelOf(document, "Screenshot files differ with no finding change") !== undefined,
+      };
+    };
+
+    const account = named("account");
+    const pair = read(forged(account, account, []));
+
+    // A pair of one name, read from a file: its one file is left out, and two are marked.
+    expect(shown(pair, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [leftOut], images: [] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(pair, [1, 2])).toEqual({
+      sections: [{ chips: [differ], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 1,
+      listed: true,
+    });
+
+    // Two names are no pair of a report: from these snapshots it has a page added and a page
+    // removed. Nothing is said of their files, and both are shown.
+    const renamed = snapshot([], { name: "renamed", page: account.page });
+    const unpaired = read(forged(account, renamed, []));
+
+    expect(Audit.diff(Audit.report([account]), Audit.report([renamed])).pages).toEqual([]);
+    expect(shown(unpaired, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(1))] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(unpaired, [1, 2])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 0,
+      listed: false,
+    });
+
+    // Nor is a name that two pages of the file have: a report pairs neither.
+    const [page] = pair.pages;
+
+    const twice = read(
+      new Audit.ReportDiff({
+        version: 1,
+        pages: page === undefined ? [] : [page, page],
+        added: [],
+        removed: [],
+      }),
+    );
+
+    expect(shown(twice, [1, 1])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(1))] }],
+      marks: 0,
+      listed: false,
+    });
+    expect(shown(twice, [1, 2])).toEqual({
+      sections: [{ chips: [], note: [], images: [dataOf(png(1)), dataOf(png(2))] }],
+      marks: 0,
+      listed: false,
+    });
+  });
+
   it("keeps a recording's links on a page whose images are left out", () => {
     const blank = named("blank");
 

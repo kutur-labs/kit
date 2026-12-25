@@ -20,13 +20,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { readArtifacts, unreadable } from "./artifacts.ts";
-import {
-  type DiffSummary,
-  diffSnapshots,
-  FindingDiff,
-  type PageDiff,
-  type ReportDiff,
-} from "./diff.ts";
+import { type DiffSummary, FindingDiff, type PageDiff, repaired, type ReportDiff } from "./diff.ts";
 import { RuleName } from "./finding.ts";
 import {
   cellOf,
@@ -504,15 +498,11 @@ const settled = ({ before, after, findings }: PageDiff): boolean =>
 // What a page's two snapshots say of it, beside what its diff lists. A decoded diff is what its
 // file wrote: it may call unchanged two findings that differ, or leave out of its `context` that
 // its sides are two addresses. The snapshots are the evidence, as they are for the policy, so
-// the page is held to the diff they give as well as to its own.
-const agreed = (page: PageDiff) => {
-  const real = diffSnapshots(page.before, page.after);
-
-  return {
-    comparable: page.comparable && real.comparable,
-    settled: settled(page) && settled(real),
-  };
-};
+// the page is held to `real`, the diff they give, as well as to its own.
+const agreed = (page: PageDiff, real: PageDiff) => ({
+  comparable: page.comparable && real.comparable,
+  settled: settled(page) && settled(real),
+});
 
 // The screenshot files of a report's diff, compared once and before any is encoded. Two page
 // images are left out only where they show nothing the document does not say: the same bytes,
@@ -527,6 +517,12 @@ const pairsOf = (diff: ReportDiff, captures: Captures): Pairs | undefined => {
   const screenshots = diffScreenshots(diff, { before: before ?? absent, after: after ?? absent });
   const embedded = captures.before?.base === undefined && captures.after?.base === undefined;
 
+  // The pairs a report makes of the diff's snapshots, by the snapshot before. A file may pair
+  // two that a report does not: two names, or a name and variation that another page of the
+  // file has as well. From those snapshots a report has pages added and removed, and no
+  // screenshot of one stands for another's.
+  const real = new Map(repaired(diff).pages.map((page) => [page.before, page]));
+
   return {
     screenshots,
     pages: diff.pages.map((page, index) => {
@@ -534,11 +530,18 @@ const pairsOf = (diff: ReportDiff, captures: Captures): Pairs | undefined => {
       const first = before?.get(page.before.key);
       const second = after?.get(page.after.key);
 
-      // Neither is said of a pair that was not compared.
-      if (status === undefined || status === "NotCompared")
+      const pair = real.get(page.before);
+
+      // Neither is said of a pair that was not compared, or that is none.
+      if (
+        status === undefined ||
+        status === "NotCompared" ||
+        pair === undefined ||
+        pair.after !== page.after
+      )
         return { omitted: false, screenshotOnly: false };
 
-      const held = agreed(page);
+      const held = agreed(page, pair);
 
       return {
         omitted:
