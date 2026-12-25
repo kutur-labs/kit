@@ -15,6 +15,7 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Struct from "effect/Struct";
 
 import { AuditLog, type Entry } from "../Audit.ts";
 import { sqlStates } from "../internal/sql-states.ts";
@@ -55,13 +56,22 @@ export const auditEntries = (name: string) =>
 
 export type Table = ReturnType<typeof auditEntries>;
 
-// SQL NULL means no value, so a JSON null is stored as the jsonb value null.
-const json = (value: Schema.Json | undefined) =>
-  value === undefined ? null : value === null ? sql`'null'::jsonb` : value;
+const jsonColumns = ["target", "details"] as const;
 
-type JsonColumn = "target" | "details";
+type JsonColumn = (typeof jsonColumns)[number];
 
 type TextColumn = Exclude<keyof Table["$inferInsert"], JsonColumn | "at">;
+
+/** The JSON of an entry, written once so that its row is compared with what was sent. */
+type Jsons = Readonly<Record<JsonColumn, string | null>>;
+
+// SQL NULL means no value. A JSON null is the text `null`.
+const jsonsOf = ({ target, details }: Entry): Jsons => ({
+  target: target === undefined ? null : JSON.stringify(target),
+  details: details === undefined ? null : JSON.stringify(details),
+});
+
+const asJsonb = (json: string | null) => sql<Schema.Json>`${json}::jsonb`;
 
 const textsOf = (entry: Entry) =>
   ({
@@ -76,30 +86,41 @@ const textsOf = (entry: Entry) =>
     spanId: entry.spanId ?? null,
   }) satisfies Record<TextColumn, string | null>;
 
-/** Each column of a row as PostgreSQL writes it as text, where only SQL NULL is `null`. */
+/** The columns of a row as text, where only SQL NULL is `null`. */
 type Stored = ReadonlyMap<string, string | null>;
 
-const readable = (table: Table) =>
-  Record.map(getColumns(table), (column, name) =>
+const readable = (table: Table, jsons: Jsons) => {
+  const texts = Struct.omit(getColumns(table), ["at", ...jsonColumns]);
+
+  // JavaScript reads different numbers of jsonb as one, so PostgreSQL compares them.
+  const isSame = (column: JsonColumn) =>
+    sql<string>`(${table[column]} is not distinct from ${asJsonb(jsons[column])})::text`.as(column);
+
+  return {
+    ...Record.map(texts, (column, name) => sql<string | null>`${column}::text`.as(name)),
     // Without the time zone and the date style of the session.
-    (name === "at"
-      ? sql<string | null>`(extract(epoch from ${column})::numeric * 1000)::text`
-      : sql<string | null>`${column}::text`
-    ).as(name),
-  );
+    at: sql<string>`trim_scale(extract(epoch from ${table.at})::numeric * 1000)::text`.as("at"),
+    target: isSame("target"),
+    details: isSame("details"),
+  };
+};
 
 /**
  * Whether a row has the entry in every column of the table. It compares what PostgreSQL stored with
- * the entry itself, and not with the parameters: the client writes a lone surrogate as U+FFFD.
+ * the entry itself, and not with the parameters: the client writes a lone surrogate as U+FFFD. Only
+ * JSON is compared as a parameter, where `JSON.stringify` escapes such a surrogate.
  */
-const isStoredAs = (entry: Entry, stored: Stored) =>
+const isStoredAs = (entry: Entry, jsons: Jsons, stored: Stored) =>
   Object.entries(textsOf(entry)).every(([column, text]) => stored.get(column) === text) &&
-  (["target", "details"] satisfies ReadonlyArray<JsonColumn>).every((column) => {
-    const text = stored.get(column);
+  stored.get("at") === String(entry.at.epochMilliseconds) &&
+  jsonColumns.every((column) => {
+    const json = jsons[column];
 
-    return Equal.equals(Predicate.isNullish(text) ? undefined : JSON.parse(text), entry[column]);
-  }) &&
-  Number(stored.get("at") ?? Number.NaN) === entry.at.epochMilliseconds;
+    return (
+      stored.get(column) === "true" &&
+      (json === null || Equal.equals(JSON.parse(json), entry[column]))
+    );
+  });
 
 /**
  * What the log dies with when an entry is not stored. A defect ends in logs, traces and error
@@ -113,9 +134,15 @@ export class EntryNotStored extends Schema.TaggedError<
   table: Schema.String,
   /**
    * The tag of the `SqlError` reason, such as `ConstraintError` or `ConnectionError`. When
-   * PostgreSQL reported no error, `MissingRow` if the table does not have the entry, as after a
-   * trigger that returns `NULL`, or `DifferentRow` if what it has differs from the entry: a trigger
-   * changed it, another entry has its id or a child table has the entry again.
+   * PostgreSQL reported no error:
+   *
+   * - `MissingRow` if the table does not have the entry, as after a trigger that returns `NULL`;
+   * - `DifferentRow` if what it has differs from the entry, as a trigger changed it or another entry
+   *   has its id;
+   * - `UnsupportedTable` if the table is a view, a foreign, partitioned or temporary one or has child
+   *   tables;
+   * - `SharedConstraint` if a deferrable constraint of the table and one of another table in its
+   *   schema have the same name.
    */
   reason: Schema.String,
   /** What the client was doing, such as `query` or `acquireConnection`. */
@@ -138,15 +165,31 @@ export class EntryNotStored extends Schema.TaggedError<
 }
 
 /**
- * The names of the table's constraints and constraint triggers that can run at the commit, quoted
- * and with their schemas, or SQL NULL.
+ * What a write depends on besides the row. It is read with each insert, so a migration between
+ * writes does not make it stale, and in a row of its own, which is there when the insert returns none.
  */
-const deferrableOf = (table: Table) => sql<string | null>`(
-  select string_agg(format('%I.%I', nspname, conname), ', ')
-  from pg_catalog.pg_constraint
-  join pg_catalog.pg_namespace on pg_namespace.oid = connamespace
-  where conrelid = quote_ident(${getTableName(table)})::regclass and condeferrable
-)`;
+const catalogOf = (table: Table) => ({
+  // Of any other kind, rows and triggers of the entry could belong to other tables.
+  isSupported: sql<string>`(relkind = 'r' and relpersistence <> 't' and not exists (
+    select from pg_catalog.pg_inherits where inhparent = entries.oid
+  ))::text`.as("is_supported"),
+  // The constraints and constraint triggers that can run at the commit, or SQL NULL.
+  deferrable: sql<string | null>`(
+    select string_agg(format('%I.%I', nspname, conname), ', ')
+    from pg_catalog.pg_constraint
+    join pg_catalog.pg_namespace on pg_namespace.oid = connamespace
+    where conrelid = entries.oid and condeferrable
+  )`.as("deferrable"),
+  // PostgreSQL finds constraints to run by schema and name, which several tables can share.
+  isShared: sql<string>`exists (
+    select from pg_catalog.pg_constraint own
+    join pg_catalog.pg_constraint other using (conname, connamespace)
+    where own.conrelid = entries.oid and own.condeferrable
+      and other.condeferrable and other.oid <> own.oid
+  )::text`.as("is_shared"),
+  source: sql`pg_catalog.pg_class entries`,
+  isEntries: sql`entries.oid = quote_ident(${getTableName(table)})::regclass`,
+});
 
 const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 
@@ -221,29 +264,43 @@ export const make = Effect.fnUntraced(function* (
     const run = ({ sql, params }: Pick<Query, "sql" | "params">) =>
       client.queryTextValues(sql, params);
 
-    const inserted = yield* run(
+    const jsons = jsonsOf(entry);
+    const { source, isEntries, ...catalog } = catalogOf(table);
+
+    const inserted = drizzle.$with("inserted").as(
       drizzle
         .insert(table)
         .values({
           ...textsOf(entry),
-          target: json(entry.target),
-          details: json(entry.details),
+          target: asJsonb(jsons.target),
+          details: asJsonb(jsons.details),
           at: DateTime.toDate(entry.at),
         })
         .onConflictDoNothing({ target: table.id })
-        .returning({ id: table.id, deferrable: deferrableOf(table) })
+        .returning({ id: table.id }),
+    );
+
+    const {
+      values: [[id, isSupported, deferrable, isShared] = []],
+    } = yield* run(
+      drizzle
+        .with(inserted)
+        .select({ id: sql<string | null>`(select id from ${inserted})`.as("id"), ...catalog })
+        .from(source)
+        .where(isEntries)
         .toSQL(),
     );
 
-    const expect = (holds: boolean, reason: "MissingRow" | "DifferentRow") =>
+    const expect = (holds: boolean, reason: string) =>
       holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
 
+    yield* expect(isSupported === "true", "UnsupportedTable");
+    yield* expect(isShared === "false", "SharedConstraint");
     // No row without an error: the id is there from an earlier try, or a trigger dropped the entry.
-    const [[id, deferrable] = [entry.id, null]] = inserted.values;
+    yield* expect(Predicate.isNullish(id) || id === entry.id, "DifferentRow");
 
-    yield* expect(id === entry.id, "DifferentRow");
-
-    // A deferred trigger could still change the row as the transaction commits, after the check.
+    // Deferred triggers would run as the transaction commits, after the check. In the caller's, an
+    // error of theirs would reach the caller as PostgreSQL wrote it.
     const constraints = isJoining ? deferrable : "ALL";
 
     yield* Predicate.isNullish(constraints)
@@ -251,16 +308,15 @@ export const make = Effect.fnUntraced(function* (
       : run({ sql: `SET CONSTRAINTS ${constraints} IMMEDIATE`, params: [] });
 
     const { fields, values } = yield* run(
-      drizzle.select(readable(table)).from(table).where(eq(table.id, entry.id)).toSQL(),
+      drizzle.select(readable(table, jsons)).from(table).where(eq(table.id, entry.id)).toSQL(),
     );
 
     yield* expect(values.length > 0, "MissingRow");
 
-    // The primary key does not cover child tables, to which a trigger can send every try.
-    const [row = [], ...others] = values;
+    const [row = []] = values;
     const stored = new Map(fields.map(({ name }, index) => [name, row[index] ?? null]));
 
-    yield* expect(others.length === 0 && isStoredAs(entry, stored), "DifferentRow");
+    yield* expect(isStoredAs(entry, jsons, stored), "DifferentRow");
   });
 
   /**

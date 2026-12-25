@@ -578,6 +578,17 @@ it.effect.each([
   { column: "target", changed: "NULL", written: personal },
   { column: "target", changed: "'null'", written: fields },
   { column: "target", changed: "NULL", written: { ...fields, target: null } },
+  // JavaScript parses each of these as the number that the entry has.
+  {
+    column: "target",
+    changed: `'{"amount": 1.00000000000000000001}'`,
+    written: { ...fields, target: { amount: 1 } },
+  },
+  {
+    column: "details",
+    changed: `'[9007199254740993]'`,
+    written: { ...fields, details: [2 ** 53] },
+  },
   { column: "details", changed: "'null'", written: personal },
   { column: "details", changed: "'null'", written: fields },
   { column: "details", changed: "NULL", written: { ...fields, details: null } },
@@ -665,30 +676,96 @@ it.effect.each([
   }).pipe(Effect.scoped),
 );
 
-// The rows of a child table are rows of its parent, whose primary key does not cover them.
-it.effect("stores an entry once when a trigger sends it to a child table", () =>
+it.effect("dies when the retried entry was changed by less than JavaScript's numbers show", () =>
   Effect.gen(function* () {
     const prepared = yield* setup();
-    const { client, log, reader } = prepared;
+    const { client, log } = prepared;
+    const stored = new Audit.Entry({ ...fields, details: { amount: 1 } });
 
-    yield* Effect.forEach(
-      [
-        `CREATE TABLE recent () INHERITS ("${name}")`,
-        ...trigger("INSERT INTO recent VALUES (NEW.*); RETURN NULL;"),
-      ],
-      (statement) => client.unsafe(statement),
-    );
+    yield* log.record(stored, { isolated: true });
+    yield* client.unsafe(`UPDATE "${name}" SET details = '{"amount": 1.00000000000000000001}'`);
 
-    yield* log.record(entry, { isolated: true });
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects } = yield* report(write(stored));
+
+      expect(defects, way).toEqual([
+        new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" }),
+      ]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+// Each of these holds rows, or runs triggers, that the adapter's checks of one table do not cover.
+it.effect.each([
+  {
+    kind: "has a child table",
+    prepare: [
+      `CREATE TABLE recent () INHERITS ("${name}")`,
+      ...trigger("INSERT INTO recent VALUES (NEW.*); RETURN NULL;"),
+    ],
+  },
+  {
+    kind: "is partitioned",
+    prepare: [
+      `ALTER TABLE "${name}" RENAME TO former`,
+      `CREATE TABLE "${name}" (LIKE former, PRIMARY KEY (id)) PARTITION BY HASH (id)`,
+      `CREATE TABLE only_part PARTITION OF "${name}" FOR VALUES WITH (MODULUS 1, REMAINDER 0)`,
+    ],
+  },
+  {
+    kind: "is a view",
+    prepare: [
+      `ALTER TABLE "${name}" RENAME TO former`,
+      `CREATE VIEW "${name}" AS SELECT * FROM former`,
+    ],
+  },
+])("refuses to write when the entries table $kind", ({ prepare }) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+
+    yield* Effect.forEach(prepare, (statement) => prepared.client.unsafe(statement));
 
     for (const [way, write] of Object.entries(ways(prepared))) {
       const { defects } = yield* report(write(entry));
 
       expect(defects, way).toEqual([
-        new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" }),
+        new Postgres.EntryNotStored({ table: name, reason: "UnsupportedTable" }),
       ]);
-      expect(yield* reader.entries, way).toEqual([entry]);
+      expect(yield* prepared.reader.entries, way).toEqual([]);
     }
+  }).pipe(Effect.scoped),
+);
+
+// PostgreSQL itself refuses the insert, which has `ON CONFLICT`, for a table with either rule.
+it.effect.each(["UPDATE", "INSERT"])("stores nothing in a table with a rule on %s", (event) =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+
+    yield* prepared.client.unsafe(`CREATE RULE own AS ON ${event} TO "${name}" DO INSTEAD NOTHING`);
+
+    for (const [way, write] of Object.entries(ways(prepared))) {
+      const { defects } = yield* report(write(entry));
+
+      expect(defects, way).toEqual([expect.objectContaining({ code: "0A000" })]);
+      expect(yield* prepared.reader.entries, way).toEqual([]);
+    }
+  }).pipe(Effect.scoped),
+);
+
+it.effect("refuses to write to a temporary table that hides the entries table", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup();
+
+    const { defects } = yield* report(
+      client
+        .unsafe(`CREATE TEMPORARY TABLE "${name}" (LIKE public."${name}" INCLUDING ALL)`)
+        .pipe(Effect.andThen(log.record(entry, { isolated: false })), client.withTransaction),
+    );
+
+    expect(defects).toEqual([
+      new Postgres.EntryNotStored({ table: name, reason: "UnsupportedTable" }),
+    ]);
+    expect(yield* reader.entries).toEqual([]);
   }).pipe(Effect.scoped),
 );
 
@@ -718,10 +795,20 @@ it.effect("stores the details of an event with absent and unusual values", () =>
   }).pipe(Effect.scoped),
 );
 
+// JSON to the schema of an entry, which reads its members, and not to `JSON.stringify`.
+const shortened = { paid: true };
+
+Object.setPrototypeOf(shortened, { __proto__: null, toJSON: () => ({}) });
+
 it.effect.each([
   {
     lost: "a character the client replaces",
     written: { ...personal, reason: "asked \ud800" },
+    reason: "DifferentRow",
+  },
+  {
+    lost: "a member that JSON.stringify leaves out",
+    written: { ...personal, details: shortened },
     reason: "DifferentRow",
   },
   {
@@ -816,25 +903,147 @@ it.effect("dies when deferred triggers delete an entry of its own transaction in
   }).pipe(Effect.scoped),
 );
 
+// The insert returns no row in either case, though what it queued would run as the caller commits.
+const queued = (body: string) => [
+  {
+    queued: "by the retry of a stored entry",
+    isStored: true,
+    intercept: [
+      `CREATE FUNCTION touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        ${change("outcome = outcome")} RETURN NEW;
+      END $$`,
+      `CREATE TRIGGER touch BEFORE INSERT ON "${name}" FOR EACH ROW EXECUTE FUNCTION touch()`,
+      `CREATE FUNCTION intercept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} END $$`,
+      `CREATE CONSTRAINT TRIGGER intercept AFTER UPDATE ON "${name}"
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION intercept()`,
+    ],
+  },
+  {
+    queued: "by a trigger that inserts the entry itself",
+    isStored: false,
+    intercept: [
+      ...deferred(body),
+      `CREATE FUNCTION again() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF pg_trigger_depth() > 1 THEN RETURN NEW; END IF;
+        INSERT INTO "${name}" VALUES (NEW.*); RETURN NULL;
+      END $$`,
+      `CREATE TRIGGER again BEFORE INSERT ON "${name}" FOR EACH ROW EXECUTE FUNCTION again()`,
+    ],
+  },
+];
+
+it.effect.each([
+  ...queued(`${remove} RETURN NULL;`).map((one) => ({
+    ...one,
+    does: "deletes the entry",
+    expected: { reason: "MissingRow" },
+  })),
+  ...queued(`RAISE EXCEPTION 'error for %', NEW.reason;`).map((one) => ({
+    ...one,
+    does: "quotes the entry",
+    expected: { reason: "UnknownError", operation: "query", code: "P0001" },
+  })),
+])(
+  "runs a deferred trigger queued $queued that $does, before it returns",
+  ({ intercept, isStored, expected }) =>
+    Effect.gen(function* () {
+      const prepared = yield* setup();
+      const { client, log, reader } = prepared;
+      const one = new Audit.Entry(personal);
+
+      yield* isStored ? log.record(one, { isolated: true }) : Effect.void;
+      yield* Effect.forEach(intercept, (statement) => client.unsafe(statement));
+
+      for (const [way, write] of Object.entries(ways(prepared))) {
+        const { defects, text } = yield* report(write(one));
+
+        expect(defects, way).toEqual([new Postgres.EntryNotStored({ table: name, ...expected })]);
+        expect(text, way).not.toMatch(recorded);
+        expect(yield* reader.entries, way).toEqual(isStored ? [one] : []);
+      }
+    }).pipe(Effect.scoped),
+);
+
 it.effect("runs only its own deferred constraints before the commit of the caller", () =>
   Effect.gen(function* () {
     const { client, log, reader } = yield* setup();
 
-    yield* client.unsafe(`CREATE TABLE tenants (id text PRIMARY KEY)`);
-    yield* client.unsafe(`CREATE TABLE invoices (
-      tenant text REFERENCES tenants DEFERRABLE INITIALLY DEFERRED
-    )`);
+    yield* Effect.forEach(
+      [
+        `CREATE TABLE tenants (id text PRIMARY KEY)`,
+        `CREATE TABLE invoices (tenant text REFERENCES tenants DEFERRABLE INITIALLY DEFERRED)`,
+        `ALTER TABLE "${name}" ADD CONSTRAINT actor_fk
+          FOREIGN KEY (actor_id) REFERENCES tenants DEFERRABLE INITIALLY DEFERRED`,
+        // Neither is one that forcing the constraint of the entries table would run.
+        `CREATE TABLE payments (tenant text CONSTRAINT actor_fk REFERENCES tenants)`,
+        `CREATE SCHEMA archive`,
+        `CREATE TABLE archive.invoices (
+          tenant text CONSTRAINT actor_fk REFERENCES tenants DEFERRABLE INITIALLY DEFERRED
+        )`,
+      ],
+      (statement) => client.unsafe(statement),
+    );
 
     yield* client.withTransaction(
       Effect.gen(function* () {
         // The caller stores the tenant later, as its deferred constraint allows.
         yield* client.unsafe(`INSERT INTO invoices VALUES ('acme')`);
+        yield* client.unsafe(`INSERT INTO archive.invoices VALUES ('acme')`);
         yield* log.record(entry, { isolated: false });
         yield* client.unsafe(`INSERT INTO tenants VALUES ('acme')`);
       }),
     );
 
     expect(yield* reader.entries).toEqual([entry]);
+
+    const orphan = new Audit.Entry({ ...personal, id: "0190a5e2-0000-7000-8000-000000000002" });
+
+    const { defects } = yield* report(
+      log.record(orphan, { isolated: false }).pipe(client.withTransaction),
+    );
+
+    expect(defects).toEqual([expect.objectContaining({ code: "23503" })]);
+  }).pipe(Effect.scoped),
+);
+
+// PostgreSQL forces constraints by name, so it would run the other table's too.
+it.effect("refuses to write when another table has a deferrable constraint of the same name", () =>
+  Effect.gen(function* () {
+    const prepared = yield* setup();
+    const { client, log, reader } = prepared;
+
+    yield* Effect.forEach(
+      [
+        `CREATE TABLE tenants (id text PRIMARY KEY)`,
+        `CREATE TABLE orders (
+          tenant text CONSTRAINT tenant_fk REFERENCES tenants DEFERRABLE INITIALLY DEFERRED
+        )`,
+        `ALTER TABLE "${name}" ADD CONSTRAINT tenant_fk
+          FOREIGN KEY (actor_id) REFERENCES tenants DEFERRABLE INITIALLY DEFERRED`,
+      ],
+      (statement) => client.unsafe(statement),
+    );
+
+    const shared = new Postgres.EntryNotStored({ table: name, reason: "SharedConstraint" });
+
+    for (const [way, write] of Object.entries(ways(prepared)))
+      expect((yield* report(write(entry))).defects, way).toEqual([shared]);
+
+    // It is refused before anything of the caller's is checked early.
+    yield* client.withTransaction(
+      Effect.gen(function* () {
+        yield* client.unsafe(`INSERT INTO orders VALUES ('acme')`);
+
+        const { defects } = yield* report(log.record(entry, { isolated: false }));
+
+        expect(defects).toEqual([shared]);
+
+        yield* client.unsafe(`INSERT INTO tenants VALUES ('acme')`);
+      }),
+    );
+
+    expect(yield* reader.entries).toEqual([]);
+    expect(yield* client.unsafe(`SELECT tenant FROM orders`)).toEqual([{ tenant: "acme" }]);
   }).pipe(Effect.scoped),
 );
 

@@ -121,16 +121,45 @@ Each layer therefore uses up to `isolatedConnections` more connections than the 
 AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
 ```
 
+An isolated entry is written with the role and the `search_path` of that config. What your transaction sets, such as `SET LOCAL ROLE` or `SET LOCAL search_path`, applies only to the entries that join it.
+
+#### The entries table
+
+The guarantees below hold for a table that `auditEntries` defines, with its columns and primary key as they are, and that you extend only as follows. The adapter reads the catalog with every write, and a write that it or PostgreSQL refuses stores nothing.
+
+| Your schema                                    | Supported                                                                                                                                                                                    | Refused with `EntryNotStored`                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Kind of table                                  | An ordinary table.                                                                                                                                                                           | A view, a foreign, partitioned or temporary table and one with child tables (`INHERITS`).      |
+| Columns you add                                | Nullable ones and ones with a default. They are not compared.                                                                                                                                | An entry that such a column refuses.                                                           |
+| Constraints                                    | Any, immediate or deferrable. A deferrable one, or a constraint trigger, needs a name that no other deferrable constraint in its schema has: PostgreSQL would run the other table's as well. | A table with a shared name, and an entry that a constraint refuses.                            |
+| Triggers that leave the entry as given         | Any, such as one that notifies, copies the entry or forbids `UPDATE` and `DELETE`.                                                                                                           |                                                                                                |
+| Rules (`CREATE RULE`)                          | Those on `DELETE`.                                                                                                                                                                           | Every entry, for a table with a rule on `INSERT` or `UPDATE`. Use a trigger to forbid updates. |
+| Row-level security                             | Policies that let the role insert its entries and read them back.                                                                                                                            | An entry the role cannot read back.                                                            |
+| Triggers that change, move or delete the entry | None.                                                                                                                                                                                        | Each entry they alter, by the comparison. The catalog does not show what a trigger does.       |
+
+Outside the guarantees and not detected are:
+
+- Trigger functions that run `SET CONSTRAINTS`, write through another connection or leave `search_path` changed. A `SET search_path` clause of the function does not.
+- Constraints and triggers added to the table while a `REPEATABLE READ` or `SERIALIZABLE` transaction that logs is open.
+- What anyone does to the entry after its transaction committed. Revoke `UPDATE` and `DELETE` on the table to prevent it.
+- Commits that PostgreSQL loses in a crash because you allow it, as with an `UNLOGGED` table or `synchronous_commit = off`.
+
+Rows that your triggers add to the table under other ids are not entries of the adapter and stay.
+
 #### Failures
 
 Each write inserts the entry, reads the row back and compares every column with the entry. If they differ, the write is rolled back and `log` dies with `EntryNotStored`. This covers a trigger that dropped or changed the entry, a different entry under the same `id` and a value that PostgreSQL cannot keep. An entry that an earlier try stored passes.
 
-The write is a transaction of its own, or a savepoint of the caller's transaction, so a caller that goes on after the defect does not commit what a trigger made of the entry. Deferred constraints and triggers run before the comparison: all of them in a transaction of its own, and only those of the entries table in the caller's, where they stay `IMMEDIATE` until it ends.
+The write is a transaction of its own, or a savepoint of the caller's transaction, so a caller that goes on after the defect does not commit what a trigger made of the entry.
 
-The adapter does not check what happens to the entry later:
+What holds once `log` returns depends on whose transaction the entry is in:
 
-- In the caller's transaction, its next statements and the deferred triggers of other tables, which run as it commits, can still change the entry.
-- Rows that your own triggers add to the table are not entries of the adapter and stay.
+| Entry                                              | Guarantee                                                                                                                                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In its own transaction: isolated or without yours. | The entry is committed as given. Every deferred constraint and trigger ran before the comparison.                                                                                                                                                    |
+| In your transaction.                               | The transaction sees the entry as given. It commits or rolls back with the transaction, unless an earlier try committed it. The deferred constraints and triggers of the entries table ran before the comparison and stay `IMMEDIATE` until it ends. |
+
+The adapter cannot see what your transaction does after `log` returns. Its later statements, and the deferred constraints and triggers of other tables that run as it commits, can still change or delete the entry. An error they raise at the commit is PostgreSQL's own and can quote the entry if they do.
 
 `EntryNotStored` is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry:
 
@@ -141,9 +170,16 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | Field       | Meaning                                                                                                                                                         |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `table`     | The entries table.                                                                                                                                              |
-| `reason`    | The tag of the `SqlError` reason. When PostgreSQL reported no error, `MissingRow` if the table lacks the entry or `DifferentRow` if it has something else.      |
+| `reason`    | The tag of the `SqlError` reason. When PostgreSQL reported no error, one of the reasons below.                                                                  |
 | `operation` | What the client was doing, such as `query` or `connect`.                                                                                                        |
 | `code`      | The SQLSTATE, if PostgreSQL defines it, or the system's code of a failed connection such as `ECONNREFUSED`. A code that only your own trigger uses is left out. |
+
+| Reason without an error | Meaning                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `MissingRow`            | The table does not have the entry, or its policies hide it from the role.                        |
+| `DifferentRow`          | The table has something else under the entry's `id`, or the entry under another `id`.            |
+| `UnsupportedTable`      | The entries table is of a kind the adapter refuses. See [The entries table](#the-entries-table). |
+| `SharedConstraint`      | A deferrable constraint of the entries table shares its name. See the same section.              |
 
 PostgreSQL's messages, details and names of columns and constraints are left out, since a constraint or a trigger can quote the entry in each. Look for them in the server's log. The SQL statement is not traced for the same reason. Each write has one span, `AuditLog.record`, with the table and whether the entry is isolated.
 
@@ -177,6 +213,7 @@ The isolation and failure requirements depend on the database, so test them agai
 
 - The storage adapter supports PostgreSQL only.
 - The storage adapter does not accept PGlite, which has a single connection. Use `TestAuditLog` in tests without a server.
-- Triggers on the entries table must not change an entry, for example to redact it. Leave such values out of the `view` instead. A trigger that moves entries to a child table (`INHERITS`) makes the retry of a stored entry die, as the primary key does not cover that table.
+- Triggers on the entries table must not change an entry, for example to redact it. Leave such values out of the `view` instead.
+- The entries table cannot be partitioned. Its primary key is `id`, by which retries find their entry, and PostgreSQL would need the partition key in it. See [The entries table](#the-entries-table) for the other limits.
 - The definition check does not follow `Schema.suspend`. Recursive views are only stopped when a `Redacted` value is logged.
 - Entries are written one at a time while the action waits. There is no batching or outbox.
