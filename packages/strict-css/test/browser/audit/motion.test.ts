@@ -80,18 +80,20 @@ layer(audited, { buildPerTest: true })("motion", (it) => {
           ),
         );
 
-        const css = `<style>@keyframes slide { from { transform: translateX(20px) } } button { animation: slide 40ms } button + button { animation-duration: 60ms }</style>`;
+        // Long enough that a busy machine sees each still running when its event arrives: the
+        // recorder logs no animation that ended by then.
+        const css = `<style>@keyframes slide { from { transform: translateX(20px) } } button { animation: slide 400ms } button + button { animation-duration: 600ms }</style>`;
         render(`${css}<div id="list"><button>One</button><button>Two</button></div>`);
         yield* Effect.promise(() => afterFrames(8));
         // The second is now the first of its siblings, as the removed one was when it moved.
         element("#list button").remove();
-        expect(yield* durations).toEqual([40, 60]);
+        expect(yield* durations).toEqual([400, 600]);
 
         render(`${css}<div id="again"><button>One</button></div>`);
         yield* Effect.promise(() => afterFrames(8));
         element("#again button").replaceWith(element("#again button").cloneNode(true));
         yield* Effect.promise(() => afterFrames(8));
-        expect(yield* durations).toEqual([40]);
+        expect(yield* durations).toEqual([400]);
       }),
   );
 
