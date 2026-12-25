@@ -84,21 +84,46 @@ jobs:
     # of each page as a report: the job prints it in its summary and uploads it with its
     # screenshots, and compares a pull request's with main's in a diff it uploads beside it.
     # Each suite runs on a runner of its own, so none waits for another.
+    #
+    # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
+    # each: the looks drawn in a page, and the builds of its fixture app that Node drives. The
+    # first runner takes the packed test with it and the second the audit's mutations, which run
+    # the second's tests in Chromium: about a quarter of a minute and two minutes, which leaves
+    # the two near even. `test:browser` still runs both, for `pnpm release` and for a person.
+    #
+    # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
+    # the first wrote and takes a second or two, and the steps below read that report too.
+    #
+    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
+    # drives Chromium alone. `minutes` is about twice what a leg takes without Turbo's cache.
     strategy:
       fail-fast: false
       matrix:
         include:
           - suite: strict-css
             filter: --filter=@kutur-kit/strict-css
+            tasks: test:browser:drawn test:packed
+            browsers: chromium firefox webkit
+            minutes: 15
+          - suite: strict-css-built
+            filter: --filter=@kutur-kit/strict-css
+            tasks: test:browser:built
+            browsers: chromium firefox webkit
             minutes: 20
           - suite: effect-ui
             filter: --filter=@kutur-kit/ui
-            minutes: 20
+            tasks: test:browser test:packed
+            browsers: chromium firefox webkit
+            minutes: 15
           - suite: docs
             filter: --filter=@kutur-kit/docs
+            tasks: test:browser
+            browsers: chromium firefox webkit
             minutes: 15
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
+            tasks: test:browser
+            browsers: chromium
             minutes: 25
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
@@ -179,14 +204,16 @@ jobs:
         with:
           cache-scope: ${{ matrix.suite }}
       - uses: ./.github/actions/browsers
-      - run: pnpm exec turbo run test:browser test:packed --concurrency=1 ${{ matrix.filter }}
+        with:
+          browsers: ${{ matrix.browsers }}
+      - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
         env:
           # The gallery's suite keeps its audit report there, and Turbo restores it where the
           # suite is cached.
           STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
 
       - name: Check Strict CSS audit mutations
-        if: matrix.suite == 'strict-css'
+        if: matrix.suite == 'strict-css-built'
         run: pnpm --filter @kutur-kit/strict-css test:mutation
 
       # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
