@@ -225,25 +225,33 @@ describe("effectUi", () => {
 
   // In dev a compiled style module is a script that adds its rules, so a page the server rendered
   // has no rule for its classes unless its document links them.
+  // The server pre-bundles effect on a cold start, which takes longer beside other CI jobs.
   for (const base of ["/", "/app/"]) {
-    it(`links a rule for every class Effect's server rendering draws in dev, under base ${base}`, async () => {
-      const get = await serverApp(base);
-      const html = await get(base);
-      const drawn = elements(html);
+    it(
+      `links a rule for every class Effect's server rendering draws in dev, under base ${base}`,
+      { timeout: 60_000 },
+      async () => {
+        const get = await serverApp(base);
+        const html = await get(base);
+        const drawn = elements(html);
 
-      const stylesheets = drawn
-        .filter(({ tag, attributes }) => tag === "link" && attributes.get("rel") === "stylesheet")
-        .map(({ attributes }) => attributes.get("href") ?? "");
+        const stylesheets = drawn
+          .filter(({ tag, attributes }) => tag === "link" && attributes.get("rel") === "stylesheet")
+          .map(({ attributes }) => attributes.get("href") ?? "");
 
-      const css = (await Promise.all(stylesheets.map(get))).join("\n");
-      const ruled = new Set(Array.from(css.matchAll(/\.([\w-]+)/g), ([, name = ""]) => name));
-      const classes = drawn.flatMap((element) => element.classes);
+        const css = (await Promise.all(stylesheets.map(get))).join("\n");
+        const ruled = new Set(Array.from(css.matchAll(/\.([\w-]+)/g), ([, name = ""]) => name));
+        const classes = drawn.flatMap((element) => element.classes);
 
-      // The page's own look, and the button's.
-      expect(classes.length).toBeGreaterThan(20);
-      expect(classes.filter((name) => !ruled.has(name))).toEqual([]);
-      expect(stylesheets.map((href) => href.split("/").at(-1))).toEqual(["reset.css", "sheet.css"]);
-    });
+        // The page's own look, and the button's.
+        expect(classes.length).toBeGreaterThan(20);
+        expect(classes.filter((name) => !ruled.has(name))).toEqual([]);
+        expect(stylesheets.map((href) => href.split("/").at(-1))).toEqual([
+          "reset.css",
+          "sheet.css",
+        ]);
+      },
+    );
   }
 
   it("leaves the link of a document that links the compiled styles itself", async () => {
