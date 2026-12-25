@@ -107,7 +107,10 @@ jobs:
     # the two near even. `test:browser` still runs both, for `pnpm release:check` and for a person.
     #
     # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
-    # the first wrote and takes a second or two, and the steps below read that report too.
+    # the first wrote and takes a second or two, and the steps below read that report too: split
+    # over runners, a job after them would have to join the parts. The audit of every page is
+    # most of the suite, and has a test file for each variation instead, which one run of Vitest
+    # takes side by side: three at a time on a runner's four cores.
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
     # drives Chromium alone. `minutes` is about twice what a leg takes without Turbo's cache.
@@ -139,7 +142,7 @@ jobs:
             filter: --filter=@kutur-kit/effect-ui-gallery
             tasks: test:browser
             browsers: chromium
-            minutes: 25
+            minutes: 15
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}

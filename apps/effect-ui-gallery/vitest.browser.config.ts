@@ -39,6 +39,11 @@ export default defineConfig({
         // Node drives Chromium through Playwright against the production build, which
         // global-setup.ts serves, and against the dev server dev.test.ts starts. Nothing in this
         // project compiles a style module, so its files import no module of src/ that draws.
+        //
+        // The files share the server and the browser, and each drives pages of its own. The
+        // workers are Vitest's default, one fewer than the cores: a file keeps about one core
+        // busy between Node and its renderer, and with every file at once beside twelve busy
+        // loops on fourteen cores the slowest test took 9 s of its 30.
         test: {
           name: "built",
           include: ["test/browser/**/*.test.ts"],
