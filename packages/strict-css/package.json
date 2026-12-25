@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/strict-css",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Write styles in TypeScript and compile them to static CSS. Use the generated classes with any HTML renderer.",
   "license": "MIT",
   "repository": {
