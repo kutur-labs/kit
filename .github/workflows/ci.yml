@@ -8,6 +8,16 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+  # release.yml runs the `check` and `browser` jobs before it publishes. In a called workflow
+  # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
+  # The steps for pull requests are skipped, every task runs, and the Turbo caches and the
+  # concurrency group, which are named after the workflow, are the release's own.
+  workflow_call:
+    inputs:
+      release:
+        description: Leaves out the jobs that a release does not wait for.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +27,9 @@ env:
   # affect. Every other run executes all tasks, refreshing that cache.
   TURBO_FORCE: ${{ github.event_name != 'pull_request' }}
 
+# Called by release.yml, the group is `Release-refs/heads/main`. It must stay different from
+# release.yml's own group, `Release`: a called workflow that asks for its caller's group waits
+# for the caller, which waits for it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -75,30 +88,70 @@ jobs:
       - run: pnpm check
 
   browser:
-    # The browser and packed suites, which `pnpm release` runs before it publishes.
+    # The browser and packed suites, which a release waits for: release.yml calls this workflow
+    # before it publishes.
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
     # WebKit, and installs its tarball with strict-css's the same way. The docs and gallery tests
-    # drive their production builds in Chromium, and the gallery's keep what the audit measured
-    # of each page as a report: the job prints it in its summary and uploads it with its
-    # screenshots, and compares a pull request's with main's in a diff it uploads beside it.
+    # drive their production builds in Chromium, and the docs' draw one page in Firefox and
+    # WebKit too. The gallery's keep what the audit measured of each page as a report: the job
+    # prints it in its summary and uploads it with its screenshots, and compares a pull
+    # request's with main's in a diff it uploads beside it.
     # Each suite runs on a runner of its own, so none waits for another.
+    #
+    # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
+    # each: the looks drawn in a page, and the builds of its fixture app that Node drives. The
+    # first runner takes the packed test with it, about a quarter of a minute. `test:browser`
+    # still runs both, for `pnpm release:check` and for a person. The audit's mutations run some
+    # of the second's tests in Chromium for about two minutes. After that run they made its leg
+    # the workflow's longest, so they have a runner too, and as a Turbo task a pull request that
+    # leaves the package alone reuses their result.
+    #
+    # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
+    # the first wrote and takes a second or two, and the steps below read that report too: split
+    # over runners, a job after them would have to join the parts. The audit of every page is
+    # most of the suite, and has a test file for each variation instead, which one run of Vitest
+    # takes side by side: three at a time on a runner's four cores. The docs' suite, which was
+    # one file too, is divided the same way.
+    #
+    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
+    # and the mutations drive Chromium alone. `minutes` is about twice what a leg takes without
+    # Turbo's cache. The docs' and the gallery's are twice what their suites took as one file
+    # each, 8 and 12.5 minutes: no run on GitHub has timed them divided.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: strict-css
+          - suite: strict-css-drawn
             filter: --filter=@kutur-kit/strict-css
-            minutes: 20
+            tasks: test:browser:drawn test:packed
+            browsers: chromium firefox webkit
+            minutes: 15
+          - suite: strict-css-built
+            filter: --filter=@kutur-kit/strict-css
+            tasks: test:browser:built
+            browsers: chromium firefox webkit
+            minutes: 15
+          - suite: strict-css-mutation
+            filter: --filter=@kutur-kit/strict-css
+            tasks: test:mutation
+            browsers: chromium
+            minutes: 8
           - suite: effect-ui
             filter: --filter=@kutur-kit/ui
-            minutes: 20
+            tasks: test:browser test:packed
+            browsers: chromium firefox webkit
+            minutes: 15
           - suite: docs
             filter: --filter=@kutur-kit/docs
+            tasks: test:browser
+            browsers: chromium firefox webkit
             minutes: 15
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
+            tasks: test:browser
+            browsers: chromium
             minutes: 25
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
@@ -179,15 +232,13 @@ jobs:
         with:
           cache-scope: ${{ matrix.suite }}
       - uses: ./.github/actions/browsers
-      - run: pnpm exec turbo run test:browser test:packed --concurrency=1 ${{ matrix.filter }}
+        with:
+          browsers: ${{ matrix.browsers }}
+      - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
         env:
           # The gallery's suite keeps its audit report there, and Turbo restores it where the
           # suite is cached.
           STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
-
-      - name: Check Strict CSS audit mutations
-        if: matrix.suite == 'strict-css'
-        run: pnpm --filter @kutur-kit/strict-css test:mutation
 
       # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
       # is in the report, with each finding boxed on its screenshot. Those that read the report
@@ -317,8 +368,9 @@ jobs:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
     # real R2 and destroys both. The token can create Workers and API tokens,
     # so it lives in the `cloudflare-r2` environment, which only `main` may
-    # use; pull requests run the same contracts locally in `check`.
-    if: github.event_name != 'pull_request'
+    # use; pull requests run the same contracts locally in `check`. A release does not wait for
+    # it: the push that starts the release starts this workflow too, which runs it.
+    if: github.event_name != 'pull_request' && !inputs.release
     environment: cloudflare-r2
     runs-on: ubuntu-26.04
     timeout-minutes: 15

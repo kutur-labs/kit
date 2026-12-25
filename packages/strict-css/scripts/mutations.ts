@@ -265,7 +265,8 @@ try {
     "src",
     "scripts/audit-page.ts",
     "vitest.built.config.ts",
-    "test/built/audit-host.test.ts",
+    "test/built/audit-host.ts",
+    "test/built/audit-host-chromium.test.ts",
   ])
     cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
   mkdirSync(path.join(copy, "dist"));

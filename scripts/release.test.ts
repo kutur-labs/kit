@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import * as Schema from "effect/Schema";
 
-import { versionPackages, selectTags } from "./release.ts";
+import { pendingChangesets, releaseSteps, versionPackages, selectTags } from "./release.ts";
 
 await test("stable patches and linked alphas can ship together without replaying old notes", async (t) => {
   await mkdir("scratchpad", { recursive: true });
@@ -77,4 +77,33 @@ await test("publish tags follow the version even when the registry suggests the 
     result.plan.flat().map((pkg) => pkg.tag),
     ["latest", "alpha"],
   );
+});
+
+await test("archived prerelease notes are not pending, and a new changeset is", async (t) => {
+  await mkdir("scratchpad", { recursive: true });
+  const root = await mkdtemp("scratchpad/pending-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".changeset/pre"), { recursive: true });
+  await writeFile(join(root, ".changeset/pre/old.md"), "---\naccess: minor\n---\nOld note");
+  assert.deepEqual(await pendingChangesets(root), []);
+
+  await writeFile(join(root, ".changeset/access.md"), "---\naccess: patch\n---\nNew permission");
+  assert.deepEqual(
+    (await pendingChangesets(root)).map(({ id }) => id),
+    ["access"],
+  );
+});
+
+await test("a release is verified and published only once its version pull request is merged", () => {
+  const plan = (...names: string[]) =>
+    JSON.stringify({
+      version: 1,
+      plan: names.map((name) => [
+        { kind: "publish", access: "public", name, version: "0.1.1", tag: "latest" },
+      ]),
+    });
+
+  assert.deepEqual(releaseSteps(0, plan("ui")), { changesets: false, publish: true });
+  assert.deepEqual(releaseSteps(0, plan()), { changesets: false, publish: false });
+  assert.deepEqual(releaseSteps(1, plan("ui")), { changesets: true, publish: false });
 });

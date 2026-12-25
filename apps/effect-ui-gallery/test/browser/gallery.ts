@@ -217,7 +217,7 @@ export const useGallery = () => {
   ): Promise<GalleryPage> => {
     const context = await connected().newContext(contextOptions);
     // A context left open keeps its renderer process until the connection closes after the file:
-    // pages.test.ts opens hundreds, more than a CI runner's memory holds.
+    // the pages-<variation>.test.ts files open hundreds, more than a CI runner's memory holds.
     onTestFinished(() => context.close());
     const page = await context.newPage();
     const errors = problemsOf(page);

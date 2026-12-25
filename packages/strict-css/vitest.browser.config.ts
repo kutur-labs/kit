@@ -39,7 +39,7 @@ const imported = [
 // own, and in Firefox and in WebKit as a person with a mouse on a light page has them, and under
 // reduced motion. Firefox also runs them under forced colors; WebKit matches the media query
 // when it is emulated but paints the author's colors, and the audit refuses it there
-// (test/built/audit-host.test.ts).
+// (test/built/audit-host.ts).
 // They run with the plugin, as an app's do: it compiles their style modules and serves the
 // statements the audit checks.
 export default defineConfig({

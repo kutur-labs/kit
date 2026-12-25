@@ -1,9 +1,9 @@
 // Runs in Node: the Playwright host in Chromium, Firefox and WebKit. The package's bundled script
-// (dist/audit-page.js, which `test:browser` builds first) goes into each document the page opens:
-// by navigation, by `setContent`, under a Content-Security-Policy without 'unsafe-eval', and not
-// into a frame. The layer's scope takes it out again, and a page without it, or with another
-// build's, is refused by name. The program reads the page's pixels through a screenshot that
-// Node takes while the run waits on it in the page.
+// (dist/audit-page.js, which `test:browser:built` builds first) goes into each document the page
+// opens: by navigation, by `setContent`, under a Content-Security-Policy without 'unsafe-eval',
+// and not into a frame. The layer's scope takes it out again, and a page without it, or with
+// another build's, is refused by name. The program reads the page's pixels through a screenshot
+// that Node takes while the run waits on it in the page.
 
 import { createServer, type Server } from "node:http";
 
@@ -121,7 +121,9 @@ const programs = (page: Page) =>
 const tagsOf = (findings: ReadonlyArray<Audit.Finding>) =>
   findings.map(({ _tag: rule, at }) => ({ rule, at }));
 
-describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
+type Engine = keyof typeof engines;
+
+const tests = (engine: Engine) => {
   let browser: Browser | undefined;
 
   beforeAll(async () => {
@@ -3356,4 +3358,14 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       );
     }),
   );
-});
+};
+
+// One engine's tests, under its name. A test file of each engine calls this, so Vitest runs the
+// three at once, each in a worker of its own: in one file they ran one after another, and took
+// as long as every other test of the package together. The hooks above become the calling
+// file's, which starts a server of its own.
+export const hosts = (engine: Engine) => {
+  describe(engine, () => {
+    tests(engine);
+  });
+};
