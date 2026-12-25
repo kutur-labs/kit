@@ -4,16 +4,19 @@
 // installed or linked, and one links a document's stylesheets before its scripts run.
 import type { ConfigEnv, Plugin } from "vite";
 
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import * as Predicate from "effect/Predicate";
+import { plugin as htmlServer } from "effect/ui/html/HtmlServerVite";
+import { request } from "playwright";
 import { createServer, resolveConfig } from "vite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { effectUi } from "../src/vite.ts";
+import { elements } from "./html.ts";
 
 const dev: ConfigEnv = { command: "serve", mode: "development" };
 
@@ -77,6 +80,42 @@ const devServer = async (base: string) => {
   await server.transformRequest("/@vite/client");
 
   return server;
+};
+
+// `vite dev` over the app in server-app/, copied out of this package with its dependencies linked,
+// as in a workspace: Effect's plugin renders its page and effectUi() compiles its styles.
+const serverApp = async (base: string) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "effect-ui-server-")));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await cp(join(import.meta.dirname, "server-app"), root, { recursive: true });
+  await mkdir(join(root, "node_modules/@kutur-kit"), { recursive: true });
+  await symlink(join(import.meta.dirname, ".."), join(root, "node_modules/@kutur-kit/ui"));
+
+  for (const name of ["@kutur-kit/strict-css", "effect"]) {
+    await symlink(
+      join(import.meta.dirname, "../node_modules", name),
+      join(root, "node_modules", name),
+    );
+  }
+
+  const server = await createServer({
+    configFile: false,
+    logLevel: "silent",
+    root,
+    base,
+    plugins: [effectUi(), htmlServer({ entry: "/entry.server.ts" })],
+    server: { host: "127.0.0.1", port: 0, ws: false },
+  });
+
+  onTestFinished(() => server.close());
+  await server.listen();
+
+  const [origin = ""] = server.resolvedUrls?.local ?? [];
+  const api = await request.newContext();
+
+  onTestFinished(() => api.dispose());
+
+  return async (path: string) => (await api.get(new URL(path, origin).href)).text();
 };
 
 describe("effectUi", () => {
@@ -152,10 +191,16 @@ describe("effectUi", () => {
       const html = await server.transformIndexHtml("/", page);
 
       // Each stylesheet once, in the order the browser evaluates the modules that import them:
-      // not the one imported as a value, and not the one behind a relative script.
+      // not the one imported as a value, and not the one behind a relative script. Last, the one
+      // of the compiled style modules.
       expect(
         Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-      ).toEqual([`${base}first.css`, `${base}second.css`, `${base}third.css`]);
+      ).toEqual([
+        `${base}first.css`,
+        `${base}second.css`,
+        `${base}third.css`,
+        `${base}@strict-css/sheet.css`,
+      ]);
 
       // The head's elements: Vite's client, the document's own two, then the links, at the end of
       // the head.
@@ -164,7 +209,7 @@ describe("effectUi", () => {
           html.slice(0, html.indexOf("</head>")).matchAll(/<([a-z]+)[ >]/g),
           ([, tag]) => tag,
         ),
-      ).toEqual(["html", "head", "script", "meta", "script", "link", "link", "link"]);
+      ).toEqual(["html", "head", "script", "meta", "script", "link", "link", "link", "link"]);
 
       // Each module once, though the document names the entry twice and two modules import the
       // shared one. Not Vite's client, nor a script from another origin or a relative one.
@@ -177,6 +222,40 @@ describe("effectUi", () => {
       ]);
     });
   }
+
+  // In dev a compiled style module is a script that adds its rules, so a page the server rendered
+  // has no rule for its classes unless its document links them.
+  for (const base of ["/", "/app/"]) {
+    it(`links a rule for every class Effect's server rendering draws in dev, under base ${base}`, async () => {
+      const get = await serverApp(base);
+      const html = await get(base);
+      const drawn = elements(html);
+
+      const stylesheets = drawn
+        .filter(({ tag, attributes }) => tag === "link" && attributes.get("rel") === "stylesheet")
+        .map(({ attributes }) => attributes.get("href") ?? "");
+
+      const css = (await Promise.all(stylesheets.map(get))).join("\n");
+      const ruled = new Set(Array.from(css.matchAll(/\.([\w-]+)/g), ([, name = ""]) => name));
+      const classes = drawn.flatMap((element) => element.classes);
+
+      // The page's own look, and the button's.
+      expect(classes.length).toBeGreaterThan(20);
+      expect(classes.filter((name) => !ruled.has(name))).toEqual([]);
+      expect(stylesheets.map((href) => href.split("/").at(-1))).toEqual(["reset.css", "sheet.css"]);
+    });
+  }
+
+  it("leaves the link of a document that links the compiled styles itself", async () => {
+    const server = await devServer("/");
+
+    const html = await server.transformIndexHtml(
+      "/",
+      '<!doctype html><html><head><link rel="stylesheet" href="/@strict-css/sheet.css"></head><body></body></html>',
+    );
+
+    expect(html.split("/@strict-css/sheet.css")).toHaveLength(2);
+  });
 
   // On a cold start Vite holds the first pre-bundle until the modules requested so far have been
   // transformed. A walk that transformed the entry before then waited for itself, and the server
@@ -238,7 +317,7 @@ describe("effectUi", () => {
 
     expect(
       Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-    ).toEqual(["/first.css", "/second.css", "/third.css"]);
+    ).toEqual(["/first.css", "/second.css", "/third.css", "/@strict-css/sheet.css"]);
   });
 
   it("walks once when the walk fails for another reason, and reports the failure", async () => {

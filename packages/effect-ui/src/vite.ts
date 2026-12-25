@@ -76,9 +76,9 @@ const runtime = [
  * `@kutur-kit/strict-css` for an Effect UI app that draws this package, in dev, build and
  * Vitest: use it in place of `strictCss()`, in vite.config.ts and vitest.config.ts. It takes the
  * same options. It compiles the app's style modules and this package's as one, and in dev each
- * document that passes through Vite's `transformIndexHtml` links the stylesheets its module
- * scripts import, so a page the server rendered paints with the app's own CSS before its scripts
- * run.
+ * document that passes through Vite's `transformIndexHtml` links the compiled styles and the
+ * stylesheets its module scripts import, so a page the server rendered, as Effect's
+ * `HtmlServerVite` does, paints styled before its scripts run.
  */
 // Vite takes a mutable array of plugins.
 export const effectUi = (options: Options = {}): Array<Plugin> => [

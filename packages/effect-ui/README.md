@@ -14,7 +14,7 @@ See [the component list](#a-component) for imports and [the gallery](https://git
 - Run browser audits in Vitest browser mode or Playwright 1.65 or newer.
 
 ```sh
-pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.2.0 'effect@^4.2.2'
+pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.3.0 'effect@^4.2.2'
 ```
 
 ## Usage
@@ -23,7 +23,7 @@ pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.2.0 'effect@^4.2.2'
 
 Add `effectUi()` to your Vite and Vitest configs. It accepts the same options as `strictCss()` and replaces that plugin. Using one preset lets the compiler assign consistent class names across your app and Kutur UI.
 
-In development the preset links stylesheets before scripts run so server-rendered pages appear styled on first paint. It also tells Vite which Effect UI modules to prebundle, including when you link Kutur UI locally.
+In development the preset links the compiled styles and the stylesheets your client entry imports in every document that passes through Vite's `transformIndexHtml`, so server-rendered pages appear styled on first paint. Effect's `HtmlServerVite` renders pages into such a document. The preset also tells Vite which Effect UI modules to prebundle, including when you link Kutur UI locally.
 
 <!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
 

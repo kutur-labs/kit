@@ -4,11 +4,13 @@ import * as Schema from "effect/Schema";
 import { isCSSRequest, parseSync } from "vite";
 
 /**
- * Links each stylesheet that the document's module scripts reach through static imports into the
- * head of a dev document, in the order the browser evaluates them. Vite's dev server adds a
- * script's stylesheets only once the script runs, and a server-rendered document has none, so a
- * page first paints without them. Effect UI has no Vite plugin of its own: the hook runs for an
- * `index.html` and for a document a dev server passes to `server.transformIndexHtml`. The `pre`
+ * Links the page's styles into the head of a dev document: each stylesheet that the document's
+ * module scripts reach through static imports, in the order the browser evaluates them, then the
+ * one of the compiled style modules, last as in a build. Vite's dev server adds a script's
+ * stylesheets only once the script runs, and a compiled style module is a script that adds its
+ * rules, so a page the server rendered first paints without either. The hook runs for an
+ * `index.html`, which `effect/ui/html/HtmlServerVite` renders each page into, and for a document
+ * another dev server passes to `server.transformIndexHtml`. The `pre`
  * hook runs before Vite adds `base` to the document's URLs, so the scripts it reads and the
  * links it writes have none. Vite's client adopts a link whose `data-vite-dev-id`
  * names the module instead of adding its rules again. The walk stops at a module that does not
@@ -30,10 +32,38 @@ export const devStylesheets: Plugin = {
       // are none, and at once for every document after that.
       await server.waitForRequestsIdle();
 
-      return stylesheetLinks(server.environments.client, server.config.base, appScripts(html));
+      const links = await stylesheetLinks(
+        server.environments.client,
+        server.config.base,
+        appScripts(html),
+      );
+
+      return linksLooks(html) ? links : [...links, looksLink];
     },
   },
 };
+
+// Where @kutur-kit/strict-css's plugin serves the rules of every style module compiled so far, from
+// the root: Vite adds `base`. By the time a browser asks for it, the
+// walk and the server's render have compiled the page's. It is linked whatever the walk finds:
+// Effect's plugin keeps a document's links until `index.html` changes, and the page may import
+// its first style module after that. A module that runs adds its rules in a `<style>` after the
+// link, so what an edit changes is drawn over it.
+const looksHref = "/@strict-css/sheet.css";
+
+const looksLink = {
+  tag: "link",
+  attrs: { rel: "stylesheet", href: looksHref },
+  injectTo: "head",
+} satisfies HtmlTagDescriptor;
+
+// A document an app writes without an `index.html` links the stylesheet itself, by the `href` of
+// `virtual:strict-css`. Under a `base` that `href` holds it already, and Vite adds it once more, so
+// only this package's link loads there.
+const linksLooks = (html: string) =>
+  Array.from(html.matchAll(/<link\b[^>]*\bhref=["']?([^"'\s>]+)/g)).some(
+    ([, href]) => href === looksHref,
+  );
 
 // The `src` of each module script in the document, such as the app's client entry.
 const MODULE_SCRIPT = /<script\b(?=[^>]*\btype=["']?module\b)[^>]*\bsrc=["']([^"']+)["']/g;

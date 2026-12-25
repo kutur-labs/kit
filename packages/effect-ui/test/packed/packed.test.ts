@@ -220,12 +220,16 @@ let app = "";
 // The Vite root inside it, beside the examples it draws.
 let site = "";
 
+// The Vite root of an app whose pages Effect's Vite plugin renders on the server.
+let rendered = "";
+
 let installed: Ran = { code: -1, output: "not run", errors: "" };
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "effect-ui-packed-"));
   app = path.join(root, "app");
   site = path.join(app, "packed-app");
+  rendered = path.join(app, "server-app");
 
   const strictCss = pack(path.join(kit, "packages/strict-css"), root);
   const effectUi = pack(packageRoot, root);
@@ -249,6 +253,7 @@ beforeAll(async () => {
 
   await mkdir(path.join(app, "usage"), { recursive: true });
   await cp(path.join(packageRoot, "test/packed-app"), site, { recursive: true });
+  await cp(path.join(packageRoot, "test/server-app"), rendered, { recursive: true });
   // The examples the documentation shows, as the app's own views.
   await cp(path.join(packageRoot, "test/usage/button.ts"), path.join(app, "usage/button.ts"));
   await cp(path.join(packageRoot, "test/usage/dialog.ts"), path.join(app, "usage/dialog.ts"));
@@ -303,7 +308,7 @@ beforeAll(async () => {
         skipLibCheck: false,
         types: ["node"],
       },
-      include: ["packed-app/*.ts", "usage/*.ts"],
+      include: ["packed-app/*.ts", "server-app/*.ts", "usage/*.ts"],
     }),
   );
   await writeFile(
@@ -473,6 +478,29 @@ describe("the packed package, installed outside the workspace", () => {
     expect(errors, server.output()).toEqual([]);
     // A drawn button's edge is a shadow, so it has no border; a bare one has the browser's 2px.
     expect(await save.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe("0px");
+    expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
+  });
+
+  // A compiled style module is a script in dev that adds its rules. With no script run, the page
+  // has the rules its document links, and no other.
+  it("paints a page Effect's Vite plugin rendered in vite dev before any script runs", async () => {
+    const server = await serving("dev", rendered, "--force");
+    const browser = await chromium.launch();
+
+    onTestFinished(() => browser.close());
+
+    const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+
+    await page.goto(server.url);
+
+    const title = page.getByRole("heading", { name: "Title" });
+    const save = page.getByRole("button", { name: "Save changes" });
+
+    // The app's own look, and the component's.
+    expect(
+      await title.evaluate((element) => getComputedStyle(element).letterSpacing),
+      server.output(),
+    ).toBe("3px");
     expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
   });
 
