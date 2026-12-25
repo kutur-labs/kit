@@ -2,6 +2,7 @@
 // summary. Both print the same facts in the same order whatever order a run found them in, so
 // two outputs of one artifact are equal byte for byte.
 import type { Finding } from "./finding.ts";
+import type { ScreenshotDiff, ScreenshotDiffSummary, ScreenshotStatus } from "./screenshots.ts";
 import type * as Formatter from "effect/Formatter";
 
 import * as Predicate from "effect/Predicate";
@@ -755,24 +756,58 @@ const reportDiffText = (diff: ReportDiff): string => {
   ]);
 };
 
+// A page's name on the one line it is listed on, whatever the page named itself.
+const oneLine = (text: string): string => text.replaceAll(/\r\n?|\n/g, " ");
+
+const screenshotCounts = ({
+  compared,
+  identical,
+  differing,
+  notCompared,
+}: ScreenshotDiffSummary): string =>
+  `${plural(compared, "pair")} compared, ${identical} identical, ${differing} ${differing === 1 ? "differs" : "differ"}, ${notCompared} not compared`;
+
+const withStatus = ({ pages }: ScreenshotDiff, status: ScreenshotStatus): ReadonlyArray<string> =>
+  pages.flatMap((page) => (page.status === status ? [oneLine(page.label)] : []));
+
+// The headings name the files: under a diff, `Differs (1)` is a kind of finding change.
+const screenshotsText = (diff: ScreenshotDiff): string => {
+  const differing = withStatus(diff, "Differs");
+  const notCompared = withStatus(diff, "NotCompared");
+
+  return blocks([
+    [`Screenshot files: ${screenshotCounts(diff.summary)}`],
+    differing.length === 0
+      ? []
+      : [`Screenshot files differ (${differing.length})`, ...indent(differing)],
+    notCompared.length === 0
+      ? []
+      : [
+          `Screenshot files not compared (${notCompared.length}): a side kept no screenshot of the page`,
+          ...indent(notCompared),
+        ],
+  ]);
+};
+
 /**
  * A snapshot, a report or a diff as text for a terminal: what was measured and where, the counts,
- * then each finding or change with its message.
+ * then each finding or change with its message. A `ScreenshotDiff` is its counts on one line,
+ * then the pages whose screenshot files differ and those not compared, by name.
  */
-export const formatText: Formatter.Formatter<Reportable> = (value) =>
-  Reportable.match(value, {
-    Snapshot: (snapshot) => snapshotText(snapshot),
-    Report: reportText,
-    PageDiff: (diff) => pageDiffText(diff),
-    ReportDiff: reportDiffText,
-  });
+export const formatText: Formatter.Formatter<Reportable | ScreenshotDiff> = (value) =>
+  Predicate.isTagged(value, "ScreenshotDiff")
+    ? screenshotsText(value)
+    : Reportable.match(value, {
+        Snapshot: (snapshot) => snapshotText(snapshot),
+        Report: reportText,
+        PageDiff: (diff) => pageDiffText(diff),
+        ReportDiff: reportDiffText,
+      });
 
 // Markdown
 
 // Text a renderer shows as it is written: no emphasis from a selector's `*`, no tag from `<`, and
 // on GitHub no mention from `@`, no struck text from `~` and no entity from `&`.
-const oneLine = (text: string): string => text.replaceAll(/\r\n?|\n/g, " ");
-
 const prose = (text: string): string => oneLine(text).replaceAll(/[\\*_`[\]()|<>#@~&]/g, "\\$&");
 
 // A code span that holds any text: its fence is longer than the text's longest run of backticks.
@@ -1115,18 +1150,42 @@ const reportDiffMarkdown = (diff: ReportDiff): string =>
     section("## Pages removed", listedMarkdown(diff.removed)),
   ]);
 
+// A second-level section, so that printed after a diff it is one of the diff's own.
+const screenshotsMarkdown = (diff: ScreenshotDiff): string => {
+  const listed = (status: ScreenshotStatus) =>
+    withStatus(diff, status).map((label) => `- ${prose(label)}`);
+
+  const differing = listed("Differs");
+  const notCompared = listed("NotCompared");
+
+  return blocks([
+    ["## Screenshot files"],
+    [screenshotCounts(diff.summary)],
+    section(`### Differ (${differing.length})`, differing),
+    section(
+      `### Not compared (${notCompared.length})`,
+      notCompared.length === 0
+        ? []
+        : ["A side kept no screenshot of the page.", "", ...notCompared],
+    ),
+  ]);
+};
+
 /**
  * A snapshot, a report or a diff as Markdown, for a pull request or a CI summary: the counts as
  * tables, pages by variation, what the pages share apart from what is each page's own, then each
- * finding or change.
+ * finding or change. A `ScreenshotDiff` is a section of its counts on one line, then the pages
+ * whose screenshot files differ and those not compared, by name.
  */
-export const formatMarkdown: Formatter.Formatter<Reportable> = (value) =>
-  Reportable.match(value, {
-    Snapshot: snapshotMarkdown,
-    Report: reportMarkdown,
-    PageDiff: pageDiffMarkdown,
-    ReportDiff: reportDiffMarkdown,
-  });
+export const formatMarkdown: Formatter.Formatter<Reportable | ScreenshotDiff> = (value) =>
+  Predicate.isTagged(value, "ScreenshotDiff")
+    ? screenshotsMarkdown(value)
+    : Reportable.match(value, {
+        Snapshot: snapshotMarkdown,
+        Report: reportMarkdown,
+        PageDiff: pageDiffMarkdown,
+        ReportDiff: reportDiffMarkdown,
+      });
 
 // Refusals
 

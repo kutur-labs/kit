@@ -556,7 +556,7 @@ describe("what the package declares", { timeout: 60_000 }, () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,170,000 bytes of declarations", () => {
+  it("is within 1,180,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -610,7 +610,11 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // artifacts and of the HTML's options, `layerSnapshotsVitest` with `VitestCommands`,
       // `Snapshot.key`, `compare`'s two signatures and the reason `ArtifactsUnsaved` (size is
       // no constraint now). Beside the group and scenario checks: 1,162,141 bytes measured.
-      expect(bytes).toBeLessThanOrEqual(1_170_000);
+      // The screenshot comparison: 1,170,037 bytes measured, of which `Audit` is 36,108 and
+      // src/internal/audit 133,268: `diffScreenshots` and `ScreenshotDiff` with its pages,
+      // statuses and counts (2,973), what `Audit` says of them, and the value the text and
+      // Markdown formatters take (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_180_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

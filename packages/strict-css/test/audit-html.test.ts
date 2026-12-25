@@ -1115,7 +1115,7 @@ describe("strict-css audit --format html", () => {
       ).toEqual({
         code: 1,
         out: "",
-        err: "strict-css: --after-artifacts is read by --format html alone, and --format is json.",
+        err: "strict-css: --after-artifacts is read by --format html, text and markdown, and --format is json.",
       });
     }).pipe(Effect.provide(node)),
   );

@@ -551,3 +551,68 @@ export const numberedVideo = Audit.attachMedia(first, { video: 1 });
 
 // @ts-expect-error -- a recording is of a snapshot, not of a report
 export const reportTrace = Audit.attachMedia(reported, { trace: "trace.zip" });
+
+// The screenshot files of a diff's two sides are compared from a bundle for each, whichever
+// argument comes first.
+export const screenshots: Audit.ScreenshotDiff = Audit.diffScreenshots(reportDiff, {
+  before: bundle,
+  after: bundle,
+});
+
+export const pipedScreenshots: Audit.ScreenshotDiff = pipe(
+  pageDiff,
+  Audit.diffScreenshots({ before: bundle, after: bundle }),
+);
+
+// The diff of `compare` maps to its screenshots with the one bundle its layer holds.
+export const comparedScreenshots: Effect.Effect<
+  Audit.ScreenshotDiff,
+  Audit.AuditError | "stuck",
+  Audit.Host | Audit.Statements | FileSystem.FileSystem
+> = open.pipe(
+  Audit.compare("menu"),
+  Effect.map(Audit.diffScreenshots({ before: bundle, after: bundle })),
+);
+
+export const screenshotCounts: Audit.ScreenshotDiffSummary = screenshots.summary;
+
+export const screenshotPages: ReadonlyArray<Audit.PageScreenshots> = screenshots.pages;
+
+// Every status is named, and no other is one.
+export const byStatus = {
+  Identical: 0,
+  Differs: 0,
+  NotCompared: 0,
+} satisfies Record<Audit.ScreenshotStatus, number>;
+
+// @ts-expect-error -- a page's files are identical, differ or were not compared
+export const redrawn: Audit.ScreenshotStatus = "Redrawn";
+
+// @ts-expect-error -- the comparison takes a bundle for each side
+Audit.diffScreenshots(reportDiff, { before: bundle });
+
+// @ts-expect-error -- one bundle of both sides is given under each side's name
+Audit.diffScreenshots(pageDiff, bundle);
+
+// @ts-expect-error -- the files compared are a diff's two sides; a report has one
+Audit.diffScreenshots(reported, { before: bundle, after: bundle });
+
+// @ts-expect-error -- a side is a bundle `readArtifacts` gives, not the directory's name
+Audit.diffScreenshots(reportDiff, { before: "shots/before", after: "shots/after" });
+
+// The text and Markdown formatters print the comparison, and a diff with it through one call
+// each, while they stay formatters of the artifacts alone.
+export const screenshotsText: string = Audit.formatText(screenshots);
+
+export const diffWithScreenshots: string = [reportDiff, screenshots]
+  .map(Audit.formatMarkdown)
+  .join("\n\n");
+
+export const widened: Formatter.Formatter<Audit.Reportable | Audit.ScreenshotDiff> =
+  Audit.formatText;
+
+// @ts-expect-error -- the HTML document compares the files of the bundles it is given
+Audit.formatHtml(screenshots);
+
+// @ts-expect-error -- the comparison is no artifact: `ReportableJson` keeps none as a file
+export const screenshotsKept: Audit.Reportable = screenshots;
