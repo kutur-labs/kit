@@ -77,12 +77,6 @@ const a98ToXyz: M3 = [
   [53769 / 1989134, 351524 / 4972835, 4929758 / 4972835],
 ];
 
-const rec2020ToXyz: M3 = [
-  [63426534 / 99577255, 20160776 / 139408157, 47086771 / 278816314],
-  [26158966 / 99577255, 472592308 / 697040785, 8267143 / 139408157],
-  [0, 19567812 / 697040785, 295819943 / 278816314],
-];
-
 // ProPhoto is of the D50 white.
 const prophotoToXyzD50: M3 = [
   [0.7977666449006423, 0.13518129740053308, 0.0313477341283922],
@@ -123,10 +117,6 @@ export const srgbLinear = (c: number): number =>
 
 const srgbGamma = (c: number): number =>
   signed(c, (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
-
-const rec2020Alpha = 1.09929682680944;
-
-const rec2020Beta = 0.018053968510807;
 
 /** A space of `color()`: its channels to linear light, and linear light to XYZ of D65. */
 interface RgbSpace {
@@ -172,20 +162,6 @@ const rgbSpaces = new Map<string, RgbSpace>([
       fromLinear: (c) => signed(c, (x) => (x >= 1 / 512 ? x ** (1 / 1.8) : 16 * x)),
       toXyz: (v) => apply(d50ToD65, apply(prophotoToXyzD50, v)),
       fromXyz: (v) => apply(prophotoFromXyz, apply(d65ToD50, v)),
-    },
-  ],
-  [
-    "rec2020",
-    {
-      toLinear: (c) =>
-        signed(c, (x) =>
-          x < rec2020Beta * 4.5 ? x / 4.5 : ((x + rec2020Alpha - 1) / rec2020Alpha) ** (1 / 0.45),
-        ),
-      fromLinear: (c) =>
-        signed(c, (x) =>
-          x > rec2020Beta ? rec2020Alpha * x ** 0.45 - (rec2020Alpha - 1) : 4.5 * x,
-        ),
-      ...byMatrix(rec2020ToXyz),
     },
   ],
   ["xyz", xyzSpace],
@@ -370,7 +346,15 @@ const spaces = new Map<string, Space>([
   ],
 ]);
 
-const spaceOf = (name: string): Space => spaces.get(name) ?? unknown(`the color space ${name}`);
+// CSS Color 4 changed the curve of rec2020 to BT.1886's: WebKit reads it by the new one, and
+// Chromium and Firefox by the old.
+const spaceOf = (name: string): Space =>
+  spaces.get(name) ??
+  unknown(
+    name === "rec2020"
+      ? "the color space rec2020, which the engines paint apart"
+      : `the color space ${name}`,
+  );
 
 const toSrgb = (space: Space, v: V3): V3 => each(apply(xyzToSrgb, space.toXyz(v)), srgbGamma);
 

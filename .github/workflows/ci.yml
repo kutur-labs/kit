@@ -30,7 +30,7 @@ jobs:
     # starting containers.
     services:
       postgres:
-        image: postgres:18.6-alpine3.24@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: postgres:19.0-alpine3.25@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
         env:
           POSTGRES_USER: kit
           POSTGRES_PASSWORD: kit
@@ -47,7 +47,7 @@ jobs:
       # second, well before the build finishes. It runs as a user that cannot
       # write to a tmpfs, so its data stays in the disposable container.
       rustfs:
-        image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+        image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
         env:
           RUSTFS_ACCESS_KEY: kit
           RUSTFS_SECRET_KEY: kit-secret

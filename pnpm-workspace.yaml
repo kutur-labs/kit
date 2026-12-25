@@ -7,7 +7,8 @@ packages:
 # Pin dependency versions in catalogs.
 savePrefix: ""
 catalogMode: strict
-catalogPrune: true
+catalog:
+  unused: prune
 engineStrict: true
 
 # Fail installs on versions outside exact catalog entries, on release-age
@@ -22,133 +23,122 @@ minimumReleaseAgeExcludePrune: true
 autoInstallPeers: false
 strictPeerDependencies: true
 resolvePeersFromWorkspaceRoot: false
-peerDependencyRules:
+overrides:
   # @effect/platform-node requires redis for its NodeRedis module alone,
   # which no workspace imports; they import the modules they use directly.
-  ignoreMissing:
-    - redis
-  allowedVersions:
-    # capnp-es, from alchemy's Cloudflare runtime, uses TypeScript only in
-    # its schema compiler, which no workspace runs.
-    capnp-es>typescript: "7"
+  "@effect/platform-node>redis:peer": "-"
+  # capnp-es, from alchemy's Cloudflare runtime, uses TypeScript only in
+  # its schema compiler, which no workspace runs.
+  "capnp-es>typescript:peer": ^5.7.3 || ^6.0.0 || ^7.0.0
+  # alchemy requires Effect 4.2 and pins these clients at rc.23, which still
+  # declare 4.1. Remove this once alchemy pins rc.24 or later.
+  "@distilled.cloud/*@1.0.0-rc.23>effect:peer": ~4.2.0
+
+# Agent skills are managed with the skills CLI and skills-lock.json.
+skills:
+  dirs: []
 
 # Catalog usage is documented in AGENTS.md.
 catalogs:
   runtime:
-    "@tanstack/react-router": 1.170.46
-    "@tanstack/react-start": 1.169.5
-    "@tanstack/start-static-server-functions": 1.167.44
-    fumadocs-core: 16.19.4
-    fumadocs-mdx: 15.6.3
-    fumadocs-ui: npm:@fumadocs/base-ui@16.19.4
-    lucide-react: 1.74.0
+    "@tanstack/react-router": 1.172.1
+    "@tanstack/react-start": 1.170.3
+    "@tanstack/start-static-server-functions": 1.167.47
+    fumadocs-core: 17.0.6
+    fumadocs-mdx: 16.1.6
+    fumadocs-ui: 17.0.6
+    lucide-react: 1.96.0
     react: 19.3.1
     react-dom: 19.3.1
     zod: 4.6.7
-    "@distilled.cloud/aws": 1.0.0-rc.20
-    alchemy: 2.0.0-beta.87
-    "@alchemy.run/cloudflare": 2.0.0-beta.87
-    drizzle-orm: 1.0.0-rc.5
-    effect: 4.2.0
+    "@distilled.cloud/aws": 1.0.0-rc.25
+    alchemy: 2.0.0-beta.88
+    "@alchemy.run/cloudflare": 2.0.0-beta.88
+    drizzle-orm: 1.0.0-rc.6
+    effect: 4.2.2
     # The pinned development copy of a peer of @kutur-kit/strict-css, whose command line runs on it.
-    "@effect/platform-node": 4.2.0
-    "@fontsource-variable/geist": 5.3.0
-    "@fontsource-variable/geist-mono": 5.3.0
-    "@oxlint/plugins": 1.94.0
-    eslint-plugin-sonarjs: 4.2.2
-    eslint: 10.15.0
+    "@effect/platform-node": 4.2.2
+    "@fontsource-variable/geist": 5.3.1
+    "@fontsource-variable/geist-mono": 5.3.1
+    "@oxlint/plugins": 1.99.0
+    eslint-plugin-sonarjs: 4.2.3
+    eslint: 10.17.0
   tooling:
     "@tailwindcss/vite": 4.3.5
-    "@vitejs/plugin-react": 6.3.0
-    nitro: 3.0.261103-rc
-    vite: 8.3.8
+    "@vitejs/plugin-react": 6.4.0
+    nitro: 3.0.26122300
+    vite: 8.4.6
     "@types/mdx": 2.0.14
-    "@types/react": 19.3.0
+    "@types/react": 19.3.4
     "@types/react-dom": 19.3.0
     tailwindcss: 4.3.5
-    "@changesets/apply-release-plan": 8.1.1
-    "@changesets/assemble-release-plan": 7.0.0
-    "@changesets/cli": 3.0.3
-    "@changesets/config": 4.0.1
-    "@changesets/read": 1.0.1
+    "@changesets/apply-release-plan": 8.2.0
+    "@changesets/assemble-release-plan": 7.1.0
+    "@changesets/cli": 3.2.0
+    "@changesets/config": 4.1.0
+    "@changesets/read": 1.1.0
     "@manypkg/get-packages": 3.1.0
-    drizzle-kit: 1.0.0-rc.5
-    konsistent: 1.0.0-beta.13
-    "@commitlint/cli": 21.2.4
-    "@commitlint/config-conventional": 21.2.4
-    "@commitlint/types": 21.2.3
+    drizzle-kit: 1.0.0-rc.6
+    konsistent: 1.0.0-beta.15
+    "@commitlint/cli": 21.3.0
+    "@commitlint/config-conventional": 21.3.0
+    "@commitlint/types": 21.3.0
     husky: 9.1.7
-    turbo: 2.11.11
-    tsrs: 0.25.0-ts7.1.0-beta
-    "@effect/tsgo": 0.70.0
-    oxlint: 1.94.0
-    oxfmt: 0.79.0
+    turbo: 2.11.17
+    tsrs: 7.1.0
+    "@effect/tsgo": 0.80.0
+    oxlint: 1.99.0
+    oxfmt: 0.84.0
     publint: 0.3.25
-    skills: 1.9.0
-    "@types/node": 26.6.6
+    skills: 1.12.2
+    "@types/node": 26.6.12
     # The W3C's data of CSS, which @kutur-kit/strict-css generates its property table from, and
     # the parser of its value grammars, a peer of the data.
-    "@webref/css": 8.8.2
+    "@webref/css": 8.8.4
     css-tree: 3.2.1
   testing:
-    "@effect/platform-node": 4.2.0
-    "@effect/sql-pg": 4.2.0
-    "@testcontainers/postgresql": 12.2.1
-    testcontainers: 12.2.1
-    "@effect/vitest": 4.2.0
-    "@yielded/auth": 0.1.0-beta.47
-    "@yielded/auth-persistence-drizzle": 0.1.0-beta.47
-    "@stryker-mutator/core": 10.1.1
-    "@stryker-mutator/vitest-runner": 10.1.1
-    vitest: 5.1.0
-    "@vitest/browser-playwright": 5.1.0
-    playwright: 1.65.1
-    "@axe-core/playwright": 4.14.0
+    "@effect/platform-node": 4.2.2
+    "@effect/sql-pg": 4.2.2
+    "@testcontainers/postgresql": 12.2.3
+    testcontainers: 12.2.3
+    "@effect/vitest": 4.2.2
+    "@yielded/auth": 0.1.0-beta.50
+    "@yielded/auth-persistence-drizzle": 0.1.0-beta.50
+    "@stryker-mutator/core": 10.2.0
+    "@stryker-mutator/vitest-runner": 10.2.0
+    vitest: 5.1.2
+    "@vitest/browser-playwright": 5.1.2
+    playwright: 1.66.1
+    "@axe-core/playwright": 4.14.1
     happy-dom: 21.0.4
-    "@alchemy.run/test": 2.0.0-beta.87
+    "@alchemy.run/test": 2.0.0-beta.88
   peers:
-    "@distilled.cloud/aws": 1.0.0-rc.20
-    alchemy: 2.0.0-beta.87
-    "@alchemy.run/cloudflare": 2.0.0-beta.87
-    drizzle-orm: 1.0.0-rc.5
-    # effect/ui, which the Effect UI packages draw, ships in effect from 4.2.0. @kutur-kit/access,
-    # audit and assets share this range with them.
-    effect: ^4.2.0
+    "@distilled.cloud/aws": 1.0.0-rc.25
+    alchemy: 2.0.0-beta.88
+    "@alchemy.run/cloudflare": 2.0.0-beta.88
+    drizzle-orm: 1.0.0-rc.6
+    # effect/ui, which the Effect UI packages draw, changed its builder and calendar in 4.2.2.
+    # @kutur-kit/access, audit and assets share this range with them.
+    effect: ^4.2.2
     # The strict-css command line runs on it. It is versioned with effect.
-    "@effect/platform-node": ^4.2.0
+    "@effect/platform-node": ^4.2.2
     vite: ">=8.3.6 <9.0.0"
-    "@effect/tsgo": ~0.70.0
-    oxlint: ~1.94.0
-    oxfmt: ~0.79.0
+    "@effect/tsgo": ~0.80.0
+    oxlint: ~1.99.0
+    oxfmt: ~0.84.0
 allowBuilds:
   # Testcontainers works without these native and postinstall steps.
   cpu-features: false
-  esbuild: true
   protobufjs: false
   ssh2: false
   # Miniflare runs workerd from its platform package; the script only checks it.
   workerd: false
 minimumReleaseAgeExclude:
-  - drizzle-kit@1.0.0-rc.5
-  - drizzle-orm@1.0.0-rc.5
-  - "@tailwindcss/node@4.3.5"
-  - "@tailwindcss/oxide-android-arm64@4.3.5"
-  - "@tailwindcss/oxide-darwin-arm64@4.3.5"
-  - "@tailwindcss/oxide-darwin-x64@4.3.5"
-  - "@tailwindcss/oxide-freebsd-x64@4.3.5"
-  - "@tailwindcss/oxide-linux-arm-gnueabihf@4.3.5"
-  - "@tailwindcss/oxide-linux-arm64-gnu@4.3.5"
-  - "@tailwindcss/oxide-linux-arm64-musl@4.3.5"
-  - "@tailwindcss/oxide-linux-x64-gnu@4.3.5"
-  - "@tailwindcss/oxide-linux-x64-musl@4.3.5"
-  - "@tailwindcss/oxide-wasm32-wasi@4.3.5"
-  - "@tailwindcss/oxide-win32-arm64-msvc@4.3.5"
-  - "@tailwindcss/oxide-win32-x64-msvc@4.3.5"
-  - "@tailwindcss/oxide@4.3.5"
-  - "@tailwindcss/vite@4.3.5"
-  - tailwindcss@4.3.5
-  - "@effect/platform-node-shared@4.2.0"
-  - "@effect/platform-node@4.2.0"
-  - "@effect/sql-pg@4.2.0"
-  - "@effect/vitest@4.2.0"
-  - effect@4.2.0
+  - "@effect/tsgo-darwin-arm64@0.80.0"
+  - "@effect/tsgo-darwin-x64@0.80.0"
+  - "@effect/tsgo-linux-arm64@0.80.0"
+  - "@effect/tsgo-linux-arm@0.80.0"
+  - "@effect/tsgo-linux-x64@0.80.0"
+  - "@effect/tsgo-win32-arm64@0.80.0"
+  - "@effect/tsgo-win32-x64@0.80.0"
+  - "@effect/tsgo@0.80.0"

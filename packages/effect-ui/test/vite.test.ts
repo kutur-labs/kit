@@ -123,7 +123,6 @@ describe("effectUi", () => {
       installed: [
         "@kutur-kit/strict-css/Override",
         "@kutur-kit/strict-css/effect-ui/Style",
-        "effect/DateTime",
         "effect/Effect",
         "effect/ui/Mount",
         "effect/ui/kit",
@@ -133,7 +132,6 @@ describe("effectUi", () => {
       missing: [],
       // Vite would find them only as a page loads the linked source, and reload it.
       linked: [
-        "effect/DateTime",
         "effect/Effect",
         "effect/ui/Mount",
         "effect/ui/kit",
@@ -314,7 +312,6 @@ describe("what the preset pre-bundles for an installed package", () => {
     expect([...imported].filter((name) => !name.startsWith("effect/ui/kit/")).sort()).toEqual([
       "@kutur-kit/strict-css/Override",
       "@kutur-kit/strict-css/effect-ui/Style",
-      "effect/DateTime",
       "effect/Effect",
       "effect/ui/Mount",
     ]);

@@ -101,11 +101,13 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // 10,916 of CSS. The shell's resting buttons and the Button page's link draw their own fill with
 // their text, as an override is read over every variant of the button (size is no constraint now).
 // Forced colors, scrollable tabs and header clearance bring CSS to 60,612 bytes, 11,437 gzipped.
+// Effect 4.2.2 and the mark of a calendar's focused day under forced colors: 60,781 bytes of CSS,
+// and 944,186 / 321,068 of JS (size is no constraint now).
 const held = {
-  cssBytes: 60_700,
+  cssBytes: 60_900,
   cssGzip: 11_500,
-  jsBytes: 941_600,
-  jsGzip: 314_600,
+  jsBytes: 945_000,
+  jsGzip: 321_500,
   classBytes: 805_000,
   htmlGzip: 183_200,
 };

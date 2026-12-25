@@ -85,7 +85,6 @@ const atText: Texts = {
   "@font-feature-values": "@font-feature-values x{@styleset{a:1}}",
   "@font-palette-values": "@font-palette-values --x{font-family:x}",
   "@function": "@function --x(){result:1px}",
-  "@historical-forms": "@font-feature-values x{@historical-forms{a:1}}",
   "@import": '@import url("x.css")',
   "@keyframes": "@keyframes x{to{opacity:0}}",
   "@layer": "@layer x{.a{color:red}}",

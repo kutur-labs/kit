@@ -298,12 +298,12 @@ describe("the inventory of CSS beside its properties", () => {
     );
 
     expect(counts).toEqual({
-      atrule: { written: 37, unread: 15, notYet: 0, otherwise: 4 },
+      atrule: { written: 37, unread: 14, notYet: 0, otherwise: 4 },
       selector: { written: 110, unread: 37, notYet: 0, otherwise: 15 },
       media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
       value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
-      function: { written: 119, unread: 41, notYet: 0, otherwise: 5 },
+      function: { written: 119, unread: 43, notYet: 0, otherwise: 5 },
       descriptor: { written: 36, unread: 14, notYet: 0, otherwise: 0 },
     });
   });

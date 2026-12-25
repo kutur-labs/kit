@@ -7,6 +7,13 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
+        // alchemy pins the @distilled.cloud clients at rc.23, whose effect peer stops at 4.1. The
+        // package needs rc.25 for Effect 4.2 and hands alchemy none of its own clients or services.
+        "allowedDuplicatedPackages": [
+          "@distilled.cloud/aws4signer",
+          "@distilled.cloud/core",
+          "@distilled.cloud/s3"
+        ],
         "allowedUnstableApis": [
           "@effect/platform-node",
           "@effect/vitest",

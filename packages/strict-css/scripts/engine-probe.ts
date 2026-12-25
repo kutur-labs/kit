@@ -64,8 +64,8 @@ export interface Answered {
 export const probe = (asked: Asked): Answered => {
   const holder = document.createElement("div");
 
-  // WebKit keeps a shorthand whose longhands it does not list, so the text is asked and not the
-  // count: `-webkit-line-clamp` is kept as `line-clamp` with no item.
+  // An engine may keep a shorthand whose longhands it does not list, so the text is asked and
+  // not the count.
   const read = (declarations: string): boolean => {
     holder.style.cssText = declarations;
 

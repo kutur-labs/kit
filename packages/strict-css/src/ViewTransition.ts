@@ -35,7 +35,7 @@
  * A class is a value of `viewTransitionClass`, alone or in `Css.list`: its parts are drawn for
  * every element of the class, `::view-transition-group(*.class)`. It is named as a transition is.
  *
- * Chromium and WebKit read `@view-transition`: `navigation` and `types`.
+ * Every engine reads `@view-transition`: `navigation` and `types`.
  *
  * Under reduced motion the stylesheet stops every group, `::view-transition-group(*)`, which the
  * browser moves and sizes by its own animation: a named group, `auto` and `match-element` alike.
@@ -63,7 +63,6 @@ import { madeKeyframes, store } from "./internal/registry.ts";
 import {
   block,
   declarationsOf,
-  heldTo,
   named,
   oneOf,
   onlyOptions,
@@ -433,8 +432,6 @@ const documentOf = (where: string, given: Record<string, Loose>) => {
   ];
 
   if (declarations.length === 0) return [];
-
-  heldTo(where, "@view-transition|navigation|auto");
 
   return [block("", declarations)];
 };

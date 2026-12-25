@@ -17,14 +17,15 @@ const at = (iso: string) => DateTime.makeUnsafe(`${iso}T00:00:00Z`);
 // A fixed today, so the month is the same whenever the test runs.
 const today = at("2026-11-08");
 
-const isSunday = (day: DateTime.Utc) => DateTime.getPartUtc(day, "weekDay") === 0;
-
 interface Shown {
   readonly value: string | null;
   readonly min?: string;
   readonly max?: string;
   readonly disabled?: boolean;
   readonly months?: number;
+  readonly unavailable?: ReadonlyArray<string>;
+  readonly calendar?: "persian";
+  readonly locale?: string;
 }
 
 const visit = (shown: Shown, options: CalendarContentOptions = {}) =>
@@ -38,7 +39,9 @@ const visit = (shown: Shown, options: CalendarContentOptions = {}) =>
         max: shown.max === undefined ? undefined : at(shown.max),
         disabled: shown.disabled,
         months: shown.months,
-        locale: "en-GB",
+        unavailable: shown.unavailable?.map(at),
+        calendar: shown.calendar,
+        locale: shown.locale ?? "en-GB",
       },
       onEmit: { Picked: done, RequestedMonth: done },
       view: (calendar) => CalendarContent(h, calendar, options),
@@ -110,7 +113,7 @@ describe("Calendar", () => {
 
   it.effect("draws every day with one look, which reads the states effect/ui/kit writes", () =>
     Effect.gen(function* () {
-      const all = yield* visit({ value: "2026-11-13" }, { unavailable: isSunday });
+      const all = yield* visit({ value: "2026-11-13", unavailable: ["2026-11-08"] });
       const picked = named(all, "Friday, 13 November 2026");
       const sunday = named(all, "Sunday, 8 November 2026");
       const before = named(all, "Monday, 26 October 2026");
@@ -145,12 +148,29 @@ describe("Calendar", () => {
       expect(plain.attributes.has("data-unavailable")).toBe(false);
       expect(declaredWhile(plain, "[data-unavailable]", "text-decoration-line")).toEqual([
         "text-decoration-line:line-through",
+        "text-decoration-line:line-through underline",
+      ]);
+      // Under forced colors the day the keyboard is at has a mark of its own, with no ring shown.
+      expect(declaredWhile(plain, "[data-focused]", "text-decoration-line")).toEqual([
+        "text-decoration-line:underline",
+        "text-decoration-line:line-through underline",
       ]);
 
       expect(before.attributes.has("data-outside-month")).toBe(true);
       expect(plain.attributes.has("data-outside-month")).toBe(false);
       // The quiet color, and the user's text under forced colors, which keep the day's colors.
       expect(declaredWhile(plain, "[data-outside-month]", "color")).toHaveLength(2);
+    }),
+  );
+
+  it.effect("numbers the days in the calendar it shows, and labels them alike", () =>
+    Effect.gen(function* () {
+      const all = yield* visit({ value: null, calendar: "persian", locale: "en-GB" });
+      // The month of Aban 1405, which holds 1 November 2026: its first day is 23 October.
+      const [first] = days(all).filter((day) => !day.attributes.has("data-outside-month"));
+
+      expect(first?.text).toBe("1");
+      expect(first?.attributes.get("aria-label")).toContain("Aban 1405");
     }),
   );
 

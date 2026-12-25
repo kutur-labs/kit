@@ -55,7 +55,7 @@ const optionFlagOf = (
   | {
       readonly kind: "focused" | "skipped";
       readonly name: string;
-      readonly node: ESTree.ObjectProperty;
+      readonly node: ESTree.ObjectProperty | ESTree.ObjectMethodProperty;
     }
   | undefined => {
   for (const property of options.properties) {

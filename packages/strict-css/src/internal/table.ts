@@ -507,11 +507,9 @@ export const pseudoMoved = {
 
 // A key's class: every key of a look is classed in internal/classes.ts, and a key it does not
 // list fails to compile here.
-type Unclassed = Exclude<Key, Listed>;
+type None<Rest extends never> = Rest;
 
-const complete: [Unclassed] extends [never] ? true : Unclassed = true;
-
-void complete;
+export type Unclassed = None<Exclude<Key, Listed>>;
 
 /** The class of a key, with its reason. */
 export type ClassOf<K extends Key> = ClassOfKey<K>;
@@ -919,6 +917,7 @@ const stillOwn = [
   "opacity",
   "visibility",
   "display",
+  "displayVisibility",
   "overlay",
   "contentVisibility",
   "interactivity",

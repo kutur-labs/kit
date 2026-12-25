@@ -49,14 +49,14 @@ describe("a key the engines read and the data lacks", () => {
 
   it("takes a keyword the data spells another way, and one the data gives no property", () => {
     const css = cssOf({
-      positionVisibility: "anchors-visible",
+      textAlign: "-webkit-center",
       animationTrigger: "none",
       positionTryFallbacks: "block-start",
       scale: "50%",
       gridAutoColumns: "1fr",
     });
 
-    expect(css).toContain("{position-visibility:anchors-visible}");
+    expect(css).toContain("{text-align:-webkit-center}");
     expect(css).toContain("{animation-trigger:none}");
     expect(css).toContain("{position-try-fallbacks:block-start}");
     expect(css).toContain("{scale:50%}");
@@ -278,9 +278,9 @@ describe("the baseline of a build", () => {
     const cases = [
       // Chromium draws an initial letter an edit of a stylesheet in place hid from the step.
       ["::first-letter", "initialLetter", 2, 3, "Chromium and WebKit alone"],
-      ["::first-letter", "paddingInlineEnd", "1px", 3, "Firefox and WebKit alone apply it"],
-      // Firefox and WebKit draw a hyphen's character, which the step's paragraph cannot show.
-      ["::first-line", "hyphenateCharacter", "auto", 3, "Firefox and WebKit alone apply it"],
+      ["::first-letter", "paddingInlineEnd", "1px", 2, "Firefox alone applies it"],
+      // Firefox draws a hyphen's character, which the step's paragraph cannot show.
+      ["::first-line", "hyphenateCharacter", "auto", 2, "Firefox alone applies it"],
       // WebKit computes a first line's case and does not draw it.
       ["::first-line", "textTransform", "uppercase", 3, "Chromium and Firefox alone apply it"],
       // Chromium and WebKit compute no style for a slider's thumb, and draw these.
@@ -344,15 +344,15 @@ describe("the baseline of a build", () => {
   });
 
   it("is off by default: a key one engine reads is taken", () => {
-    expect(longhands.animationTrigger.engines).toBe("Chromium");
-    expect(thrown(() => make({ animationTrigger: "none" }))).toBe("nothing");
+    expect(longhands.overlay.engines).toBe("Chromium");
+    expect(thrown(() => make({ overlay: "auto" }))).toBe("nothing");
   });
 
   it("refuses a key fewer engines read, with the engines that read it", () => {
     holdTo(2);
 
-    expect(thrown(() => make({ animationTrigger: "none" }))).toBe(
-      'InvalidValue Look.make: the key "animationTrigger" is not taken. Chromium alone reads it, and this build takes what 2 of the 3 engines read: the option engines.',
+    expect(thrown(() => make({ overlay: "auto" }))).toBe(
+      'InvalidValue Look.make: the key "overlay" is not taken. Chromium alone reads it, and this build takes what 2 of the 3 engines read: the option engines.',
     );
     // Two engines read these, and three read the last.
     expect(thrown(() => make({ baselineSource: "first", tapHighlightColor: "#102030" }))).toBe(
@@ -431,15 +431,14 @@ describe("the baseline of a build", () => {
   const branches = {
     "a pseudo-class Chromium alone reads": [Cond.targetCurrent, 1],
     "a pseudo-class every engine reads": [Cond.hover, 3],
-    "a pseudo-class WebKit alone reads": [Cond.heading, 1],
-    "a heading's levels WebKit alone reads": [Cond.headingLevel(2, 4), 1],
+    "a pseudo-class Firefox and WebKit read": [Cond.heading, 2],
+    "a heading's levels Firefox and WebKit read": [Cond.headingLevel(2, 4), 2],
     "an interest Chromium alone reads": [Cond.interestTarget, 1],
     "a media feature WebKit alone reads": [Cond.invertedColors, 1],
     "a media feature Chromium alone reads": [Cond.reducedTransparency, 1],
     "a media value Firefox alone reads": [Cond.videoDynamicRange("high"), 1],
     "a count of segments Chromium alone reads": [Cond.viewportSegments("vertical", 2), 1],
     "a media feature every engine reads": [Cond.minWidth("48rem"), 3],
-    "a media value Chromium and Firefox read": [Cond.displayMode("picture-in-picture"), 2],
     "a media value every engine reads of the same feature": [Cond.displayMode("fullscreen"), 3],
     "a scroll state Chromium alone reads": [Cond.stuck(tall), 1],
     "a scroll state at an edge Chromium alone reads": [Cond.scrolled(tall, "block-end"), 1],

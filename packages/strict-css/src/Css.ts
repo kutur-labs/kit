@@ -3264,7 +3264,8 @@ const colorSpaces = [
 ];
 
 /**
- * A color by its three channels in a color space: `color(display-p3 1 0.5 0 / alpha)`.
+ * A color by its three channels in a color space: `color(display-p3 1 0.5 0 / alpha)`. A check of
+ * contrast refuses `rec2020`, which the engines paint apart.
  *
  * @since 0.1.0
  * @category constructors
@@ -5689,7 +5690,7 @@ export const siblingCount: Value<"number", never> = value("number", ["sibling-co
 /**
  * A number the browser picks between two, for each element: `random(least, most)`, and with a
  * step, `random(least, most, step)`, one of the values a whole number of steps above the least.
- * The three are of one kind, the first's. Chromium and WebKit read it.
+ * The three are of one kind, the first's. Every engine reads it.
  *
  * @since 0.1.0
  * @category arithmetic
@@ -5703,8 +5704,6 @@ export const random = <
   most: B & Printed<"Css.random", B> & Zero<"Css.random", A, B>,
   step?: S & Printed<"Css.random", S> & Zero<"Css.random", A, S>,
 ): Value<MathKind<A, A | B | S>, LeastReads<A | B> | StepReads<S>> => {
-  heldTo("Css.random", "random()");
-
   const first = taking("Css.random", measures, least_);
 
   const all = [
@@ -5892,15 +5891,14 @@ const referrerPolicies = [
 export interface Request {
   readonly crossOrigin?: (typeof crossOrigins)[number];
   readonly referrerPolicy?: (typeof referrerPolicies)[number];
-  /** A hash of the file, `sha384-` and its base64: Chromium alone reads it. */
+  /** A hash of the file, `sha384-` and its base64. */
   readonly integrity?: `sha${"256" | "384" | "512"}-${string}`;
 }
 
 /**
  * An image by its address, asked for as `request` says: `url("a.png" cross-origin(anonymous))`.
  * It is an image: an engine reads the request where an image is fetched, and drops it, or the
- * declaration, under a filter, a clip, a marker or a paint. Chromium and WebKit read it, and
- * Chromium alone reads `integrity`.
+ * declaration, under a filter, a clip, a marker or a paint. Chromium and WebKit read it.
  *
  * ```ts
  * Look.make({ backgroundImage: Css.urlWith("https://cdn.test/a.png", { crossOrigin: "anonymous" }) })

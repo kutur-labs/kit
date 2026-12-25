@@ -436,5 +436,6 @@
   "overscrollBehaviorBlock": "obb",
   "overscrollBehaviorInline": "obi",
   "locale": "lo",
-  "rtlOrdering": "rto"
+  "rtlOrdering": "rto",
+  "displayVisibility": "dv"
 }

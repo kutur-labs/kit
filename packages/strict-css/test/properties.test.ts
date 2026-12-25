@@ -165,18 +165,18 @@ describe("every longhand of the data", () => {
         0,
       ),
     }).toEqual({
-      longhands: 423,
+      longhands: 424,
       aliases: 63,
       shorthands: 161,
       physical: 56,
       parts: 14,
-      excluded: 25,
+      excluded: 24,
       unread: 118,
       sets: 13,
       vendor: 23,
       prefixed: 13,
       beyond: 4,
-      foundWords: 145,
+      foundWords: 144,
       foundKinds: 18,
       byHand: 68,
       untyped: 33,
@@ -525,13 +525,13 @@ describe("what the engines were asked: scripts/engines.json", () => {
       firefox: missing("firefox"),
       webkit: missing("webkit"),
     }).toEqual({
-      draftKeys: 524,
-      keys: 423,
-      draftKeywords: 3287,
-      keywords: 2492,
-      chromium: { keys: 10, keywords: 200 },
-      firefox: { keys: 81, keywords: 478 },
-      webkit: { keys: 59, keywords: 343 },
+      draftKeys: 525,
+      keys: 424,
+      draftKeywords: 3294,
+      keywords: 2496,
+      chromium: { keys: 11, keywords: 205 },
+      firefox: { keys: 82, keywords: 466 },
+      webkit: { keys: 49, keywords: 310 },
     });
   });
 
@@ -602,7 +602,7 @@ describe("the parts of a grammar that are untyped", () => {
     expect(
       parts.filter(({ engines }) => engines !== "").map(({ key, engines }) => `${key}: ${engines}`),
     ).toEqual([
-      "animationTrigger: chromium",
+      "animationTrigger: chromium webkit",
       "linkParameters: webkit",
       "mathDepth: chromium firefox webkit",
     ]);

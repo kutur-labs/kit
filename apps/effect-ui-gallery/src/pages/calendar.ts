@@ -10,7 +10,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
-import { day, isWeekend, long, november, today } from "../dates.ts";
+import { day, long, november, today, weekends } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
 import { dates } from "./dates.css.ts";
 import { sized } from "./pages.css.ts";
@@ -54,7 +54,10 @@ export const CalendarPage = Html.component({
     // A calendar of the page's, with what it holds in the model.
     const calendar = (
       which: Which,
-      props: Readonly<{ min?: DateTime.Utc; max?: DateTime.Utc }> = {},
+      {
+        closed,
+        ...props
+      }: Readonly<{ min?: DateTime.Utc; max?: DateTime.Utc; closed?: true }> = {},
       options: Parameters<typeof CalendarContent>[2] = {},
     ) =>
       Calendar(h, {
@@ -64,6 +67,7 @@ export const CalendarPage = Html.component({
           month: model[which].month,
           today,
           locale: "en-GB",
+          unavailable: closed && weekends(model[which].month),
           ...props,
         },
         onEmit: {
@@ -107,10 +111,10 @@ export const CalendarPage = Html.component({
           heading: "Bounds and closed days",
           caption:
             "Days before min and after max are disabled, and the arrows stop at their months. A day nobody can pick, here a weekend, keeps its place for the arrow keys and is struck through.",
-          code: "CalendarContent(h, calendar, { unavailable: isWeekend })",
+          code: "Calendar(h, { props: { …, min, max, unavailable: weekends(month) }, onEmit, view: (calendar) => CalendarContent(h, calendar) })",
         },
         Style.on(h, "div", dates.calendar).children(
-          calendar("visit", { min: today, max: day("2026-12-18") }, { unavailable: isWeekend }),
+          calendar("visit", { min: today, max: day("2026-12-18"), closed: true }),
 
           said(model.visit, "No visit booked.", "Visit on"),
         ),

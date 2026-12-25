@@ -36,7 +36,6 @@ export const inventory: Inventory = {
     ["@font-feature-values", { by: "FontFeatures.make, FontFeatures.alternates" }],
     ["@font-palette-values", { by: "FontPalette.make" }],
     ["@function", { by: "CustomFunction.make, CustomFunction.call" }],
-    ["@historical-forms", { excluded: "no engine reads it" }],
     [
       "@import",
       { excluded: "raw CSS text: a stylesheet is what the build writes, from typed values" },
@@ -534,6 +533,7 @@ export const inventory: Inventory = {
     ["fit-content()", { by: "Css.fitContent" }],
     ["focusin()", { excluded: "no engine reads it" }],
     ["focusout()", { excluded: "no engine reads it" }],
+    ["freeform-gradient()", { excluded: "no engine reads it" }],
     ["grayscale()", { by: "Css.filter" }],
     ["hdr-color()", { excluded: "no engine reads it" }],
     ["hsl()", { by: "Css.hsl" }],
@@ -572,6 +572,7 @@ export const inventory: Inventory = {
     ["matrix3d()", { by: "Css.transform" }],
     ["max()", { by: "Css.max" }],
     ["media()", { by: "Css.when: a query of the page of Cond" }],
+    ["mesh-gradient()", { excluded: "no engine reads it" }],
     ["min()", { by: "Css.min" }],
     ["minmax()", { by: "Css.minmax" }],
     ["mod()", { by: "Css.mod" }],

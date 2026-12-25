@@ -295,8 +295,8 @@ describe("a pseudo-element", () => {
     );
   });
 
-  // Round 2: WebKit computes on a line's pseudo-elements every value it is given, and draws few:
-  // the engine step draws a key that some engines compute there and others do not, and takes
+  // Round 2: an engine may compute on a line's pseudo-elements a value it does not draw: the
+  // engine step draws a key that some engines compute there and others do not, and takes
   // it where it changes the picture.
   it.each([
     ["::first-line", "paddingInlineStart", "40px"],
@@ -306,17 +306,17 @@ describe("a pseudo-element", () => {
     ["::first-line", "position", "absolute"],
     ["::first-line", "mixBlendMode", "difference"],
     ["::first-letter", "textAlign", "end"],
-  ])("%s refuses %s, which WebKit computes there and no engine draws", (pseudo, key, value) => {
+  ])("%s refuses %s, which no engine draws there", (pseudo, key, value) => {
     expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
       new RegExp(`^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. No browser applies it`),
     );
   });
 
   // Round 3: a key that changes no picture of the paragraph itself either is one the step's page
-  // cannot show, and keeps what the engines compute: WebKit computes a line's box decoration,
-  // which a block paragraph has no fragments to show.
+  // cannot show, and keeps what the engines compute: Firefox computes a line's hyphen, which a
+  // paragraph with no word to break does not show.
   it("takes on ::first-line a key its setup cannot show, by the engines that compute it", () => {
-    expect(said(() => make({ "::first-line": { boxDecorationBreak: "clone" } }))).toBe("nothing");
+    expect(said(() => make({ "::first-line": { hyphenateCharacter: "auto" } }))).toBe("nothing");
   });
 
   it("takes the properties CSS applies to it", () => {

@@ -124,8 +124,8 @@ export interface Stateful<in out St extends string> {
  * where it is the element it was given, and `h.span` or an element drawn before does not.
  * `Sealed` takes it off again.
  *
- * A parent has its children's requirements, which effect/ui reads off a child's `~R`. A sealed
- * element's `~R` leaves `Lent` out, so an element that holds the lent one does not require it:
+ * A parent has its children's requirements, which effect/ui reads off a child's builder brand
+ * (`Own` below). A sealed element's leaves `Lent` out, and so does its public `~R`, so an element that holds the lent one does not require it:
  * `h.button.children(lent)` is told from `Button(h, { element: lent })`, whose requirements are
  * inferred from the whole element. A part that is generic in its builder returns the sealed
  * type it was given, which is the lent one by `Borrowed`.
@@ -139,7 +139,7 @@ export interface Lent {
 
 /**
  * What a drawn element requires, and no element that holds it: a parent reads its children's
- * requirements off `~R`, which leaves this out. A component of effect/ui/kit that is given an
+ * requirements off their builder brand, which leaves this out. A component of effect/ui/kit that is given an
  * element returns its own type with the requirements it infers from the whole element, this
  * one among them. So `Button(h, { element: drawn })` requires what no view provides, and the
  * view that holds it does not type-check: such a component is given as `part`.
@@ -185,6 +185,49 @@ export type Lend<B> =
         ? SealedSvgElement<Msg, R | Lent, Node, Tag, Borrowed>
         : B & Marked & Stateful<Borrowed> & { readonly "~R"?: (_: never) => Lent };
 
+// The requirements effect/ui reads off a child for its parent: the element's, less the marks an
+// element alone carries. See `Lent` and `Drawn`.
+type Own<R> = Exclude<R, Lent | Drawn>;
+
+// effect/ui reads them off a protected member of its builder classes. Only a class derived from
+// the member's own may narrow it, so each sealed interface below extends such a class. Declared
+// for the types alone: no such class exists when the program runs.
+declare abstract class OwnedElement<
+  out Msg,
+  out R,
+  in out E,
+  in out Node,
+  out Tag extends string,
+> extends Html.Element<Msg, R, E, Node, Tag> {
+  protected readonly "~effect/ui/View/BuilderR": Own<R>;
+}
+
+declare abstract class OwnedVoidElement<
+  out Msg,
+  out R,
+  in out E,
+  in out Node,
+  out Tag extends string,
+> extends Html.VoidElement<Msg, R, E, Node, Tag> {
+  protected readonly "~effect/ui/View/BuilderR": Own<R>;
+}
+
+// effect/ui's SVG element is an interface, which a class cannot extend, so this class takes it
+// as its own interface does. A function generic in the requirements of an `Html.SvgElement` so
+// infers `Own<R>` from a drawn one and not `Drawn`; no component of effect/ui/kit takes one.
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging, eslint/no-unused-vars -- declared for the types alone, as effect/ui's `ElementBuilder` is: no instance is made that could lack a member. Merged declarations take the same type parameters
+declare abstract class OwnedSvgElement<Msg, R, Node, Tag extends Html.SvgTag> {
+  protected readonly "~effect/ui/View/BuilderR": Own<R>;
+}
+
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- see the class
+interface OwnedSvgElement<Msg, R, Node, Tag extends Html.SvgTag> extends Html.SvgElement<
+  Msg,
+  R,
+  Node,
+  Tag
+> {}
+
 /**
  * An element whose class and style are its recipe's. `class`, `style` and `forward` are still
  * methods, so the interface extends effect/ui's, and each takes an argument no value has: the
@@ -202,9 +245,9 @@ export interface SealedElement<
   out Tag extends string,
   in out St extends string = never,
 >
-  extends Html.Element<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
-  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  extends OwnedElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
+  // The same requirements where a public type reads them.
+  readonly "~R"?: (_: never) => Own<R>;
   readonly hooks: Hooks;
   readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
@@ -214,7 +257,7 @@ export interface SealedElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
+    ) => View.Element<Msg, any> | View.BuilderRef<Msg, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(
@@ -243,9 +286,9 @@ export interface SealedVoidElement<
   out Tag extends string,
   in out St extends string = never,
 >
-  extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
-  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  extends OwnedVoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
+  // The same requirements where a public type reads them.
+  readonly "~R"?: (_: never) => Own<R>;
   readonly hooks: Hooks;
   readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
@@ -255,7 +298,7 @@ export interface SealedVoidElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
+    ) => View.Element<Msg, any> | View.BuilderRef<Msg, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(
@@ -290,9 +333,9 @@ export interface SealedSvgElement<
   Tag extends Html.SvgTag,
   in out St extends string = never,
 >
-  extends Html.SvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
-  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  extends OwnedSvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
+  // The same requirements where a public type reads them.
+  readonly "~R"?: (_: never) => Own<R>;
   readonly hooks: Hooks;
   readonly "~With"?: SealedSvgElement<Msg, R | this["~Add"], Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
@@ -302,7 +345,7 @@ export interface SealedSvgElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
+    ) => View.Element<Msg, any> | View.BuilderRef<Msg, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(

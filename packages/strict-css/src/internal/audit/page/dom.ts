@@ -403,6 +403,26 @@ const supportsDisabled = `${disablesWithin}, button, fieldset, a[href], input, s
 const formControl = "button, input, select, textarea, fieldset, optgroup, option";
 
 /**
+ * The modal surfaces on top of the page. A dialog opened from another hides it, so the one below
+ * is not among them.
+ */
+export const openModals = (): ReadonlyArray<Element> =>
+  [...document.querySelectorAll('[aria-modal="true"]')].filter(
+    (modal) =>
+      modal.closest('[aria-hidden="true"], [inert]') === null &&
+      modal.checkVisibility({ visibilityProperty: true }),
+  );
+
+/**
+ * Whether an open modal surface hides an element behind it with `aria-hidden`, as
+ * effect/ui/kit's Dialog hides the page. The attributes do not say that the keyboard stays out:
+ * Focus asks the page whether focus is taken back (`trapped` in rules/focus.ts).
+ */
+export const isBehindModal = (element: Element): boolean =>
+  element.closest('[aria-hidden="true"]') !== null &&
+  openModals().some((modal) => !modal.contains(element));
+
+/**
  * What WCAG's exception for inactive components covers: a control the platform disables, by its
  * own `disabled` or a disabled fieldset's, and what such a control holds; an element whose role
  * supports aria-disabled="true", and what it holds; an inert subtree, which takes no input; and

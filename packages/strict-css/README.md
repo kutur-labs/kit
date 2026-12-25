@@ -7,7 +7,7 @@ The package requires `effect`. Only the optional `effect-ui/Style` and `effect-u
 ## Install
 
 ```sh
-pnpm add @kutur-kit/strict-css 'effect@^4.2.0'
+pnpm add @kutur-kit/strict-css 'effect@^4.2.2'
 ```
 
 Import the modules you use by subpath. There is no root export.
@@ -67,10 +67,10 @@ Without compilation, importing style modules in a browser runs the style code an
 
 ## Requirements
 
-- Use Effect 4.2.0 or a later 4.x release. This release is tested with effect 4.2.0. The optional binding depends on the unstable `effect/ui` builder and hook order.
+- Use Effect 4.2.2 or a later 4.x release. This release is tested with effect 4.2.2. The optional binding depends on the `effect/ui` builder and hook order, which are experimental and may change in a patch release.
 - Use TypeScript 5.4 or newer with `strict`. Enable `allowImportingTsExtensions` for the `.ts` imports in these examples.
 - Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`. Container queries, `@scope` and `@starting-style` require browser support when you use them.
-- The Vite plugin requires Vite 8.3.6 or a later 8.x release. The CLI requires Node 22.15 or newer and `@effect/platform-node`. Install the latter with `pnpm add -D '@effect/platform-node@^4.2.0'`.
+- The Vite plugin requires Vite 8.3.6 or a later 8.x release. The CLI requires Node 22.19 or newer and `@effect/platform-node`. Install the latter with `pnpm add -D '@effect/platform-node@^4.2.2'`.
 
 ## Verification
 

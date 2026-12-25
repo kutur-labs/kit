@@ -9,6 +9,7 @@ import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "../AssetBucket.ts";
@@ -131,7 +132,10 @@ export const signing = <Self, Id extends string, R = never>(
         Effect.provideService(
           Credentials.Credentials,
           Effect.map(credentials, ({ accessKeyId, secretAccessKey, region }) =>
-            Credentials.fromAwsCredentialIdentity({ accessKeyId, secretAccessKey }, region),
+            Credentials.fromAwsCredentialIdentity(
+              { accessKeyId, secretAccessKey: Redacted.make(secretAccessKey) },
+              region,
+            ),
           ),
         ),
       );

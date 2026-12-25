@@ -14,7 +14,7 @@ import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
-import { day, isWeekend, long, november, today } from "../dates.ts";
+import { day, long, november, today, weekends } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
 import { dates, pickerField } from "./dates.css.ts";
 
@@ -89,7 +89,7 @@ export const DatePickerPage = Html.component({
         size?: Size;
         min?: DateTime.Utc;
         disabled?: boolean;
-        unavailable?: (date: DateTime.Utc) => boolean;
+        closed?: true;
       }>,
     ) =>
       DatePicker(h, {
@@ -101,6 +101,7 @@ export const DatePickerPage = Html.component({
           today,
           min: options.min,
           disabled: options.disabled,
+          unavailable: options.closed && weekends(model[which].month),
           locale: "en-GB",
           sideOffset: 6,
         },
@@ -120,7 +121,6 @@ export const DatePickerPage = Html.component({
             }).attr("id", `${which}-date`),
             DatePickerContent(h, parts, {
               label: options.label,
-              unavailable: options.unavailable,
             }),
           ),
       });
@@ -138,12 +138,12 @@ export const DatePickerPage = Html.component({
           id: "demo",
           heading: "Type or pick",
           caption:
-            "The trigger fills the field's end cap, so its glyph is concentric with the corner. The popup's padding makes the days' corners concentric with its own. Weekends are closed and days before today disabled.",
-          code: "DatePickerInput(h, picker, { trailing: DatePickerTrigger(h, picker, { label }) }), DatePickerContent(h, picker, { label, unavailable: isWeekend })",
+            "The trigger fills the field's end cap, so its glyph is concentric with the corner. The popup's padding makes the days' corners concentric with its own. Weekends are closed in the calendar and days before today disabled. A typed date is the app's to check: the field takes a weekend.",
+          code: "DatePickerInput(h, picker, { trailing: DatePickerTrigger(h, picker, { label }) }), DatePickerContent(h, picker, { label })",
         },
         Style.on(h, "div", dates.picked).children(
           Style.on(h, "div", dates.bar).children(
-            picker("due", { label: "Due date", min: today, unavailable: isWeekend }),
+            picker("due", { label: "Due date", min: today, closed: true }),
             Button(h, { variant: "solid" }).children("Save"),
           ),
           Style.on(h, "p", text.muted).children(

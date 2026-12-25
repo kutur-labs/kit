@@ -271,7 +271,6 @@ const heldCalls: ReadonlyArray<readonly [Some, () => void]> = [
   ["integrity()", () => Css.urlWith("/a.png", { integrity: "sha384-AbC" })],
   ["paint()", () => Css.paint("checker")],
   ["palette-mix()", () => Css.paletteMix("light", 50, "dark")],
-  ["random()", () => Css.random(1, 2)],
   ["random-item()", () => Css.randomItem(1, 2)],
   ["referrer-policy()", () => Css.urlWith("/a.png", { referrerPolicy: "origin" })],
   ["superellipse()", () => Css.superellipse(2)],
@@ -312,7 +311,7 @@ describe("the build's baseline", () => {
     expect(thrown(() => Css.paint("checker"))).toMatch(/^InvalidValue Css\.paint: paint\(\) /);
     expect(
       thrown(() => Css.urlWith("/a.png", { crossOrigin: "anonymous", integrity: "sha384-AbC" })),
-    ).toMatch(/^InvalidValue Css\.urlWith: integrity\(\) is not taken\. Chromium alone reads it/);
+    ).toBe("nothing");
     expect(thrown(() => Css.when([[Cond.dark, "1px"]], "2px"))).toBe("nothing");
     expect(thrown(() => Css.urlWith("/a.png", { crossOrigin: "anonymous" }))).toBe("nothing");
 
@@ -562,8 +561,8 @@ describe("a function held by the key it is set on", () => {
   });
 
   it("holds a function to what each engine read of it in the key", () => {
-    expect(thrown(() => make({ overflowClipMargin: Css.random("1px", "9px") }))).toBe(
-      "InvalidValue overflowClipMargin: random() is not taken. No engine reads it in this key.",
+    expect(thrown(() => make({ cx: Css.calcMix(1, 50, 3) }))).toBe(
+      "InvalidValue cx: calc-mix() of numbers is not taken. No engine reads it in this key.",
     );
     expect(thrown(() => make({ overflowClipMargin: Css.max("1px", "9px") }))).toBe("nothing");
 

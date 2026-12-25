@@ -26,7 +26,7 @@ export const Route = createFileRoute("/docs/$")({
   loader: async ({ params }) => {
     const slugs = params._splat?.split("/").filter(Boolean) ?? [];
     const data = await serverLoader({ data: slugs });
-    await docs.getPage(data.path)?.preload();
+    await docs.client().getPage(data.path)?.preload();
 
     return data;
   },
@@ -63,8 +63,15 @@ const serverLoader = createServerFn({
     };
   });
 
-function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
-  const page = docs.getPage(path);
+type PageData = Awaited<ReturnType<typeof serverLoader>>;
+
+function Content({
+  path,
+  markdownUrl,
+  title,
+  description,
+}: Pick<PageData, "path" | "markdownUrl" | "title" | "description">) {
+  const page = docs.client().getPage(path);
 
   if (!page) throw new Error(`unknown page: ${path}`);
 
@@ -77,8 +84,8 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
       tableOfContent={{ style: "block" }}
       tableOfContentPopover={{ style: "block", trigger: { "aria-label": "On this page" } }}
     >
-      <DocsTitle>{page.title}</DocsTitle>
-      <DocsDescription>{page.description}</DocsDescription>
+      <DocsTitle>{title}</DocsTitle>
+      <DocsDescription>{description}</DocsDescription>
       <div className="flex flex-wrap gap-2 items-center border-b -mt-4 pb-6">
         <MarkdownCopyButton className={ui.action} markdownUrl={markdownUrl} />
         <ViewOptionsPopover
@@ -95,7 +102,9 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
 }
 
 function Page() {
-  const { path, pageTree, markdownUrl } = useFumadocsLoader(Route.useLoaderData());
+  const { path, pageTree, markdownUrl, title, description } = useFumadocsLoader(
+    Route.useLoaderData(),
+  );
 
   return (
     // Reserve the column before the parser reaches the table of contents after the article.
@@ -106,7 +115,7 @@ function Page() {
       containerProps={{ className: "xl:[--fd-toc-width:268px]" }}
     >
       <Suspense>
-        <Content path={path} markdownUrl={markdownUrl} />
+        <Content path={path} markdownUrl={markdownUrl} title={title} description={description} />
       </Suspense>
     </DocsLayout>
   );

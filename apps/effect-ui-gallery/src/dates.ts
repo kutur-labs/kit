@@ -37,8 +37,8 @@ export const long = (date: DateTime.Utc) => {
 export const nights = (start: DateTime.Utc, end: DateTime.Utc) =>
   Math.round((DateTime.toEpochMillis(end) - DateTime.toEpochMillis(start)) / 86_400_000);
 
-export const isWeekend = (date: DateTime.Utc) => {
-  const weekday = DateTime.getPartUtc(date, "weekDay");
-
-  return weekday === 0 || weekday === 6;
-};
+/** The Saturdays and Sundays a month's grid can show, its days of other months included. */
+export const weekends = (month: DateTime.Utc) =>
+  Array.from({ length: 48 }, (_, index) => DateTime.add(month, { days: index - 6 })).filter(
+    (date) => [0, 6].includes(DateTime.getPartUtc(date, "weekDay")),
+  );

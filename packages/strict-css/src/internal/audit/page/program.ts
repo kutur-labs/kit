@@ -150,6 +150,8 @@ export const program: Program = Effect.fn("Audit.page")(function* (
       .flatMap((region) => [region, ...region.querySelectorAll("*")])
       .filter((element) => !page.isExcluded(element) && element.checkVisibility());
 
+    const held = isRun("Focus") ? yield* Focus.trapped() : new Set<Element>();
+
     const { focus, measured, drawings } = yield* Still.measure(
       Effect.gen(function* () {
         const drawn =
@@ -165,7 +167,7 @@ export const program: Program = Effect.fn("Audit.page")(function* (
               );
 
         const first = isRun("Focus")
-          ? yield* Focus.still(waivedBy(drawn))
+          ? yield* Focus.still(waivedBy(drawn), held)
           : { found: none, waiting: [], covered: noElements };
 
         return {

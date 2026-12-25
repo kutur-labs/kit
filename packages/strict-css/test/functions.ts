@@ -175,7 +175,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
     property: "inline-size",
     look: Look.make({ inlineSize: Css.random("7px", "8px", "2px") }),
     declared: "random(7px,8px,2px)",
-    engines: blink,
+    engines: all,
   },
   {
     name: "random-item()",
@@ -273,7 +273,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
       image: Css.urlWith("/a.png", { integrity: "sha384-AbC+/09=" }),
     }),
     declared: 'url("/a.png" integrity("sha384-AbC+/09="))',
-    engines: ["chromium"],
+    engines: blink,
   },
   {
     name: "paint()",

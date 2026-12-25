@@ -189,9 +189,8 @@ beforeAll(async () => {
     [
       "autoInstallPeers: false",
       "strictPeerDependencies: true",
-      "peerDependencyRules:",
-      "  ignoreMissing:",
-      "    - redis",
+      "overrides:",
+      '  "@effect/platform-node>redis:peer": "-"',
       "",
     ].join("\n"),
   );
