@@ -198,7 +198,9 @@ jobs:
       # prints nothing, as of a report main kept in an older format, it leaves no output set.
       # The Markdown says which screenshot files differ, and is printed without them where that
       # prints nothing: a directory of screenshots that cannot be read then costs that section
-      # and not the findings' diff. Both files are written outside the workspace, where
+      # and not the findings' diff. The HTML is written without them in the same case, and
+      # `without_screenshots` says so to the summary, which would otherwise link a diff with no
+      # image in it and no word of why. Both files are written outside the workspace, where
       # `hashFiles` does not look, so the outputs say which of them hold a diff.
       - name: Compare the gallery's audit with main's
         id: compare
@@ -226,6 +228,12 @@ jobs:
           fi
 
           compare --format html "${screenshots[@]}" > "$html"
+          if [ ! -s "$html" ]; then
+            compare --format html > "$html"
+            if [ -s "$html" ]; then
+              echo "without_screenshots=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           if [ -s "$html" ]; then
             echo "has_diff=true" >> "$GITHUB_OUTPUT"
           fi
@@ -255,6 +263,7 @@ jobs:
           BASELINE_REASON: ${{ steps.baseline.outputs.reason }}
           REPORT: ${{ hashFiles('apps/effect-ui-gallery/audit-out/report.json') }}
           HAS_DIFF: ${{ steps.compare.outputs.has_diff }}
+          WITHOUT_SCREENSHOTS: ${{ steps.compare.outputs.without_screenshots }}
           DIFF_URL: ${{ steps.diff.outputs.artifact-url }}
         run: |
           header() {
@@ -279,6 +288,8 @@ jobs:
               echo "No HTML diff was written: \`strict-css audit diff\` printed none, and the log of the step that compares the two has its error."
             elif [ -z "$DIFF_URL" ]; then
               echo "The HTML diff was written and its upload failed."
+            elif [ "$WITHOUT_SCREENSHOTS" = true ]; then
+              echo "[Download the HTML diff]($DIFF_URL), the artifact \`gallery-audit-diff\`. It shows no screenshot: \`strict-css audit diff\` printed nothing when given the screenshots of both sides, and the log of the step that compares the two has its error."
             else
               echo "[Download the HTML diff]($DIFF_URL), the artifact \`gallery-audit-diff\`."
             fi
