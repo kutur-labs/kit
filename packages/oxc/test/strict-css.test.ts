@@ -449,6 +449,71 @@ export const description = Symbol.keyFor(react);
 `,
     errors: [],
   },
+  {
+    // Each is `SC103 BuildOnlyImport` in a build, whatever the module exports.
+    file: "namespace-bad.ts",
+    code: `import * as looks from "./looks.css.ts";
+import * as compiled from "../shared/looks.css.js";
+import fallback, * as both from "./looks.css.mts";
+import * as aliased from "@/looks.css.ts";
+import * as subpath from "#looks.css.ts";
+import * as handed from "./looks.css.ts";
+export * as named from "./looks.css.ts";
+
+export { handed };
+export const card = String(looks.card);
+export const all = { compiled, fallback, both, aliased, subpath };
+`,
+    errors: [
+      "strict-css-namespace-import:1",
+      "strict-css-namespace-import:2",
+      "strict-css-namespace-import:3",
+      "strict-css-namespace-import:4",
+      "strict-css-namespace-import:5",
+      "strict-css-namespace-import:6",
+      "strict-css-namespace-import:7",
+    ],
+  },
+  {
+    // What a build takes. An import only types read is gone before the compiler sees the module,
+    // `export *` and `import()` pass where every export of the module does, and a package's
+    // module is a style module only where the package is one of the build's libraries.
+    file: "namespace-good.ts",
+    code: `import { card } from "./looks.css.ts";
+import type * as types from "./looks.css.ts";
+import * as typed from "./looks.css.ts";
+import * as queried from "./looks.css.ts";
+import * as unread from "./looks.css.ts";
+import * as shadowed from "./looks.css.ts";
+import * as handedOn from "./looks.css.ts";
+import * as sheet from "./looks.css";
+import * as other from "./looks.ts";
+import * as theme from "acme/theme.css.js";
+import * as vendored from "../node_modules/acme/theme.css.js";
+
+export type { handedOn };
+export { type handedOn as again };
+export type * as named from "./looks.css.ts";
+export * from "./looks.css.ts";
+export { card, other, sheet, theme, vendored };
+export type Card = typeof types.card | typeof typed.card | keyof typeof queried;
+export type Case = typed.Case;
+export interface Wide extends typed.Case {}
+export class Held implements typed.Case {}
+export const own = (shadowed: string) => shadowed;
+export const later = () => import("./looks.css.ts");
+`,
+    errors: [],
+  },
+  {
+    // A style module hands on anything, another style module's namespace included.
+    file: "namespace-good.css.ts",
+    code: `import * as looks from "./looks.css.ts";
+export * as named from "./looks.css.ts";
+export const card = looks.card;
+`,
+    errors: [],
+  },
 ];
 
 const source = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
@@ -460,7 +525,7 @@ type Diagnostic = Readonly<{
   labels: ReadonlyArray<Readonly<{ span: Readonly<{ line: number }> }>>;
 }>;
 
-await test("the strict-css preset reports a spread, a condition typed as text and a write in place, by line", (context) => {
+await test("the strict-css preset reports a spread, a condition typed as text, a write in place and a namespace of a style module, by line", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "kit-strict-css-"));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
 

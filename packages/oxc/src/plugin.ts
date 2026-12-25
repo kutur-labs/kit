@@ -16,6 +16,7 @@ import { noYieldInIf } from "./rules/no-yield-in-if.ts";
 import { selfContainedFunction } from "./rules/self-contained-function.ts";
 import { conditionKey as strictCssConditionKey } from "./strict-css/condition-key.ts";
 import { inPlace as strictCssInPlace } from "./strict-css/in-place.ts";
+import { namespaceImport as strictCssNamespaceImport } from "./strict-css/namespace-import.ts";
 import { noSpread as strictCssNoSpread } from "./strict-css/no-spread.ts";
 import { realmKey as strictCssRealmKey } from "./strict-css/realm-key.ts";
 
@@ -39,6 +40,7 @@ export default definePlugin({
     "strict-css-condition-key": strictCssConditionKey,
     "strict-css-in-place": strictCssInPlace,
     "strict-css-realm-key": strictCssRealmKey,
+    "strict-css-namespace-import": strictCssNamespaceImport,
     "strict-css-no-spread": strictCssNoSpread,
   },
 });
