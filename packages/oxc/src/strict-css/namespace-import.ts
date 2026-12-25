@@ -11,6 +11,7 @@ import {
   posixPath,
   textOf,
 } from "../rules/module-sources.ts";
+import { type ViteGlob, canTake, filesOf } from "./vite-glob.ts";
 
 // @kutur-kit/strict-css refuses this as `SC103 BuildOnlyImport`, whatever the module exports.
 // test/strict-css-namespace-import.test.ts holds the rule to what `vite build` refuses, and lists the
@@ -203,73 +204,17 @@ const isReadForKeys = (glob: ESTree.CallExpression) => {
   return object.type === "Identifier" && object.name === "Object";
 };
 
-// Each pattern that one with lists stands for, as `./{a,b}.css.{ts,js}`.
-const patternsIn = (pattern: string): ReadonlyArray<string> => {
-  const [, start = "", list, end = ""] = /^(.*?)\{([^{}]*)\}(.*)$/.exec(pattern) ?? [];
+const styleEndings = ["js", "ts", "mjs", "mts", "cjs", "cts"].map((each) => `.css.${each}`);
 
-  return list === undefined
-    ? [pattern]
-    : list.split(",").flatMap((part) => patternsIn(`${start}${part}${end}`));
-};
+// Whether the import that Vite writes for a file a glob matches is one of a style module. It names
+// the file by its path from the linted one, where a `#` starts a fragment, and is resolved to the
+// file a symbolic link points to.
+const isStyleFile = (filename: string, file: string) => {
+  const directory = path.dirname(filename);
+  const named = path.relative(directory, file).replace(query, "");
+  const resolved = path.resolve(directory, named);
 
-const styleExtensions = ["js", "ts", "mjs", "mts", "cjs", "cts"];
-
-// Whether the text of a pattern ends as a style module's name does, as `@/look?.css.ts` and
-// `/src/*.css.*`. No `?` starts a query in a pattern.
-const endsAsStyleModule = (pattern: string) =>
-  patternsIn(pattern).some((each) => {
-    const [, extension] = /\.css\.([^/]*)$/.exec(each) ?? [];
-
-    return (
-      extension !== undefined &&
-      (isPath(each) || alias.test(each)) &&
-      !inNodeModules.test(each) &&
-      styleExtensions.some((known) => path.matchesGlob(known, extension))
-    );
-  });
-
-// Node reads the backslash of `./\[id].css.ts` as a separator, and takes `[[]` for the same.
-const unescaped = (pattern: string) => pattern.replaceAll(/\\(.)/g, "[$1]");
-
-// The style modules on disk that a pattern matches from a directory, without what the others leave
-// out. One that leaves out by a path from the root or an alias is not read.
-const matchesStyleModule = (directory: string, pattern: string, negated: ReadonlyArray<string>) => {
-  const isLeftOut = (file: string) =>
-    negated.some((each) => {
-      const left = path.posix.normalize(unescaped(each));
-
-      return path.matchesGlob(file, left) || path.matchesGlob(path.resolve(directory, file), left);
-    });
-
-  return fs
-    .globSync(unescaped(pattern), { cwd: directory, exclude: ["**/node_modules"] })
-    .map(posixPath)
-    .some((file) => styleModule.test(file) && !inNodeModules.test(file) && !isLeftOut(file));
-};
-
-// Whether a pattern of a glob names a style module: by the files it matches or, where the linted file
-// does not say from which directory, by its text.
-const globsStyleModule = (
-  filename: string,
-  pattern: string,
-  negated: ReadonlyArray<string>,
-  options: ESTree.Node | undefined,
-) => {
-  const base = String(optionOf(options, "base") || ".");
-
-  // The root's directory, which the app's Vite config sets, or an alias's.
-  if (!isRelative(pattern) || !isRelative(base)) {
-    return endsAsStyleModule(pattern);
-  }
-
-  // Either option matches more files than Node does.
-  const matchesMore =
-    optionOf(options, "exhaustive") === true || optionOf(options, "caseSensitive") === false;
-
-  return (
-    matchesStyleModule(path.resolve(path.dirname(filename), base), pattern, negated) ||
-    (matchesMore && endsAsStyleModule(pattern))
-  );
+  return styleModule.test(fs.existsSync(resolved) ? fs.realpathSync(resolved) : named);
 };
 
 const keepsImports = ({ options: [options] }: Context) =>
@@ -299,6 +244,8 @@ export const namespaceImport = defineRule({
       export:
         'Hand on by name what a view draws, as `export { card } from "{{source}}"`, or make this module a style module (*.css.ts), which hands on anything. The build of @kutur-kit/strict-css refuses a namespace of a style module here (SC103), since a compiled one does not hold every export.',
       glob: 'Name the export this glob takes, as `import: "card"`. The build of @kutur-kit/strict-css refuses the namespace that an eager glob makes of each style module "{{source}}" matches (SC103), since a compiled one does not hold every export.',
+      unlocated:
+        'Name the export this glob takes, as `import: "card"`, write its patterns relative to this file, or leave style modules out with "!**/*.css.*". From this file alone, "{{source}}" may match a style module, and the build of @kutur-kit/strict-css refuses the namespace that an eager glob makes of one (SC103).',
     },
   },
   createOnce(context) {
@@ -364,12 +311,24 @@ export const namespaceImport = defineRule({
           },
         );
 
-        const negated = written.flatMap(({ source }) =>
-          source.startsWith("!") ? [source.slice(1)] : [],
-        );
+        const glob: ViteGlob = {
+          filename: context.filename,
+          patterns: written.map(({ source }) => source),
+          base: String(optionOf(options, "base") || ""),
+          exhaustive: optionOf(options, "exhaustive") === true,
+          caseSensitive: optionOf(options, "caseSensitive") !== false,
+        };
 
-        for (const { node, source } of written) {
-          if (globsStyleModule(context.filename, source, negated, options)) {
+        const files = filesOf(glob);
+
+        for (const [index, { node, source }] of written
+          .filter(({ source }) => !source.startsWith("!"))
+          .entries()) {
+          if (files === undefined) {
+            if (canTake(glob, source, styleEndings)) {
+              context.report({ node, messageId: "unlocated", data: { source } });
+            }
+          } else if (files[index]?.some((file) => isStyleFile(context.filename, file)) === true) {
             context.report({ node, messageId: "glob", data: { source } });
           }
         }

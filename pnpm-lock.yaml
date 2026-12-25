@@ -198,6 +198,12 @@ catalogs:
     '@fontsource-variable/geist-mono':
       specifier: 5.3.1
       version: 5.3.1
+    '@globstar/core':
+      specifier: 0.2.0
+      version: 0.2.0
+    '@globstar/walk':
+      specifier: 0.2.0
+      version: 0.2.0
     '@oxlint/plugins':
       specifier: 1.99.0
       version: 1.99.0
@@ -865,6 +871,12 @@ importers:
 
   packages/oxc:
     dependencies:
+      '@globstar/core':
+        specifier: catalog:runtime
+        version: 0.2.0
+      '@globstar/walk':
+        specifier: catalog:runtime
+        version: 0.2.0
       '@oxlint/plugins':
         specifier: catalog:runtime
         version: 1.99.0
@@ -1879,6 +1891,14 @@ packages:
     peerDependenciesMeta:
       '@oxc-project/types':
         optional: true
+
+  '@globstar/core@0.2.0':
+    resolution: {integrity: sha512-PS1EHrkCCXRrUL0yFZwG9yUe2cl7efTtLZLbk1zi4gZVTQEENPSax7ic10fX0faLWu4JCX7m91hWgxvLOPMTRA==}
+    engines: {node: '>=22'}
+
+  '@globstar/walk@0.2.0':
+    resolution: {integrity: sha512-S39YycS8XM0TyZS7RJEBATpkVytv1IaI/mcYIZzrGmc4EgEGqwyrmSTZSP4Eg0n+RcfBcUfIlBFaNDgVTIcweQ==}
+    engines: {node: '>=22'}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -6950,6 +6970,12 @@ snapshots:
   '@fumari/oxc-wasm@0.1.0(@oxc-project/types@0.164.0)':
     optionalDependencies:
       '@oxc-project/types': 0.164.0
+
+  '@globstar/core@0.2.0': {}
+
+  '@globstar/walk@0.2.0':
+    dependencies:
+      '@globstar/core': 0.2.0
 
   '@grpc/grpc-js@1.14.7':
     dependencies:

@@ -69,6 +69,8 @@
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@globstar/core": "catalog:runtime",
+    "@globstar/walk": "catalog:runtime",
     "@oxlint/plugins": "catalog:runtime",
     "eslint": "catalog:runtime",
     "eslint-plugin-sonarjs": "catalog:runtime"

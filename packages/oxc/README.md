@@ -12,7 +12,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and `@k
 | `/effect-ui`  | `oxlint`                         |
 | `/strict-css` | `oxlint`                         |
 
-Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs). `/strict-css` and `kit-prose` match file names with Node's `fs.globSync` and need Node 22.14 or later. The package is tested with Node 26.15.1.
+Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs). `kit-prose` matches file names with Node's `fs.globSync` and needs Node 22.14 or later, and `/strict-css` needs Node 22 or later. The package is tested with Node 26.15.1.
 
 ## Linting
 
@@ -97,20 +97,21 @@ The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as
 The rule follows `vite build` with `strictCss()` and its default `include`:
 
 - It reads a specifier that is a path to the module, with or without its extension or a query such as `?raw`, and one behind an alias that starts as no package's name can, such as `@/`, `~/`, `$lib/` or `#`.
-- It reads a glob called on `import.meta` with literal patterns and options, also where TypeScript assertions stand around them. A pattern that starts with `./` or `../` is matched against the files on disk, less what the call's other patterns leave out. A glob that is the only argument of `Object.keys` imports nothing and passes.
+- It reads a glob called on `import.meta` with literal patterns and options, also where TypeScript assertions stand around them. Where every pattern that takes files starts with `./` or `../`, and so does `base` if it is set, the call is matched against the files on disk by the library that `vite build` of Vite 8.4 matches with, `globstar`. It applies `exhaustive`, `caseSensitive` and the patterns that leave files out as the build does. The dev server matches with another library, which the rule does not follow. A glob that is the only argument of `Object.keys` imports nothing and passes.
 
 It reports more than the build refuses where the file does not say enough:
 
-- A pattern from the root or behind an alias is read by its text, so `/src/*.css.ts` is reported where no such file exists. A pattern that leaves files out by such a path, as `!/src/page.css.ts`, is ignored. Write it relative to the file.
-- `exhaustive` and `caseSensitive: false` are read by the pattern's text too.
-- The file system looks up a path without wildcards, so on macOS and Windows a pattern in another case than the file's is reported.
+- Any other pattern or `base` starts from Vite's root, behind an alias or in a package, which the file does not locate. Each pattern of such a call is read by its text and reported unless no style module's name can end as it does. So `/src/icons/*.ts` is reported whatever it matches, and `/src/pages/*.tsx` is not. The same holds for a call that is not a valid glob, or whose directories cannot be read.
+- A pattern that leaves files out is ignored where it starts from the root, behind an alias or in a package, as `!/src/page.css.ts`. In a call read by its text only one written as `!**/*` and the end of a file name counts: `!**/*.css.*` leaves out every style module.
+- A pattern that matches a style module in `node_modules` is reported whether or not `libraries` of `strictCss()` names its package.
 - Every namespace import in a `.cts` file is reported, whatever reads it and whatever the option says: Vite leaves the types of such a file to the bundler.
 
-It is silent on what the build refuses and the specifier does not show:
+Write the patterns relative to the file, or add `!**/*.css.*`, where such a report is wrong.
 
-- a package's module, such as `@kutur-kit/ui/button.css`, and a file under another alias
-- an alias or a path from the root without the extension
-- a pattern from the root or behind an alias that does not end as a style module's name does, such as `/src/*`
+It is silent on what the build refuses and an import's specifier does not show:
+
+- an import of a package's module, such as `@kutur-kit/ui/button.css`, or of a file under another alias
+- an import of an alias or a path from the root without the extension
 - a file that only the compiler's `include` option names
 - `export *`, `import()` and a glob that is not eager, which the build refuses only where the module exports something a compiled one does not hold
 - code outside JavaScript and TypeScript files, such as a component file of another framework, and what another plugin writes

@@ -61,6 +61,10 @@ catalogs:
     "@fontsource-variable/geist": 5.3.1
     "@fontsource-variable/geist-mono": 5.3.1
     "@oxlint/plugins": 1.99.0
+    # @kutur-kit/oxc matches globs as `vite build` does: the version of the globstar crates in the
+    # Rolldown that the pinned vite depends on. Move the two with vite.
+    "@globstar/core": 0.2.0
+    "@globstar/walk": 0.2.0
     eslint-plugin-sonarjs: 4.2.3
     eslint: 10.17.0
   tooling:

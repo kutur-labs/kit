@@ -152,6 +152,34 @@ const refused: ReadonlyArray<Case> = [
     'import.meta.glob("@/looks.css.*", { eager: true })',
     'import.meta.glob(["./l*", "!./plain.ts"], { eager: true })',
 
+    // A pattern that leaves files out does so below the directory the others share.
+    'import.meta.glob(["./deep/er/*.css.ts", "!./**/*.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*.css.ts", "!./deep/**/*.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/**/*.ts", "!./**/inner.css.ts"], { eager: true })',
+    'import.meta.glob(["./*", "!./INNER.css.ts"], { eager: true, base: "./deep/er" })',
+    'import.meta.glob(["./*.css.ts", "../plain.ts"], { eager: true, base: "./[group]" })',
+    'import.meta.glob("./deep/er/../er/*.css.ts", { eager: true })',
+    'import.meta.glob("./group/*", { eager: true, exhaustive: true })',
+    'import.meta.glob("./group/**", { eager: true, exhaustive: true })',
+    'import.meta.glob("./DEEP/ER/*", { eager: true, caseSensitive: false })',
+    'import.meta.glob("../node_modules/library/*.css.js", { eager: true })',
+    // The import that Vite writes ends at the `#`, and at the file a link points to.
+    'import.meta.glob("./sharp/*#*", { eager: true })',
+    'import.meta.glob("./links/looks.ts", { eager: true })',
+
+    // The root's directory, an alias's or a package's, which the file does not tell.
+    'import.meta.glob("/src/deep/er/*", { eager: true })',
+    'import.meta.glob("@/deep/er/i*", { eager: true })',
+    'import.meta.glob("app/looks.css.ts", { eager: true })',
+    'import.meta.glob("library/theme.css.js", { eager: true })',
+    'import.meta.glob("./deep/er/*", { eager: true, base: "/src" })',
+    'import.meta.glob("/src/deep/er/*.CSS.TS", { eager: true, caseSensitive: false })',
+    String.raw`import.meta.glob("/src/deep/er/inner\\.css\\.ts", { eager: true })`,
+    'import.meta.glob("/src/deep/er/i{nner.css.ts,}", { eager: true })',
+    'import.meta.glob(["/src/deep/er/*", "!**/*.css.js"], { eager: true })',
+    'import.meta.glob(["/src/deep/er/*", "!/src/**/*.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*", "/src/deep/er/view.ts", "!./**/*.css.ts"], { eager: true })',
+
     '(import.meta as ImportMeta).glob("./looks.css.ts", { eager: true })',
     '(<any>import.meta).glob("./looks.css.ts", { eager: true })',
     'import.meta!.glob("./looks.css.ts", { eager: true })',
@@ -286,6 +314,29 @@ const taken: ReadonlyArray<Case> = [
     'import.meta.glob(["./l*", "!./*.css.ts"], { eager: true })',
     'import.meta.glob(["!./looks.css.ts", "./looks.css.ts"], { eager: true })',
     'import.meta.glob(["../shared/*", "!**/*.css.js"], { eager: true })',
+    'import.meta.glob(["./deep/er/*.css.ts", "!./deep/er/inner.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*.css.ts", "!../src/deep/er/inner.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*.ts", "!**/*.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*", "./plain.ts", "!./deep/**/*.css.ts"], { eager: true })',
+    'import.meta.glob(["./deep/er/*", "./plain.ts", "!./deep/"], { eager: true })',
+    'import.meta.glob(["./*", "!./INNER.css.ts"], { eager: true, base: "./deep/er", caseSensitive: false })',
+    'import.meta.glob("./l@(ook)s.css.ts", { eager: true })',
+    'import.meta.glob("./[id].css.ts", { eager: true })',
+    'import.meta.glob("./LOOKS*.css.ts", { eager: true })',
+    'import.meta.glob("./group/*", { eager: true })',
+    'import.meta.glob(["./group/*", "!./group/*"], { eager: true, exhaustive: true })',
+    'import.meta.glob(["./group/.secret.css.ts", "!./group/*"], { eager: true })',
+    'import.meta.glob("./deep/er/", { eager: true })',
+    'import.meta.glob("./missing/*.css.ts", { eager: true })',
+    'import.meta.glob("./a*b.css.ts", { eager: true })',
+    'import.meta.glob("./links/plain.css.ts", { eager: true })',
+
+    // No style module's name ends so, whatever the root is.
+    'import.meta.glob("/src/deep/er/*.{tsx,jsx}", { eager: true })',
+    'import.meta.glob("/src/plain.ts", { eager: true })',
+    'import.meta.glob("/src/deep/er/", { eager: true })',
+    'import.meta.glob(["/src/deep/er/*", "!**/*.css.*"], { eager: true })',
+    'import.meta.glob(["/src/deep/er/*", "./plain.ts", "!**/*.css.{ts,mts,cts,js,mjs,cjs}"], { eager: true })',
 
     'import.meta.glob("./looks.css.ts", { eager: true, import: <string>"card" })',
     'import.meta.glob("./looks.css.ts", { eager: true, import: "*", import: "card" })',
@@ -310,20 +361,21 @@ const unseen: ReadonlyArray<Case> = [
   ["an alias with no extension", from("@/looks.css")],
   ["no extension, from the root", from("/src/looks.css")],
   ["a module of a library", from("library/theme.css.js")],
-  ...[
-    'import.meta.glob("/src/l*", { eager: true })',
-    'import.meta.glob("@/l*", { eager: true })',
-    'import.meta.glob("./l*", { eager: true, base: "/src" })',
-    'import.meta.glob("app/looks.css.ts", { eager: true })',
-  ].map(globbing),
 ];
 
-// It passes each, where the rule cannot tell which files the root or an alias holds.
+// It passes each, where the rule cannot tell which files the root or an alias holds, or whether a
+// package is one of the compiler's `libraries`.
 const conservative: ReadonlyArray<Case> = [
   'import.meta.glob("/src/none.css.ts", { eager: true })',
   'import.meta.glob("@/none*.css.ts", { eager: true })',
   'import.meta.glob(["./l*", "!/src/looks.css.ts"], { eager: true })',
   'import.meta.glob(["./l*", "!@/looks.css.ts"], { eager: true })',
+  'import.meta.glob("/src/plain*.ts", { eager: true })',
+  'import.meta.glob(["/src/deep/er/*", "!/src/deep/er/*.css.ts"], { eager: true })',
+  'import.meta.glob(["/src/deep/er/*", "!**/*.css.ts"], { eager: true })',
+  'import.meta.glob(["./deep/er/*", "/src/plain.ts", "!./deep/er/*.css.ts"], { eager: true })',
+  'import.meta.glob("../node_modules/acme/theme.css.js", { eager: true })',
+  'import.meta.glob("acme/theme.css.js", { eager: true })',
 ].map(globbing);
 
 // It cannot read the types in a .cts file. It passes the file where `verbatimModuleSyntax` is off,
@@ -353,12 +405,23 @@ const files = {
   "src/[id].css.ts": style,
   "src/.dot.css.ts": style,
   "src/deep/er/inner.css.ts": style,
+  "src/deep/er/view.ts": "export const view = 1;\n",
+  "src/group/.secret.css.ts": style,
+  "src/[group]/held.css.ts": style,
+  "src/sharp/looks.css.ts": style,
+  "src/sharp/looks.css.ts#copy.ts": "export const copy = 1;\n",
   "src/deep/node_modules/acme/theme.css.ts": style,
   "shared/looks.css.js": style,
   "node_modules/library/package.json": JSON.stringify({ name: "library", type: "module" }),
   "node_modules/library/theme.css.js": style,
   "node_modules/acme/package.json": JSON.stringify({ name: "acme", type: "module" }),
   "node_modules/acme/theme.css.js": "export const theme = 1;\n",
+};
+
+// Links the cases import, from the path of each to the file it points to.
+const links = {
+  "src/links/looks.ts": "../looks.css.ts",
+  "src/links/plain.css.ts": "../plain.ts",
 };
 
 // The code of what the compiler refuses. A build that fails for another reason says nothing about the
@@ -456,6 +519,10 @@ for (const verbatimModuleSyntax of [true, false]) {
     };
 
     for (const [name, code] of Object.entries(files)) write(name, code);
+
+    mkdirSync(path.join(root, "src/links"));
+
+    for (const [name, target] of Object.entries(links)) symlinkSync(target, path.join(root, name));
 
     write("tsconfig.json", JSON.stringify({ compilerOptions: { verbatimModuleSyntax } }));
     mkdirSync(path.join(root, "node_modules/@kutur-kit"), { recursive: true });
