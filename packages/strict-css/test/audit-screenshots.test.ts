@@ -221,14 +221,14 @@ describe("a ScreenshotDiff as text and as Markdown", () => {
       "",
       "### Differ (1)",
       "",
-      "- account · dark",
+      "- `account · dark`",
       "",
       "### Not compared (2)",
       "",
       "A side kept no screenshot of the page.",
       "",
-      "- help · light",
-      "- settings · light",
+      "- `help · light`",
+      "- `settings · light`",
     ]);
   });
 
@@ -276,8 +276,51 @@ describe("a ScreenshotDiff as text and as Markdown", () => {
       "",
       "### Differ (2)",
       "",
-      String.raw`- a\\b\_\*\`\[x\]\(url\)\|\<\>\#\@\~\& Screenshot files differ \(0\) \#\# Forged - \[forged\]\(https://example.com\) · light`,
-      "- plain · light",
+      "- ``a\\b_*`[x](url)|<>#@~& Screenshot files differ (0) ## Forged - [forged](https://example.com) · light``",
+      "- `plain · light`",
+    ]);
+  });
+  it("prints a page's name as inert text, whatever a terminal or a renderer makes of it", () => {
+    // An escape sequence that clears a terminal, a list item, an address GitHub links by
+    // itself, and a backtick that would end a code span.
+    const pages = [
+      "\u001B[2Jdashboard\u0007\t\u009B1m",
+      "1. Alerts",
+      "a`b`",
+      "https://example.org review",
+    ].map((name) => snapshot(name));
+    const bundle = (seed: number) => new Map(pages.map((taken) => kept(taken, png(seed))));
+
+    const screenshots = Audit.diffScreenshots(
+      Audit.diff(Audit.report(pages), Audit.report(pages)),
+      {
+        before: bundle(1),
+        after: bundle(2),
+      },
+    );
+
+    // No control character reaches the terminal: each is printed as its code.
+    expect(Audit.formatText(screenshots).split("\n")).toEqual([
+      "Screenshot files: 4 pairs compared, 0 identical, 4 differ, 0 not compared",
+      "",
+      "Screenshot files differ (4)",
+      "  1. Alerts · light",
+      String.raw`  \u001b[2Jdashboard\u0007\u0009\u009b1m · light`,
+      "  a`b` · light",
+      "  https://example.org review · light",
+    ]);
+    // A code span holds each name: `1.` begins no list in one, and no address is linked.
+    expect(Audit.formatMarkdown(screenshots).split("\n")).toEqual([
+      "## Screenshot files",
+      "",
+      "4 pairs compared, 0 identical, 4 differ, 0 not compared",
+      "",
+      "### Differ (4)",
+      "",
+      "- `1. Alerts · light`",
+      "- `\\u001b[2Jdashboard\\u0007\\u0009\\u009b1m · light`",
+      "- ``a`b` · light``",
+      "- `https://example.org review · light`",
     ]);
   });
 });
@@ -495,7 +538,7 @@ describe("strict-css audit diff, given both sides' screenshots", () => {
         "",
         "### Differ (1)",
         "",
-        "- menu \\(before\\) · light → menu \\(after\\) · light",
+        "- `menu (before) · light → menu (after) · light`",
       ]);
     }).pipe(Effect.provide(node)),
   );

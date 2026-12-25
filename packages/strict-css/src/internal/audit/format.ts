@@ -767,8 +767,16 @@ export const screenshotCounts = ({
 }: ScreenshotDiffSummary): string =>
   `${plural(compared, "pair")} compared, ${identical} identical, ${differing} ${differing === 1 ? "differs" : "differ"}, ${notCompared} not compared`;
 
+// A control character as its code. A page names itself, and a terminal obeys an escape sequence
+// in a name as it does the program's own: one may clear the screen or rewrite the lines above.
+const visible = (text: string): string =>
+  text.replaceAll(
+    /\p{Cc}/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
 const withStatus = ({ pages }: ScreenshotDiff, status: ScreenshotStatus): ReadonlyArray<string> =>
-  pages.flatMap((page) => (page.status === status ? [oneLine(page.label)] : []));
+  pages.flatMap((page) => (page.status === status ? [visible(oneLine(page.label))] : []));
 
 // The headings name the files: under a diff, `Differs (1)` is a kind of finding change.
 const screenshotsText = (diff: ScreenshotDiff): string => {
@@ -1150,10 +1158,12 @@ const reportDiffMarkdown = (diff: ReportDiff): string =>
     section("## Pages removed", listedMarkdown(diff.removed)),
   ]);
 
-// A second-level section, so that printed after a diff it is one of the diff's own.
+// A second-level section, so that printed after a diff it is one of the diff's own. Each page is
+// in a code span: escaped as prose, a name such as `1. Alerts` would begin a list in its item,
+// and GitHub would link an address in one.
 const screenshotsMarkdown = (diff: ScreenshotDiff): string => {
   const listed = (status: ScreenshotStatus) =>
-    withStatus(diff, status).map((label) => `- ${prose(label)}`);
+    withStatus(diff, status).map((label) => `- ${code(label)}`);
 
   const differing = listed("Differs");
   const notCompared = listed("NotCompared");
