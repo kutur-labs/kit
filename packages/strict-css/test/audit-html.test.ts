@@ -1511,7 +1511,7 @@ describe("writeHtml", () => {
       }).pipe(Effect.provide(node)),
   );
 
-  it.effect("reads once a directory that both sides of a diff name", () =>
+  it.effect("reads once a directory that both sides of a diff name by one path", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -1558,9 +1558,10 @@ describe("writeHtml", () => {
         read: [shots],
         images: held,
       });
-      // The same directory under another spelling is the same directory.
+      // Under another spelling it is read again: only the file system says whether two paths
+      // are one directory, and the two reads give the same images.
       expect(yield* written({ artifacts: { before: shots, after: `${root}/./shots/` } })).toEqual({
-        read: [shots],
+        read: [shots, `${root}/./shots/`],
         images: held,
       });
 
@@ -1575,6 +1576,60 @@ describe("writeHtml", () => {
         read: [shots, apart],
         images: [dataOf(png(1)), dataOf(png(3))],
       });
+    }).pipe(Effect.provide(node)),
+  );
+
+  it.effect("reads each side's own directory where two paths only look like one", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const shots = path.join(root, "shots");
+      const elsewhere = path.join(root, "elsewhere");
+
+      // `via` is a link into `elsewhere`, so `via/../shots` is `elsewhere/shots`: another
+      // directory than `shots`, which the two paths read as text do not show.
+      yield* fileSystem.makeDirectory(path.join(elsewhere, "inner"), { recursive: true });
+      yield* fileSystem.symlink(path.join(elsewhere, "inner"), path.join(root, "via"));
+
+      const through = `${root}/via/../shots`;
+      const before = yield* recordedIn(shots, [], 5, built);
+      const after = yield* recordedIn(path.join(elsewhere, "shots"), [], 6, built);
+      const file = path.join(root, "diff.html");
+
+      const images = Effect.map(fileSystem.readFileString(file), (html) =>
+        [...parse(html).querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+      );
+
+      yield* Audit.writeHtml(file, Audit.diff(before, after), {
+        artifacts: { before: shots, after: through },
+      });
+
+      expect(yield* images).toEqual([dataOf(png(5)), dataOf(png(6))]);
+
+      // In a report's diff, one read for both sides would make the pair one file and leave
+      // both images out.
+      yield* Audit.writeHtml(file, Audit.diff(Audit.report([before]), Audit.report([after])), {
+        artifacts: { before: shots, after: through },
+      });
+
+      expect(yield* images).toEqual([dataOf(png(5)), dataOf(png(6))]);
+      expect(texts(parse(yield* fileSystem.readFileString(file)), ".tally")).toEqual([
+        "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+      ]);
+
+      // A path through a directory that is not there names nothing, whatever follows it.
+      const nowhere = `${root}/absent/../shots`;
+
+      const error = yield* Effect.flip(
+        Audit.writeHtml(file, Audit.diff(before, after), {
+          artifacts: { before: shots, after: nowhere },
+        }),
+      );
+
+      expect(
+        Audit.AuditReportErrorReason.guards.Unreadable(error.reason) && error.reason.path,
+      ).toBe(nowhere);
     }).pipe(Effect.provide(node)),
   );
 

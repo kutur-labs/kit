@@ -1940,8 +1940,8 @@ export const formatHtml: <T extends Reportable>(
  * Writes `formatHtml` of an artifact as a file, in a directory it makes where there is none,
  * with the screenshots of each directory it is given. Fails with `AuditReportError` where a
  * directory cannot be read or the file cannot be written. With `embed: false` the file links
- * the images where they are, relative to itself. Two sides of a diff that name one directory
- * read it once.
+ * the images where they are, relative to itself. Two sides of a diff given the same path read
+ * its directory once.
  */
 export const writeHtml: <T extends Reportable>(
   path: string,
@@ -1971,13 +1971,14 @@ export const writeHtml: <T extends Reportable>(
     const before = yield* held(given.before);
 
     // `Audit.compare` keeps both of its snapshots in one directory, under two names: read once,
-    // each side finds its own.
-    const shared =
-      given.before !== undefined &&
-      given.after !== undefined &&
-      paths.resolve(given.before) === paths.resolve(given.after);
-
-    return { ...uncaptured, before, after: shared ? before : yield* held(given.after) };
+    // each side finds its own. Only the same path is taken for the same directory. Two paths
+    // that resolve to one as text may be two directories, since `..` after a link leaves the
+    // link's target, and one of them may name nothing: each is read, and fails, as itself.
+    return {
+      ...uncaptured,
+      before,
+      after: given.after === given.before ? before : yield* held(given.after),
+    };
   });
 
   const captures =

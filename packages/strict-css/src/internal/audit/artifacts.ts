@@ -415,6 +415,12 @@ export const readArtifacts: (
 
   const files = new Set(entries.filter(({ type }) => type === "File").map(({ name }) => name));
 
+  // A file of the directory that was listed. `paths.join` would normalize the whole path as
+  // text and take `link/../shots` for `shots`, which past a link is another directory: the
+  // files would be listed in one and read in the other.
+  const within = (name: string) =>
+    `${directory}${directory.endsWith(paths.sep) ? "" : paths.sep}${name}`;
+
   const readPng = (name: string | null) => {
     if (name === null) return Effect.succeed(null);
 
@@ -422,7 +428,7 @@ export const readArtifacts: (
       return Effect.fail(
         invalid(`Expected a PNG file in ${directory}, got ${JSON.stringify(name)}.`),
       );
-    const path = paths.join(directory, name);
+    const path = within(name);
 
     return fs.readFile(path).pipe(Effect.mapError(unreadable(path)));
   };
@@ -430,7 +436,7 @@ export const readArtifacts: (
   const bundle = new Map<string, LoadedSnapshotArtifacts>();
 
   for (const name of [...files].filter((file) => file.endsWith(".meta.json")).sort()) {
-    const meta = yield* readMeta(paths.join(directory, name));
+    const meta = yield* readMeta(within(name));
     yield* bundle.has(meta.key)
       ? Effect.fail(invalid(`Duplicate artifact key ${meta.key}.`))
       : Effect.void;
