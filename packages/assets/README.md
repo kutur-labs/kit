@@ -47,7 +47,25 @@ const program = Effect.gen(function* () {
 
 `put` streams the body and fails with `Asset.TooLarge` as soon as it exceeds `maxSize`, with `Asset.ContentLengthMismatch` when it differs from the declared length and with `Asset.UnsupportedContentType` before reading it. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
 
-`get` and `head` fail with `Asset.UnexpectedContentType` for an object the asset does not accept, such as one written by other code.
+`get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. The body `get` returns also fails with `Asset.UnexpectedSize` once more than `maxSize` arrives, whatever size the storage reported.
+
+## Errors
+
+| Error                             | Status | Reported |
+| --------------------------------- | ------ | -------- |
+| `Asset.InvalidKey`                | 400    | No       |
+| `Asset.ContentLengthMismatch`     | 400    | No       |
+| `Asset.TooLarge`                  | 413    | No       |
+| `Asset.UnsupportedContentType`    | 415    | No       |
+| `AssetSigning.UploadNotConfirmed` | 409    | No       |
+| `AssetBucket.ObjectExists`        | 412    | No       |
+| `Asset.UnexpectedContentType`     | None   | Yes      |
+| `Asset.UnexpectedSize`            | None   | Yes      |
+| `AssetBucket.AssetBucketError`    | None   | Yes      |
+
+The status is the error's `httpApiStatus`. Errors with one answer a client, so they carry `ErrorReporter.ignore`, as Effect's own errors below 500 do.
+
+Keys can identify private objects, so no error or span holds one. `AssetBucketError` has the `operation`, the bucket's id, a `reason` made of the tags and codes of what failed, such as `HttpClientError: TransportError: TypeError: ECONNREFUSED`, and the HTTP `status` when the client reports it. It drops the original error, whose message and fields can hold the key, a URL or a file path. Log the id your app knows the object by where you handle a failure. `Asset.InvalidKey` passes on the message of the asset's key schema, so leave the value out of messages you write there.
 
 ## Storage
 
@@ -61,10 +79,26 @@ const program = Effect.gen(function* () {
 ```ts
 import * as S3Assets from "@kutur-kit/assets/s3";
 
-export const AvatarsLive = S3Assets.layer(Avatars, { bucket: "avatars" });
+export const AvatarsLive = S3Assets.layer(Avatars, {
+  bucket: "avatars",
+  addressing: "virtual-hosted",
+});
 ```
 
-The S3 layer needs `Credentials` and an `HttpClient` from `@distilled.cloud/aws`, and an `Endpoint` for stores other than AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`.
+`addressing` says where requests name the bucket. It is required, since a store that expects the other style reports something else, such as a missing bucket:
+
+| `addressing`       | Address                           | Use for                                                                              |
+| ------------------ | --------------------------------- | ------------------------------------------------------------------------------------ |
+| `"virtual-hosted"` | `https://avatars.example.com/key` | AWS, which recommends it, and stores that need it for newer buckets, such as Tigris. |
+| `"path"`           | `https://example.com/avatars/key` | R2, and servers reached by one host name or an IP address, such as a local one.      |
+
+With `virtual-hosted`, a bucket whose name cannot be part of a host name fails every call with the reason `UnaddressableBucket`. Under an AWS host name with a dot in the bucket's name TLS fails, so the S3 layer addresses such a bucket by path on AWS whatever the option says; sign for it with `path`.
+
+The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its address without the bucket. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided. It takes these when it is built and nothing else, so calls run with their caller's services, and a caller's credentials or endpoint for another store do not reach the bucket.
+
+Each S3 or R2 call is one span, `AssetBucket.<operation>`, with the bucket and without the key. The client's own spans, which record the key, are off for the call.
+
+A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others fail with `AssetBucket.ObjectExists`.
 
 ## Signed uploads and downloads
 
@@ -94,15 +128,29 @@ A signed upload is bound to its key, content type, length and the asset's cache 
 
 | Module                            | Signs                                                                |
 | --------------------------------- | -------------------------------------------------------------------- |
-| `S3Assets.signing`                | With SigV4, for S3-compatible storage.                               |
+| `S3Assets.signing`                | With SigV4, for S3-compatible storage, in either `addressing`.       |
 | `@kutur-kit/assets/alchemy/r2`    | With the S3 credentials alchemy binds to a Worker for an R2 bucket.  |
 | `@kutur-kit/assets/signing/local` | With an HMAC, verified by its own routes, for development and tests. |
+
+`S3Assets.signing` takes the endpoint clients reach the storage at, without the bucket:
+
+```ts
+export const AvatarsSigning = S3Assets.signing(Avatars, {
+  bucket: "avatars",
+  addressing: "virtual-hosted",
+  endpoint: "https://t3.storage.dev",
+});
+```
+
+The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412.
 
 Browsers send a CORS preflight before a signed upload. Allow `AssetSigning.uploadHeaders` for `PUT` from your app's origin in the bucket's CORS rules; `AssetsR2.corsRule(origins)` builds that rule for alchemy.
 
 ## Public delivery
 
 `AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, and `AssetDelivery.url(asset, key)` returns one. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy.
+
+The HTTP logger and tracer record requests to the routes of `delivery/local` and `signing/local` with `REDACTED` in place of the key.
 
 Give an object a new key when its content changes, such as a new id per upload, so it can be cached with `immutable`.
 
@@ -131,7 +179,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 ) {}
 ```
 
-`layer` stores through alchemy's `ReadWriteBucket`: provide `ReadWriteBucketBinding` in a Worker or `ReadWriteBucketHttp` elsewhere. Content type and cache control are stored as the object's HTTP metadata.
+`layer` stores through alchemy's `ReadWriteBucket`: provide `ReadWriteBucketBinding` in a Worker or `ReadWriteBucketHttp` elsewhere. `create` works with the binding only and fails with `ReadWriteBucketHttp`, which cannot make a write conditional. Content type and cache control are stored as the object's HTTP metadata.
 
 ## Testing
 
@@ -145,6 +193,8 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
+An implementation of `Bucket` or `Signing` makes its errors with `AssetBucket.failure(bucketId, operation)(cause)`, which keeps the cause's tags, codes and status only.
+
 ## Requirements
 
 - `effect` 4.2.2 or later 4.x.
@@ -157,6 +207,8 @@ for (const { name, run } of AssetBucketContract.cases)
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.
 - Signed URLs work until they expire, whoever holds them. Removing a user's access does not revoke URLs already handed out.
-- `signing/local` checks that an object does not exist before writing it, so two uploads racing to one key may both succeed.
-- The filesystem layer is atomic for one process only.
+- `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. Compare the object, or turn retries off with a `Retry`, where that matters.
+- `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
+- The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
+- `TelemetryDebug` of `@distilled.cloud/core`, when an app provides it, logs the input of each S3 call, key included.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.

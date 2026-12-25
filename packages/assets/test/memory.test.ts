@@ -137,8 +137,7 @@ const defects = [
                 new AssetBucket.AssetBucketError({
                   operation: "delete",
                   bucket: ContractBucket.id,
-                  key,
-                  cause: "missing",
+                  reason: "Missing",
                 }),
               ),
         ),
@@ -171,6 +170,25 @@ const defects = [
         Effect.flatMap(bucket.head(input.key), (info) =>
           Option.isSome(info) ? Effect.succeed(info.value) : bucket.put(input),
         ),
+    })),
+  },
+  {
+    breaks: "creates an object only where there is none",
+    defect: "replaces an object on create",
+    layer: broken((bucket) => ({ create: bucket.put })),
+  },
+  {
+    breaks: "lets one of the writers racing to create an object succeed",
+    defect: "checks for an object before it reads the body",
+    layer: broken((bucket) => ({
+      create: (input) =>
+        Effect.gen(function* () {
+          const info = yield* bucket.head(input.key);
+
+          return yield* Option.isSome(info)
+            ? Effect.fail(new AssetBucket.ObjectExists({ bucket: ContractBucket.id }))
+            : bucket.put(input);
+        }),
     })),
   },
 ];

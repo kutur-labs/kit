@@ -1,12 +1,13 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, FileSystem, Layer, Option, Stream } from "effect";
+import { ByteSize, Effect, Exit, FileSystem, Layer, Option, Stream } from "effect";
 import { expect } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as Filesystem from "../src/filesystem.ts";
 import { AssetBucketContract } from "../src/testing/index.ts";
+import { printed } from "./observe.ts";
 
 const { ContractBucket } = AssetBucketContract;
 
@@ -124,11 +125,49 @@ it.effect("fails reads of a record it cannot decode rather than guessing", () =>
     const error = yield* Effect.flip(bucket.head("a"));
 
     expect(error).toBeInstanceOf(AssetBucket.AssetBucketError);
-    expect(error).toMatchObject({ operation: "head", bucket: "assets-contract", key: "a" });
+    expect(error).toMatchObject({
+      operation: "head",
+      bucket: "assets-contract",
+      reason: "SchemaError",
+    });
   }).pipe(Effect.scoped, Effect.provide(Node)),
 );
 
-it.effect("reports storage failures with the operation, bucket and key", () =>
+it.effect("leaves only the winner's files when writers race to create an object", () =>
+  Effect.gen(function* () {
+    const path = yield* directory;
+
+    // Two layers on one directory, as two processes would have.
+    const buckets = yield* Effect.all([
+      Effect.provide(ContractBucket.use(Effect.succeed), bucketIn(path)),
+      Effect.provide(ContractBucket.use(Effect.succeed), bucketIn(path)),
+    ]);
+
+    const writers = ["one", "two", "six", "ten"];
+
+    const outcomes = yield* Effect.forEach(
+      writers,
+      (value, index) =>
+        Effect.exit(
+          (buckets[index % 2] ?? buckets[0]).create({
+            key: "a",
+            contentType: "text/plain",
+            body: text(value),
+          }),
+        ),
+      { concurrency: writers.length },
+    );
+
+    expect(outcomes.filter(Exit.isSuccess)).toHaveLength(1);
+    expect(writers.filter((_, index) => outcomes.map(Exit.isSuccess)[index])).toEqual([
+      yield* read("a").pipe(Effect.provide(bucketIn(path))),
+    ]);
+    // One record and one body.
+    expect(yield* files(path)).toHaveLength(2);
+  }).pipe(Effect.scoped, Effect.provide(Node)),
+);
+
+it.effect("reports storage failures without the key or a file path", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* directory;
@@ -141,20 +180,47 @@ it.effect("reports storage failures with the operation, bucket and key", () =>
       bucketIn(`${path}/bucket`),
     );
 
+    const input = { key: "avatar/ada", contentType: "text/plain", body: text("a") };
+
     const errors = yield* Effect.all([
-      Effect.flip(bucket.put({ key: "a", contentType: "text/plain", body: text("a") })),
-      Effect.flip(bucket.get("a")),
-      Effect.flip(bucket.head("a")),
-      Effect.flip(bucket.delete("a")),
+      Effect.flip(bucket.put(input)),
+      Effect.flip(bucket.create(input)),
+      Effect.flip(bucket.get(input.key)),
+      Effect.flip(bucket.head(input.key)),
+      Effect.flip(bucket.delete(input.key)),
     ]);
 
-    expect(errors.map((error) => [error._tag, error.operation, error.bucket, error.key])).toEqual(
-      ["put", "get", "head", "delete"].map((operation) => [
-        "AssetBucketError",
+    expect(errors).toMatchObject(
+      ["put", "create", "get", "head", "delete"].map((operation) => ({
         operation,
-        "assets-contract",
-        "a",
-      ]),
+        bucket: "assets-contract",
+        reason: "PlatformError: BadResource: ENOTDIR",
+      })),
     );
+
+    for (const error of errors) {
+      expect(printed(error)).not.toContain("ada");
+      expect(printed(error)).not.toContain(path);
+    }
+  }).pipe(Effect.scoped, Effect.provide(Node)),
+);
+
+it.effect("reports a body lost while it is read without the key or a file path", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* directory;
+    const bucket = yield* Effect.provide(ContractBucket.use(Effect.succeed), bucketIn(path));
+
+    yield* bucket.put({ key: "avatar/ada", contentType: "text/plain", body: text("a") });
+
+    const object = Option.getOrThrow(yield* bucket.get("avatar/ada"));
+
+    yield* Effect.forEach(yield* files(path), (file) => fs.remove(`${path}/${file}`));
+
+    const error = yield* Effect.flip(Stream.runDrain(object.body));
+
+    expect(error).toMatchObject({ operation: "get", reason: "PlatformError: NotFound: ENOENT" });
+    expect(printed(error)).not.toContain("ada");
+    expect(printed(error)).not.toContain(path);
   }).pipe(Effect.scoped, Effect.provide(Node)),
 );

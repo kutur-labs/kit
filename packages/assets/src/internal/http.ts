@@ -1,6 +1,7 @@
 import type * as AssetBucket from "../AssetBucket.ts";
 
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
@@ -11,6 +12,26 @@ export const mount = (baseUrl: string) => {
 
   return { prefix, path: `/${prefix.slice(1)}/*` as const };
 };
+
+/**
+ * Options for the routes of a mount: the HTTP logger and tracer record
+ * `REDACTED` in place of the object's key.
+ */
+export const redacted = { redactedParams: ["*"] };
+
+/**
+ * Answers 404 to methods a mount does not serve. The router does so by
+ * itself, but only a request that matches a route is recorded without its key.
+ */
+export const unserved = (
+  path: HttpRouter.PathInput,
+  methods: ReadonlyArray<"DELETE" | "OPTIONS" | "PATCH" | "POST" | "PUT" | "QUERY" | "TRACE">,
+) =>
+  HttpRouter.addAll(
+    methods.map((method) =>
+      HttpRouter.route(method, path, HttpServerResponse.empty({ status: 404 }), redacted),
+    ),
+  );
 
 /** The current request's key under the prefix, and its query; no key for a malformed path. */
 export const target = (prefix: string) =>

@@ -2,18 +2,20 @@ import type * as AssetBucket from "../AssetBucket.ts";
 
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Stream from "effect/Stream";
 
 import * as AssetSigning from "../AssetSigning.ts";
-import { mount, respond, target } from "../internal/http.ts";
+import { exactly } from "../internal/bytes.ts";
+import { mount, redacted, respond, target, unserved } from "../internal/http.ts";
 import { encodeKey } from "../internal/url.ts";
 
 export interface Options {
@@ -123,12 +125,21 @@ export const layer = <Self, Id extends string>(
 
 const refused = HttpServerResponse.text("Forbidden", { status: 403 });
 
+const exists = HttpServerResponse.text("Precondition Failed", { status: 412 });
+
+const mismatched = HttpServerResponse.text("Content-Length does not match the body", {
+  status: 400,
+});
+
+class LengthMismatch extends Data.TaggedError("LengthMismatch") {}
+
 /**
  * Accepts signed uploads and serves signed downloads of a bucket under
  * `baseUrl`. Refuses a request that differs from what was signed: another
  * method, key, content type, length or cache control, or one sent after it
  * expires. An upload to a key that already holds an object is refused with
- * 412.
+ * 412, also when another upload to it finishes first. The HTTP logger and
+ * tracer record these requests without their key.
  */
 export const routes = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
@@ -174,25 +185,29 @@ export const routes = <Self, Id extends string>(
 
     const store = yield* bucket;
 
-    // A signed upload writes once, as S3 answers `If-None-Match: *`. Checked
-    // before writing, so two uploads racing to one key may both succeed: these
-    // routes serve development and tests.
-    const existing = yield* store.head(key.value);
+    // Node ends a body at its Content-Length; other servers may pass on what
+    // was sent, so its length is checked before the bucket stores it.
+    const body = exactly(length.value, () => new LengthMismatch())(request.stream);
 
-    if (Option.isSome(existing))
-      return HttpServerResponse.text("Precondition Failed", { status: 412 });
-
-    // Node ends the body at its Content-Length; a client that sends less
-    // fails the stream, so the bucket keeps what it had.
-    yield* store.put({
-      key: key.value,
-      contentType: contentType ?? "",
-      cacheControl,
-      body: Stream.orDie(request.stream),
-      contentLength: length.value,
-    });
-
-    return HttpServerResponse.empty({ status: 200 });
+    // A signed upload writes once, as S3 answers `If-None-Match: *`.
+    return yield* store
+      .create({
+        key: key.value,
+        contentType: contentType ?? "",
+        cacheControl,
+        body,
+        contentLength: length.value,
+      })
+      .pipe(
+        Effect.as(HttpServerResponse.empty({ status: 200 })),
+        Effect.catchTags({
+          AssetObjectExists: () => Effect.succeed(exists),
+          LengthMismatch: () => Effect.succeed(mismatched),
+          // The body could not be read. The error holds the request, and so
+          // the key, so it is answered here instead of failing the route.
+          HttpServerError: HttpServerRespondable.toResponse,
+        }),
+      );
   }).pipe(Effect.orDie);
 
   const download = Effect.gen(function* () {
@@ -205,5 +220,9 @@ export const routes = <Self, Id extends string>(
     return yield* respond(yield* bucket, key.value);
   }).pipe(Effect.orDie);
 
-  return Layer.mergeAll(HttpRouter.add("PUT", path, upload), HttpRouter.add("GET", path, download));
+  return Layer.mergeAll(
+    HttpRouter.add("PUT", path, upload, redacted),
+    HttpRouter.add("GET", path, download, redacted),
+    unserved(path, ["DELETE", "OPTIONS", "PATCH", "POST", "QUERY", "TRACE"]),
+  );
 };

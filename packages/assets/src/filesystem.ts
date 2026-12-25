@@ -48,7 +48,8 @@ const hex = (bytes: ArrayBuffer) =>
  * without object storage. Keys are stored by their SHA-256, so any key fits
  * any file system: case-insensitive ones and Windows included. Writes are
  * atomic for one process; concurrent writers to one key may leave unused
- * files behind.
+ * files behind. `create` is atomic between processes too, and needs a file
+ * system with hard links.
  */
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
@@ -65,9 +66,8 @@ export const layer = <Self, Id extends string>(
         () => webRandom,
       );
 
-      const failure =
-        (operation: AssetBucket.AssetBucketError["operation"], key: string) => (cause: unknown) =>
-          new AssetBucket.AssetBucketError({ operation, bucket: bucket.id, key, cause });
+      const failure = (operation: AssetBucket.AssetBucketError["operation"]) =>
+        AssetBucket.failure(bucket.id, operation);
 
       // Two hex characters of the hash shard the directory, as Git does.
       const locate = (key: string) =>
@@ -94,41 +94,57 @@ export const layer = <Self, Id extends string>(
           const entry = yield* Schema.decodeEffect(EntryJson)(json.value);
 
           return Option.some({ entry, file: path.join(directory, entry.file) });
-        }).pipe(Effect.mapError(failure(operation, key)));
+        }).pipe(Effect.mapError(failure(operation)));
 
-      return bucket.of({
-        put: ({ key, contentType, cacheControl, body }) =>
-          Effect.gen(function* () {
-            const { directory, hash, record } = yield* locate(key).pipe(
-              Effect.tap(({ directory }) => fs.makeDirectory(directory, { recursive: true })),
-              Effect.mapError(failure("put", key)),
-            );
+      // Writes the body and its record under names of their own, then makes
+      // the object visible with `publish`. A failure leaves neither behind.
+      const write = <E, E2>(
+        operation: "put" | "create",
+        { key, contentType, cacheControl, body }: AssetBucket.PutInput<E>,
+        publish: (staged: string, record: string) => Effect.Effect<void, E2>,
+      ) =>
+        Effect.gen(function* () {
+          const { directory, hash, record } = yield* locate(key).pipe(
+            Effect.tap(({ directory }) => fs.makeDirectory(directory, { recursive: true })),
+            Effect.mapError(failure(operation)),
+          );
 
-            const previous = yield* read(key, "put");
-            const version = yield* random.uuidV4();
-            const file = `${hash}.${version}`;
-            const target = path.join(directory, file);
+          const version = yield* random.uuidV4();
+          const file = `${hash}.${version}`;
+          const target = path.join(directory, file);
+          const staged = `${record}.${version}`;
 
+          const stage = Effect.gen(function* () {
             // Body errors pass through the sink, so they are wrapped to keep
             // them apart from the file system's.
-            const size = yield* Stream.run(
+            const { size } = yield* Stream.run(
               Stream.mapError(body, (error) => new BodyFailure(error)),
               fs.sink(target),
             ).pipe(
               Effect.andThen(fs.stat(target)),
               Effect.mapError((error) =>
-                error instanceof BodyFailure ? error.error : failure("put", key)(error),
+                error instanceof BodyFailure ? error.error : failure(operation)(error),
               ),
-              Effect.map((info) => info.size),
-              Effect.onError(() => Effect.ignore(fs.remove(target, { force: true }))),
             );
 
-            const entry = { key, contentType, cacheControl, size, file };
-            const staged = `${record}.${version}`;
-
-            yield* Schema.encodeEffect(EntryJson)(entry).pipe(
+            yield* Schema.encodeEffect(EntryJson)({
+              key,
+              contentType,
+              cacheControl,
+              size,
+              file,
+            }).pipe(
               Effect.flatMap((json) => fs.writeFileString(staged, json)),
-              Effect.andThen(fs.rename(staged, record)),
+              Effect.mapError(failure(operation)),
+            );
+
+            return { size, contentType, cacheControl };
+          });
+
+          // Only staging can be interrupted: once the object is visible,
+          // removing its files would leave a record without a body.
+          return yield* Effect.uninterruptibleMask((restore) =>
+            Effect.tap(restore(stage), publish(staged, record)).pipe(
               Effect.onError(() =>
                 Effect.ignore(
                   Effect.all([
@@ -137,7 +153,17 @@ export const layer = <Self, Id extends string>(
                   ]),
                 ),
               ),
-              Effect.mapError(failure("put", key)),
+            ),
+          );
+        });
+
+      return bucket.of({
+        put: (input) =>
+          Effect.gen(function* () {
+            const previous = yield* read(input.key, "put");
+
+            const info = yield* write("put", input, (staged, record) =>
+              Effect.mapError(fs.rename(staged, record), failure("put")),
             );
 
             // The replaced body is no longer referenced. Leaving it on failure
@@ -147,14 +173,29 @@ export const layer = <Self, Id extends string>(
               onSome: ({ file }) => Effect.ignore(fs.remove(file, { force: true })),
             });
 
-            return { size: entry.size, contentType, cacheControl };
+            return info;
           }),
+        create: (input) =>
+          write("create", input, (staged, record) =>
+            // A link fails where its name is taken, which a rename replaces.
+            fs.link(staged, record).pipe(
+              Effect.catchReason("PlatformError", "AlreadyExists", () =>
+                Effect.fail(new AssetBucket.ObjectExists({ bucket: bucket.id })),
+              ),
+              Effect.mapError((error) =>
+                error instanceof AssetBucket.ObjectExists ? error : failure("create")(error),
+              ),
+              // The object is stored, so a staged record left behind costs
+              // only disk space.
+              Effect.andThen(Effect.ignore(fs.remove(staged, { force: true }))),
+            ),
+          ),
         get: (key) =>
           Effect.map(
             read(key, "get"),
             Option.map(({ entry, file }) => ({
               info: infoOf(entry),
-              body: Stream.mapError(fs.stream(file), failure("get", key)),
+              body: Stream.mapError(fs.stream(file), failure("get")),
             })),
           ),
         head: (key) =>
@@ -174,7 +215,7 @@ export const layer = <Self, Id extends string>(
               .remove(record, { force: true })
               .pipe(
                 Effect.andThen(fs.remove(stored.value.file, { force: true })),
-                Effect.mapError(failure("delete", key)),
+                Effect.mapError(failure("delete")),
               );
           }),
       });

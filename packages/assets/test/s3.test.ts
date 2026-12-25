@@ -18,27 +18,36 @@ const { ContractBucket } = AssetBucketContract;
  * a fetch client for the signed URLs. Signing uses the live clock: RustFS
  * checks signatures against its own.
  */
-const s3 = Layer.unwrap(
-  Effect.gen(function* () {
-    const server = yield* RustfsContainer.RustfsContainer;
-    const name = yield* RustfsContainer.bucket;
+const s3 = (addressing: S3Assets.Addressing) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const server = yield* RustfsContainer.RustfsContainer;
+      const options = { bucket: yield* RustfsContainer.bucket, addressing };
 
-    return Layer.mergeAll(
-      S3Assets.layer(ContractBucket, { bucket: name }),
-      S3Assets.signing(ContractBucket, { bucket: name, endpoint: server.endpoint }),
+      return Layer.mergeAll(
+        S3Assets.layer(ContractBucket, options),
+        S3Assets.signing(ContractBucket, { ...options, endpoint: server.endpoint }),
+      );
+    }),
+  ).pipe(
+    Layer.provideMerge(RustfsContainer.aws),
+    Layer.provideMerge(rustfs),
+    Layer.provideMerge(FetchHttpClient.layer),
+  );
+
+for (const addressing of ["path", "virtual-hosted"] as const) {
+  const storage = s3(addressing);
+
+  for (const { name, run } of AssetBucketContract.cases)
+    it.live(`S3 bucket addressed by ${addressing} ${name}`, () =>
+      run.pipe(Effect.provide(storage)),
     );
-  }),
-).pipe(
-  Layer.provideMerge(RustfsContainer.aws),
-  Layer.provideMerge(rustfs),
-  Layer.provideMerge(FetchHttpClient.layer),
-);
 
-for (const { name, run } of AssetBucketContract.cases)
-  it.live(`S3 bucket ${name}`, () => run.pipe(Effect.provide(s3)));
-
-for (const { name, run } of AssetSigningContract.cases)
-  it.live(`S3 signing ${name}`, () => run.pipe(Effect.provide(s3)));
+  for (const { name, run } of AssetSigningContract.cases)
+    it.live(`S3 signing addressed by ${addressing} ${name}`, () =>
+      run.pipe(Effect.provide(storage)),
+    );
+}
 
 it.live(
   "signs URLs the storage refuses once they expire",
@@ -63,7 +72,7 @@ it.live(
       );
 
       expect(response.status).toBe(403);
-    }).pipe(Effect.provide(s3)),
+    }).pipe(Effect.provide(s3("path"))),
   10_000,
 );
 
@@ -77,7 +86,13 @@ it.live("needs a CORS rule allowing `uploadHeaders` for browsers on another orig
     const app = "https://app.example.com";
 
     const signing = yield* AssetSigning.of(ContractBucket).pipe(
-      Effect.provide(S3Assets.signing(ContractBucket, { bucket: name, endpoint: server.endpoint })),
+      Effect.provide(
+        S3Assets.signing(ContractBucket, {
+          bucket: name,
+          addressing: "path",
+          endpoint: server.endpoint,
+        }),
+      ),
     );
 
     const signed = yield* signing.signPut({
@@ -130,7 +145,7 @@ const refused = Layer.unwrap(
     const server = yield* RustfsContainer.RustfsContainer;
     const name = yield* RustfsContainer.bucket;
 
-    return S3Assets.layer(ContractBucket, { bucket: name }).pipe(
+    return S3Assets.layer(ContractBucket, { bucket: name, addressing: "path" }).pipe(
       Layer.provide(
         Credentials.fromCredentials(
           { accessKeyId: server.accessKeyId, secretAccessKey: Redacted.make("wrong") },
@@ -141,7 +156,7 @@ const refused = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(RustfsContainer.aws), Layer.provideMerge(rustfs));
 
-it.live("reports storage failures with the operation, bucket and key", () =>
+it.live("reports storage failures with the operation, bucket and what the storage answered", () =>
   Effect.gen(function* () {
     const bucket = yield* ContractBucket;
 
@@ -152,20 +167,38 @@ it.live("reports storage failures with the operation, bucket and key", () =>
       Effect.flip(bucket.delete("a")),
     ]);
 
-    expect(errors.map((error) => [error._tag, error.operation, error.bucket, error.key])).toEqual(
-      ["put", "get", "head", "delete"].map((operation) => [
-        "AssetBucketError",
-        operation,
-        "assets-contract",
-        "a",
-      ]),
-    );
+    // A HEAD response has no body to name the error in, so the client names
+    // it after its status.
+    const refusal = { bucket: "assets-contract" };
+
+    expect(errors).toMatchObject([
+      {
+        ...refusal,
+        operation: "put",
+        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        status: 403,
+      },
+      {
+        ...refusal,
+        operation: "get",
+        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        status: 403,
+      },
+      { ...refusal, operation: "head", reason: "AccessDeniedException" },
+      {
+        ...refusal,
+        operation: "delete",
+        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        status: 403,
+      },
+    ]);
   }).pipe(Effect.provide(refused)),
 );
 
 // Signing makes no request, so it runs on the test clock without a server.
 const signer = S3Assets.signing(ContractBucket, {
   bucket: "avatars",
+  addressing: "path",
   endpoint: "https://storage.example.com/",
 }).pipe(
   Layer.provide(

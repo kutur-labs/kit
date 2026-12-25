@@ -260,7 +260,7 @@ export class ProjectFiles extends Context.Service<
           yield* ProjectFile.delete(key(found)).pipe(
             Effect.provide(storage),
             Effect.catchTags({
-              AssetBucketError: (error) => Effect.logError("Orphaned stored file", error),
+              AssetBucketError: (error) => Effect.logError("Orphaned stored file", found.id, error),
               AssetInvalidKey: Effect.die,
             }),
           );

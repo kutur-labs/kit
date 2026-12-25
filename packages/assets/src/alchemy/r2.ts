@@ -15,7 +15,9 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { concat } from "../internal/bytes.ts";
+import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
+import { withSpan } from "../internal/span.ts";
 
 /** An R2 bucket resource, or the Effect that declares it. */
 export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
@@ -45,7 +47,8 @@ const infoOf = (object: R2Object): AssetBucket.Info => ({
  *
  * Bodies are collected before they are sent, so a failing body sends
  * nothing. Uploads through the app are small by `maxSize`; larger files go
- * to storage directly, through `signing`.
+ * to storage directly, through `signing`. `create` needs the Worker binding:
+ * `ReadWriteBucketHttp` cannot make a write conditional, so it fails there.
  */
 export const layer = <Self, Id extends string, R = never>(
   bucket: AssetBucket.Tag<Self, Id>,
@@ -56,53 +59,75 @@ export const layer = <Self, Id extends string, R = never>(
     Effect.gen(function* () {
       const client = yield* ReadWriteBucket(r2);
 
-      const fail = (operation: AssetBucket.AssetBucketError["operation"], key: string) =>
-        Effect.mapError(
-          (cause: unknown) =>
-            new AssetBucket.AssetBucketError({ operation, bucket: bucket.id, key, cause }),
-        );
+      const call =
+        (operation: AssetBucket.AssetBucketError["operation"]) =>
+        <A, E>(request: Effect.Effect<A, E, RuntimeContext>) =>
+          handling(request).pipe(
+            Effect.mapError(AssetBucket.failure(bucket.id, operation)),
+            withSpan(bucket.id, operation),
+          );
+
+      const metadata = <E>({ contentType, cacheControl }: AssetBucket.PutInput<E>): HttpMetadata =>
+        cacheControl === undefined ? { contentType } : { contentType, cacheControl };
+
+      const stored = <E>(
+        object: R2Object,
+        { contentType, cacheControl }: AssetBucket.PutInput<E>,
+      ): AssetBucket.Info => ({ ...infoOf(object), contentType, cacheControl });
 
       return bucket.of({
-        put: ({ key, contentType, cacheControl, body }) =>
+        put: (input) =>
           Effect.gen(function* () {
-            const bytes = concat(yield* Stream.runCollect(body));
-            const httpMetadata: HttpMetadata = { contentType };
+            const bytes = concat(yield* Stream.runCollect(input.body));
 
-            if (cacheControl !== undefined) httpMetadata.cacheControl = cacheControl;
+            const object = yield* client
+              .put(input.key, bytes, { httpMetadata: metadata(input) })
+              .pipe(call("put"));
 
-            const object = yield* handling(client.put(key, bytes, { httpMetadata })).pipe(
-              fail("put", key),
+            return stored(object, input);
+          }),
+        create: (input) =>
+          Effect.gen(function* () {
+            const bytes = concat(yield* Stream.runCollect(input.body));
+
+            // `ReadWriteBucketHttp` ignores conditions and would replace the
+            // object. Only the binding has a native bucket, so requiring it
+            // fails there before anything is written.
+            yield* handling(client.raw).pipe(
+              Effect.catchDefect((defect) =>
+                Effect.fail(AssetBucket.failure(bucket.id, "create")(defect)),
+              ),
             );
 
-            return { ...infoOf(object), contentType, cacheControl };
+            const object = yield* client
+              .put(input.key, bytes, {
+                httpMetadata: metadata(input),
+                onlyIf: { etagDoesNotMatch: "*" },
+              })
+              .pipe(call("create"));
+
+            return yield* object === null
+              ? Effect.fail(new AssetBucket.ObjectExists({ bucket: bucket.id }))
+              : Effect.succeed(stored(object, input));
           }),
         get: (key) =>
-          handling(client.get(key)).pipe(
+          client.get(key).pipe(
             Effect.map((object) =>
               object === null
                 ? Option.none()
                 : Option.some({
                     info: infoOf(object),
-                    body: Stream.mapError(
-                      object.body,
-                      (cause) =>
-                        new AssetBucket.AssetBucketError({
-                          operation: "get",
-                          bucket: bucket.id,
-                          key,
-                          cause,
-                        }),
-                    ),
+                    body: Stream.mapError(object.body, AssetBucket.failure(bucket.id, "get")),
                   }),
             ),
-            fail("get", key),
+            call("get"),
           ),
         head: (key) =>
-          handling(client.head(key)).pipe(
+          client.head(key).pipe(
             Effect.map((object) => (object === null ? Option.none() : Option.some(infoOf(object)))),
-            fail("head", key),
+            call("head"),
           ),
-        delete: (key) => handling(client.delete(key)).pipe(fail("delete", key)),
+        delete: (key) => client.delete(key).pipe(call("delete")),
       });
     }),
   );
@@ -123,21 +148,24 @@ export const signing = <Self, Id extends string, R = never>(
   Layer.effect(
     AssetSigningModule.of(bucket),
     Effect.gen(function* () {
-      const credentials = handling(yield* S3Credentials(r2, { access: "read-write" }));
+      const bound = handling(yield* S3Credentials(r2, { access: "read-write" }));
 
-      return yield* SigV4.make(
-        bucket.id,
-        Effect.map(credentials, ({ endpoint, bucketName }) => ({ endpoint, bucket: bucketName })),
-      ).pipe(
-        Effect.provideService(
-          Credentials.Credentials,
-          Effect.map(credentials, ({ accessKeyId, secretAccessKey, region }) =>
-            Credentials.fromAwsCredentialIdentity(
-              { accessKeyId, secretAccessKey: Redacted.make(secretAccessKey) },
-              region,
-            ),
-          ),
+      const credentials = Effect.map(bound, ({ accessKeyId, secretAccessKey, region }) =>
+        Credentials.fromAwsCredentialIdentity(
+          { accessKeyId, secretAccessKey: Redacted.make(secretAccessKey) },
+          region,
         ),
+      );
+
+      return SigV4.make(
+        bucket.id,
+        Effect.map(bound, ({ endpoint, bucketName }) => ({
+          endpoint,
+          bucket: bucketName,
+          addressing: "path" as const,
+        })),
+        credentials,
+        LocalSigner.make(credentials),
       );
     }),
   );

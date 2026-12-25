@@ -1,10 +1,12 @@
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Layer, Option, Schema, Stream } from "effect";
+import { ByteSize, Effect, ErrorReporter, Layer, Option, Schema, Stream } from "effect";
 import { expect, it as test } from "vitest";
 
 import * as Asset from "../src/Asset.ts";
 import * as AssetBucket from "../src/AssetBucket.ts";
+import * as AssetSigning from "../src/AssetSigning.ts";
 import * as Memory from "../src/memory.ts";
+import { printed } from "./observe.ts";
 
 class Public extends AssetBucket.Service<Public>()("public") {}
 
@@ -318,12 +320,143 @@ it.effect("fails reads of objects stored with a content type it does not accept"
 
     const unexpected = new Asset.UnexpectedContentType({
       asset: "avatar",
-      key: "avatar/a.png",
       contentType: "text/html",
     });
 
     expect(yield* Effect.flip(Avatar.head(key("a.png")))).toEqual(unexpected);
     expect(yield* Effect.flip(Avatar.get(key("a.png")))).toEqual(unexpected);
+  }).pipe(Effect.provide(Buckets)),
+);
+
+it.effect("fails reads of objects stored with more bytes than its maxSize", () =>
+  Effect.gen(function* () {
+    const store = yield* Public;
+
+    const put = (key: string, value: string) =>
+      store.put({ key, contentType: "image/png", body: bytes(value) });
+
+    yield* put("avatar/large.png", "abcde");
+    yield* put("avatar/fits.png", "abcd");
+
+    const unexpected = new Asset.UnexpectedSize({ asset: "avatar", maxSize: ByteSize.bytes(4) });
+
+    expect(yield* Effect.flip(Avatar.head(key("large.png")))).toEqual(unexpected);
+    expect(yield* Effect.flip(Avatar.get(key("large.png")))).toEqual(unexpected);
+    expect(yield* read("fits.png")).toBe("abcd");
+  }).pipe(Effect.provide(Buckets)),
+);
+
+it.effect("stops reading a body that is larger than the storage reported", () =>
+  Effect.gen(function* () {
+    const received: Array<string> = [];
+
+    const body = Stream.concat(
+      bytes("abc", "de"),
+      Stream.fromEffect(Effect.die("body read too far")),
+    );
+
+    const lying = Layer.effect(
+      Public,
+      Effect.map(Public, (bucket) => ({
+        ...bucket,
+        get: () =>
+          Effect.succeedSome({ info: { size: ByteSize.zero, contentType: "image/png" }, body }),
+      })),
+    ).pipe(Layer.provide(Memory.layer(Public)));
+
+    const object = Option.getOrThrow(yield* Avatar.get(key("a.png")).pipe(Effect.provide(lying)));
+
+    const error = yield* object.body.pipe(
+      Stream.runForEach((chunk) =>
+        Effect.sync(() => received.push(new TextDecoder().decode(chunk))),
+      ),
+      Effect.flip,
+    );
+
+    expect(error).toEqual(
+      new Asset.UnexpectedSize({ asset: "avatar", maxSize: ByteSize.bytes(4) }),
+    );
+    expect(received).toEqual(["abc"]);
+  }),
+);
+
+it.effect("reports faults of the storage, and not refusals a client is answered with", () =>
+  Effect.gen(function* () {
+    const reported: Array<string> = [];
+    const reporter = ErrorReporter.make(({ error }) => reported.push(error.name));
+
+    const store = yield* Public;
+
+    const handle = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(Effect.withErrorReporting, Effect.flip);
+
+    yield* store.put({ key: "avatar/a.html", contentType: "text/html", body: bytes("a") });
+    yield* store.put({ key: "avatar/large.png", contentType: "image/png", body: bytes("abcde") });
+
+    const png = { contentType: "image/png" } as const;
+
+    yield* Effect.gen(function* () {
+      const refusals = [
+        // SAFETY: deliberately bypasses the brand the runtime check backs up.
+        yield* handle(Avatar.head("../a" as Asset.Key)),
+        yield* handle(Avatar.put(key("a.png"), bytes("abcde"), png)),
+        yield* handle(
+          Avatar.put(key("a.png"), bytes("a"), { ...png, contentLength: ByteSize.bytes(2) }),
+        ),
+        yield* handle(
+          // SAFETY: deliberately bypasses the type check the runtime check backs up.
+          Avatar.put(key("a.png"), bytes("a"), { contentType: "text/html" as "image/png" }),
+        ),
+        yield* handle(
+          AssetSigning.confirm(Avatar, key("missing.png"), { ...png, size: ByteSize.bytes(1) }),
+        ),
+        yield* handle(
+          store.create({ key: "avatar/large.png", contentType: "image/png", body: bytes("a") }),
+        ),
+      ];
+
+      expect(refusals.map((error) => error._tag)).toEqual([
+        "AssetInvalidKey",
+        "AssetTooLarge",
+        "AssetContentLengthMismatch",
+        "AssetUnsupportedContentType",
+        "AssetUploadNotConfirmed",
+        "AssetObjectExists",
+      ]);
+      expect(reported).toEqual([]);
+
+      yield* handle(Avatar.head(key("a.html")));
+      yield* handle(Avatar.head(key("large.png")));
+      yield* handle(Effect.fail(AssetBucket.failure("public", "get")(new Error("lost"))));
+
+      expect(reported).toEqual([
+        "AssetUnexpectedContentType",
+        "AssetUnexpectedSize",
+        "AssetBucketError",
+      ]);
+    }).pipe(Effect.provide(ErrorReporter.layer([reporter])));
+  }).pipe(Effect.provide(Buckets)),
+);
+
+it.effect("keeps a refused key out of the error, since it is logged", () =>
+  Effect.gen(function* () {
+    const Scan = Asset.make("scan", {
+      bucket: Private,
+      key: Schema.String.check(Schema.isUUID()),
+      contentTypes: ["application/pdf"],
+      maxSize: 1,
+    });
+
+    // SAFETY: deliberately bypasses the brand the runtime check backs up.
+    const errors = [
+      yield* Effect.flip(Scan.head("ada-scan")),
+      yield* Effect.flip(Avatar.head("ada scan" as Asset.Key)),
+    ];
+
+    for (const error of errors) {
+      expect(error).toBeInstanceOf(Asset.InvalidKey);
+      expect(printed(error)).not.toContain("ada");
+    }
   }).pipe(Effect.provide(Buckets)),
 );
 
@@ -388,10 +521,17 @@ test("encodes errors for clients with their tag, fields and HTTP status", () => 
   );
   expectEncoded(
     json(Asset.UnexpectedContentType)(
-      new Asset.UnexpectedContentType({ asset: "a", key: "a/k", contentType: "text/html" }),
+      new Asset.UnexpectedContentType({ asset: "a", contentType: "text/html" }),
     ),
     "AssetUnexpectedContentType",
-    { asset: "a", key: "a/k", contentType: "text/html" },
+    { asset: "a", contentType: "text/html" },
+  );
+  expectEncoded(
+    json(Asset.UnexpectedSize)(
+      new Asset.UnexpectedSize({ asset: "a", maxSize: ByteSize.bytes(4) }),
+    ),
+    "AssetUnexpectedSize",
+    { asset: "a", maxSize: "4" },
   );
 
   const statuses = [
@@ -400,9 +540,10 @@ test("encodes errors for clients with their tag, fields and HTTP status", () => 
     Asset.TooLarge,
     Asset.ContentLengthMismatch,
     Asset.UnexpectedContentType,
+    Asset.UnexpectedSize,
   ].map((error) => Schema.resolveAnnotations(error)?.["httpApiStatus"]);
 
-  expect(statuses).toEqual([400, 415, 413, 400, undefined]);
+  expect(statuses).toEqual([400, 415, 413, 400, undefined, undefined]);
 });
 
 test("rejects ids that are not a single key segment, invalid sizes and content types", () => {

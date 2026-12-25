@@ -98,7 +98,7 @@ it.effect("refuses to sign uploads the asset would not accept", () =>
   }),
 );
 
-it.effect("confirms an upload only when it arrived as declared", () =>
+it.effect("confirms an upload only when it arrived as declared and the asset accepts it", () =>
   Effect.gen(function* () {
     const reason = (upload: AssetSigning.Upload<"image/png" | "image/jpeg">) =>
       Effect.map(Effect.flip(AssetSigning.confirm(Avatar, key, upload)), (error) =>
@@ -112,6 +112,21 @@ it.effect("confirms an upload only when it arrived as declared", () =>
     expect(yield* reason(png(3))).toBe("size");
     expect(yield* reason({ ...png(4), contentType: "image/jpeg" })).toBe("contentType");
     expect(yield* AssetSigning.confirm(Avatar, key, png(4))).toEqual(png(4));
+
+    // Stored by other code, and declared as it is stored.
+    const store = yield* Public;
+    const body = Stream.make(new Uint8Array(5));
+
+    yield* store.put({ key: "avatar/ada", contentType: "image/png", body });
+
+    expect(yield* reason(png(5))).toBe("size");
+
+    yield* store.put({ key: "avatar/ada", contentType: "text/html", body: Stream.empty });
+
+    // SAFETY: deliberately bypasses the type check the runtime check backs up.
+    expect(yield* reason({ ...png(0), contentType: "text/html" as "image/png" })).toBe(
+      "contentType",
+    );
   }).pipe(Effect.provide(Memory.layer(Public))),
 );
 

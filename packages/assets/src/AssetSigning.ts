@@ -5,6 +5,7 @@ import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as ErrorReporter from "effect/ErrorReporter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -81,7 +82,8 @@ export const of = <Self, Id extends string>(
 
 /**
  * The stored object does not match the upload it should hold: it is missing,
- * or its size or content type differs from what the client declared.
+ * or its size or content type differs from what the client declared or is
+ * not one the asset accepts.
  */
 export class UploadNotConfirmed extends Schema.TaggedError<
   UploadNotConfirmed,
@@ -90,7 +92,9 @@ export class UploadNotConfirmed extends Schema.TaggedError<
   "AssetUploadNotConfirmed",
   { asset: Schema.String, reason: Schema.Literals(["missing", "size", "contentType"]) },
   { httpApiStatus: 409 },
-) {}
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
 
 /** An upload a client declares before sending it: its content type and size. */
 export interface Upload<Type extends Asset.MediaType> {
@@ -178,7 +182,8 @@ export const presignGet = <Type extends Asset.MediaType, K, B>(
 
 /**
  * Checks that a client's upload arrived as declared, before the app records
- * it: the object exists with the declared size and content type.
+ * it: the object exists with the declared size and content type, and the
+ * asset accepts both, so reading it does not fail later.
  */
 export const confirm = <Type extends Asset.MediaType, K, B>(
   asset: Asset.Asset<string, Type, K, B>,
@@ -197,9 +202,9 @@ export const confirm = <Type extends Asset.MediaType, K, B>(
     const reason = Option.match(info, {
       onNone: () => Option.some("missing" as const),
       onSome: ({ size, contentType }) =>
-        size !== upload.size
+        size !== upload.size || size > asset.maxSize
           ? Option.some("size" as const)
-          : contentType === upload.contentType
+          : contentType === upload.contentType && asset.contentTypes.includes(upload.contentType)
             ? Option.none()
             : Option.some("contentType" as const),
     });
