@@ -1,34 +1,29 @@
-import type { AnyRelations } from "drizzle-orm";
-import type { EffectDrizzleQueryError, QueryEffectHKTBase } from "drizzle-orm/effect-core";
-import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { PgEffectDatabase } from "drizzle-orm/pg-core/effect";
+import type * as SqlError from "effect/sql/SqlError";
 
 import * as PgClient from "@effect/sql-pg/PgClient";
-import { getTableName, sql } from "drizzle-orm";
+import { eq, getTableName, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import * as SqlError from "effect/sql/SqlError";
 
 import { AuditLog, type Entry } from "../Audit.ts";
-
-interface QueryEffect extends QueryEffectHKTBase {
-  readonly error: EffectDrizzleQueryError;
-  readonly context: never;
-}
+import { sqlStates } from "../internal/sql-states.ts";
 
 /**
  * A Drizzle Effect database over a `PgClient`, from `drizzle-orm/effect-postgres`. The adapter
+ * takes its client alone, since the database's own logger would log what an entry records, and
  * connects with the client's config again, which a client such as PGlite's cannot do.
  */
-export type Database = PgEffectDatabase<QueryEffect, PgQueryResultHKT, AnyRelations> & {
-  readonly $client: Pick<PgClient.PgClient, PgClient.TypeId | "config">;
-};
+export interface Database {
+  readonly $client: (typeof PgClient.PgClient)["Service"];
+}
 
 /** The entries table. Include it in the app's Drizzle schema so migrations create it. */
 export const auditEntries = (name: string) =>
@@ -61,36 +56,34 @@ export type Table = ReturnType<typeof auditEntries>;
 const json = (value: Schema.Json | undefined) =>
   value === undefined ? null : value === null ? sql`'null'::jsonb` : value;
 
-/** What a driver's error says besides its texts. */
-const Refusal = Schema.Struct({
-  /** The SQLSTATE, or the system's code of a failed connection such as `ECONNREFUSED`. */
-  code: Schema.optional(Schema.String),
-  column: Schema.optional(Schema.String),
-  constraint: Schema.optional(Schema.String),
-});
-
-const decodeRefusal = Schema.decodeUnknownOption(Refusal);
-
 /**
- * What the log dies with when an entry is not stored. It says what refused the entry and leaves
- * out every text of PostgreSQL and Drizzle: their messages, details and parameters can hold what
- * the entry records, and a defect ends in logs and error trackers.
+ * What the log dies with when an entry is not stored. A defect ends in logs, traces and error
+ * trackers, so it holds nothing PostgreSQL wrote: a trigger can put a value of the entry in every
+ * field of an error, the names of a column and a constraint and the code included.
  */
 export class EntryNotStored extends Schema.TaggedError<
   EntryNotStored,
   { readonly brand: unique symbol }
 >()("EntryNotStored", {
   table: Schema.String,
-  /** The tag of the `SqlError` reason, such as `ConstraintError` or `ConnectionError`. */
+  /**
+   * The tag of the `SqlError` reason, such as `ConstraintError` or `ConnectionError`, or
+   * `MissingRow` when PostgreSQL reported no error and the table does not have the entry, as after
+   * a trigger that returns `NULL`.
+   */
   reason: Schema.String,
   /** What the client was doing, such as `query` or `acquireConnection`. */
   operation: Schema.optional(Schema.String),
-  ...Refusal.fields,
+  /**
+   * The SQLSTATE, if it is one PostgreSQL defines, or the system's code of a failed connection
+   * such as `ECONNREFUSED`.
+   */
+  code: Schema.optional(Schema.String),
 }) {
   override get message(): string {
-    const { table, reason, operation, code, column, constraint } = this;
+    const { table, reason, operation, code } = this;
 
-    const facts = Object.entries({ operation, code, column, constraint }).flatMap(([name, value]) =>
+    const facts = Object.entries({ operation, code }).flatMap(([name, value]) =>
       value === undefined ? [] : [`${name} ${value}`],
     );
 
@@ -98,26 +91,32 @@ export class EntryNotStored extends Schema.TaggedError<
   }
 }
 
-const notStored = (table: Table, { cause }: EffectDrizzleQueryError) => {
-  // Drizzle's error holds the driver's as a `Cause`.
-  const failure = Cause.isCause(cause)
-    ? Option.getOrUndefined(Cause.findErrorOption(cause))
-    : cause;
+const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 
-  const reason = SqlError.isSqlError(failure) ? failure.reason : undefined;
+const codeOf = ({ _tag, cause }: SqlError.SqlErrorReason) => {
+  if (!hasCode(cause)) return undefined;
+
+  // Every error of the server has a severity. The others of a connection are the system's.
+  const isSystem = _tag === "ConnectionError" && !Predicate.hasProperty(cause, "severity");
+
+  return isSystem || sqlStates.has(cause.code) ? cause.code : undefined;
+};
+
+const refused = (table: Table, cause: Cause.Cause<SqlError.SqlError>) => {
+  const reason = Option.getOrUndefined(Cause.findErrorOption(cause))?.reason;
 
   return new EntryNotStored({
     table: getTableName(table),
     reason: reason?._tag ?? "UnknownError",
     operation: reason?.operation,
-    ...Option.getOrUndefined(decodeRefusal(reason?.cause)),
+    code: reason && codeOf(reason),
   });
 };
 
 export interface Options {
   /**
    * How many connections isolated entries take at most, besides those of the database's own pool.
-   * Each is held for one insert.
+   * Each is held for one write.
    *
    * @default 2
    */
@@ -130,7 +129,7 @@ export interface Options {
  * pool, as many callers as it has connections would wait for each other.
  */
 export const make = Effect.fnUntraced(function* (
-  database: Database,
+  { $client }: Database,
   table: Table,
   { isolatedConnections = 2 }: Options = {},
 ) {
@@ -141,18 +140,22 @@ export const make = Effect.fnUntraced(function* (
       );
 
   const pool = PgClient.layer({
-    ...database.$client.config,
+    ...$client.config,
     minConnections: 0,
     maxConnections: isolatedConnections,
   });
 
-  const isolatedDatabase = yield* PgDrizzle.makeWithDefaults().pipe(
-    // Connections open later, so only a config that the database's own client refused could fail.
-    Effect.provideContext(yield* Effect.orDie(Layer.build(pool))),
+  // Connections open later, so only a config that the database's own client refused could fail.
+  const isolatedClient = Context.get(yield* Effect.orDie(Layer.build(pool)), PgClient.PgClient);
+
+  // Writes the statements, which the clients run.
+  const drizzle = yield* PgDrizzle.makeWithDefaults().pipe(
+    Effect.provideService(PgClient.PgClient, $client),
   );
 
-  const insert = (into: Pick<Database, "insert">, entry: Entry) =>
-    into
+  /** Inserts the entry and says whether the table has it, now or from an earlier try. */
+  const store = Effect.fnUntraced(function* (client: Database["$client"], entry: Entry) {
+    const insert = drizzle
       .insert(table)
       .values({
         id: entry.id,
@@ -168,13 +171,40 @@ export const make = Effect.fnUntraced(function* (
         traceId: entry.traceId ?? null,
         spanId: entry.spanId ?? null,
       })
-      .onConflictDoNothing({ target: table.id });
+      .onConflictDoNothing({ target: table.id })
+      .toSQL();
+
+    // An insert that stores nothing is no error in PostgreSQL: the id is there from an earlier
+    // try, or a trigger dropped the row, changed its id or deleted it.
+    const find = drizzle.select({ id: table.id }).from(table).where(eq(table.id, entry.id)).toSQL();
+
+    // One round trip, and one transaction outside the caller's.
+    const [, found] = yield* client.batch([
+      client.unsafe(insert.sql, insert.params),
+      client.unsafe(find.sql, find.params),
+    ]);
+
+    return found.length > 0;
+  });
 
   return AuditLog.of({
     record: (entry, { isolated }) =>
-      insert(isolated ? isolatedDatabase : database, entry).pipe(
-        Effect.catch((error) => Effect.die(notStored(table, error))),
-        Effect.asVoid,
+      store(isolated ? isolatedClient : $client, entry).pipe(
+        // The client ends its span with PostgreSQL's error before it is caught here.
+        Effect.withTracerEnabled(false),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
+        ),
+        Effect.flatMap((stored) =>
+          stored
+            ? Effect.void
+            : Effect.die(new EntryNotStored({ table: getTableName(table), reason: "MissingRow" })),
+        ),
+        Effect.withSpan(
+          "AuditLog.record",
+          { attributes: { table: getTableName(table), isolated } },
+          { captureStackTrace: false },
+        ),
       ),
   });
 });

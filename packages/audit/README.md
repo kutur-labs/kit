@@ -88,7 +88,8 @@ Without a `view`, an event records only the marked fields of its target, found t
 - return entries ordered by `at`, with every field as recorded;
 - write `isolated` entries outside the caller's transaction, so they survive its rollback, and other entries inside it, so they commit with the action;
 - write `isolated` entries without a connection of the pool that transactions use, so callers in transactions never wait for each other;
-- die rather than fail, so an action whose entry is not stored does not complete, and leave what the entry records out of the defect.
+- die rather than fail, so an action whose entry is not stored does not complete, also when a trigger drops the entry without an error;
+- leave what the entry records out of the defect, the spans and the logs.
 
 ### PostgreSQL with Drizzle
 
@@ -106,15 +107,15 @@ export const auditEntries = AuditPostgres.auditEntries("audit_entries");
 export const AuditLogLive = AuditPostgres.layer(database, auditEntries);
 ```
 
-`database` is a database from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`.
+`database` is a database from `drizzle-orm/effect-postgres`. Entries without `isolated` join the caller's `withTransaction`. The adapter runs its statements with the database's `PgClient` and does not call the logger of the database, which would log what an entry records.
 
-The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor.
+The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor. The role that writes entries needs `INSERT` on the table and `SELECT` on its `id`.
 
 #### Connections
 
 The layer opens a second pool for isolated entries, with the config of the database's `PgClient`. A transaction that logs an isolated entry already holds a connection. If the entry had to take another one from the same pool, as many such transactions as the pool has connections would wait for each other.
 
-Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one insert, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
+Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one write, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
 
 ```ts
 AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
@@ -122,11 +123,22 @@ AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
 
 #### Failures
 
-When the database does not store an entry, `log` dies with `EntryNotStored`. It is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry. It has the table, the `reason` of the `SqlError`, the SQLSTATE and the column or constraint. It has no message, detail or parameter of PostgreSQL or Drizzle, as these can quote the entry:
+Each insert is followed by a lookup of the entry's `id`, sent in the same round trip. When the table does not have the entry, `log` dies with `EntryNotStored`, also after a trigger that dropped the entry, changed its `id` or deleted it. An entry that an earlier try stored passes.
+
+`EntryNotStored` is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry:
 
 ```
-EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError, operation query, code 23514, constraint no_mail
+EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError, operation query, code 23514
 ```
+
+| Field       | Meaning                                                                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `table`     | The entries table.                                                                                                                                              |
+| `reason`    | The tag of the `SqlError` reason, or `MissingRow` when PostgreSQL reported no error.                                                                            |
+| `operation` | What the client was doing, such as `query` or `connect`.                                                                                                        |
+| `code`      | The SQLSTATE, if PostgreSQL defines it, or the system's code of a failed connection such as `ECONNREFUSED`. A code that only your own trigger uses is left out. |
+
+PostgreSQL's messages, details and names of columns and constraints are left out, since a constraint or a trigger can quote the entry in each. Look for them in the server's log. The SQL statement is not traced for the same reason. Each write has one span, `AuditLog.record`, with the table and whether the entry is isolated.
 
 The defect is reported like any other: it does not set `ErrorReporter.ignore`.
 
@@ -158,5 +170,7 @@ The isolation and failure requirements depend on the database, so test them agai
 
 - The storage adapter supports PostgreSQL only.
 - The storage adapter does not accept PGlite, which has a single connection. Use `TestAuditLog` in tests without a server.
+- A deferred constraint or trigger on the entries table runs when the transaction commits. For an entry that joined your transaction the error is then that of your `COMMIT`, with PostgreSQL's texts. Declare them `NOT DEFERRABLE`.
+- A `Statement.CurrentTransformer` of the app receives the statements with the values of the entry.
 - The definition check does not follow `Schema.suspend`. Recursive views are only stopped when a `Redacted` value is logged.
 - Entries are written one at a time while the action waits. There is no batching or outbox.

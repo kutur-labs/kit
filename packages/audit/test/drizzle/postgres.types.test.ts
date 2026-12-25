@@ -6,7 +6,7 @@ import { expectTypeOf, it } from "vitest";
 
 it("takes the database of a client that can open another pool", () => {
   expectTypeOf<
-    EffectPgDatabase & { readonly $client: PgClient.PgClient }
+    EffectPgDatabase & { readonly $client: (typeof PgClient.PgClient)["Service"] }
   >().toExtend<Postgres.Database>();
 
   // PGlite has one connection, held by an open transaction. Its config has these fields too.

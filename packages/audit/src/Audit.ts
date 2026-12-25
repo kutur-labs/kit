@@ -46,8 +46,9 @@ export interface RecordOptions {
 /**
  * Append-only storage for entries. Implementations must store an entry once
  * per id, return entries by `at`, honour `isolated` and die rather than
- * fail: an action whose entry is not stored must not complete. The defect must
- * not quote the entry, because defects end in logs and error trackers.
+ * fail: an action whose entry is not stored must not complete, also when the
+ * database dropped it without an error. No defect, span or log may quote the
+ * entry, because they end in log stores and error trackers.
  */
 export class AuditLog extends Context.Service<
   AuditLog,
