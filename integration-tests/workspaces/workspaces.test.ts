@@ -365,9 +365,14 @@ it.effect("audits edits refused because the document cannot be viewed", () =>
 
     yield* store.edit(hidden.id, "Snooping").pipe(asUser(outsider), Effect.flip);
 
-    const recorded = yield* database.select().from(auditEntries).pipe(Effect.orDie);
+    const recorded = yield* database
+      .select()
+      .from(auditEntries)
+      .orderBy(auditEntries.at, auditEntries.id)
+      .pipe(Effect.orDie);
 
     expect(recorded.map(({ action, outcome, details }) => [action, outcome, details])).toEqual([
+      ["documents.view", "Deny", { deniedBy: "policy" }],
       ["documents.edit", "Deny", { deniedBy: "requirement", requirement: "documents.view" }],
     ]);
   }).pipe(Effect.provide(app)),

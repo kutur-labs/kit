@@ -131,6 +131,27 @@ it.effect("records decisions of permissions without a target, with no target", (
   }).pipe(Effect.provide(TestAuditLog.layer)),
 );
 
+it.effect("records only the chosen outcomes", () =>
+  Effect.gen(function* () {
+    const refusals = PublishLayer.pipe(PermissionAudit.record(Publish, { outcomes: ["Deny"] }));
+
+    yield* Publish.require().pipe(as("ada"), Effect.provide(refusals));
+
+    expect(yield* TestAuditLog.entries).toEqual([]);
+
+    yield* Publish.require().pipe(
+      as("ada"),
+      Permission.restrictTo([]),
+      Effect.provide(refusals),
+      Effect.flip,
+    );
+
+    expect(yield* TestAuditLog.entries).toMatchObject([
+      { action: "test/Publish", outcome: "Deny", details: { deniedBy: "restriction" } },
+    ]);
+  }).pipe(Effect.provide(TestAuditLog.layer)),
+);
+
 it.effect("writes decisions outside the caller's transaction", () =>
   Effect.gen(function* () {
     const writes: Array<Audit.RecordOptions> = [];

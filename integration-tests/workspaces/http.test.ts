@@ -188,6 +188,8 @@ it.live("hides what a user cannot view, refuses what they cannot edit and audits
         actorOnBehalfOf,
       ]),
     ).toEqual([
+      ["documents.view", "Deny", member, "user", null],
+      ["documents.view", "Deny", member, "user", null],
       ["documents.edit", "Deny", member, "user", null],
       ["documents.edit", "Deny", member, "user", null],
       ["documents.edit", "Allow", member, "user", null],
