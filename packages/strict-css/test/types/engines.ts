@@ -60,7 +60,7 @@ Look.merge(
       gridAutoColumns: "1fr",
       gridTemplateColumns: "2fr",
       scale: "50%",
-      positionVisibility: "anchors-visible",
+      positionVisibility: "anchor-visible",
       positionTryFallbacks: "block-start",
       willChange: Css.props("scroll-position", "opacity"),
       inlineSize: Css.viewportSegment("width", 0, 0, "100vw"),

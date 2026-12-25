@@ -19,7 +19,9 @@ import {
   Dom,
   faded,
   hex,
+  isBehindModal,
   nextFrame,
+  openModals,
   over,
   ratio,
   scrollport,
@@ -52,7 +54,7 @@ import {
   pointsIn,
   viewportBox,
 } from "../pixels.ts";
-import { blur } from "../still.ts";
+import { blur, focusRestorer } from "../still.ts";
 import { unseen } from "./unmeasured.ts";
 
 type Found = Focus | Unmeasured | Ask;
@@ -964,24 +966,8 @@ const covered = (element: Element) =>
     "is covered once it has keyboard focus and is scrolled into view: none of 9 points across it reaches it, so keyboard users cannot see where they are (WCAG 2.4.11). Give sticky headers and footers matching scroll-padding, or move what covers it.",
   );
 
-/**
- * The first pass, in the still phase: each focus target focused as by keyboard, what changed
- * read at once, and the element blurred. A composite widget whose app marks the active
- * descendant once it hears the focus event is left for `throughApp`.
- */
-export const still = Effect.fn("Audit.rule.Focus")(function* (
-  isWaived: (element: Element) => boolean,
-) {
-  const page = yield* Dom;
-  const found: Array<Found> = [];
-  const waiting: Array<Focusable> = [];
-  // What a covered element's focus shows: pixels read there see the box that covers it, so the
-  // Covered finding is its one finding of what people cannot see.
-  const hidden: Array<Element> = [];
-
-  blur();
-  const autoColors = autoRingColors();
-
+// Every element the pass focuses, in scope.
+const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
   // ARIA-disabled widgets can still participate in a roving focus order.
   const disabled = page.regions
     .flatMap((region) => [region, ...region.querySelectorAll("[aria-disabled=true]")])
@@ -996,9 +982,66 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
         node.checkVisibility({ visibilityProperty: true }),
     );
 
-  for (const element of [...new Set([...page.elements, ...page.faded, ...disabled])].filter(
-    isFocusTarget,
-  )) {
+  return [...new Set([...page.elements, ...page.faded, ...disabled])].filter(isFocusTarget);
+};
+
+/**
+ * The controls an open modal keeps the keyboard out of: each one it hides is focused with the
+ * event let through to the app, and is trapped where focus is back inside a modal at once or
+ * within two frames. A control that keeps focus, or loses it to the page, is reached by the
+ * keyboard, whatever the attributes around it say. Asked before the still phase, which lets no focus event through.
+ */
+export const trapped = Effect.fn("Audit.rule.Focus.trapped")(function* () {
+  const page = yield* Dom;
+  const kept = new Set<Element>();
+
+  const behind = targetsOf(page).filter(isBehindModal);
+
+  if (behind.length === 0) return kept;
+  const restoreFocus = focusRestorer();
+
+  const probe = Effect.gen(function* () {
+    for (const element of behind) {
+      // The last control's focus came back to the modal: each is asked from outside it.
+      blur();
+      const isFocused = yield* focusAsKeyboard(element);
+
+      // A page may have many controls behind a modal: one taken back at once needs no wait.
+      yield* isFocused ? Effect.andThen(nextFrame, nextFrame) : Effect.void;
+
+      const { activeElement } = document;
+
+      if (openModals().some((modal) => modal.contains(activeElement))) kept.add(element);
+    }
+  });
+
+  // The still phase compares each control with itself unfocused, and a page whose browser cannot
+  // show a script's focus as the keyboard's is left as it was too.
+  yield* Effect.ensuring(probe, Effect.sync(restoreFocus));
+
+  return kept;
+});
+
+/**
+ * The first pass, in the still phase: each focus target focused as by keyboard, what changed
+ * read at once, and the element blurred. A composite widget whose app marks the active
+ * descendant once it hears the focus event is left for `throughApp`.
+ */
+export const still = Effect.fn("Audit.rule.Focus")(function* (
+  isWaived: (element: Element) => boolean,
+  held: ReadonlySet<Element>,
+) {
+  const page = yield* Dom;
+  const found: Array<Found> = [];
+  const waiting: Array<Focusable> = [];
+  // What a covered element's focus shows: pixels read there see the box that covers it, so the
+  // Covered finding is its one finding of what people cannot see.
+  const hidden: Array<Element> = [];
+
+  blur();
+  const autoColors = autoRingColors();
+
+  for (const element of targetsOf(page).filter((each) => !held.has(each))) {
     // The ring of an input clipped away over its box is clipped away with it: the box must change.
     const family = familyOf(element).filter(
       (member) => member !== element || boxOf(element) === undefined,

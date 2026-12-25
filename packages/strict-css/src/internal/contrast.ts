@@ -1850,7 +1850,7 @@ const pairRefusal = (app: App, row: Row): PairRefusal | undefined => {
  * with none, is refused, as the engine forces it to CanvasText on the pair's fill. A row that
  * names a surface with a pair not drawn on Canvas in `on` inherits its text there, or writes
  * `Forced.as(color, "currentColor")`, and draws no fill of the author's: Chromium forces an
- * author color to CanvasText on Highlight (about 1.8:1), and Firefox draws an author fill in
+ * author color to CanvasText on Highlight (about 1.4:1), and Firefox draws an author fill in
  * Canvas under HighlightText, white on white (scratchpad/design/a11y-sound/judge).
  */
 const readPairs = (app: App, row: Row, verdicts: Verdicts): void => {
@@ -2434,7 +2434,7 @@ export const macChromium: ReadonlyArray<ForcedPalette> = [
     buttonface: [255, 255, 255, 1],
     buttontext: [0, 0, 0, 1],
     buttonborder: [0, 0, 0, 1],
-    highlight: [5, 0, 73, 0.8],
+    highlight: [55, 0, 110, 1],
     highlighttext: [255, 255, 255, 1],
     selecteditem: [179, 215, 255, 1],
     selecteditemtext: [0, 0, 0, 1],
@@ -2455,7 +2455,7 @@ export const macChromium: ReadonlyArray<ForcedPalette> = [
     buttonface: [0, 0, 0, 1],
     buttontext: [255, 255, 255, 1],
     buttonborder: [255, 255, 255, 1],
-    highlight: [0, 230, 255, 0.8],
+    highlight: [26, 235, 255, 1],
     highlighttext: [0, 0, 0, 1],
     selecteditem: [179, 215, 255, 1],
     selecteditemtext: [0, 0, 0, 1],

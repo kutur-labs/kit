@@ -1,4 +1,4 @@
-// A style module: what effect/ui/kit 4.2.0 does to the parts this package draws. For each part,
+// A style module: what effect/ui/kit 4.2.2 does to the parts this package draws. For each part,
 // the `data-*` states a look reads, the longhands it writes in the element's inline style and
 // the custom properties it writes there. A component's style module makes its contracts of
 // these. They are written by hand from effect/ui/kit's source, and a state is listed where a
@@ -220,7 +220,15 @@ export const drawerIndent = Part.facts({ vars: { drawerSwipeProgress: "number" }
  * for it, so a day's look reads them where every other look takes a prop.
  */
 export const day = Part.facts({
-  states: { selected: true, today: true, "outside-month": true, unavailable: true },
+  states: {
+    selected: true,
+    today: true,
+    "outside-month": true,
+    unavailable: true,
+    // The day the keyboard is at, however it got there: a pointer that opens a DatePicker puts
+    // the focus on one and shows no ring.
+    focused: true,
+  },
 });
 
 /**
@@ -234,6 +242,7 @@ export const rangeDay = Part.facts({
     today: true,
     "outside-month": true,
     unavailable: true,
+    focused: true,
     "in-range": true,
     "range-start": true,
     "range-end": true,
@@ -306,7 +315,11 @@ export const radio = {
 /** What effect/ui/kit's ScrollArea writes in the inline style of each of its parts. */
 export const scrollArea = {
   // It holds the scrollbars, which are placed against it.
-  root: Part.facts({ writes: ["position"] }),
+  // The size of the corner between them is zero until they are measured.
+  root: Part.facts({
+    writes: ["position"],
+    vars: { scrollAreaCornerWidth: "length", scrollAreaCornerHeight: "length" },
+  }),
   // It scrolls both ways, without the browser's scrollbars, and is a stop of the keyboard while
   // its content overflows.
   viewport: Part.facts({

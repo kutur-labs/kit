@@ -3,13 +3,13 @@
 // between two arrows. RangeCalendar and DatePicker hand their views the same parts, so their pages
 // take these functions too.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
+import type * as DateTime from "effect/DateTime";
 import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiCalendar from "effect/ui/kit/Calendar";
 import type * as View from "effect/ui/View";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
-import * as DateTime from "effect/DateTime";
 
 import { ChevronLeft, ChevronRight } from "../design/icons.ts";
 import { button } from "./button.css.ts";
@@ -135,8 +135,6 @@ export const CalendarCell = <Msg>(
 /** A day, as `CalendarDay` and `RangeCalendarDay` take it. */
 export interface Day {
   readonly date: DateTime.DateTime;
-  /** A day nobody can pick, which keeps its place for the arrow keys. Struck through. */
-  readonly unavailable?: boolean | undefined;
 }
 
 /**
@@ -153,16 +151,11 @@ export const CalendarDay = <Msg>(
 ) =>
   Style.on(h, "button", dayButton, {
     override: options.style,
-    part: (element) => month.day({ element, date: day.date, unavailable: day.unavailable }),
+    part: (element) => month.day({ element, date: day.date }),
   });
-
-/** The number a day's button shows. */
-export const dayOfMonth = (date: DateTime.DateTime) => String(DateTime.getPartUtc(date, "day"));
 
 /** What `CalendarContent` takes: the tone of a picked day and an override of the root. */
 export type CalendarContentOptions = Recipe.Options<typeof root> & {
-  /** The days nobody can pick, which keep their place for the arrow keys. */
-  readonly unavailable?: ((date: DateTime.Utc) => boolean) | undefined;
   /** The arrows' names. `"Previous month"` and `"Next month"` when left out. */
   readonly previousLabel?: string | undefined;
   readonly nextLabel?: string | undefined;
@@ -171,7 +164,7 @@ export type CalendarContentOptions = Recipe.Options<typeof root> & {
 /** The parts `CalendarContent` draws, which RangeCalendar's and DatePicker's views get too. */
 export type MonthParts = Pick<
   CalendarParts,
-  "root" | "previous" | "next" | "weekday" | "weekdays" | "months"
+  "root" | "previous" | "next" | "weekday" | "weekdays" | "dayNumber" | "months"
 >;
 
 /**
@@ -187,7 +180,7 @@ export const calendarMonths = <
   calendar: Pick<CalendarParts, "root" | "previous" | "next" | "weekday" | "weekdays"> & {
     readonly months: ReadonlyArray<Month>;
   },
-  options: Omit<CalendarContentOptions, "unavailable">,
+  options: CalendarContentOptions,
   day: (month: Month, date: DateTime.Utc) => View.Content<Msg>,
 ) =>
   CalendarRoot(h, calendar, { tone: options.tone, style: options.style }).children(
@@ -225,7 +218,5 @@ export const CalendarContent = <Msg>(
   options: CalendarContentOptions = {},
 ) =>
   calendarMonths(h, calendar, options, (each, date) =>
-    CalendarDay(h, each, { date, unavailable: options.unavailable?.(date) }).children(
-      dayOfMonth(date),
-    ),
+    CalendarDay(h, each, { date }).children(calendar.dayNumber(date)),
   );

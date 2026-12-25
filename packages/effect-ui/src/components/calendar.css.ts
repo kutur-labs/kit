@@ -225,7 +225,15 @@ export const dayLook = Look.merge(
       fontVariantNumeric: "tabular-nums",
       fontWeight: { rest: type.text, [is.today]: font.semibold },
       lineHeight: box.line,
-      textDecorationLine: { [is.unavailable]: "line-through" },
+      // Under forced colors the day the keyboard is at is underlined, as a pointer that opened
+      // the calendar there shows no ring.
+      textDecorationLine: {
+        [is.unavailable]: {
+          rest: "line-through",
+          [Cond.and(Cond.forcedColors, is.focused)]: "line-through underline",
+        },
+        [Cond.and(Cond.not(is.unavailable), Cond.forcedColors, is.focused)]: "underline",
+      },
       // A disabled day is one before `min`, after `max` or in a disabled calendar.
       cursor: {
         rest: "pointer",

@@ -308,7 +308,17 @@ export const classes = [
     ],
   ],
   [generated, ["content", "quotes", "counterIncrement", "counterReset", "counterSet"]],
-  [hiding, ["display", "visibility", "contentVisibility", "lineClamp", "textOverflow"]],
+  [
+    hiding,
+    [
+      "display",
+      "displayVisibility",
+      "visibility",
+      "contentVisibility",
+      "lineClamp",
+      "textOverflow",
+    ],
+  ],
   [
     moving,
     [

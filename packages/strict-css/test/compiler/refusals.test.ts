@@ -699,12 +699,13 @@ describe("a build", () => {
     );
   });
 
-  // Vite's own scan of imports does not read a default beside a name that is a string: the
-  // module is one the walk cannot follow, and the refusal says which and what Vite said of it.
+  // Vite's own scan of imports reads the slash after a labelled block as a division, and so the
+  // quote in the expression as an open string: the module is one the walk cannot follow, and the
+  // refusal says which and what Vite said of it.
   it("says which module the walk could not read, and why", async () => {
     const root = await copied("unread", {
-      "loud.css.ts": `${look}\nconst loud = Look.make({ opacity: 1 });\n\nexport default Look.make({ opacity: 0.5 });\nexport { loud as "loud-look" };\n`,
-      "main.ts": `import quiet, { "loud-look" as loud } from "./loud.css.ts";\n\ndocument.body.className = String(loud) + String(quiet);\n`,
+      "loud.css.ts": `${look}\nexport const loud = Look.make({ opacity: 1 });\n`,
+      "main.ts": `import { loud } from "./loud.css.ts";\n\ndraw: {\n  document.body.className = String(loud);\n}\n/'/.test("");\n`,
     });
 
     const { message } = await refused(() => page(root));

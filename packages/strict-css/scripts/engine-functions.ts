@@ -203,6 +203,7 @@ export const samples: Samples = {
   ],
   "focusin()": [{ text: "focusin()" }],
   "focusout()": [{ text: "focusout()" }],
+  "freeform-gradient()": [{ text: "freeform-gradient(red 0% 0%, blue 100% 100%)", of: "image" }],
   "grayscale()": [{ text: "grayscale(0.5)" }],
   // The data names it `hdr-color()` and writes its grammar as `color-hdr()`.
   "hdr-color()": [
@@ -244,6 +245,12 @@ export const samples: Samples = {
   ],
   "max()": [{ text: "max(7px, 1px)", properties: lengths }],
   "media()": [{ text: "if(media(width > 0px): 7px; else: auto)", properties: lengths }],
+  "mesh-gradient()": [
+    {
+      text: "mesh-gradient(red 0% 0%, blue 100% 0%; lime 0% 100%, white 100% 100%)",
+      of: "image",
+    },
+  ],
   "min()": [{ text: "min(7px, 9px)", properties: lengths }],
   "minmax()": [{ text: "minmax(7px, 9px)" }],
   "mod()": [{ text: "mod(17px, 10px)", properties: lengths }],

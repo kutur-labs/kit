@@ -228,7 +228,7 @@ const otherwise: Standing = {
 const measuredWith = new Map([
   ["animation-name", ["animation-name:vx"]],
   ["animation-trigger", ["animation-trigger:--t play-forwards"]],
-  ["link-parameters", ["link-parameters:param(--a, red)"]],
+  ["link-parameters", ["link-parameters:param(--a: red)"]],
   ["object-view-box", ["object-view-box:inset(1px)"]],
   ["scrollbar-color", ["scrollbar-color:red blue"]],
   ["box-reflect", ["-webkit-box-reflect:below 2px"]],

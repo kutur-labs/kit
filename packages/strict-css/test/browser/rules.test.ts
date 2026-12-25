@@ -184,11 +184,11 @@ describe("PositionTry", () => {
 
 describe("Page", () => {
   // What each engine keeps of a page's rule: its margin boxes as rules inside it, and the
-  // name an element's `page` computes to. WebKit reads the property and computes no value.
+  // name an element's `page` computes to.
   const reads = {
     chromium: { boxes: true, computed: true },
     firefox: { boxes: false, computed: true },
-    webkit: { boxes: false, computed: false },
+    webkit: { boxes: false, computed: true },
   }[engine];
 
   it("keeps the page's rule under the name the element's page reads, with what the engine reads of it", () => {

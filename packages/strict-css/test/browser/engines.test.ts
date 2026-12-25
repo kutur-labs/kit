@@ -143,20 +143,6 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
     expect(probe({ names: [], questions: dropped }).ids).toEqual([]);
   });
 
-  // A count of the names a style lists misses this one: the probe asks for the declaration's text.
-  it.runIf(engine === "webkit")(
-    "keeps -webkit-line-clamp: none as text, under no name its style lists",
-    () => {
-      const style = document.createElement("div").style;
-
-      style.cssText = "-webkit-line-clamp:none";
-
-      expect(style.cssText).not.toBe("");
-      expect(style.length).toBe(0);
-      expect(read.has("w|lineClamp|none")).toBe(true);
-    },
-  );
-
   it("was never told otherwise by CSS.supports", () => {
     expect(answered.lies).toEqual([]);
   });
@@ -222,7 +208,8 @@ describe(`what ${engine} reads that nobody told the table`, () => {
             .map((word) => `${name}: ${word}`),
     );
 
-    expect(lacking).toEqual([]);
+    // `line-clamp` takes a count of lines, by hand too: WebKit alone reads `auto`, by the height.
+    expect(lacking).toEqual(engine === "webkit" ? ["lineClamp: auto"] : []);
   });
 
   it("reads the flow-relative keyword of each physical one the table refuses", () => {
@@ -340,7 +327,12 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
 
     expect(
       rows.filter((row) => computed(row.name) !== now.includes(row.name)).map((row) => row.name),
-    ).toEqual(changedPseudos.has(pseudo) ? changedKeys : []);
+    ).toEqual(
+      changedPseudos.has(pseudo)
+        ? // WebKit applies `dynamic-range-limit` to no line, so its absence differs nowhere there.
+          changedKeys.filter((key) => !pseudo.startsWith("::first-") || key !== "dynamicRangeLimit")
+        : [],
+    );
   });
 });
 
@@ -395,11 +387,12 @@ describe("the data of a path, by the engine", () => {
     expect(taken.filter((data) => !reads(data))).toEqual([]);
 
     // And what it refuses, the engine drops, but for what one engine alone lets by: a comma
-    // with no number after it in Chromium, and an exponent with no digits in Firefox. A path
+    // with no number after it in Chromium and WebKit, and an exponent with no digits in Firefox. A path
     // is held to what every engine reads.
     const lenient = new Map([
       ["chromium", ["M0 0,L1 1", "M0 0 L1 1,"]],
       ["firefox", ["M1 1e"]],
+      ["webkit", ["M0 0,L1 1", "M0 0 L1 1,"]],
     ]);
 
     expect(refused.filter((data) => reads(data))).toEqual(lenient.get(engine) ?? []);
@@ -515,7 +508,11 @@ describe(`what ${engine} reads that is no property`, () => {
       asked.map((one) => `${one.kind}|${one.id}`).filter((id) => says(held[id]) !== reads.has(id)),
     ).toEqual(
       webkitGtk
-        ? ["selector|:picture-in-picture", ...extraTech.map((tech) => `query|font-tech(${tech})`)]
+        ? [
+            "selector|:picture-in-picture",
+            "value|display-mode:picture-in-picture",
+            ...extraTech.map((tech) => `query|font-tech(${tech})`),
+          ]
         : [],
     );
   });

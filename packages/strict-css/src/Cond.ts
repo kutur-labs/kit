@@ -1253,7 +1253,7 @@ export const current = ":current" as const;
 
 /**
  * A heading, `<h1>` to `<h6>`: `:heading`. `Cond.headingLevel` is a heading of some levels.
- * WebKit reads it.
+ * Firefox and WebKit read it.
  *
  * @since 0.1.0
  * @category conditions
@@ -1287,7 +1287,7 @@ type JoinedLevels<L extends ReadonlyArray<number>> = L extends readonly [
  * A heading of one of these levels: `:heading(1,3)`, an `<h1>` or an `<h3>`. The levels are
  * from 1 to 6, each given once and in order, so one set of levels is written one way. Two
  * headings with no level in common never hold at once, and `Cond.headingLevel(1)` says more than
- * `Cond.headingLevel(1, 2)` and `Cond.heading`. WebKit reads it.
+ * `Cond.headingLevel(1, 2)` and `Cond.heading`. Firefox and WebKit read it.
  *
  * @since 0.1.0
  * @category conditions
@@ -1608,7 +1608,7 @@ export const invertedColors = "@inverted-colors" as const;
 
 /**
  * How the page is shown: `"standalone"`, installed in a window of its own; `"fullscreen"`;
- * `"minimal-ui"`; `"browser"`, in a tab; `"picture-in-picture"` (Chromium and Firefox). Two
+ * `"minimal-ui"`; `"browser"`, in a tab; `"picture-in-picture"`. Two
  * values never hold at once: `@media (display-mode: standalone)`.
  *
  * @since 0.1.0

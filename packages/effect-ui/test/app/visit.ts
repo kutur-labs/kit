@@ -26,7 +26,10 @@ const Message = UiSchema.TaggedEnum({
 const date = (iso: string | undefined) =>
   iso === undefined ? undefined : DateTime.makeUnsafe(iso);
 
-const isSunday = (day: DateTime.Utc) => DateTime.getPartUtc(day, "weekDay") === 0;
+/** The Sundays of the shown months, from the first grid's leading days on. */
+const sundays = [1, 8, 15, 22, 29, 36].map((day) =>
+  DateTime.add(DateTime.makeUnsafe("2026-11-01T00:00:00Z"), { days: day - 1 }),
+);
 
 export const Visit = Html.component({
   name: "Visit",
@@ -67,6 +70,7 @@ export const Visit = Html.component({
           max: date(h.props.max),
           disabled: h.props.disabled,
           months: h.props.months,
+          unavailable: h.props.closed === true ? sundays : undefined,
           locale: "en-GB",
         },
         onEmit: {
@@ -76,7 +80,6 @@ export const Visit = Html.component({
         view: (calendar) =>
           CalendarContent(h, calendar, {
             tone: h.props.tone,
-            unavailable: h.props.closed === true ? isSunday : undefined,
           }),
       }),
       h.output.children(model.date === null ? "No date" : DateTime.formatIsoDateUtc(model.date)),

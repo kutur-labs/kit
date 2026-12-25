@@ -5,7 +5,7 @@ import { SecureRandom } from "effect/crypto";
 import * as Reactivity from "effect/reactivity/Reactivity";
 
 export const image =
-  "postgres:18.6-alpine3.24@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
+  "postgres:19.0-alpine3.25@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8";
 
 /** A PostgreSQL server for tests, reached through its connection URL. */
 export class PostgresContainer extends Context.Service<

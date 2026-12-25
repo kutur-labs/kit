@@ -91,6 +91,7 @@ export const DatePickerContent = <Msg>(
     | "next"
     | "weekday"
     | "weekdays"
+    | "dayNumber"
     | "months"
   >,
   options: CalendarContentOptions & { readonly label: string },

@@ -1,6 +1,6 @@
 name: effect-ui canary
 
-# effect/ui ships in effect and is marked unstable there, so a release inside
+# effect/ui ships in effect and is marked experimental there, so a release inside
 # the effect peer range may rename or reshape what @kutur-kit/ui and
 # @kutur-kit/strict-css use. This tests the newest effect in the peer range.
 # A failure names a change the package does not work with: port to it, move
@@ -32,7 +32,9 @@ jobs:
       # Moves the pins in this checkout only: effect and the @effect packages
       # released at its version.
       - run: node scripts/pin-effect-ui-canary.ts
-      - run: pnpm install --no-frozen-lockfile
+      # alchemy, which @kutur-kit/assets alone uses, peers on one minor of effect. A newer minor is
+      # tested here all the same, so an unmet peer warns.
+      - run: pnpm install --no-frozen-lockfile --config.strictPeerDependencies=false
       - uses: ./.github/actions/browsers
       # The packages and the gallery. @kutur-kit/ui reads effect/ui/kit's
       # parts and their state by type, and @kutur-kit/strict-css four fields of

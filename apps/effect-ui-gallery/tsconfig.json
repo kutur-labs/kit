@@ -8,16 +8,12 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of effect/ui is `@stability unstable`, and the gallery is the app that
+        // Every export of effect/ui is `@stability experimental`, and the gallery is the app that
         // shows effect/ui/kit styled.
         // HtmlServerHttp serves through effect/http's router, as upstream's server rendering does.
         // The audit reads the build's statements with @effect/platform-node's file system.
-        "allowedUnstableApis": [
-          "@effect/vitest",
-          "effect/http",
-          "effect/ui",
-          "@effect/platform-node"
-        ]
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": ["@effect/vitest", "effect/http", "@effect/platform-node"]
       }
     ],
     "types": ["node", "vite/client", "@kutur-kit/strict-css/client"]

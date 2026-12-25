@@ -1,4 +1,4 @@
-// What effect/ui/kit 4.2.0 does to the parts the slice draws: the `data-*` states a look here
+// What effect/ui/kit 4.2.2 does to the parts the slice draws: the `data-*` states a look here
 // reads, the properties it writes in a part's inline style, and the custom properties it writes
 // there. Style modules import this; no view does. A components package would hold the whole
 // table and check it against rendered parts.

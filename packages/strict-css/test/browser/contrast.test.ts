@@ -198,7 +198,6 @@ const forms: ReadonlyArray<string> = [
   "color(display-p3 1 0 0)",
   "color(a98-rgb .3 .5 .7)",
   "color(prophoto-rgb .4 .3 .6)",
-  "color(rec2020 .3 .6 .4)",
   "color(xyz .2 .25 .3)",
   "color(xyz-d50 .2 .25 .3)",
   ...[
@@ -211,7 +210,6 @@ const forms: ReadonlyArray<string> = [
     "xyz-d50",
     "a98-rgb",
     "prophoto-rgb",
-    "rec2020",
   ].map((space) => `color-mix(in ${space},#0068d6 40%,#cb2a2f)`),
   ...["hsl", "hwb", "lch", "oklch"].flatMap((space) =>
     ["shorter", "longer", "increasing", "decreasing"].map(
@@ -600,6 +598,18 @@ describe(`the colors ${engine} paints`, () => {
     expect(() => colorOf(apart, envOf("light"))).toThrow(
       "a mix in hsl of a mix in it, which the engines paint apart",
     );
+  });
+
+  it("are not known in rec2020, whose curve the engines read apart", () => {
+    for (const text of [
+      "color(rec2020 .3 .6 .4)",
+      "color(from #0068d6 rec2020 r g b)",
+      "color-mix(in rec2020,#0068d6 40%,#cb2a2f)",
+    ]) {
+      expect(() => colorOf(text, envOf("light"))).toThrow(
+        "the color space rec2020, which the engines paint apart",
+      );
+    }
   });
 
   it("put effect-ui's former toned hover below 4.5:1, its colors now and the hand-made pairs on their side of it", () => {

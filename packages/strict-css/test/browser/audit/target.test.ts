@@ -256,6 +256,23 @@ layer(audited, { buildPerTest: true })("target", (it) => {
       }),
   );
 
+  // effect/ui/kit hides a dialog behind the one opened from it with aria-hidden, and leaves it live.
+  const covered = (id: string) =>
+    `<button id="${id}" style="position: absolute; top: 0; left: 0; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0" aria-label="${id}"></button><div style="position: absolute; top: 0; left: 0; width: 60px; height: 60px; background: #fff; z-index: 1"></div>`;
+
+  const nested = (outer: string, inner: string) =>
+    `<div aria-hidden="true"><div role="dialog" aria-modal="true" aria-label="Rename" style="position: fixed; top: 0; left: 0; width: 200px; height: 200px">${outer}</div></div><div role="dialog" aria-modal="true" aria-label="Discard" style="position: fixed; top: 0; left: 300px; width: 200px; height: 200px">${inner}</div>`;
+
+  it.effect("reads a covered target in the dialog on top, and none in the one it hides", () =>
+    Effect.gen(function* () {
+      render(nested(covered("below"), covered("above")));
+
+      expect((yield* audit({ rules: ["Target"] })).map(({ at }) => at)).toEqual([
+        'button#above "above"',
+      ]);
+    }),
+  );
+
   it.effect("passes at AA a target whose circle meets only an inert one", () =>
     Effect.gen(function* () {
       render(

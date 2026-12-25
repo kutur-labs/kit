@@ -2,7 +2,7 @@
 
 Typed audit events for Effect. Each kind of event is defined once with schemas for what it is about and what it records. Logging fills in the time, the actor and the trace, keeps secrets out of entries and fails the action when its entry cannot be stored. Storage is a service: PostgreSQL through Drizzle is included.
 
-Tested with Effect 4.2.0.
+Tested with Effect 4.2.2.
 
 ```sh
 pnpm add @kutur-kit/audit@alpha effect
@@ -124,8 +124,8 @@ The isolation and failure requirements depend on the database, so test them agai
 
 ## Requirements
 
-- `effect` 4.2.0 or later 4.x.
-- `@kutur-kit/audit/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.5.
+- `effect` 4.2.2 or later 4.x.
+- `@kutur-kit/audit/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.6.
 
   Drizzle's own declarations do not type-check with `skipLibCheck: false`.
 

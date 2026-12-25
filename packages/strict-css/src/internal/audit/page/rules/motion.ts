@@ -16,6 +16,7 @@ const isMoving = (property: string) =>
     "opacity",
     "visibility",
     "display",
+    "display-visibility",
     "overlay",
     "content-visibility",
     "interactivity",

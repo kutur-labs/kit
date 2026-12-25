@@ -8,13 +8,13 @@ See [the component list](#a-component) for imports and [the gallery](https://git
 
 ## Requirements
 
-- Use Effect 4.2.0 or a later 4.x release. Effect UI ships as `effect/ui`. Its APIs are unstable. This release is tested with effect 4.2.0.
-- Install `@kutur-kit/strict-css` 0.1.2 or a compatible 0.1.x release. Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
+- Use Effect 4.2.2 or a later 4.x release. Effect UI ships as `effect/ui`. Its APIs are experimental and may change in a patch release. This release is tested with effect 4.2.2.
+- Install `@kutur-kit/strict-css` 0.2.0 or a compatible 0.2.x release. Target browsers that support cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
 - Vite 8.3.6 or a later 8.x release for the Vite preset. It is an optional peer.
 - Run browser audits in Vitest browser mode or Playwright 1.65 or newer.
 
 ```sh
-pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.1.2 'effect@^4.2.0'
+pnpm add @kutur-kit/ui @kutur-kit/strict-css@^0.2.0 'effect@^4.2.2'
 ```
 
 ## Usage

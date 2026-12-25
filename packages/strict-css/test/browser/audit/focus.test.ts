@@ -35,6 +35,103 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
     }),
   );
 
+  // effect/ui/kit's Dialog hides the page behind it so, and takes focus back from it.
+  const behind = (hidden: string, modal: string) =>
+    `<style>#save:focus-visible { outline: none; }</style><div ${hidden}><button id="save">Save</button></div><div role="dialog" aria-label="Rename" ${modal}><button>Close</button></div>`;
+
+  it.effect.each(["at once", "a frame later"] as const)(
+    "passes over a control an open modal hides and takes focus back from %s",
+    (when) =>
+      Effect.gen(function* () {
+        render(behind('aria-hidden="true"', 'aria-modal="true"'));
+        const close = element("[aria-modal] button");
+
+        const take = () => {
+          if (close instanceof HTMLElement) close.focus();
+        };
+
+        element("#save").addEventListener("focus", () => {
+          if (when === "at once") take();
+          else requestAnimationFrame(take);
+        });
+
+        expect(yield* audit()).toEqual([]);
+      }),
+  );
+
+  const keepingFocus = (id: string, hidden: string) => {
+    render(hidden);
+
+    element("[data-behind]").addEventListener("focusin", () => {
+      const close = element(id);
+
+      if (close instanceof HTMLElement) close.focus();
+    });
+  };
+
+  it.effect("passes over a control of a dialog that one opened from it hides", () =>
+    Effect.gen(function* () {
+      keepingFocus(
+        "#inner",
+        `<style>#save:focus-visible { outline: none; }</style><div data-behind aria-hidden="true"><div role="dialog" aria-label="Rename" aria-modal="true"><button id="save">Save</button></div></div><div role="dialog" aria-label="Discard" aria-modal="true"><button id="inner">Close</button></div>`,
+      );
+
+      expect(yield* audit()).toEqual([]);
+    }),
+  );
+
+  it.effect("passes over an unavailable day of a grid behind an open modal", () =>
+    Effect.gen(function* () {
+      keepingFocus(
+        "#inner",
+        `<style>#day:focus-visible { outline: none; }</style><div data-behind aria-hidden="true"><div role="grid"><div role="row"><div role="gridcell"><button id="day" aria-disabled="true" tabindex="-1">8</button></div></div></div></div><div role="dialog" aria-label="Discard" aria-modal="true"><button id="inner">Close</button></div>`,
+      );
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
+  it.effect("reports a control behind a modal that drops its focus on the page", () =>
+    Effect.gen(function* () {
+      render(behind('aria-hidden="true"', 'aria-modal="true"'));
+      const save = element("#save");
+
+      save.addEventListener("focus", () => {
+        if (save instanceof HTMLElement) save.blur();
+      });
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([unchanged]);
+    }),
+  );
+
+  // The question whether focus is taken back leaves the control as it was, unfocused.
+  it.effect("reads the ring of a control behind a modal that lets the keyboard out", () =>
+    Effect.gen(function* () {
+      render(
+        `<div aria-hidden="true"><button id="save">Save</button></div><div role="dialog" aria-label="Rename" aria-modal="true"><button id="close">Close</button></div>`,
+      );
+      const close = element("#close");
+
+      if (close instanceof HTMLElement) close.focus();
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+      expect(document.activeElement).toBe(close);
+    }),
+  );
+
+  it.effect.each([
+    ["the page hides with no modal open", 'aria-hidden="true"', ""],
+    ["a closed modal leaves hidden", 'aria-hidden="true"', 'aria-modal="true" hidden'],
+    ["an open modal does not hide", "", 'aria-modal="true"'],
+    ["an open modal hides and leaves to the keyboard", 'aria-hidden="true"', 'aria-modal="true"'],
+  ] as const)("reports a control %s", ([, hidden, modal]) =>
+    Effect.gen(function* () {
+      render(behind(hidden, modal));
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([unchanged]);
+    }),
+  );
+
   it.effect("reports an outline below 3:1", () =>
     Effect.gen(function* () {
       render(

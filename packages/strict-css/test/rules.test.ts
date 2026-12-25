@@ -218,7 +218,7 @@ describe("FontFace", () => {
             group: { animationDuration: "1s" },
           }),
         ),
-      ).toMatch(/Chromium and WebKit alone read it/);
+      ).toBe("nothing");
     } finally {
       holdTo(0);
     }

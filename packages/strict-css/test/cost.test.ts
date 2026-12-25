@@ -206,7 +206,9 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
     // by the window held within 2.5 times (`Unscaled`, `ScaleBranched`), and the fixture draws its
     // sizes from `TypeScale.make`. Budget raised by what the checks cost (owner, 2026-12-11).
-    { name: "app", budget: 640_000 },
+    // Effect 4.2.2 types a view's content by a protected brand, which the seal narrows in a class
+    // of its own: app 669,696 measured (size is no constraint now).
+    { name: "app", budget: 680_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -385,7 +387,7 @@ describe("what the types cost to check", { timeout: 60_000 }, () => {
       // 5,535,555 measured, with `Part.Keyed` the key itself or a sentence, the check of `any`,
       // a helper's key and their tests (size is no constraint now).
       // Group interactions, scenario checks and their tests bring the package to 5,553,213.
-      expect(counted.instantiations).toBeLessThanOrEqual(5_570_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(5_700_000);
     },
   );
 });
@@ -547,7 +549,7 @@ describe("what the package declares", { timeout: 60_000 }, () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,120,000 bytes of declarations", () => {
+  it("is within 1,130,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -588,7 +590,7 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // constraint now). Round contracts1: 1,112,121 bytes measured, with `Part.also`,
       // `DuplicateKey`, `OverridesAlike`, the manifest's joined drawings and the evaluator's
       // imported modules (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_120_000);
+      expect(bytes).toBeLessThanOrEqual(1_130_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

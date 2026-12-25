@@ -191,14 +191,14 @@ export const target = Effect.fn("Audit.rule.Target")(function* (covered: Readonl
   const undersized = new Set(reached.keys());
   const reachable = targets.filter((element) => reached.get(element) !== 0);
 
-  // A modal surface open on the page: what lies outside it is out of reach on purpose, as is an
-  // inert subtree, so no target there is reported.
-  const modal = [...document.querySelectorAll(':modal, [aria-modal="true"]')].find((element) =>
-    page.isLive(element),
+  // The modal surfaces on top of the page: what lies outside one is out of reach on purpose, as is
+  // an inert subtree, so no target there is reported. A dialog opened from another hides it.
+  const modals = [...document.querySelectorAll(':modal, [aria-modal="true"]')].filter(
+    (element) => page.isLive(element) && element.closest('[aria-hidden="true"]') === null,
   );
 
   const blocked = (element: Element) =>
-    element.closest("[inert]") !== null || (modal !== undefined && !modal.contains(element));
+    element.closest("[inert]") !== null || modals.some((modal) => !modal.contains(element));
 
   const found: Array<Target> = [];
 

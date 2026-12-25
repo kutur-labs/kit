@@ -339,9 +339,8 @@ beforeAll(async () => {
     [
       "autoInstallPeers: false",
       "strictPeerDependencies: true",
-      "peerDependencyRules:",
-      "  ignoreMissing:",
-      "    - redis",
+      "overrides:",
+      '  "@effect/platform-node>redis:peer": "-"',
       "",
     ].join("\n"),
   );
@@ -468,7 +467,8 @@ describe("the packed package, installed outside the workspace", () => {
   it("serves the app in vite dev, compiled and styled, with one copy of effect/ui", async () => {
     const server = await serving("dev", site, "--force");
     const { page, errors } = await opened(server.url);
-    const save = page.getByRole("button", { name: "Save changes" });
+    // The open dialog hides the page behind it from assistive technology.
+    const save = page.getByRole("button", { name: "Save changes", includeHidden: true });
 
     expect(errors, server.output()).toEqual([]);
     // A drawn button's edge is a shadow, so it has no border; a bare one has the browser's 2px.

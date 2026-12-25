@@ -2,7 +2,7 @@
 
 Typed file storage for Effect. An asset declares its bucket, its keys, the content types it accepts and its maximum size. Storage is a Layer per bucket: memory, a directory, S3-compatible storage or an R2 bucket through [alchemy](https://alchemy.run). Clients can upload and download through signed URLs, and objects of public buckets get URLs under a CDN or public domain.
 
-Tested with Effect 4.2.0.
+Tested with Effect 4.2.2.
 
 ```sh
 pnpm add @kutur-kit/assets@alpha effect
@@ -147,9 +147,9 @@ for (const { name, run } of AssetBucketContract.cases)
 
 ## Requirements
 
-- `effect` 4.2.0 or later 4.x.
-- `@kutur-kit/assets/s3` needs `@distilled.cloud/aws` 1.0.0-rc.20.
-- `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.87.
+- `effect` 4.2.2 or later 4.x.
+- `@kutur-kit/assets/s3` needs `@distilled.cloud/aws` 1.0.0-rc.25.
+- `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.88 and `@distilled.cloud/aws` 1.0.0-rc.25. That alchemy release installs rc.23 of the `@distilled.cloud` clients for itself, whose `effect` peer stops at 4.1. With pnpm's `strictPeerDependencies`, add `"@distilled.cloud/*@1.0.0-rc.23>effect:peer": ~4.2.0` to `overrides`. Effect's language service reports the two versions: allow `@distilled.cloud/aws4signer`, `@distilled.cloud/core` and `@distilled.cloud/s3` in its `allowedDuplicatedPackages`.
 
 ## Limitations
 

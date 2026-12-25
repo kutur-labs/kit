@@ -35,6 +35,8 @@ type Equal<A, B> =
 
 const holds = <T extends true>(): T | undefined => undefined;
 
+const read = <A>(value: A): A => value;
+
 // --- 1. Conditions ------------------------------------------------------------------------------
 
 // A condition's type is its text.
@@ -77,7 +79,7 @@ holds<Equal<(typeof placed.states)["anchor-hidden"], "[data-anchor-hidden]">>();
 holds<Equal<Cond.Facts<typeof placed.states.side.top>, "side=top">>();
 
 // @ts-expect-error -- 1.7 a state the part does not have: a property that does not exist
-void Facts.positioner.states["anchr-hidden"];
+read(Facts.positioner.states["anchr-hidden"]);
 
 // @ts-expect-error -- 1.8 two values of one state never hold together
 Cond.and(placed.states.side.top, placed.states.side.bottom);
@@ -244,7 +246,7 @@ holds<
 >();
 
 // @ts-expect-error -- 3.12 a look has no member a view could read
-void control.base.fields;
+read(control.base.fields);
 
 // Two looks with no key in common are one look, and the type keeps every field.
 const quiet = Look.merge(control.disabled, Look.make({ cursor: "default" }));

@@ -2908,7 +2908,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         });
 
         expect(found).toMatch(
-          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), on the surface ringsHighlighted in r\.css\.ts, Highlight: focus outline color CanvasText over Highlight is 1\.85:1 at worst in a palette of the user's that forced colors draw: no ring is seen \(WCAG 2\.2 2\.4\.7, 1\.4\.11\)\. Under forced colors this ring is drawn in CanvasText outside the box: draw it with Focus\.inside, in the text of the pair its element's fill is drawn in\.$/,
+          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), on the surface ringsHighlighted in r\.css\.ts, Highlight: focus outline color CanvasText over Highlight is 1\.38:1 at worst in a palette of the user's that forced colors draw: no ring is seen \(WCAG 2\.2 2\.4\.7, 1\.4\.11\)\. Under forced colors this ring is drawn in CanvasText outside the box: draw it with Focus\.inside, in the text of the pair its element's fill is drawn in\.$/,
         );
 
         // Inside the box the ring lies on the item's own Highlight: in its pair's text it is seen,
@@ -2926,7 +2926,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         });
 
         expect(inside).toMatch(
-          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), inside its own backgroundColor Highlight: focus outline color CanvasText over Highlight is 1\.85:1/,
+          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), inside its own backgroundColor Highlight: focus outline color CanvasText over Highlight is 1\.38:1/,
         );
       }),
   );

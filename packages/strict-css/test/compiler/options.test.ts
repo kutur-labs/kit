@@ -29,11 +29,11 @@ describe("strictCss with a baseline", () => {
     strictCss({ engines: 2 });
 
     expect(said(() => make({ baselineSource: "first" }))).toBe("nothing");
-    expect(said(() => make({ animationTrigger: "none" }))).toMatch(/Chromium alone reads it/);
+    expect(said(() => make({ overlay: "auto" }))).toMatch(/Chromium alone reads it/);
 
     strictCss();
 
-    expect(said(() => make({ animationTrigger: "none" }))).toBe("nothing");
+    expect(said(() => make({ overlay: "auto" }))).toBe("nothing");
   });
 });
 

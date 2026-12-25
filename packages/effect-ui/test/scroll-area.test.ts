@@ -63,7 +63,9 @@ describe("ScrollArea", () => {
         throw new Error("The note is in no scroll area.");
       }
 
-      expect(root.attributes.get("style")).toBe("position:relative");
+      expect(root.attributes.get("style")).toBe(
+        "position:relative;--scroll-area-corner-width:0px;--scroll-area-corner-height:0px",
+      );
       expect(properties(root)).not.toContain("position");
       // The app sizes the root, and the viewport fills it along its corner.
       expect(valueOf(root, "block-size")).toBe("14rem");

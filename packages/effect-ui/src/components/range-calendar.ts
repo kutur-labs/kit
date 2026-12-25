@@ -8,7 +8,7 @@ import type * as UiRangeCalendar from "effect/ui/kit/RangeCalendar";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
-import { calendarMonths, dayOfMonth, type CalendarContentOptions, type Day } from "./calendar.ts";
+import { calendarMonths, type CalendarContentOptions, type Day } from "./calendar.ts";
 import { day as dayButton } from "./range-calendar.css.ts";
 
 export { RangeCalendar } from "effect/ui/kit/RangeCalendar";
@@ -33,17 +33,18 @@ export const RangeCalendarDay = <Msg>(
 ) =>
   Style.on(h, "button", dayButton, {
     override: options.style,
-    part: (element) => month.day({ element, date: day.date, unavailable: day.unavailable }),
+    part: (element) => month.day({ element, date: day.date }),
   });
 
 /** The whole range calendar, as `CalendarContent` draws a calendar. */
 export const RangeCalendarContent = <Msg>(
   h: Html.H<Msg>,
-  range: Pick<RangeCalendarParts, "root" | "previous" | "next" | "weekday" | "weekdays" | "months">,
+  range: Pick<
+    RangeCalendarParts,
+    "root" | "previous" | "next" | "weekday" | "weekdays" | "dayNumber" | "months"
+  >,
   options: CalendarContentOptions = {},
 ) =>
   calendarMonths(h, range, options, (month, date) =>
-    RangeCalendarDay(h, month, { date, unavailable: options.unavailable?.(date) }).children(
-      dayOfMonth(date),
-    ),
+    RangeCalendarDay(h, month, { date }).children(range.dayNumber(date)),
   );
