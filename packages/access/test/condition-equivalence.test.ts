@@ -208,6 +208,7 @@ const values = {
 } satisfies { readonly [K in keyof Omit<Document, "id">]: ReadonlyArray<Document[K]> };
 
 // Values of the fields' types that their columns cannot hold, so no row has them.
+// Declared columns refuse such values instead.
 const unstorable = {
   title: ["\ud800", "a\0"],
   priority: [1.4, 5_000_000_000, 2 ** 31, -(2 ** 31) - 1, Number.NaN],
@@ -219,9 +220,6 @@ const unstorable = {
   invoice: [1.4, 5_000_000_000, 2 ** 31, Number.NaN],
   ticket: [1.4, Number.NaN, -Infinity],
   revision: [2n ** 63n, -(2n ** 63n) - 1n],
-  receipt: [1.4, 2 ** 31, 5_000_000_000],
-  edition: [2n ** 63n, -(2n ** 63n) - 1n],
-  label: ["acme-corp", "a    ", "a\0"],
 } satisfies { readonly [K in keyof typeof values]?: ReadonlyArray<Document[K]> };
 
 const hasUnstorable = (field: string): field is keyof typeof unstorable => field in unstorable;
@@ -357,8 +355,6 @@ const policies: ReadonlyArray<readonly [string, Condition.Condition<Document>]> 
   ["bigint serial numbers beyond 2^53", where.oneOf("revision", [1n, 9_007_199_254_740_993n])],
   ["anything but a serial number out of range", where.not(where.eq("shelf", 2 ** 15))],
   ["characters outside the basic plane", where.eq("label", "📄📄📄📄")],
-  ["fractions their column would refuse to read", where.eq("receipt", 1.4)],
-  ["anything but a string its column would refuse", where.not(where.eq("label", "acme-corp"))],
   ["all", where.all()],
   ["none", where.none()],
   ["empty and, empty or", where.or(where.and(), where.and(where.or()))],
@@ -580,6 +576,21 @@ it.effect("refuses numbers that name several bigints", () =>
       expect(() => query(condition)).toThrow("is not a safe integer");
   }).pipe(Effect.scoped, Effect.provide(postgres)),
 );
+
+test("refuses values that a declared column cannot hold", () => {
+  for (const condition of [
+    where.eq("receipt", 1.4),
+    where.oneOf("receipt", [1, 2 ** 31]),
+    where.eq("edition", 2n ** 63n),
+    where.eq("edition", -(2n ** 63n) - 1n),
+    where.eq("label", "acme-corp"),
+    where.eq("label", "a    "),
+    where.eq("label", "a\0"),
+    where.eq("label", "\ud800"),
+  ])
+    for (const asked of [condition, where.not(condition)])
+      expect(() => Drizzle.where(columns, asked), shown(asked)).toThrow("cannot hold");
+});
 
 it.effect("finds text with the index of its column, whatever its collation", () =>
   Effect.gen(function* () {

@@ -1,7 +1,8 @@
-import { getColumns } from "drizzle-orm";
+import { type ColumnType, getColumns, sql } from "drizzle-orm";
 import { int as mysqlInt, mysqlTable } from "drizzle-orm/mysql-core";
 import {
   alias,
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
@@ -9,13 +10,20 @@ import {
   customType,
   integer,
   numeric,
+  type PgColumn,
+  type PgColumnBaseConfig,
   pgEnum,
+  pgMaterializedView,
+  pgSchema,
   pgTable,
+  pgView,
+  QueryBuilder,
   real,
   serial,
   smallserial,
   text,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { Schema } from "effect";
 import { expectTypeOf, it } from "vitest";
@@ -257,6 +265,182 @@ it("refuses columns whose type hides which values they take", () => {
     // @ts-expect-error -- one of the columns lacks a value
     Drizzle.where({ id: members.id, role: isOther ? guests.role : members.role }, where);
     Drizzle.where({ id: members.id, role: isOther ? members.id : members.role }, where);
+  };
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("refuses built-in columns through any type wider than theirs", () => {
+  type Target = { readonly id: typeof ThingId.Type; readonly role: "owner" | "guest" };
+
+  type Member<K extends keyof Target> = Exclude<
+    Drizzle.Columns<Target>[K],
+    Drizzle.ComparableColumn<Target[K], true>
+  >;
+
+  type Wide<Data> = PgColumn<
+    ColumnType,
+    PgColumnBaseConfig & {
+      readonly dataType: "string" | "string enum";
+      readonly data: Data;
+      readonly notNull: true;
+    }
+  >;
+
+  const where = Condition.make<Target>().all();
+  const accepted = { id: members.id, role: members.role };
+
+  const refused = (isOther: boolean, columns: Drizzle.Columns<Target>) => {
+    const id: Member<"id"> = members.creatorId;
+    const role: Member<"role"> = members.status;
+    const anyText: Wide<string> = members.creatorId;
+
+    const roles: Wide<Target["role"]> = pgTable("guests", {
+      role: text({ enum: ["guest"] }).notNull(),
+    }).role;
+
+    Drizzle.where(accepted, where);
+    // @ts-expect-error -- the column has another entity's ids, hidden by the member of `Columns`
+    Drizzle.where({ ...accepted, id }, where);
+    // @ts-expect-error -- the column has other values
+    Drizzle.where({ ...accepted, role }, where);
+    // @ts-expect-error -- the column has another entity's ids, hidden by a type for any text
+    Drizzle.where({ ...accepted, id: anyText }, where);
+    // @ts-expect-error -- the column lacks a value that its type claims
+    Drizzle.where({ ...accepted, role: roles }, where);
+    // @ts-expect-error -- one of the columns hides its values
+    Drizzle.where({ ...accepted, id: isOther ? id : members.id }, where);
+
+    if ("_" in columns.id)
+      // @ts-expect-error -- narrowing leaves the member of `Columns`
+      Drizzle.where({ ...accepted, id: columns.id }, where);
+
+    // Declared columns have exactly the field's values, whatever type they pass through.
+    if (!("_" in columns.id)) Drizzle.where({ ...accepted, id: columns.id }, where);
+  };
+
+  expectTypeOf(refused).toBeFunction();
+});
+
+it("refuses columns of another brand however a program picks them", () => {
+  type Target = { readonly id: typeof ThingId.Type };
+
+  const where = Condition.make<Target>().all();
+
+  const other = pgSchema("archive").table("members", {
+    id: text().$type<typeof CreatorId.Type>().notNull(),
+  });
+
+  const refused = (isOther: boolean, any: AnyPgColumn, key: "id" | "creatorId") => {
+    // @ts-expect-error -- one of the tables has another entity's ids
+    Drizzle.where(isOther ? members : other, where);
+    // @ts-expect-error -- the column could be any of the database
+    Drizzle.where({ id: any }, where);
+    // @ts-expect-error -- one of the columns has another entity's ids
+    Drizzle.where({ id: members[key] }, where);
+    // @ts-expect-error -- explicit type arguments hide the values as an annotation does
+    Drizzle.where<Target, Drizzle.Columns<Target>>(other, where);
+
+    // @ts-expect-error -- the caller may give any column
+    return <C extends AnyPgColumn>(id: C) => Drizzle.where({ id }, where);
+  };
+
+  expectTypeOf(refused).toBeFunction();
+});
+
+it("accepts columns whose values PostgreSQL or Drizzle fills in", () => {
+  const filled = pgTable("filled", {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    code: varchar({ length: 4 })
+      .$defaultFn(() => "new")
+      .unique()
+      .notNull(),
+    parent: integer()
+      .references((): AnyPgColumn => filled.id)
+      .notNull(),
+    total: integer()
+      .generatedAlwaysAs(sql`1`)
+      .notNull(),
+  });
+
+  type Target = Pick<typeof filled.$inferSelect, "id" | "code" | "parent" | "total">;
+
+  const checked = () => Drizzle.where(filled, Condition.make<Target>().all());
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("accepts columns of every table, view and subquery that Drizzle types", () => {
+  type Target = { readonly id: string; readonly role: "owner" | "guest" };
+
+  const where = Condition.make<Target>().all();
+  const query = new QueryBuilder().select({ id: members.id, role: members.role }).from(members);
+  const view = pgView("shown").as(query);
+  const materialized = pgMaterializedView("kept").as(query);
+
+  const existing = pgView("known", {
+    id: text().notNull(),
+    role: text({ enum: ["owner", "guest"] }).notNull(),
+  }).existing();
+
+  const checked = (name: string) => {
+    Drizzle.where(pgTable(name, { id: text().notNull(), role: text().notNull() }), where);
+    Drizzle.where(view, where);
+    Drizzle.where(materialized, where);
+    Drizzle.where(existing, where);
+    Drizzle.where(alias(view, "other"), where);
+    Drizzle.where(query.as("sub"), where);
+  };
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("declares one custom column at a time, of the type its table gives it", () => {
+  const passes = pgTable("passes", {
+    owner: customType<{ data: "owner"; driverData: string }>({
+      dataType: () => "text",
+    })().notNull(),
+    guest: customType<{ data: "guest"; driverData: string }>({
+      dataType: () => "text",
+    })().notNull(),
+    other: customType<{ data: "guest"; driverData: string }>({ dataType: () => "text" })(),
+  });
+
+  type Wide = PgColumn<
+    ColumnType,
+    PgColumnBaseConfig & {
+      readonly dataType: "custom";
+      readonly data: "owner" | "guest";
+      readonly driverParam: string;
+      readonly notNull: true;
+    }
+  >;
+
+  const guests = Condition.make<{ readonly role: "guest" }>().all();
+
+  const checked = (isOther: boolean) => {
+    const wide: Wide = passes.owner;
+
+    // @ts-expect-error -- each column has one of the values
+    Drizzle.comparable(isOther ? passes.owner : passes.guest, "text");
+    // @ts-expect-error -- one of the columns can be null
+    Drizzle.comparable(isOther ? passes.other : passes.guest, "text");
+    // @ts-expect-error -- the column has fewer values than its type says
+    Drizzle.comparable(wide, "text");
+
+    const [owner, guest] = [
+      Drizzle.comparable(passes.owner, "text"),
+      Drizzle.comparable(passes.guest, "text"),
+    ];
+
+    Drizzle.where({ role: guest }, guests);
+    // @ts-expect-error -- one of the declared columns has another value
+    Drizzle.where({ role: isOther ? owner : guest }, guests);
+
+    const untagged: Pick<typeof owner, "column" | "stored"> = owner;
+
+    // @ts-expect-error -- the type no longer says which values the column has
+    Drizzle.where({ role: untagged }, guests);
   };
 
   expectTypeOf(checked).toBeFunction();

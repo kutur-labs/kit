@@ -171,7 +171,7 @@ const page = Effect.gen(function* () {
 
 The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, their serial types, `boolean` and `double precision`. `numeric`, `real`, `char`, array and string-mode `bigint` columns are rejected.
 
-Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. Pass the table or an object of its columns as it is. Columns annotated as `Drizzle.Columns<T>` are refused, since the annotation hides which values they take: write `satisfies Drizzle.Columns<T>` instead.
+Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. Pass the table, or an object of its columns with the types Drizzle gives them. A wider type written by hand, such as `Drizzle.Columns<T>` or `PgColumn`, hides which values a column takes and is refused: write `satisfies Drizzle.Columns<T>` instead.
 
 A function that passes the columns of any target on to `where` takes them as `Drizzle.AcceptingColumns`:
 
@@ -182,7 +182,7 @@ const allowedIn = <T, C extends Drizzle.Columns<T>>(
 ) => Drizzle.where<T, C>(columns, condition);
 ```
 
-A value its column cannot hold, such as a fraction for an `integer`, matches no row. `where` throws for values it cannot compare exactly:
+A value that a built-in column cannot hold, such as a fraction for an `integer`, matches no row. `where` throws for values it cannot compare exactly:
 
 - `uuid` values that are not lowercase and canonical.
 - Integers beyond `Number.MAX_SAFE_INTEGER` or its negative for a `bigint` or `bigserial` column in number mode. Drizzle rounds stored values beyond them, so one number can stand for several rows. Use `mode: "bigint"` for such columns.
@@ -219,7 +219,7 @@ const invoiceColumns = {
 Drizzle.where(invoiceColumns, condition);
 ```
 
-Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. The declared type must be one literal, not a union. The types accept these declarations when the column's `driverData` is as listed:
+Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. Declare one column at a time, with the type its table gives it, as one SQL type: unions of either and wider column types do not compile. The types accept these declarations when the column's `driverData` is as listed:
 
 | SQL type                                  | `driverData` |
 | ----------------------------------------- | ------------ |
@@ -230,9 +230,15 @@ Conditions hold application values. `where` encodes them with the column's `toDr
 
 Declare a serial column as its integer type, such as `serial` as `integer`. The field must have exactly the column's values: a column of any string does not fit a branded field.
 
-`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type. A value the SQL type cannot hold matches no row and is never passed to `fromDriver`. `where` throws when another encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses. This includes `0` in a `double precision` column whose `fromDriver` tells `-0` from `0`, which PostgreSQL finds equal.
+`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type.
 
-Declare only columns whose `fromDriver` reads different stored values as different values. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. `where` throws when the numbers next to an encoded value, the other boolean, or its text in lowercase, in uppercase or with a space before or after it, read as the same value. It does not detect other losses, such as normalized accents.
+Declare only columns whose `fromDriver` reads different stored values as values that conditions tell apart. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. `where` throws instead of leaving out a row that could match, as `not` would then select it:
+
+- When the SQL type cannot hold the encoded value, such as text longer than a `varchar(n)` or a fraction for an `integer`. A row may still read as that value, and only your `fromDriver` knows. This differs from built-in columns.
+- When the encoded value does not read back as the value it was given.
+- When a stored value next to the encoded one reads as the same value: the next number, the other boolean, a uuid or text with another first or last character, or the text in lowercase, in uppercase, with a space before or after it or with a minus sign. A `fromDriver` that cuts off a prefix must therefore check it. `where` does not detect other losses, such as normalized accents.
+
+Conditions find `0` and `-0` equal. If `toDriver` writes them as different text, `where` compares with both. It throws for `0` in a `double precision` column whose `fromDriver` tells them apart, which PostgreSQL does not.
 
 ### Keeping filters and policies in agreement
 
@@ -289,6 +295,8 @@ Checks run in spans named `<key>.check` and `<key>.require`, and conditions in `
 - Conditions compare fields with values. They have no ranges, patterns, date fields, optional or nested fields and no conditions over other tables, so lists such as shared ids are passed as values.
 - `Drizzle.where` needs a comparable column for every field of the target a condition could compare, even unused ones. Map columns with an object when the table's names differ.
 - The SQL translation supports PostgreSQL only.
+- `Drizzle.where` assumes the column codecs of `drizzle-orm/effect-postgres`. It cannot see others passed to the database as `codecs`.
+- TypeScript lets a column stand in for another one of its table whose type has more values, as in `isOther ? table.name : table.brandedId`, and shows only the wider type. Such a mistake compiles. The query still selects exactly the rows that match.
 - A statement has at most 65,535 parameters, those of the rest of the query included. Each `eq` and each `oneOf` with one value uses one, and a longer `oneOf` one array however many values it has. On `text` and `varchar` columns they use two. Comparisons with `null` and empty lists use none. Prefer `oneOf` over many `eq`s.
 - Translation and evaluation recurse once per level of nesting. SQL translation overflows the stack below 2,000 levels.
 - Nothing enforces that a filter agrees with its policy except `assertFilterAgrees` in tests.

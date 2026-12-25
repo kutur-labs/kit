@@ -7,12 +7,13 @@ import {
   PgEnumColumn,
   PgEnumObjectColumn,
 } from "drizzle-orm/pg-core";
+import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { isValue, same } from "../internal/value.ts";
+import { alike, isValue, same } from "../internal/value.ts";
 
 type Scalar = NonNullable<Condition.Value>;
 
@@ -25,14 +26,13 @@ interface Stored {
   readonly expected: string;
   readonly accepts: Predicate.Refinement<unknown, Scalar>;
   /**
-   * Whether a column of the type can hold an accepted value. No row reads as one
-   * it cannot hold, so the value matches none, negated all. Casting it to the
-   * type could round it to one that a row does hold.
+   * Whether a column of the type can hold an accepted value. Casting one that it
+   * cannot hold could round it to one that a row does hold.
    */
   readonly holds: (value: Scalar) => boolean;
   /** Other values the driver returns that SQL finds equal to this one. */
   readonly equals: (value: Scalar) => ReadonlyArray<Scalar>;
-  /** Different values a `fromDriver` that loses information could read as this one. */
+  /** Different values that a `fromDriver` which loses information could read as a held one. */
   readonly near: (value: Scalar) => ReadonlyArray<Scalar>;
   /** Whether a collation decides which values are equal. */
   readonly collated: boolean;
@@ -63,6 +63,16 @@ const stored = <A extends Scalar>(
   };
 };
 
+/** A text with another first and with another last character, which a uuid can have too. */
+const altered = (value: string): ReadonlyArray<string> => {
+  const other = (character: string) => (character === "0" ? "1" : "0");
+
+  return [
+    `${other(value.slice(0, 1))}${value.slice(1)}`,
+    `${value.slice(0, -1)}${other(value.slice(-1))}`,
+  ];
+};
+
 const string = (type: string, maxCharacters = Infinity) =>
   stored(sql.raw(type), "a string", Predicate.isString, {
     // PostgreSQL refuses NUL, and clients send lone surrogates as U+FFFD. It
@@ -71,7 +81,15 @@ const string = (type: string, maxCharacters = Infinity) =>
       !value.includes("\0") &&
       !/\p{Surrogate}/u.test(value) &&
       (value.length <= maxCharacters || Array.from(value).length <= maxCharacters),
-    near: (value) => [value.toLowerCase(), value.toUpperCase(), ` ${value}`, `${value} `],
+    // With a minus sign, as conditions find -0 equal to 0.
+    near: (value) => [
+      value.toLowerCase(),
+      value.toUpperCase(),
+      ` ${value}`,
+      `${value} `,
+      `-${value}`,
+      ...altered(value),
+    ],
     collated: true,
   });
 
@@ -81,8 +99,7 @@ const integer = (type: string, bits: number) => {
 
   return stored(sql.raw(type), "a number", Predicate.isNumber, {
     holds: (value) => Number.isInteger(value) && value >= min && value <= max,
-    // The limits are nearest to values out of range.
-    near: (value) => [Math.floor(value) + 1, Math.ceil(value) - 1, min, max],
+    near: (value) => [value + 1, value - 1],
   });
 };
 
@@ -119,12 +136,14 @@ const types = {
   text: string("text"),
   // Cast without its length, as a cast to a length truncates.
   varchar: string("varchar"),
-  uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid),
+  uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid, {
+    near: altered,
+  }),
   smallint: integer("smallint", 16),
   integer: integer("integer", 32),
   bigint: stored(sql.raw("bigint"), "a bigint", Predicate.isBigInt, {
     holds: (value) => value >= minBigint && value <= maxBigint,
-    near: (value) => [value + 1n, value - 1n, minBigint, maxBigint],
+    near: (value) => [value + 1n, value - 1n],
   }),
   boolean: stored(sql.raw("boolean"), "a boolean", Predicate.isBoolean, {
     near: (value) => [!value],
@@ -219,34 +238,62 @@ type CustomColumn<Driver> = PgColumn<
   }
 >;
 
-class Declared extends Data.Class<{ readonly column: Column; readonly stored: Stored }> {}
+/**
+ * A custom column declared comparable, for exactly the values it encodes. The
+ * phantom members are required, so no type without them passes for one.
+ */
+class Declared<Value, NotNull extends boolean> extends Data.Class<{
+  readonly column: Column;
+  readonly stored: Stored;
+}> {
+  declare readonly "~value": (value: Value) => Value;
+  declare readonly "~notNull": NotNull;
+}
+
+/** What `comparable` returns: a custom column with the values it encodes and whether it can be null. */
+export type ComparableColumn<Value, NotNull extends boolean = boolean> = Declared<Value, NotNull>;
+
+/** A column whose type hides which values it takes. */
+interface HiddenValues {
+  readonly "~hidden": "the type of the column itself, not a wider one or a union, says which values it takes";
+}
 
 /**
- * A custom column declared comparable. The phantom members tie it to exactly
- * the values it encodes and to whether it can be null.
+ * Whether a column has a type written by hand, such as `PgColumn` or a member of
+ * `Columns`. Drizzle gives each column of a table a `false` here, and a type
+ * made for several columns `boolean`.
  */
-export type ComparableColumn<Value, NotNull extends boolean = boolean> = Declared & {
-  readonly "~value"?: (value: Value) => Value;
-  readonly "~notNull"?: NotNull;
-};
+type IsWidened<C extends Column> = boolean extends C["_"]["isAutoincrement"] ? true : false;
+
+/** Whether a type is a union, also when some of its members extend others. */
+type IsSeveral<C, All = C> = [C extends unknown ? ([All] extends [C] ? never : C) : never] extends [
+  never,
+]
+  ? false
+  : true;
 
 /**
  * Declares that a `customType` column can be compared, and as which SQL type.
  * Values are encoded with the column's `toDriver`.
  *
  * Declare only columns whose `fromDriver` reads different stored values as
- * different values. One that ignores case or rounds, for example, reads rows as
- * equal that the query keeps apart. `where` throws when it finds that the
- * numbers next to a value, the other boolean, or its text in another case or
- * with a space before or after it, read as that value too.
- * It cannot find every such column. It also throws when a value does not read
- * back as itself, as from a `toDriver` that maps different values to one.
+ * values that conditions tell apart. One that ignores case or rounds, for
+ * example, reads rows as equal that the query keeps apart. `where` throws when
+ * it finds that a stored value next to the compared one reads as that value
+ * too: the next number, the other boolean, a uuid or text with another first or
+ * last character, or text in another case, with a space before or after it or
+ * with a minus sign. It cannot find every such column.
+ *
+ * It also throws for a value whose encoding the SQL type cannot hold, as nothing
+ * says that no stored value reads as it, and when a value does not read back as
+ * itself, as from a `toDriver` that maps different values to one.
  */
 export const comparable = <
   const S extends keyof DriverTypes,
   C extends CustomColumn<DriverTypes[S]>,
 >(
-  column: C,
+  // The values of several columns, or of a wider type, are not those of this one.
+  column: C & (IsSeveral<C> | IsWidened<C> extends false ? unknown : HiddenValues),
   // A union would only say that the column has one of several types.
   sqlType: IsUnion<S> extends true ? never : S,
 ): ComparableColumn<C["_"]["data"], C["_"]["notNull"]> => {
@@ -265,7 +312,7 @@ export const comparable = <
   )
     throw new Error(`Column ${column.name} has the codec ${column.codec}, not ${sqlType}'s`);
 
-  return new Declared({
+  return new Declared<C["_"]["data"], C["_"]["notNull"]>({
     column,
     stored:
       sqlType === "varchar" && length !== undefined
@@ -305,6 +352,15 @@ type Comparable<Value> = Value extends string
 
 type NotNull<Value> = null extends Value ? boolean : true;
 
+type BuiltInColumn<Value> = PgColumn<
+  ColumnType,
+  PgColumnBaseConfig & {
+    readonly dataType: Comparable<Value>;
+    readonly data: Widened<Value>;
+    readonly notNull: NotNull<Value>;
+  }
+>;
+
 /**
  * A comparable column for every field a condition over `T` can compare; a
  * Drizzle table without custom columns qualifies. Only a field that can be null
@@ -315,14 +371,7 @@ type NotNull<Value> = null extends Value ? boolean : true;
  */
 export type Columns<T> = {
   readonly [K in Condition.Field<T>]:
-    | PgColumn<
-        ColumnType,
-        PgColumnBaseConfig & {
-          readonly dataType: Comparable<T[K]>;
-          readonly data: Widened<T[K]>;
-          readonly notNull: NotNull<T[K]>;
-        }
-      >
+    | BuiltInColumn<T[K]>
     | ComparableColumn<NonNullable<T[K]>, NotNull<T[K]>>;
 };
 
@@ -331,9 +380,16 @@ interface MissingValues<Value> {
   readonly "~missing": Value;
 }
 
-/** The values that some column of a union does not take. A declared column has exactly its field's. */
-type Missing<Held, Value> = Held extends { readonly _: { readonly data: infer Data } }
-  ? Exclude<Value, Data>
+/**
+ * What keeps a column, or a member of a union of them, from taking every value
+ * of its field. A declared column has exactly its field's.
+ */
+type Refusal<Held, Value> = Held extends Column
+  ? IsWidened<Held> extends true
+    ? HiddenValues
+    : [Exclude<Value, Held["_"]["data"]>] extends [never]
+      ? never
+      : MissingValues<Exclude<Value, Held["_"]["data"]>>
   : never;
 
 /**
@@ -341,15 +397,102 @@ type Missing<Held, Value> = Held extends { readonly _: { readonly data: infer Da
  * another brand or fewer literals. `Columns` cannot say this by itself, and a
  * function that passes the columns of any `T` on to `where` takes them as this.
  *
- * Columns annotated as `Columns<T>` are refused, as the annotation hides which
- * values they take. Check them with `satisfies` instead.
+ * Built-in columns must have the types that Drizzle gives them. An annotation
+ * such as `Columns<T>` or `PgColumn` hides which values they take, so it is
+ * refused, alone or in a union. Check columns with `satisfies` instead.
  */
 export type AcceptingColumns<T, C extends Columns<T>> = C & {
-  readonly [K in Condition.Field<T> & keyof C]: [Columns<T>[K]] extends [C[K]]
-    ? MissingValues<NonNullable<T[K]>>
-    : [Missing<C[K], NonNullable<T[K]>>] extends [never]
-      ? unknown
-      : MissingValues<Missing<C[K], NonNullable<T[K]>>>;
+  readonly [K in Condition.Field<T> & keyof C]: [Refusal<C[K], NonNullable<T[K]>>] extends [never]
+    ? unknown
+    : Refusal<C[K], NonNullable<T[K]>>;
+};
+
+/** The column of a field and how it stores values. */
+interface Resolved {
+  readonly field: string;
+  readonly column: Column;
+  readonly stored: Stored;
+}
+
+/** As `String`, but telling -0 from 0. */
+const shown = (value: Condition.Value | undefined) => (Object.is(value, -0) ? "-0" : String(value));
+
+/** The driver value a column stores for one that conditions compare. */
+const encode = (
+  { field, column, stored: { accepts, expected } }: Resolved,
+  value: Scalar,
+): Scalar => {
+  const mapped: unknown = column.mapToDriverValue(value);
+
+  // Integers have no -0, so it is read back as the 0 they store.
+  const encoded = mapped === 0 ? 0 : mapped;
+
+  if (!accepts(encoded))
+    throw new Error(`Column ${field} cannot compare ${String(encoded)}, which is not ${expected}`);
+
+  return encoded;
+};
+
+/**
+ * The stored values a built-in column reads as a value. It reads what it holds
+ * unchanged, so no row reads as a value it cannot hold: the only case in which
+ * a value matches no row and its negation every one.
+ */
+const encodingsOfBuiltIn = (resolved: Resolved, value: Scalar): ReadonlyArray<Scalar> => {
+  const encoded = encode(resolved, value);
+
+  return resolved.stored.holds(encoded) ? [encoded] : [];
+};
+
+/**
+ * The stored values a declared column reads as a value, at least one. Which
+ * these are is up to its `fromDriver`, so whatever keeps the query from finding
+ * them all is refused: under a negation, a row left out here would be selected.
+ */
+const encodingsOfDeclared = (
+  resolved: Resolved,
+  value: Scalar,
+): Arr.NonEmptyReadonlyArray<Scalar> => {
+  const { field, column, stored: target } = resolved;
+
+  // Conditions find 0 and -0 equal, which a column can store as different text.
+  const encodings = Arr.dedupe(Arr.map(alike(value), (one) => encode(resolved, one)));
+
+  const read = (driverValue: Scalar) => {
+    const decoded: unknown = column.mapFromDriverValue(driverValue);
+
+    return isValue(decoded) ? decoded : undefined;
+  };
+
+  for (const encoded of encodings) {
+    if (!target.holds(encoded))
+      throw new Error(
+        `Column ${field} cannot hold ${shown(encoded)}, as which it stores ${shown(value)}`,
+      );
+
+    // Rows holding these would be selected without matching.
+    for (const selected of [encoded, ...target.equals(encoded)]) {
+      const decoded = read(selected);
+
+      if (!same(decoded, value))
+        throw new Error(
+          `Column ${field} stores ${shown(value)} as ${shown(encoded)}, which reads back as ${shown(decoded)}`,
+        );
+    }
+
+    // Rows holding these would match without being selected. A value that
+    // `fromDriver` refuses is not read as this one.
+    for (const other of target.near(encoded))
+      if (
+        !encodings.includes(other) &&
+        Option.exists(Option.liftThrowable(read)(other), (decoded) => same(decoded, value))
+      )
+        throw new Error(
+          `Column ${field} reads both ${shown(encoded)} and ${shown(other)} as ${shown(value)}`,
+        );
+  }
+
+  return encodings;
 };
 
 /** Translates a condition, such as a PermissionFilter's, into a PostgreSQL `where` clause. */
@@ -357,7 +500,7 @@ export const where = <T, C extends Columns<T>>(
   columns: AcceptingColumns<T, C>,
   condition: Condition.Condition<T>,
 ): SQL => {
-  const byField = new Map<string, Column | Declared>(Object.entries(columns));
+  const byField = new Map<string, Column | Declared<unknown, boolean>>(Object.entries(columns));
 
   const resolve = (field: string) => {
     const found = byField.get(field);
@@ -365,7 +508,12 @@ export const where = <T, C extends Columns<T>>(
     if (found === undefined) throw new Error(`No column for condition field ${field}`);
 
     if (found instanceof Declared)
-      return { column: found.column, stored: found.stored, isDeclared: true };
+      return {
+        field,
+        column: found.column,
+        stored: found.stored,
+        encodingsOf: encodingsOfDeclared,
+      };
 
     const known = storedBy(found);
 
@@ -376,59 +524,18 @@ export const where = <T, C extends Columns<T>>(
           : `Column ${field} (${sqlTypeOf(found)}) compares differently in PostgreSQL than in JavaScript`,
       );
 
-    return { column: found, stored: known, isDeclared: false };
+    return { field, column: found, stored: known, encodingsOf: encodingsOfBuiltIn };
   };
 
   const listed = (field: string, values: ReadonlyArray<Condition.Value>) => {
-    const { column, stored: target, isDeclared } = resolve(field);
+    const { encodingsOf, ...resolved } = resolve(field);
+    const { column, stored: target } = resolved;
 
-    const parameters = values.flatMap((value) => {
-      if (value === null) return [];
-
-      const mapped: unknown = column.mapToDriverValue(value);
-
-      // Integers have no -0, so it is read back as the 0 they store.
-      const encoded = mapped === 0 ? 0 : mapped;
-
-      if (!target.accepts(encoded))
-        throw new Error(
-          `Column ${field} cannot compare ${String(encoded)}, which is not ${target.expected}`,
-        );
-
-      const read = (driverValue: Scalar) => {
-        const decoded: unknown = column.mapFromDriverValue(driverValue);
-
-        return isValue(decoded) ? decoded : undefined;
-      };
-
-      const isHeld = target.holds(encoded);
-
-      // Rows holding these values would be selected without matching. None holds
-      // a value the column cannot, which `fromDriver` may refuse to read.
-      for (const selected of isHeld ? [encoded, ...target.equals(encoded)] : []) {
-        const decoded = read(selected);
-
-        if (!same(decoded, value))
-          throw new Error(
-            `Column ${field} stores ${String(value)} as ${String(encoded)}, which reads back as ${String(decoded)}`,
-          );
-      }
-
-      // Rows holding these values would match without being selected, and be
-      // selected by the negation without matching it. A value `fromDriver`
-      // refuses is not read as this one, and built-in columns lose nothing.
-      for (const other of isDeclared ? target.near(encoded) : [])
-        if (Option.exists(Option.liftThrowable(read)(other), (decoded) => same(decoded, value)))
-          throw new Error(
-            `Column ${field} reads both ${String(encoded)} and ${String(other)} as ${String(value)}`,
-          );
-
-      if (!isHeld) return [];
-
+    const parameters = values
+      .flatMap((value) => (value === null ? [] : encodingsOf(resolved, value)))
       // As text, since @effect/sql-pg types array elements one by one and
       // refuses integers next to fractions.
-      return [Predicate.isNumber(encoded) ? String(encoded) : encoded];
-    });
+      .map((encoded) => (Predicate.isNumber(encoded) ? String(encoded) : encoded));
 
     if (parameters.length === 0) return sql`false`;
 

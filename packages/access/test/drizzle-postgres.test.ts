@@ -260,6 +260,26 @@ const readings = pgTable("readings", {
     (value: string) => value,
     (stored) => stored.trimEnd(),
   ),
+  tagged: read(
+    "text",
+    (value: string) => `u_${value}`,
+    (stored) => stored.slice(2),
+  ),
+  marked: read(
+    "text",
+    (value: string) => `${value}_u`,
+    (stored) => stored.slice(0, -2),
+  ),
+  prefix: read(
+    "uuid",
+    (value: string) => value,
+    (stored) => `${stored.slice(0, -1)}0`,
+  ),
+  suffix: read(
+    "uuid",
+    (value: string) => value,
+    (stored) => `0${stored.slice(1)}`,
+  ),
   always: read(
     "boolean",
     (value: boolean) => value,
@@ -286,6 +306,10 @@ const readingColumns = {
   shouted: Drizzle.comparable(readings.shouted, "text"),
   leading: Drizzle.comparable(readings.leading, "text"),
   trailing: Drizzle.comparable(readings.trailing, "varchar"),
+  tagged: Drizzle.comparable(readings.tagged, "text"),
+  marked: Drizzle.comparable(readings.marked, "text"),
+  prefix: Drizzle.comparable(readings.prefix, "uuid"),
+  suffix: Drizzle.comparable(readings.suffix, "uuid"),
   always: Drizzle.comparable(readings.always, "boolean"),
   strict: Drizzle.comparable(readings.strict, "integer"),
 };
@@ -310,6 +334,154 @@ test("rejects values that differ from others PostgreSQL finds equal", () => {
   refuse(reading.eq("depth", "-0"), "Column depth stores -0 as 0, which reads back as 0");
 });
 
+const canonical = (stored: string) => {
+  const value = Number(stored);
+
+  if (signed(value) !== stored) throw new Error("Not canonical");
+
+  return value;
+};
+
+const stockColumns = {
+  signed: read("text", signed, canonical),
+  short: read("varchar(1)", signed, canonical),
+  unsigned: read("text", String, canonical),
+  capped: read(
+    "smallint",
+    (value: number) => value,
+    (stored) => (stored === 1 ? 40_000 : stored),
+  ),
+  fraction: read(
+    "integer",
+    (value: number) => value,
+    (stored) => (stored === 1 ? 0.5 : stored),
+  ),
+  wide: read(
+    "bigint",
+    (value: bigint) => value,
+    (stored) => (stored === 1n ? 2n ** 64n : stored),
+  ),
+  code: read(
+    "varchar(3)",
+    (value: string) => value,
+    (stored) => (stored === "a" ? "long" : stored),
+  ),
+};
+
+it.effect("selects what declared columns read as a value, or refuses the value", () =>
+  Effect.gen(function* () {
+    const client = yield* PgClient.make({ url: yield* PostgresContainer.database });
+
+    const database = yield* PgDrizzle.makeWithDefaults().pipe(
+      Effect.provideService(PgClient.PgClient, client),
+    );
+
+    const stock = pgTable("stock", { id: integer().primaryKey(), ...stockColumns });
+
+    yield* client.unsafe(`create table stock (
+      id integer primary key, signed text, short varchar(1), unsigned text, capped smallint,
+      fraction integer, wide bigint, code varchar(3)
+    )`);
+
+    yield* client.unsafe(`insert into stock values
+      (1, '0', '0', '0', 0, 0, 0, 'a'),
+      (2, '-0', null, '-0', 1, 1, 1, 'b'),
+      (3, '1', '1', '1', 2, 2, 2, null)`);
+
+    const rows = yield* database.select().from(stock).orderBy(stock.id);
+
+    const columns = {
+      id: stock.id,
+      signed: Drizzle.comparable(stock.signed, "text"),
+      short: Drizzle.comparable(stock.short, "varchar"),
+      unsigned: Drizzle.comparable(stock.unsigned, "text"),
+      capped: Drizzle.comparable(stock.capped, "smallint"),
+      fraction: Drizzle.comparable(stock.fraction, "integer"),
+      wide: Drizzle.comparable(stock.wide, "bigint"),
+      code: Drizzle.comparable(stock.code, "varchar"),
+    };
+
+    const item = Condition.make<typeof stock.$inferSelect>();
+
+    // A row that reads as the value is one the negation must leave out.
+    for (const { condition, matching } of [
+      { condition: item.eq("signed", 0), matching: [1, 2] },
+      { condition: item.eq("signed", -0), matching: [1, 2] },
+      { condition: item.oneOf("signed", [-0, 1]), matching: [1, 2, 3] },
+      { condition: item.eq("short", 1), matching: [3] },
+      { condition: item.eq("unsigned", 1), matching: [3] },
+      { condition: item.eq("capped", 2), matching: [3] },
+      { condition: item.eq("code", "b"), matching: [2] },
+    ])
+      for (const [asked, expected] of [
+        [condition, matching],
+        [item.not(condition), [1, 2, 3].filter((id) => !matching.includes(id))],
+      ] as const) {
+        const selected = yield* database
+          .select({ id: stock.id })
+          .from(stock)
+          .where(Drizzle.where(columns, asked))
+          .orderBy(stock.id);
+
+        expect(
+          selected.map(({ id }) => id),
+          inspect(asked, { depth: null }),
+        ).toEqual(expected);
+        expect(
+          rows.flatMap((row) => (Condition.matches(asked, row) ? [row.id] : [])),
+          inspect(asked, { depth: null }),
+        ).toEqual(expected);
+      }
+
+    // A row reads as each of these, and the query could not find it.
+    for (const { condition, matching, message } of [
+      {
+        condition: item.eq("short", 0),
+        matching: [1],
+        message: "Column short cannot hold -0, as which it stores 0",
+      },
+      {
+        condition: item.oneOf("short", [1, -0]),
+        matching: [1, 3],
+        message: "Column short cannot hold -0, as which it stores -0",
+      },
+      {
+        condition: item.eq("unsigned", 0),
+        matching: [1, 2],
+        message: "Column unsigned reads both 0 and -0 as 0",
+      },
+      {
+        condition: item.eq("capped", 40_000),
+        matching: [2],
+        message: "Column capped cannot hold 40000, as which it stores 40000",
+      },
+      {
+        condition: item.eq("fraction", 0.5),
+        matching: [2],
+        message: "Column fraction cannot hold 0.5, as which it stores 0.5",
+      },
+      {
+        condition: item.eq("wide", 2n ** 64n),
+        matching: [2],
+        message: "Column wide cannot hold 18446744073709551616, as which",
+      },
+      {
+        condition: item.eq("code", "long"),
+        matching: [1],
+        message: "Column code cannot hold long, as which it stores long",
+      },
+    ]) {
+      expect(
+        rows.flatMap((row) => (Condition.matches(condition, row) ? [row.id] : [])),
+        message,
+      ).toEqual(matching);
+
+      for (const asked of [condition, item.not(condition)])
+        expect(() => Drizzle.where(columns, asked), message).toThrow(message);
+    }
+  }).pipe(Effect.scoped, Effect.provide([Reactivity.layer, postgres])),
+);
+
 test("rejects values a custom column also reads from others it could store", () => {
   const refuse = (
     condition: Condition.Condition<typeof readings.$inferSelect>,
@@ -326,8 +498,6 @@ test("rejects values a custom column also reads from others it could store", () 
     reading.eq("rounded", 2 ** 53),
     "Column rounded reads both 9007199254741002 and 9007199254741003 as 9007199254740992",
   );
-  // The largest bigint reads as 2^63 too, although no bigint is that value's own.
-  refuse(reading.eq("rounded", 2 ** 63), "and 9223372036854775807 as 9223372036854776000");
   refuse(reading.oneOf("tens", [2]), "Column tens reads both 20 and 21 as 2");
   refuse(reading.eq("coarse", 0.5), "Column coarse reads both 0.5 and");
   refuse(reading.eq("folded", "ada"), "Column folded reads both ada and ADA as ada");
@@ -335,8 +505,14 @@ test("rejects values a custom column also reads from others it could store", () 
   refuse(reading.eq("shouted", "ADA"), "Column shouted reads both ADA and ada as ADA");
   refuse(reading.eq("leading", "ada"), "Column leading reads both ada and  ada as ada");
   refuse(reading.eq("trailing", "ada"), "Column trailing reads both ada and ada  as ada");
+  refuse(reading.eq("tagged", "ada"), "Column tagged reads both u_ada and 0_ada as ada");
+  refuse(reading.eq("marked", "ada"), "Column marked reads both ada_u and ada_0 as ada");
   // A full column has no room for the space, so no row reads as this value too.
   expect(() => Drizzle.where(readingColumns, reading.eq("trailing", "a".repeat(20)))).not.toThrow();
+  const zero = "00000000-0000-0000-0000-000000000000";
+
+  refuse(reading.eq("prefix", zero), `Column prefix reads both ${zero} and ${zero.slice(0, -1)}1`);
+  refuse(reading.eq("suffix", zero), `Column suffix reads both ${zero} and 1${zero.slice(1)}`);
   refuse(reading.eq("always", true), "Column always reads both true and false as true");
 
   // Not reading a neighbour at all is not reading it as the same value.
