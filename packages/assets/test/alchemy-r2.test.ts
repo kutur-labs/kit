@@ -9,6 +9,7 @@ import * as AssetSigning from "../src/AssetSigning.ts";
 import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.ts";
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
 import AssetsFixture from "./alchemy/worker.ts";
+import { Shown } from "./hostile.ts";
 
 // Locally by default: alchemy's local providers run the Worker in workerd
 // with an emulated bucket, without a Cloudflare account. `TEST_R2_LIVE=1`
@@ -94,6 +95,62 @@ test(
       contentType: "image/png",
       cacheControl: "public, max-age=31536000, immutable",
     });
+  }),
+  { timeout },
+);
+
+const decodeShown = Schema.decodeUnknownEffect(Schema.Record(Schema.String, Shown));
+
+for (const { ending, reason, refusal } of [
+  { ending: "failure", reason: "R2Error: 10001", refusal: "ConditionalWriteUnsupported" },
+  { ending: "defect", reason: "Unknown", refusal: "ConditionalWriteUnsupported" },
+])
+  test(
+    `shows nothing of the key when the R2 client ends with a ${ending}`,
+    Effect.gen(function* () {
+      const response = yield* send(`/${ending}`);
+      const shown = yield* Effect.flatMap(response.json, decodeShown);
+
+      expect(Object.keys(shown)).toEqual(["put", "create", "get", "head", "delete"]);
+
+      for (const [operation, { spans, logs, reports, text, ended }] of Object.entries(shown)) {
+        // `create` asks for the native bucket first, which this client refuses.
+        const creating = operation === "create";
+        const failed = `${operation} failed in bucket ${ending}: ${creating ? refusal : reason}\n`;
+
+        expect(ended).toBe(creating ? "failure" : ending);
+        expect(text).toContain(failed);
+        expect(spans.map(({ name }) => name)).toEqual(["caller", `AssetBucket.${operation}`]);
+        expect(spans[1]?.text).toContain(failed);
+        expect([...logs, ...reports]).toEqual([]);
+        expect(JSON.stringify([spans, text])).not.toContain("Confidential");
+      }
+    }),
+    { timeout },
+  );
+
+test(
+  "refuses to create over a client without conditional writes, before it writes",
+  Effect.gen(function* () {
+    const response = yield* send("/unconditional");
+
+    expect(yield* response.json).toMatchObject({
+      operation: "create",
+      reason: "ConditionalWriteUnsupported",
+    });
+  }),
+  { timeout },
+);
+
+test(
+  "records an R2 signature as one span without the key or URL",
+  Effect.gen(function* () {
+    const response = yield* send("/signature");
+    const shown = yield* Effect.flatMap(response.json, Schema.decodeUnknownEffect(Shown));
+
+    expect(shown).toMatchObject({ ended: "success", logs: [], reports: [] });
+    expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.sign"]);
+    expect(JSON.stringify(shown)).not.toMatch(/Confidential|http/u);
   }),
   { timeout },
 );

@@ -111,7 +111,11 @@ it.effect("confirms an upload only when it arrived as declared and the asset acc
 
     expect(yield* reason(png(3))).toBe("size");
     expect(yield* reason({ ...png(4), contentType: "image/jpeg" })).toBe("contentType");
-    expect(yield* AssetSigning.confirm(Avatar, key, png(4))).toEqual(png(4));
+    // Everything the store knows of the object, as `head` returns it.
+    expect(yield* AssetSigning.confirm(Avatar, key, png(4))).toEqual({
+      ...png(4),
+      cacheControl: "no-cache",
+    });
 
     // Stored by other code, and declared as it is stored.
     const store = yield* Public;

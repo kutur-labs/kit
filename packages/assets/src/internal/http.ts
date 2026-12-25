@@ -5,12 +5,25 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 
-/** The routes' prefix and wildcard path under a base URL, absolute or not. */
+import { parseBase } from "./url.ts";
+
+/**
+ * Where the routes of a base URL are: the prefix of their paths, and the
+ * wildcard path that matches them. The router compares paths decoded and reads
+ * `:` and `*` as parameters, so a prefix with other characters than these
+ * would match no request.
+ */
 export const mount = (baseUrl: string) => {
-  const prefix = new URL(baseUrl, "http://localhost").pathname.replace(/\/$/u, "");
+  const { path: prefix } = parseBase(baseUrl);
 
-  return { prefix, path: `/${prefix.slice(1)}/*` as const };
+  if (!/^[\w\-.~/]*$/u.test(prefix))
+    throw new Error("The path of baseUrl must be made of letters, digits and - . _ ~");
+
+  const path: HttpRouter.PathInput = prefix === "" ? "/*" : `/${prefix.slice(1)}/*`;
+
+  return { prefix, path };
 };
 
 /**
@@ -33,20 +46,30 @@ export const unserved = (
     ),
   );
 
-/** The current request's key under the prefix, and its query; no key for a malformed path. */
+/**
+ * The current request's key under the prefix, and its query. There is no key
+ * for a path that is malformed, is not under the prefix as written, such as
+ * one with doubled slashes the router ignores, or names none.
+ */
 export const target = (prefix: string) =>
   Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
-    const url = new URL(request.url, "http://localhost");
+    // A path that starts with two slashes would be read as a host by itself.
+    const url = URL.parse(
+      request.url.startsWith("/") ? `http://localhost${request.url}` : request.url,
+    );
 
-    const key = Option.liftThrowable(() =>
-      url.pathname
-        .slice(prefix.length + 1)
-        .split("/")
-        .map(decodeURIComponent)
-        .join("/"),
-    )();
+    const under = `${prefix}/`;
 
-    return { request, key, query: url.searchParams };
+    const key = Option.fromNullishOr(url).pipe(
+      Option.filter(({ pathname }) => pathname.startsWith(under) && pathname !== under),
+      Option.flatMap(
+        Option.liftThrowable(({ pathname }) =>
+          pathname.slice(under.length).split("/").map(decodeURIComponent).join("/"),
+        ),
+      ),
+    );
+
+    return { request, key, query: url?.searchParams ?? new URLSearchParams() };
   });
 
 // Objects are served from the app's origin in development. Even a file a
@@ -56,10 +79,22 @@ const inert = {
   "content-security-policy": "default-src 'none'; sandbox",
 };
 
-/** Serves a stored object with its type, length and cache control, or 404. */
-export const respond = (bucket: AssetBucket.Bucket, key: string) =>
+/**
+ * Serves a stored object with its type, length and cache control, or 404. A
+ * `HEAD` request opens no body, as no server reads or closes it.
+ */
+export const respond = (
+  bucket: AssetBucket.Bucket,
+  { method }: HttpServerRequest.HttpServerRequest,
+  key: string,
+) =>
   Effect.map(
-    bucket.get(key),
+    method === "HEAD"
+      ? Effect.map(
+          bucket.head(key),
+          Option.map((info) => ({ info, body: Stream.empty })),
+        )
+      : bucket.get(key),
     Option.match({
       onNone: () => HttpServerResponse.empty({ status: 404 }),
       onSome: ({ info, body }) => {

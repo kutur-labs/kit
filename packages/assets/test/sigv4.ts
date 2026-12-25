@@ -11,6 +11,24 @@ const encode = (value: string) =>
     (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
+interface Request {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * A parameter of the signature: in the query of a presigned URL, or in the
+ * header `AWS4-HMAC-SHA256 Credential=…, SignedHeaders=…, Signature=…`.
+ */
+const parameterOf = ({ url, headers }: Request, name: string) =>
+  new URL(url).searchParams.get(`X-Amz-${name}`) ??
+  new RegExp(`${name}=([^,]+)`, "u").exec(headers["authorization"] ?? "")?.[1] ??
+  "";
+
+/** What a request is signed with: the access key id, date, region, service and terminator. */
+export const scopeOf = (request: Request) => parameterOf(request, "Credential").split("/");
+
 /**
  * Whether a request carries the signature AWS's rules give for what is sent:
  * the method, host, path, query and signed headers. Written from the
@@ -18,24 +36,10 @@ const encode = (value: string) =>
  * https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html
  * https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
  */
-export const isSigned = (
-  request: {
-    readonly method: string;
-    readonly url: string;
-    readonly headers: Readonly<Record<string, string | undefined>>;
-  },
-  secret: string,
-): boolean => {
+export const isSigned = (request: Request, secret: string): boolean => {
   const url = new URL(request.url);
-
-  // In the query of a presigned URL, or in the header
-  // `AWS4-HMAC-SHA256 Credential=…, SignedHeaders=…, Signature=…`.
-  const parameter = (name: string) =>
-    url.searchParams.get(`X-Amz-${name}`) ??
-    new RegExp(`${name}=([^,]+)`, "u").exec(request.headers["authorization"] ?? "")?.[1] ??
-    "";
-
-  const scope = parameter("Credential").split("/").slice(1);
+  const parameter = (name: string) => parameterOf(request, name);
+  const scope = scopeOf(request).slice(1);
   const [date = "", region = "", service = "", terminator = ""] = scope;
 
   const canonical = [

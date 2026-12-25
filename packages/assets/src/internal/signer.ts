@@ -6,9 +6,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-type ProviderError = Effect.Error<CredentialsService>;
-
-export type CredentialsService = (typeof Credentials.Credentials)["Service"];
+export type ResolvedCredentials = Effect.Success<(typeof Credentials.Credentials)["Service"]>;
 
 type Sign = (typeof Signer.Signer)["Service"]["sign"];
 
@@ -19,23 +17,26 @@ export class SigningFailed extends Data.TaggedError("SigningFailed")<{ readonly 
 export interface SignerService {
   readonly sign: (
     ...input: Parameters<Sign>
-  ) => Effect.Effect<SigV4.SignedRequest, SigV4.SigningError | SigningFailed | ProviderError>;
+  ) => Effect.Effect<SigV4.SignedRequest, SigV4.SigningError | SigningFailed>;
 }
 
 /** Signs with the credentials, as the S3 client does without a `Signer`. */
-export const make = (credentials: CredentialsService): SignerService => ({
-  sign: ({ regionSet, ...request }) =>
-    Effect.flatMap(credentials, ({ accessKeyId, secretAccessKey, sessionToken }) => {
-      const keyed = {
-        ...request,
-        accessKeyId: Redacted.value(accessKeyId),
-        secretAccessKey,
-        sessionToken,
-      };
+export const make = ({
+  accessKeyId,
+  secretAccessKey,
+  sessionToken,
+}: ResolvedCredentials): SignerService => ({
+  sign: ({ regionSet, ...request }) => {
+    const keyed = {
+      ...request,
+      accessKeyId: Redacted.value(accessKeyId),
+      secretAccessKey,
+      sessionToken,
+    };
 
-      // Only Multi-Region Access Points are signed for a set of regions.
-      return regionSet === undefined ? SigV4.sign(keyed) : SigV4.signV4a({ ...keyed, regionSet });
-    }),
+    // Only Multi-Region Access Points are signed for a set of regions.
+    return regionSet === undefined ? SigV4.sign(keyed) : SigV4.signV4a({ ...keyed, regionSet });
+  },
 });
 
 /** A `Signer` that is provided, such as one in the process that holds the keys. */

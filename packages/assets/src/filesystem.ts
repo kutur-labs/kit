@@ -1,4 +1,5 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -32,9 +33,8 @@ const infoOf = (entry: typeof Entry.Type): AssetBucket.Info => ({
   cacheControl: entry.cacheControl,
 });
 
-class BodyFailure<E> {
-  constructor(readonly error: E) {}
-}
+/** Another object is under the key a `create` was to publish. */
+class Taken extends Data.TaggedError("Taken") {}
 
 // Web Crypto exists on every runtime Effect supports; apps that provide
 // SecureRandom replace it.
@@ -66,9 +66,6 @@ export const layer = <Self, Id extends string>(
         () => webRandom,
       );
 
-      const failure = (operation: AssetBucket.AssetBucketError["operation"]) =>
-        AssetBucket.failure(bucket.id, operation);
-
       // Two hex characters of the hash shard the directory, as Git does.
       const locate = (key: string) =>
         Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).pipe(
@@ -80,7 +77,7 @@ export const layer = <Self, Id extends string>(
           }),
         );
 
-      const read = (key: string, operation: AssetBucket.AssetBucketError["operation"]) =>
+      const read = (key: string) =>
         Effect.gen(function* () {
           const { directory, record } = yield* locate(key);
 
@@ -94,20 +91,18 @@ export const layer = <Self, Id extends string>(
           const entry = yield* Schema.decodeEffect(EntryJson)(json.value);
 
           return Option.some({ entry, file: path.join(directory, entry.file) });
-        }).pipe(Effect.mapError(failure(operation)));
+        });
 
       // Writes the body and its record under names of their own, then makes
       // the object visible with `publish`. A failure leaves neither behind.
       const write = <E, E2>(
-        operation: "put" | "create",
         { key, contentType, cacheControl, body }: AssetBucket.PutInput<E>,
         publish: (staged: string, record: string) => Effect.Effect<void, E2>,
       ) =>
         Effect.gen(function* () {
-          const { directory, hash, record } = yield* locate(key).pipe(
-            Effect.tap(({ directory }) => fs.makeDirectory(directory, { recursive: true })),
-            Effect.mapError(failure(operation)),
-          );
+          const { directory, hash, record } = yield* locate(key);
+
+          yield* fs.makeDirectory(directory, { recursive: true });
 
           const version = yield* random.uuidV4();
           const file = `${hash}.${version}`;
@@ -115,28 +110,19 @@ export const layer = <Self, Id extends string>(
           const staged = `${record}.${version}`;
 
           const stage = Effect.gen(function* () {
-            // Body errors pass through the sink, so they are wrapped to keep
-            // them apart from the file system's.
-            const { size } = yield* Stream.run(
-              Stream.mapError(body, (error) => new BodyFailure(error)),
-              fs.sink(target),
-            ).pipe(
-              Effect.andThen(fs.stat(target)),
-              Effect.mapError((error) =>
-                error instanceof BodyFailure ? error.error : failure(operation)(error),
-              ),
-            );
+            yield* Stream.run(body, fs.sink(target));
 
-            yield* Schema.encodeEffect(EntryJson)({
+            const { size } = yield* fs.stat(target);
+
+            const json = yield* Schema.encodeEffect(EntryJson)({
               key,
               contentType,
               cacheControl,
               size,
               file,
-            }).pipe(
-              Effect.flatMap((json) => fs.writeFileString(staged, json)),
-              Effect.mapError(failure(operation)),
-            );
+            });
+
+            yield* fs.writeFileString(staged, json);
 
             return { size, contentType, cacheControl };
           });
@@ -157,14 +143,11 @@ export const layer = <Self, Id extends string>(
           );
         });
 
-      return bucket.of({
+      return AssetBucket.make(bucket, {
         put: (input) =>
           Effect.gen(function* () {
-            const previous = yield* read(input.key, "put");
-
-            const info = yield* write("put", input, (staged, record) =>
-              Effect.mapError(fs.rename(staged, record), failure("put")),
-            );
+            const previous = yield* read(input.key);
+            const info = yield* write(input, fs.rename);
 
             // The replaced body is no longer referenced. Leaving it on failure
             // costs only disk space.
@@ -176,47 +159,38 @@ export const layer = <Self, Id extends string>(
             return info;
           }),
         create: (input) =>
-          write("create", input, (staged, record) =>
+          write(input, (staged, record) =>
             // A link fails where its name is taken, which a rename replaces.
             fs.link(staged, record).pipe(
-              Effect.catchReason("PlatformError", "AlreadyExists", () =>
-                Effect.fail(new AssetBucket.ObjectExists({ bucket: bucket.id })),
-              ),
-              Effect.mapError((error) =>
-                error instanceof AssetBucket.ObjectExists ? error : failure("create")(error),
-              ),
+              Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.fail(new Taken())),
               // The object is stored, so a staged record left behind costs
               // only disk space.
               Effect.andThen(Effect.ignore(fs.remove(staged, { force: true }))),
             ),
+          ).pipe(
+            Effect.asSome,
+            Effect.catchTag("Taken", () => Effect.succeedNone),
           ),
         get: (key) =>
           Effect.map(
-            read(key, "get"),
-            Option.map(({ entry, file }) => ({
-              info: infoOf(entry),
-              body: Stream.mapError(fs.stream(file), failure("get")),
-            })),
+            read(key),
+            Option.map(({ entry, file }) => ({ info: infoOf(entry), body: fs.stream(file) })),
           ),
         head: (key) =>
           Effect.map(
-            read(key, "head"),
+            read(key),
             Option.map(({ entry }) => infoOf(entry)),
           ),
         delete: (key) =>
           Effect.gen(function* () {
-            const stored = yield* read(key, "delete");
+            const stored = yield* read(key);
 
             if (Option.isNone(stored)) return;
 
             const { record } = yield* locate(key);
 
-            yield* fs
-              .remove(record, { force: true })
-              .pipe(
-                Effect.andThen(fs.remove(stored.value.file, { force: true })),
-                Effect.mapError(failure("delete")),
-              );
+            yield* fs.remove(record, { force: true });
+            yield* fs.remove(stored.value.file, { force: true });
           }),
       });
     }),

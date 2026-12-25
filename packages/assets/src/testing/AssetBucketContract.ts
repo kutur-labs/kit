@@ -46,6 +46,17 @@ const read = (key: string) =>
     ),
   );
 
+/** The info `get` returns with an object, whose body is read to close it. */
+const infoFromGet = (key: string) =>
+  Effect.flatMap(ContractBucket, (bucket) => bucket.get(key)).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.succeed(null),
+        onSome: ({ info, body }) => Effect.as(Stream.runDrain(body), info),
+      }),
+    ),
+  );
+
 const head = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.head(key));
 
 const remove = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.delete(key));
@@ -125,13 +136,7 @@ export const cases: ReadonlyArray<Case> = [
       yield* expectHead(stored, expected);
       yield* expectBody(stored, "hello, wörld");
 
-      const object = yield* Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored));
-
-      yield* expectInfo(
-        `get info of ${stored}`,
-        expected,
-        Option.getOrNull(Option.map(object, ({ info }) => info)),
-      );
+      yield* expectInfo(`get info of ${stored}`, expected, yield* infoFromGet(stored));
     }).pipe(Effect.orDie),
   },
   {
@@ -166,13 +171,7 @@ export const cases: ReadonlyArray<Case> = [
       yield* expectInfo("put info", expected, info);
       yield* expectHead(stored, expected);
 
-      const object = yield* Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored));
-
-      yield* expectInfo(
-        `get info of ${stored}`,
-        expected,
-        Option.getOrNull(Option.map(object, ({ info }) => info)),
-      );
+      yield* expectInfo(`get info of ${stored}`, expected, yield* infoFromGet(stored));
 
       yield* put(stored, ["uncached"]);
       yield* expectHead(stored, { size: ByteSize.bytes(8), contentType: "text/plain" });

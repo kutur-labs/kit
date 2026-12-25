@@ -11,17 +11,19 @@ import {
   Layer,
   Option,
   Redacted,
+  Result,
   Stream,
   Tracer,
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
-import { expect } from "vitest";
+import { expect, it as test } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
+import { addressOf, readdress, UnexpectedUrl } from "../src/internal/addressing.ts";
 import * as S3Assets from "../src/s3.ts";
 import { printed, recording } from "./observe.ts";
-import { isSigned } from "./sigv4.ts";
+import { isSigned, scopeOf } from "./sigv4.ts";
 
 class Private extends AssetBucket.Service<Private>()("private") {}
 
@@ -62,15 +64,15 @@ const stub = (respond: (method: string) => Response = () => new Response("")) =>
 };
 
 /** Every operation of a bucket, for its own failure. */
-const operations = (bucket: AssetBucket.Bucket) => {
-  const input = { key, contentType: "image/png", body: Stream.make(new Uint8Array([1])) };
+const operations = (bucket: AssetBucket.Bucket, name = key) => {
+  const input = { key: name, contentType: "image/png", body: Stream.make(new Uint8Array([1])) };
 
   return {
     put: Effect.asVoid(bucket.put(input)),
     create: Effect.asVoid(bucket.create(input)),
-    get: Effect.asVoid(bucket.get(key)),
-    head: Effect.asVoid(bucket.head(key)),
-    delete: bucket.delete(key),
+    get: Effect.asVoid(bucket.get(name)),
+    head: Effect.asVoid(bucket.head(name)),
+    delete: bucket.delete(name),
   };
 };
 
@@ -180,45 +182,315 @@ for (const { addressing, url } of addressed.slice(0, 2))
     ),
   );
 
-it.effect("refuses to put a bucket in a host it cannot be part of", () =>
+const awsHost = "s3.eu-central-1.amazonaws.com";
+
+// Where a bucket is for each style, or why it is nowhere. The S3 client and
+// signed URLs must agree. `aws` is without an `Endpoint` for the client.
+const addresses = [
+  // Names that are also part of the AWS host.
+  { bucket: "s3", style: "path", at: "aws", expected: `https://${awsHost}/s3` },
+  { bucket: "s3", style: "virtual-hosted", at: "aws", expected: `https://s3.${awsHost}` },
+  {
+    bucket: "s3.eu-central-1",
+    style: "path",
+    at: "aws",
+    expected: `https://${awsHost}/s3.eu-central-1`,
+  },
+  // No wildcard certificate covers a name with a dot.
+  {
+    bucket: "s3.eu-central-1",
+    style: "virtual-hosted",
+    at: "aws",
+    expected: "UnaddressableBucket",
+  },
+  {
+    bucket: "logs.example",
+    style: "virtual-hosted",
+    at: "https://storage.test",
+    expected: "UnaddressableBucket",
+  },
+  {
+    bucket: "logs.example",
+    style: "virtual-hosted",
+    at: "http://storage.test",
+    expected: "http://logs.example.storage.test",
+  },
+  // Names of older buckets, which only a path can hold.
+  { bucket: "My_Bucket", style: "path", at: "aws", expected: `https://${awsHost}/My_Bucket` },
+  { bucket: "my_bucket", style: "virtual-hosted", at: "aws", expected: "UnaddressableBucket" },
+  {
+    bucket: "MyBucket",
+    style: "virtual-hosted",
+    at: "https://storage.test",
+    expected: "UnaddressableBucket",
+  },
+  // Names that would address something else.
+  {
+    bucket: "elsewhere.test/",
+    style: "virtual-hosted",
+    at: "aws",
+    expected: "UnaddressableBucket",
+  },
+  {
+    bucket: "elsewhere.test/",
+    style: "virtual-hosted",
+    at: "http://storage.test",
+    expected: "UnaddressableBucket",
+  },
+  { bucket: "other/avatars", style: "path", at: "aws", expected: "UnaddressableBucket" },
+  { bucket: "..", style: "path", at: "http://storage.test/a", expected: "UnaddressableBucket" },
+  { bucket: "", style: "path", at: "http://storage.test", expected: "UnaddressableBucket" },
+  {
+    bucket: "avatars",
+    style: "virtual-hosted",
+    at: "http://127.0.0.1:9000",
+    expected: "UnaddressableBucket",
+  },
+  // Endpoints with a path, a default port and slashes at the end.
+  {
+    bucket: "avatars",
+    style: "path",
+    at: "https://storage.test:443/s3//",
+    expected: "https://storage.test/s3/avatars",
+  },
+  {
+    bucket: "avatars",
+    style: "virtual-hosted",
+    at: "HTTPS://Storage.test/s3/",
+    expected: "https://avatars.storage.test/s3",
+  },
+  // Endpoints nothing can be added to.
+  {
+    bucket: "avatars",
+    style: "path",
+    at: "https://storage.test/?token=1",
+    expected: "InvalidEndpoint",
+  },
+  { bucket: "avatars", style: "path", at: "https://me@storage.test", expected: "InvalidEndpoint" },
+  { bucket: "avatars", style: "path", at: "storage.test:9000", expected: "InvalidEndpoint" },
+  { bucket: "avatars", style: "path", at: "localhost", expected: "InvalidEndpoint" },
+] as const;
+
+it.effect("addresses a bucket the same for the client and signed URLs, or refuses it", () =>
   Effect.gen(function* () {
-    const { sent, layer } = stub();
+    const results = yield* Effect.forEach(addresses, ({ bucket, style: addressing, at }) =>
+      Effect.gen(function* () {
+        const { sent, layer } = stub();
+        const options = { bucket, addressing };
 
-    const cases = [
-      { bucket: "elsewhere.example/", endpoint },
-      { bucket: "Avatars", endpoint },
-      { bucket: "avatars", endpoint: "http://127.0.0.1:9000" },
-    ];
+        const { requested, signed } = yield* Effect.gen(function* () {
+          const store = yield* Private;
+          const signing = yield* AssetSigning.of(Private);
 
-    for (const { bucket, endpoint: at } of cases) {
-      const options = { bucket, addressing: "virtual-hosted" } as const;
-
-      const errors = yield* Effect.gen(function* () {
-        const store = yield* Private;
-        const signing = yield* AssetSigning.of(Private);
+          return {
+            requested: yield* Effect.result(store.delete(key)),
+            signed: yield* Effect.result(signing.signGet({ key, expiresIn: Duration.minutes(1) })),
+          };
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              S3Assets.layer(Private, options),
+              S3Assets.signing(Private, {
+                ...options,
+                endpoint: at === "aws" ? `https://${awsHost}` : at,
+              }),
+            ).pipe(
+              Layer.provide([layer, credentials, at === "aws" ? Layer.empty : Endpoint.of(at)]),
+            ),
+          ),
+        );
 
         return [
-          yield* Effect.flip(store.head(key)),
-          yield* Effect.flip(signing.signGet({ key, expiresIn: Duration.minutes(1) })),
+          Result.match(requested, {
+            onFailure: (error) => error.reason,
+            onSuccess: () => sent.map(({ url }) => target(url)).join(),
+          }),
+          Result.match(signed, {
+            onFailure: (error) => error.reason,
+            onSuccess: ({ url }) => target(url),
+          }),
         ];
+      }),
+    );
+
+    expect(results).toEqual(
+      addresses.map(({ expected }) =>
+        expected.startsWith("http")
+          ? [`${expected}/${key}`, `${expected}/${key}`]
+          : [expected, expected],
+      ),
+    );
+  }),
+);
+
+test("gives R2's endpoint for an account, and none on another host", () => {
+  expect(S3Assets.r2Endpoint("0a1b")).toBe("https://0a1b.r2.cloudflarestorage.com");
+  expect(S3Assets.r2Endpoint("0a1b", "eu")).toBe("https://0a1b.eu.r2.cloudflarestorage.com");
+
+  for (const accountId of ["", "elsewhere.test/", "me@elsewhere"])
+    expect(() => S3Assets.r2Endpoint(accountId)).toThrow("account id");
+});
+
+test("rewrites no URL that is not under the endpoint and bucket", () => {
+  const address = Result.getOrThrow(addressOf("https://storage.test", "a", "virtual-hosted"));
+
+  expect(Result.getOrNull(readdress(address, "https://storage.test/a/b?c"))).toBe(
+    "https://a.storage.test/b?c",
+  );
+
+  for (const url of [
+    "https://storage.test/ab/c",
+    "https://storage.test.example/a/b",
+    "https://a.storage.test/b",
+  ])
+    expect(Result.getFailure(readdress(address, url))).toEqual(Option.some(new UnexpectedUrl()));
+});
+
+const unaddressed = stub();
+
+it.effect(
+  "signs and sends nothing for a key that would address something else than an object",
+  () =>
+    Effect.gen(function* () {
+      const signing = yield* AssetSigning.of(Private);
+      const bucket = yield* Private;
+      const expiresIn = Duration.minutes(1);
+
+      for (const other of ["", ".", "..", "../other/ada", "a/../../b", "\ud800"]) {
+        expect(yield* Effect.flip(signing.signGet({ key: other, expiresIn }))).toMatchObject({
+          operation: "sign",
+          reason: "UnaddressableKey",
+        });
+
+        for (const run of Object.values(operations(bucket, other)))
+          expect(yield* Effect.flip(run)).toMatchObject({ reason: "UnaddressableKey" });
+      }
+
+      expect(unaddressed.sent).toEqual([]);
+
+      yield* bucket.delete("a//..b/ü?#");
+
+      expect(unaddressed.sent.map(({ url }) => url)).toEqual([
+        expect.stringContaining("https://storage.example.com:8443/avatars/a//..b/%C3%BC%3F%23?"),
+      ]);
+
+      expect((yield* signing.signGet({ key: "a//..b/ü?#", expiresIn })).url).toContain(
+        "https://storage.example.com:8443/avatars/a//..b/%C3%BC%3F%23?",
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }),
+          S3Assets.signing(Private, { bucket: "avatars", addressing: "path", endpoint }),
+        ).pipe(Layer.provide([unaddressed.layer, credentials, Endpoint.of(endpoint)])),
+      ),
+    ),
+);
+
+/** A service that resolves to the next of its values each time it is read. */
+const alternating = <A>(...values: readonly [A, ...ReadonlyArray<A>]) => {
+  const reads = { count: 0 };
+
+  return {
+    reads,
+    service: Effect.sync(() => values[reads.count++ % values.length] ?? values[0]),
+  };
+};
+
+it.effect("uses one endpoint, region and set of credentials for each request", () =>
+  Effect.gen(function* () {
+    const { sent, layer } = stub();
+    const endpoints = alternating("https://one.test", "https://another.test");
+    const regions = alternating("eu-one-1", "eu-another-2");
+
+    const identity = (name: string) =>
+      Credentials.fromAwsCredentialIdentity(
+        { accessKeyId: name, secretAccessKey: Redacted.make(name) },
+        "us-east-1",
+      );
+
+    const identities = alternating(identity("one"), identity("another"));
+
+    const options = { bucket: "avatars", addressing: "virtual-hosted" } as const;
+
+    const signed = yield* Effect.gen(function* () {
+      const bucket = yield* Private;
+      const signing = yield* AssetSigning.of(Private);
+
+      yield* Effect.forEach(Object.values(operations(bucket)), Effect.exit);
+
+      const expiresIn = Duration.minutes(1);
+
+      return [
+        yield* signing.signGet({ key, expiresIn }),
+        yield* signing.signGet({ key, expiresIn }),
+      ];
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          S3Assets.layer(Private, options),
+          S3Assets.signing(Private, { ...options, endpoint }),
+        ).pipe(
+          Layer.provide([
+            layer,
+            Layer.succeed(Endpoint.Endpoint, endpoints.service),
+            Layer.succeed(Region.Region, regions.service),
+            Layer.succeed(Credentials.Credentials, identities.service),
+          ]),
+        ),
+      ),
+    );
+
+    // Each value is read once for a request, so they stay in step.
+    expect([endpoints.reads.count, regions.reads.count, identities.reads.count]).toEqual([5, 7, 7]);
+
+    const names = [...sent, ...signed].map((_, index) => (index % 2 === 0 ? "one" : "another"));
+
+    expect(sent.map(({ url }) => target(url))).toEqual(
+      sent.map((_, index) => `https://avatars.${names[index]}.test/${key}`),
+    );
+    expect(
+      [...sent, ...signed].map((request) => {
+        const [name = "", , signedRegion] = scopeOf(request);
+
+        return [name, signedRegion, isSigned(request, name)];
+      }),
+    ).toEqual(names.map((name) => [name, name === "one" ? "eu-one-1" : "eu-another-2", true]));
+  }),
+);
+
+for (const { given, provided, expected } of [
+  { given: "a region of its own", provided: Region.of("auto"), expected: "auto" },
+  { given: "the region of the credentials", provided: Layer.empty, expected: region },
+])
+  it.effect(`signs requests and URLs for ${given}`, () =>
+    Effect.gen(function* () {
+      const { sent, layer } = stub();
+      const options = { bucket: "avatars", addressing: "path" } as const;
+
+      const signed = yield* Effect.gen(function* () {
+        const bucket = yield* Private;
+        const signing = yield* AssetSigning.of(Private);
+
+        yield* bucket.delete(key);
+
+        return yield* signing.signGet({ key, expiresIn: Duration.minutes(1) });
       }).pipe(
         Effect.provide(
           Layer.merge(
             S3Assets.layer(Private, options),
-            S3Assets.signing(Private, { ...options, endpoint: at }),
-          ).pipe(Layer.provide([layer, credentials, Endpoint.of(at)])),
+            S3Assets.signing(Private, { ...options, endpoint }),
+          ).pipe(Layer.provide([layer, credentials, Endpoint.of(endpoint), provided])),
         ),
       );
 
-      expect(errors.map((error) => error.reason)).toEqual([
-        expect.stringContaining("UnaddressableBucket"),
-        "UnaddressableBucket",
+      expect([...sent, signed].map((request) => scopeOf(request).slice(2))).toEqual([
+        [expected, "s3", "aws4_request"],
+        [expected, "s3", "aws4_request"],
       ]);
-    }
-
-    expect(sent).toEqual([]);
-  }),
-);
+      expect([...sent, signed].every((request) => isSigned(request, secret))).toBe(true);
+    }),
+  );
 
 /** A setting of the app, such as its log level or a request id. */
 const Setting = Context.Reference<string>("test/Setting", { defaultValue: () => "default" });
@@ -320,8 +592,9 @@ const denied = () =>
     { status: 403, headers: { "content-type": "application/xml" } },
   );
 
+// A code no S3 store documents, here the key itself.
 const unknown = () =>
-  new Response(`<Error><Code>Haunted</Code><Message>${key}</Message></Error>`, {
+  new Response(`<Error><Code>ada</Code><Message>${key}</Message></Error>`, {
     status: 418,
     headers: { "content-type": "application/xml" },
   });
@@ -346,13 +619,13 @@ const failures = [
   {
     failure: "an error status",
     layer: stub(denied).layer,
-    reason: "AccessDenied",
+    reason: "AccessDeniedException",
     answered: {},
   },
   {
     failure: "a status it does not know",
     layer: stub(unknown).layer,
-    reason: "UnknownAwsError: Haunted",
+    reason: "UnknownAwsError",
     answered: { status: 418 },
   },
   {
@@ -390,12 +663,10 @@ for (const { failure, layer, reason, answered } of failures)
       const named = ["put", "create", "get", "delete"];
 
       expect(errors).toMatchObject(
-        named.map((operation) => ({ operation, bucket: "private", ...answered })),
+        named.map((operation) => ({ operation, bucket: "private", reason, ...answered })),
       );
 
       for (const error of errors) {
-        expect(error.message).toContain(reason);
-
         for (const secretText of ["ada", "storage.test", "http://"])
           expect(printed(error)).not.toContain(secretText);
       }

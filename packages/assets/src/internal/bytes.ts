@@ -15,6 +15,15 @@ export const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
 };
 
 /**
+ * Closes a body nobody will read. It can hold a connection to the storage,
+ * which would stay open until the body is collected as garbage.
+ */
+export const cancel = <E>(body: Stream.Stream<Uint8Array, E>): Effect.Effect<void> =>
+  // Opening a stream takes what it holds, and closing the scope releases it.
+  // Nothing is pulled.
+  Effect.ignoreCause(Effect.scoped(Stream.toPull(body)));
+
+/**
  * Passes a body on while it fits its limit: fails with `over` as soon as it
  * has more bytes than `max`, before passing on the chunk that has them.
  */

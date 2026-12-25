@@ -1,5 +1,4 @@
 import type * as Asset from "./Asset.ts";
-import type * as AssetBucket from "./AssetBucket.ts";
 
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -7,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { ObjectExists } from "./AssetBucket.ts";
+import * as AssetBucket from "./AssetBucket.ts";
 import { concat } from "./internal/bytes.ts";
 
 interface Entry {
@@ -32,7 +31,7 @@ export const layer = <Self, Id extends string>(
         return { info: { size: ByteSize.bytes(bytes.length), contentType, cacheControl }, bytes };
       });
 
-    return bucket.of({
+    return AssetBucket.make(bucket, {
       put: (input) =>
         Effect.map(collect(input), (entry) => {
           objects.set(input.key, entry);
@@ -40,12 +39,12 @@ export const layer = <Self, Id extends string>(
           return entry.info;
         }),
       create: (input) =>
-        Effect.flatMap(collect(input), (entry) => {
-          if (objects.has(input.key)) return Effect.fail(new ObjectExists({ bucket: bucket.id }));
+        Effect.map(collect(input), (entry) => {
+          if (objects.has(input.key)) return Option.none();
 
           objects.set(input.key, entry);
 
-          return Effect.succeed(entry.info);
+          return Option.some(entry.info);
         }),
       get: (key) =>
         Effect.sync(() =>

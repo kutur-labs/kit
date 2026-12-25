@@ -10,6 +10,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
+import * as Redaction from "./internal/redaction.ts";
+
 /**
  * A request a client sends to storage itself, such as a browser uploading a
  * file without passing it through the app. A schema, so APIs can return it.
@@ -68,6 +70,32 @@ export interface Signing {
     input: SignGetInput,
   ) => Effect.Effect<SignedRequest, AssetBucket.AssetBucketError>;
 }
+
+/**
+ * What an implementation of a `Signing` does itself. It can fail with
+ * anything: `make` turns that into an `AssetBucketError`.
+ */
+export interface Signer<E> {
+  readonly signPut: (input: SignPutInput) => Effect.Effect<SignedRequest, E>;
+  readonly signGet: (input: SignGetInput) => Effect.Effect<SignedRequest, E>;
+}
+
+/**
+ * Makes a `Signing` from a signer, for implementations of it. As with
+ * `AssetBucket.make`, each signature is one span, `AssetBucket.sign`, and
+ * nothing else a signer records or fails with is passed on.
+ */
+export const make = <Self, Id extends string, E>(
+  bucket: AssetBucket.Tag<Self, Id>,
+  signer: Signer<E>,
+): Signing => {
+  const run = Redaction.operation(bucket.id, "sign");
+
+  return {
+    signPut: (input) => run(() => signer.signPut(input)),
+    signGet: (input) => run(() => signer.signGet(input)),
+  };
+};
 
 /** The service a bucket's `Signing` is provided as. */
 export interface SigningOf<Self> {
@@ -199,19 +227,19 @@ export const confirm = <Type extends Asset.MediaType, K, B>(
     const bucket = yield* asset.bucket;
     const info = yield* bucket.head(stored);
 
-    const reason = Option.match(info, {
-      onNone: () => Option.some("missing" as const),
-      onSome: ({ size, contentType }) =>
-        size !== upload.size || size > asset.maxSize
-          ? Option.some("size" as const)
-          : contentType === upload.contentType && asset.contentTypes.includes(upload.contentType)
-            ? Option.none()
-            : Option.some("contentType" as const),
-    });
+    const refuse = (reason: UploadNotConfirmed["reason"]) =>
+      Effect.fail(new UploadNotConfirmed({ asset: asset.id, reason }));
 
-    return yield* Option.match(reason, {
-      onNone: () => Effect.succeed({ size: upload.size, contentType: upload.contentType }),
-      onSome: (because) =>
-        Effect.fail(new UploadNotConfirmed({ asset: asset.id, reason: because })),
+    return yield* Option.match(info, {
+      onNone: () => refuse("missing"),
+      onSome: (object) => {
+        const { size, contentType } = object;
+
+        if (size !== upload.size || size > asset.maxSize) return refuse("size");
+
+        return contentType === upload.contentType && asset.contentTypes.includes(upload.contentType)
+          ? Effect.succeed({ ...object, contentType: upload.contentType })
+          : refuse("contentType");
+      },
     });
   });

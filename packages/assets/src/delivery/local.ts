@@ -11,7 +11,8 @@ import { mount, redacted, respond, target, unserved } from "../internal/http.ts"
 export interface Options {
   /**
    * Where `routes` are mounted, such as `/cdn/public` or
-   * `http://localhost:3000/cdn/public`. Give `AssetDelivery.layer` the same
+   * `http://localhost:3000/cdn/public`, with a path made of letters, digits
+   * and `- . _ ~`. Give `AssetDelivery.layer` the same
    * base URL, so the public URLs it makes reach the routes.
    */
   readonly baseUrl: string;
@@ -29,12 +30,12 @@ export const routes = <Self, Id extends string>(
   const { prefix, path } = mount(options.baseUrl);
 
   const download = Effect.gen(function* () {
-    const { key } = yield* target(prefix);
+    const { request, key } = yield* target(prefix);
     const store = yield* bucket;
 
     return yield* Option.match(key, {
       onNone: () => Effect.succeed(HttpServerResponse.empty({ status: 404 })),
-      onSome: (value) => respond(store, value),
+      onSome: (value) => respond(store, request, value),
     });
   }).pipe(Effect.orDie);
 

@@ -21,7 +21,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import { TestClock } from "effect/testing";
-import { expect } from "vitest";
+import { expect, it as test } from "vitest";
 
 import * as AssetSigning from "../src/AssetSigning.ts";
 import * as Memory from "../src/memory.ts";
@@ -51,14 +51,16 @@ for (const { name, run } of AssetSigningContract.cases)
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
+const upload = {
+  key: "a.png",
+  contentType: "image/png",
+  contentLength: ByteSize.bytes(png.length),
+  cacheControl: "no-cache",
+  expiresIn: Duration.minutes(1),
+};
+
 const signedPut = Effect.flatMap(AssetSigning.of(ContractBucket), (signer) =>
-  signer.signPut({
-    key: "a.png",
-    contentType: "image/png",
-    contentLength: ByteSize.bytes(png.length),
-    cacheControl: "no-cache",
-    expiresIn: Duration.minutes(1),
-  }),
+  signer.signPut(upload),
 );
 
 const send = (signed: AssetSigning.SignedRequest) =>
@@ -87,6 +89,84 @@ it.effect("signs URLs that expire when they say", () =>
 
     expect((yield* send(signed)).status).toBe(403);
     expect(Option.isNone(yield* stored)).toBe(true);
+  }).pipe(Effect.provide(local)),
+);
+
+// Bases with slashes at the end, at the root and with an origin.
+for (const baseUrl of [
+  "/",
+  "",
+  "/storage/private/",
+  "/storage//private///",
+  "http://localhost/storage/",
+  "http://localhost",
+])
+  it.live(`uploads to and downloads from the routes under "${baseUrl}"`, () =>
+    Effect.gen(function* () {
+      const based = { ...options, baseUrl };
+      const context = yield* Effect.context<AssetBucketContract.ContractBucket>();
+
+      const { handler, dispose } = HttpRouter.toWebHandler(
+        SigningLocal.routes(ContractBucket, based),
+        { disableLogger: true },
+      );
+
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+      const request = (url: string, init: RequestInit) =>
+        Effect.promise(() => handler(new Request(new URL(url, "http://localhost"), init), context));
+
+      const [put, get] = yield* Effect.flatMap(AssetSigning.of(ContractBucket), (signer) =>
+        Effect.all([
+          signer.signPut({ ...upload, key: "avatar/ada.png" }),
+          signer.signGet({ key: "avatar/ada.png", expiresIn: upload.expiresIn }),
+        ]),
+      ).pipe(Effect.provide(SigningLocal.layer(ContractBucket, based)));
+
+      const { status } = yield* request(put.url, {
+        method: "PUT",
+        headers: { ...put.headers, "content-length": String(png.length) },
+        body: png,
+      });
+
+      expect(status).toBe(200);
+      expect(
+        Option.isSome(yield* Effect.flatMap(ContractBucket, (b) => b.head("avatar/ada.png"))),
+      ).toBe(true);
+
+      const downloaded = yield* request(get.url, {});
+
+      expect(new Uint8Array(yield* Effect.promise(() => downloaded.arrayBuffer()))).toEqual(png);
+    }).pipe(Effect.scoped, Effect.provide(Memory.layer(ContractBucket))),
+  );
+
+test("refuses a base URL no request would reach, or no key can follow", () => {
+  const bases = [
+    "/storage?a=1",
+    "/storage#a",
+    "http://me:secret@localhost/storage",
+    "http://",
+    "/my files",
+    "/sto*rage",
+    "/:storage",
+  ];
+
+  for (const baseUrl of bases)
+    expect(() => SigningLocal.routes(ContractBucket, { ...options, baseUrl })).toThrow("baseUrl");
+
+  for (const baseUrl of bases.slice(0, 4))
+    expect(() => SigningLocal.layer(ContractBucket, { ...options, baseUrl })).toThrow("baseUrl");
+});
+
+it.effect("refuses a HEAD request with a URL signed for GET, as S3 does", () =>
+  Effect.gen(function* () {
+    yield* Effect.flatMap(signedPut, send);
+
+    const signer = yield* AssetSigning.of(ContractBucket);
+    const { url } = yield* signer.signGet({ key: upload.key, expiresIn: upload.expiresIn });
+
+    expect((yield* HttpClient.get(url)).status).toBe(200);
+    expect((yield* HttpClient.head(url)).status).toBe(403);
   }).pipe(Effect.provide(local)),
 );
 
@@ -292,7 +372,7 @@ it.effect("keeps keys and signatures out of the HTTP log and trace", () => {
       yield* traced(put.url),
     ];
 
-    expect(statuses).toEqual([200, 412, 200, 403, 403, 404, 404, 404, 200, 404]);
+    expect(statuses).toEqual([200, 412, 200, 403, 403, 404, 404, 404, 403, 404]);
 
     const requests = lines.filter((line) => line.includes("http.url"));
 

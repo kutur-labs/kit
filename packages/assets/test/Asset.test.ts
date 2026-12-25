@@ -318,14 +318,62 @@ it.effect("fails reads of objects stored with a content type it does not accept"
       body: bytes("<p>"),
     });
 
-    const unexpected = new Asset.UnexpectedContentType({
-      asset: "avatar",
-      contentType: "text/html",
-    });
+    const unexpected = new Asset.UnexpectedContentType({ asset: "avatar" });
 
     expect(yield* Effect.flip(Avatar.head(key("a.png")))).toEqual(unexpected);
     expect(yield* Effect.flip(Avatar.get(key("a.png")))).toEqual(unexpected);
   }).pipe(Effect.provide(Buckets)),
+);
+
+it.effect("closes the body of an object it refuses, without reading it", () =>
+  Effect.gen(function* () {
+    const objects = [
+      { contentType: "text/html", size: ByteSize.bytes(1) },
+      { contentType: "image/png", size: ByteSize.mebibytes(1) },
+      { contentType: "image/png", size: ByteSize.bytes(1) },
+    ];
+
+    const closed: Array<string> = [];
+
+    for (const info of objects) {
+      // As the body of a response holds its connection.
+      const response = new ReadableStream<Uint8Array>(
+        {
+          pull: () => {
+            closed.push("pulled");
+          },
+          cancel: () => {
+            closed.push("cancelled");
+          },
+        },
+        { highWaterMark: 0 },
+      );
+
+      const body = Stream.fromReadableStream({
+        evaluate: () => response,
+        onError: () =>
+          new AssetBucket.AssetBucketError({
+            operation: "get",
+            bucket: "public",
+            reason: "Unknown",
+          }),
+      });
+
+      const bucket = Layer.effect(
+        Public,
+        Effect.map(Public, (store) =>
+          Public.of({ ...store, get: () => Effect.succeedSome({ info, body }) }),
+        ),
+      ).pipe(Layer.provide(Memory.layer(Public)));
+
+      const exit = yield* Effect.exit(Effect.provide(Avatar.get(key("a.png")), bucket));
+
+      closed.push(exit._tag);
+    }
+
+    // The last is accepted, so its body is left to the caller.
+    expect(closed).toEqual(["cancelled", "Failure", "cancelled", "Failure", "Success"]);
+  }),
 );
 
 it.effect("fails reads of objects stored with more bytes than its maxSize", () =>
@@ -427,7 +475,15 @@ it.effect("reports faults of the storage, and not refusals a client is answered 
 
       yield* handle(Avatar.head(key("a.html")));
       yield* handle(Avatar.head(key("large.png")));
-      yield* handle(Effect.fail(AssetBucket.failure("public", "get")(new Error("lost"))));
+      yield* handle(
+        Effect.fail(
+          new AssetBucket.AssetBucketError({
+            operation: "get",
+            bucket: "public",
+            reason: "Unknown",
+          }),
+        ),
+      );
 
       expect(reported).toEqual([
         "AssetUnexpectedContentType",
@@ -520,11 +576,9 @@ test("encodes errors for clients with their tag, fields and HTTP status", () => 
     { asset: "a", contentLength: "10" },
   );
   expectEncoded(
-    json(Asset.UnexpectedContentType)(
-      new Asset.UnexpectedContentType({ asset: "a", contentType: "text/html" }),
-    ),
+    json(Asset.UnexpectedContentType)(new Asset.UnexpectedContentType({ asset: "a" })),
     "AssetUnexpectedContentType",
-    { asset: "a", contentType: "text/html" },
+    { asset: "a" },
   );
   expectEncoded(
     json(Asset.UnexpectedSize)(

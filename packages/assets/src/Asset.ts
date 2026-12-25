@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
-import { exactly, limit } from "./internal/bytes.ts";
+import { cancel, exactly, limit } from "./internal/bytes.ts";
 
 /**
  * A media type without parameters, such as `image/png`. Only the top-level
@@ -204,15 +204,13 @@ export class TooLarge extends Schema.TaggedError<TooLarge, { readonly brand: uni
 
 /**
  * A stored object's content type is not one the asset accepts, such as one
- * written by other code or under an older definition.
+ * written by other code or under an older definition. The type itself is not
+ * in the error: it is text from the storage, which can hold a file name.
  */
 export class UnexpectedContentType extends Schema.TaggedError<
   UnexpectedContentType,
   { readonly brand: unique symbol }
->()("AssetUnexpectedContentType", {
-  asset: Schema.String,
-  contentType: Schema.String,
-}) {}
+>()("AssetUnexpectedContentType", { asset: Schema.String }) {}
 
 /**
  * A stored object is larger than the asset's `maxSize`, such as one written
@@ -384,8 +382,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
   ): Effect.Effect<Info<Type>, UnexpectedContentType | UnexpectedSize> => {
     const { contentType } = info;
 
-    if (!isAccepted(contentType))
-      return Effect.fail(new UnexpectedContentType({ asset: id, contentType }));
+    if (!isAccepted(contentType)) return Effect.fail(new UnexpectedContentType({ asset: id }));
 
     return info.size > maxSize
       ? Effect.fail(oversized())
@@ -448,9 +445,10 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
         if (Option.isNone(object)) return Option.none();
 
-        const info = yield* expect(object.value.info);
+        const { body } = object.value;
+        const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
 
-        return Option.some({ info, body: limit(maxSize, oversized)(object.value.body) });
+        return Option.some({ info, body: limit(maxSize, oversized)(body) });
       }),
     head: (key) =>
       Effect.gen(function* () {

@@ -16,12 +16,14 @@ import * as Redacted from "effect/Redacted";
 import * as AssetSigning from "../AssetSigning.ts";
 import { exactly } from "../internal/bytes.ts";
 import { mount, redacted, respond, target, unserved } from "../internal/http.ts";
-import { encodeKey } from "../internal/url.ts";
+import { checkedKey, parseBase } from "../internal/url.ts";
 
 export interface Options {
   /**
    * Where `routes` are mounted, such as `/storage/private` or
-   * `http://localhost:3000/storage/private`. Signed URLs start with it.
+   * `http://localhost:3000/storage/private`. Signed URLs start with it,
+   * without the slashes it ends with. Its path is made of letters, digits and
+   * `- . _ ~`, and it has no query.
    */
   readonly baseUrl: string;
   /** Signs URLs. Changing it invalidates URLs already handed out. */
@@ -84,8 +86,11 @@ export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
   options: Options,
 ): Layer.Layer<AssetSigning.SigningOf<Self>> => {
+  const { href } = parseBase(options.baseUrl);
+
   const request = (signed: Omit<Signed, "expires">, expiresIn: Duration.Duration) =>
     Effect.gen(function* () {
+      const path = yield* Effect.fromResult(checkedKey(signed.key));
       const now = yield* Clock.currentTimeMillis;
       const expires = Math.ceil((now + Duration.toMillis(expiresIn)) / 1000);
       const signature = yield* sign(options.secret, { ...signed, expires });
@@ -100,27 +105,30 @@ export const layer = <Self, Id extends string>(
 
       return {
         method: signed.method,
-        url: `${options.baseUrl}/${encodeKey(signed.key)}?${query.toString()}`,
+        url: `${href}/${path}?${query.toString()}`,
         headers,
         expiresAt: DateTime.makeUnsafe(expires * 1000),
       };
     });
 
-  return Layer.succeed(AssetSigning.of(bucket), {
-    signPut: ({ key, contentType, contentLength, cacheControl, expiresIn }) =>
-      request(
-        {
-          method: "PUT",
-          key,
-          contentType,
-          contentLength: String(contentLength),
-          ifNoneMatch: "*",
-          cacheControl,
-        },
-        expiresIn,
-      ),
-    signGet: ({ key, expiresIn }) => request({ method: "GET", key }, expiresIn),
-  });
+  return Layer.succeed(
+    AssetSigning.of(bucket),
+    AssetSigning.make(bucket, {
+      signPut: ({ key, contentType, contentLength, cacheControl, expiresIn }) =>
+        request(
+          {
+            method: "PUT",
+            key,
+            contentType,
+            contentLength: String(contentLength),
+            ifNoneMatch: "*",
+            cacheControl,
+          },
+          expiresIn,
+        ),
+      signGet: ({ key, expiresIn }) => request({ method: "GET", key }, expiresIn),
+    }),
+  );
 };
 
 const refused = HttpServerResponse.text("Forbidden", { status: 403 });
@@ -211,13 +219,17 @@ export const routes = <Self, Id extends string>(
   }).pipe(Effect.orDie);
 
   const download = Effect.gen(function* () {
-    const { key, query } = yield* target(prefix);
+    const { request, key, query } = yield* target(prefix);
 
-    const allowed = Option.isSome(key) && (yield* verify(query, { method: "GET", key: key.value }));
+    // The router takes a HEAD request to this route too, which was not signed.
+    const allowed =
+      request.method === "GET" &&
+      Option.isSome(key) &&
+      (yield* verify(query, { method: "GET", key: key.value }));
 
     if (!allowed || Option.isNone(key)) return refused;
 
-    return yield* respond(yield* bucket, key.value);
+    return yield* respond(yield* bucket, request, key.value);
   }).pipe(Effect.orDie);
 
   return Layer.mergeAll(

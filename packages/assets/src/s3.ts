@@ -1,11 +1,9 @@
 import type * as AssetSigning from "./AssetSigning.ts";
+import type * as Credentials from "@distilled.cloud/aws/Credentials";
 
-import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
-import * as Region from "@distilled.cloud/aws/Region";
 import * as Retry from "@distilled.cloud/aws/Retry";
 import * as S3 from "@distilled.cloud/aws/s3";
-import * as Signer from "@distilled.cloud/aws/Signer";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,11 +14,11 @@ import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
 import * as AssetSigningModule from "./AssetSigning.ts";
-import { type Addressing, bucketUrl, toPathStyle, trimEndpoint } from "./internal/addressing.ts";
+import { access, awsEndpoint, servicesOf } from "./internal/access.ts";
+import { type Addressing, addressOf, readdress } from "./internal/addressing.ts";
 import { concat } from "./internal/bytes.ts";
-import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
-import { withSpan } from "./internal/span.ts";
+import { checkedKey } from "./internal/url.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
 
@@ -48,62 +46,59 @@ export interface SigningOptions extends Options {
 
 type Requirements = Credentials.Credentials | HttpClient.HttpClient;
 
-/** The signer that is provided, or one with the credentials. */
-const signerFor = (credentials: LocalSigner.CredentialsService) =>
-  Effect.map(
-    Effect.serviceOption(Signer.Signer),
-    Option.match({
-      onNone: () => LocalSigner.make(credentials),
-      onSome: LocalSigner.typed,
-    }),
-  );
-
 /**
- * What the S3 client reads from the context of a call. All of it is taken
+ * Runs requests of the S3 client. What it reads from the context is taken
  * when the layer is built, so a caller's credentials or endpoint for another
  * store never reach this bucket, and nothing else is, so a call keeps its
- * caller's span, logger and other services.
+ * caller's other services.
  */
-const services = ({ bucket, addressing }: Options) =>
+const client = ({ bucket, addressing }: Options) =>
   Effect.gen(function* () {
-    const credentials = yield* Credentials.Credentials;
-    const region = yield* Effect.serviceOption(Region.Region);
-    const signer = yield* signerFor(credentials);
-    const configured = yield* Effect.serviceOption(Endpoint.Endpoint);
+    const resolve = yield* access;
+    const http = yield* HttpClient.HttpClient;
+    const retry = yield* Effect.serviceOption(Retry.Retry);
 
-    const endpoint = Effect.map(
-      Option.getOrElse(configured, () => Effect.undefined),
-      (url) => (url === undefined || url === "" ? undefined : trimEndpoint(url)),
+    const configured = Option.getOrElse(
+      yield* Effect.serviceOption(Endpoint.Endpoint),
+      () => Effect.undefined,
     );
 
-    // The client puts the bucket in the path under an `Endpoint`, and where
-    // AWS's rules say without one. It has no option for either, so the URL is
-    // changed at its last step before the request: signing it.
-    const address = (url: string) =>
-      Effect.flatMap(endpoint, (base) => {
-        if (base === undefined)
-          return Effect.succeed(addressing === "path" ? toPathStyle(url, bucket) : url);
+    return (key: string) =>
+      Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
+        // As signing refuses them. The SDK would too, for a reason of its own.
+        yield* Effect.fromResult(checkedKey(key));
 
-        return Effect.map(
-          Effect.fromResult(bucketUrl(base, bucket, addressing)),
-          (addressed) => `${addressed}${url.slice(`${base}/${bucket}`.length)}`,
+        const resolved = yield* resolve;
+        const endpoint = (yield* configured) || (yield* awsEndpoint(resolved));
+        const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
+
+        // The client puts the bucket in the path under an `Endpoint`, and has
+        // no option for the host, so the URL is changed at its last step
+        // before the request: signing it.
+        const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
+          Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
+            resolved.signer.sign({ ...unsigned, url }),
+          );
+
+        const services = servicesOf({ ...resolved, signer: { sign } }).pipe(
+          Context.add(HttpClient.HttpClient, http),
+          Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
+        );
+
+        return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
+          // Left out where the layer had none, or the caller's would be used.
+          caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
         );
       });
-
-    return Context.make(Credentials.Credentials, credentials).pipe(
-      Context.add(HttpClient.HttpClient, yield* HttpClient.HttpClient),
-      Context.add(Endpoint.Endpoint, endpoint),
-      Context.add(
-        Region.Region,
-        Option.getOrElse(region, () => Effect.map(credentials, (resolved) => resolved.region)),
-      ),
-      Context.add(Signer.Signer, {
-        sign: (request) =>
-          Effect.flatMap(address(request.url), (url) => signer.sign({ ...request, url })),
-      }),
-      Context.addOrOmit(Retry.Retry, yield* Effect.serviceOption(Retry.Retry)),
-    );
   });
+
+const methods = {
+  put: "PutObject",
+  create: "PutObject",
+  get: "GetObject",
+  head: "HeadObject",
+  delete: "DeleteObject",
+};
 
 const infoOf = (object: S3.GetObjectOutput | S3.HeadObjectOutput): AssetBucket.Info => ({
   size: ByteSize.bytes(object.ContentLength ?? 0),
@@ -128,21 +123,8 @@ export const layer = <Self, Id extends string>(
   Layer.effect(
     bucket,
     Effect.gen(function* () {
-      const context = yield* services(options);
+      const send = yield* client(options);
       const Bucket = options.bucket;
-
-      const call =
-        (operation: AssetBucket.AssetBucketError["operation"], method: string) =>
-        <A, E>(request: Effect.Effect<A, E, Requirements>) =>
-          request.pipe(
-            Effect.provideContext(context),
-            Effect.mapError(AssetBucket.failure(bucket.id, operation)),
-            withSpan(bucket.id, operation, {
-              "rpc.system.name": "aws-api",
-              "rpc.method": `S3/${method}`,
-              "aws.s3.bucket": Bucket,
-            }),
-          );
 
       const requestOf = (
         { key, contentType, cacheControl }: Omit<AssetBucket.PutInput<never>, "body">,
@@ -165,59 +147,56 @@ export const layer = <Self, Id extends string>(
         bytes: Uint8Array,
       ): AssetBucket.Info => ({ size: ByteSize.bytes(bytes.length), contentType, cacheControl });
 
-      return bucket.of({
-        put: ({ body, ...input }) =>
-          Effect.gen(function* () {
-            const bytes = concat(yield* Stream.runCollect(body));
+      return AssetBucket.make(
+        bucket,
+        {
+          put: ({ body, ...input }) =>
+            Effect.gen(function* () {
+              const bytes = concat(yield* Stream.runCollect(body));
 
-            yield* call("put", "PutObject")(S3.putObject(requestOf(input, bytes)));
+              yield* send(input.key)(S3.putObject(requestOf(input, bytes)));
 
-            return stored(input, bytes);
-          }),
-        create: ({ body, cacheControl = "no-cache", ...rest }) =>
-          Effect.gen(function* () {
-            // `fetch` adds `no-cache` to conditional requests without a cache
-            // control, and S3 stores it. Sent and returned as the default, it
-            // is the same with every HTTP client.
-            const input = { ...rest, cacheControl };
-            const bytes = concat(yield* Stream.runCollect(body));
+              return stored(input, bytes);
+            }),
+          create: ({ body, cacheControl = "no-cache", ...rest }) =>
+            Effect.gen(function* () {
+              // `fetch` adds `no-cache` to conditional requests without a cache
+              // control, and S3 stores it. Sent and returned as the default, it
+              // is the same with every HTTP client.
+              const input = { ...rest, cacheControl };
+              const bytes = concat(yield* Stream.runCollect(body));
 
-            const created = yield* S3.putObject({
-              ...requestOf(input, bytes),
-              IfNoneMatch: "*",
-            }).pipe(
-              Effect.as(true),
-              Effect.catchTag("PreconditionFailed", () => Effect.succeed(false)),
-              call("create", "PutObject"),
-            );
-
-            return yield* created
-              ? Effect.succeed(stored(input, bytes))
-              : Effect.fail(new AssetBucket.ObjectExists({ bucket: bucket.id }));
-          }),
-        get: (key) =>
-          S3.getObject({ Bucket, Key: key }).pipe(
-            Effect.map((object) =>
-              Option.some({
-                info: infoOf(object),
-                body:
-                  object.Body === undefined
-                    ? Stream.empty
-                    : Stream.mapError(object.Body, AssetBucket.failure(bucket.id, "get")),
-              }),
+              return yield* S3.putObject({ ...requestOf(input, bytes), IfNoneMatch: "*" }).pipe(
+                Effect.as(Option.some(stored(input, bytes))),
+                Effect.catchTag("PreconditionFailed", () => Effect.succeedNone),
+                send(input.key),
+              );
+            }),
+          get: (key) =>
+            S3.getObject({ Bucket, Key: key }).pipe(
+              Effect.map((object) =>
+                Option.some({ info: infoOf(object), body: object.Body ?? Stream.empty }),
+              ),
+              Effect.catchTag("NoSuchKey", () => Effect.succeedNone),
+              send(key),
             ),
-            Effect.catchTag("NoSuchKey", () => Effect.succeedNone),
-            call("get", "GetObject"),
-          ),
-        head: (key) =>
-          S3.headObject({ Bucket, Key: key }).pipe(
-            Effect.map((object) => Option.some(infoOf(object))),
-            Effect.catchTag("NotFound", () => Effect.succeedNone),
-            call("head", "HeadObject"),
-          ),
-        delete: (key) =>
-          S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, call("delete", "DeleteObject")),
-      });
+          head: (key) =>
+            S3.headObject({ Bucket, Key: key }).pipe(
+              Effect.map((object) => Option.some(infoOf(object))),
+              Effect.catchTag("NotFound", () => Effect.succeedNone),
+              send(key),
+            ),
+          delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send(key)),
+        },
+        {
+          kind: "client",
+          attributes: (operation) => ({
+            "rpc.system.name": "aws-api",
+            "rpc.method": `S3/${methods[operation]}`,
+            "aws.s3.bucket": Bucket,
+          }),
+        },
+      );
     }),
   );
 
@@ -233,17 +212,22 @@ export const signing = <Self, Id extends string>(
 ): Layer.Layer<AssetSigning.SigningOf<Self>, never, Credentials.Credentials> =>
   Layer.effect(
     AssetSigningModule.of(bucket),
-    Effect.gen(function* () {
-      const credentials = yield* Credentials.Credentials;
-      const signer = yield* signerFor(credentials);
-
-      return SigV4.make(bucket.id, Effect.succeed(options), credentials, signer);
-    }),
+    Effect.map(access, (resolve) =>
+      AssetSigningModule.make(
+        bucket,
+        SigV4.make(Effect.map(resolve, (resolved) => ({ ...resolved, ...options }))),
+      ),
+    ),
   );
 
 /**
  * R2's S3 endpoint for an account, for `signing` and an S3 `Endpoint`.
  * Requests to it are signed for the region `auto`, with `path` addressing.
+ * Throws for an account id that is not one part of a host name.
  */
-export const r2Endpoint = (accountId: string, jurisdiction?: "eu" | "fedramp") =>
-  `https://${accountId}.${jurisdiction === undefined ? "" : `${jurisdiction}.`}r2.cloudflarestorage.com`;
+export const r2Endpoint = (accountId: string, jurisdiction?: "eu" | "fedramp") => {
+  if (!/^[\da-z]+$/iu.test(accountId))
+    throw new Error("An R2 account id is made of letters and digits");
+
+  return `https://${accountId}.${jurisdiction === undefined ? "" : `${jurisdiction}.`}r2.cloudflarestorage.com`;
+};
