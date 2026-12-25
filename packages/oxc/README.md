@@ -12,7 +12,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and `@k
 | `/effect-ui`  | `oxlint`                         |
 | `/strict-css` | `oxlint`                         |
 
-Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
+Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs). `/strict-css` and `kit-prose` match file names with Node's `fs.globSync` and need Node 22.14 or later. The package is tested with Node 26.15.1.
 
 ## Linting
 
@@ -94,7 +94,28 @@ The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as
 "kit/strict-css-namespace-import": ["error", { verbatimModuleSyntax: false }],
 ```
 
-The rule reads a path to the module, with or without its extension or a query such as `?raw`, and an alias that starts as no package's name can, such as `@/`, `~/`, `$lib/` or `#`. The build also refuses what the rule cannot tell from the specifier: a package's module, such as `@kutur-kit/ui/button.css`, a file under another alias, an alias or a path from the root without the extension, a glob pattern that does not end as a style module's name does and a file that the compiler's `include` option names. An eager glob is reported by its pattern, also where the pattern matches no style module. The compiler reads tests only where its plugin is in the Vitest config, so turn the rule off for tests that run without it.
+The rule follows `vite build` with `strictCss()` and its default `include`:
+
+- It reads a specifier that is a path to the module, with or without its extension or a query such as `?raw`, and one behind an alias that starts as no package's name can, such as `@/`, `~/`, `$lib/` or `#`.
+- It reads a glob called on `import.meta` with literal patterns and options, also where TypeScript assertions stand around them. A pattern that starts with `./` or `../` is matched against the files on disk, less what the call's other patterns leave out. A glob that is the only argument of `Object.keys` imports nothing and passes.
+
+It reports more than the build refuses where the file does not say enough:
+
+- A pattern from the root or behind an alias is read by its text, so `/src/*.css.ts` is reported where no such file exists. A pattern that leaves files out by such a path, as `!/src/page.css.ts`, is ignored. Write it relative to the file.
+- `exhaustive` and `caseSensitive: false` are read by the pattern's text too.
+- The file system looks up a path without wildcards, so on macOS and Windows a pattern in another case than the file's is reported.
+- Every namespace import in a `.cts` file is reported, whatever reads it and whatever the option says: Vite leaves the types of such a file to the bundler.
+
+It is silent on what the build refuses and the specifier does not show:
+
+- a package's module, such as `@kutur-kit/ui/button.css`, and a file under another alias
+- an alias or a path from the root without the extension
+- a pattern from the root or behind an alias that does not end as a style module's name does, such as `/src/*`
+- a file that only the compiler's `include` option names
+- `export *`, `import()` and a glob that is not eager, which the build refuses only where the module exports something a compiled one does not hold
+- code outside JavaScript and TypeScript files, such as a component file of another framework, and what another plugin writes
+
+The compiler reads tests only where its plugin is in the Vitest config, so turn the rule off for tests that run without it.
 
 ### effect/ui
 

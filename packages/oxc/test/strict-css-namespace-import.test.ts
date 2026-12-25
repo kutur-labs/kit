@@ -27,6 +27,12 @@ const typing = (code: string) => reading(`${code}\nexport const x = 1;`);
 const glob = (patterns: string, options: string) =>
   `export const all = import.meta.glob(${patterns}, { ${options} });\n`;
 
+// An expression that holds an eager glob of a style module, `GLOB` where it is the whole of it.
+const globbing = (expression: string): Case => [
+  expression,
+  `export const all = ${expression.replace("GLOB", 'import.meta.glob("./looks.css.ts", { eager: true })')};\n`,
+];
+
 // The compiler refuses the import, whatever the app's tsconfig.json sets.
 const refused: ReadonlyArray<Case> = [
   ["a member read", reading("export const card = String(looks.card);")],
@@ -123,6 +129,54 @@ const refused: ReadonlyArray<Case> = [
   [
     "an eager glob with typed options",
     'export const all = import.meta.glob!<object>("./looks.css.ts" as string, { eager: true } satisfies object);\n',
+  ],
+  ...[
+    'import.meta.glob("./look?.css.ts", { eager: true })',
+    'import.meta.glob("./looks.css.t?", { eager: true })',
+    'import.meta.glob("./looks.css.[jt]s", { eager: true })',
+    'import.meta.glob("./loo[!a]s.css.ts", { eager: true })',
+    'import.meta.glob("./looks.css.*", { eager: true })',
+    'import.meta.glob("./l*", { eager: true })',
+    'import.meta.glob("./{plain,looks}.*", { eager: true })',
+    'import.meta.glob("./deep/**", { eager: true })',
+    'import.meta.glob("./**/inner*", { eager: true })',
+    'import.meta.glob("../shared/look?.css.js", { eager: true })',
+    String.raw`import.meta.glob("./\\[id].css.ts", { eager: true })`,
+    'import.meta.glob("./.dot.css.ts", { eager: true })',
+    'import.meta.glob("./*dot.css.ts", { eager: true, exhaustive: true })',
+    'import.meta.glob("./LOOKS.css.ts", { eager: true, caseSensitive: false })',
+    'import.meta.glob("./er/inner.*", { eager: true, base: "./deep" })',
+    'import.meta.glob("./looks.css.ts", { eager: true, base: "/src" })',
+    'import.meta.glob("/src/look?.css.ts", { eager: true })',
+    'import.meta.glob("@/look?.css.[jt]s", { eager: true })',
+    'import.meta.glob("@/looks.css.*", { eager: true })',
+    'import.meta.glob(["./l*", "!./plain.ts"], { eager: true })',
+
+    '(import.meta as ImportMeta).glob("./looks.css.ts", { eager: true })',
+    '(<any>import.meta).glob("./looks.css.ts", { eager: true })',
+    'import.meta!.glob("./looks.css.ts", { eager: true })',
+    '(<any>import.meta.glob)("./looks.css.ts", { eager: true })',
+    '(import.meta.glob<string>)("./looks.css.ts", { eager: true })',
+    'import.meta.glob(<string>"./looks.css.ts", <any>{ eager: true })',
+    'import.meta.glob("./looks.css.ts", { eager: <true>true, import: <string>"*" })',
+
+    'import.meta.glob("./looks.css.ts", { eager: true, import: "card", import: "*" })',
+    'import.meta.glob("./looks.css.ts", { eager: false, eager: true })',
+    'import.meta.glob("./looks.css.ts", { ["eager"]: true })',
+    'import.meta.glob("./looks.css.ts", { eager: !!1 })',
+    'import.meta.glob("./looks.css.ts", { eager: true, as: "raw", import: "*" })',
+
+    "Object.values(GLOB)",
+    "Object.keys({ ...GLOB })",
+    "Object.keys(...GLOB)",
+    "Object?.keys(GLOB)",
+    "Object.keys?.(GLOB)",
+    'Object["keys"](GLOB)',
+  ].map(globbing),
+  [
+    "unread in .cts, which Vite leaves to the bundler",
+    'import * as looks from "./looks.css.ts";\nexport const x = 1;\n',
+    "unread.cts",
   ],
 ];
 
@@ -221,6 +275,30 @@ const taken: ReadonlyArray<Case> = [
   ["another module", from("./plain.ts")],
   ["another module's query", from("./plain.ts?from=page.css.ts")],
   ["an eager glob of other modules", glob('"./plain*.ts"', "eager: true")],
+  ...[
+    // A `?` is a wildcard in a pattern, not the start of a query.
+    'import.meta.glob("./looks.css.ts?raw", { eager: true })',
+    'import.meta.glob("./none*.css.ts", { eager: true })',
+    'import.meta.glob("./loo[^k]s.css.ts", { eager: true })',
+    'import.meta.glob("./*dot.css.ts", { eager: true })',
+    'import.meta.glob("./looks.css.ts", { eager: true, base: "./deep" })',
+    'import.meta.glob("./**/theme.css.ts", { eager: true })',
+    'import.meta.glob(["./l*", "!./*.css.ts"], { eager: true })',
+    'import.meta.glob(["!./looks.css.ts", "./looks.css.ts"], { eager: true })',
+    'import.meta.glob(["../shared/*", "!**/*.css.js"], { eager: true })',
+
+    'import.meta.glob("./looks.css.ts", { eager: true, import: <string>"card" })',
+    'import.meta.glob("./looks.css.ts", { eager: true, import: "*", import: "card" })',
+    'import.meta.glob("./looks.css.ts", { eager: true, eager: false })',
+    'import.meta.glob("./looks.css.ts", { eager: !1 })',
+    'import.meta.glob("./looks.css.ts", { eager: true, as: "raw" })',
+
+    // Vite writes the paths and no import.
+    "Object.keys(GLOB)",
+    "Object.keys(GLOB).length",
+    "Object.keys(<object>GLOB as object)",
+    "(Object as any).keys!(GLOB!)",
+  ].map(globbing),
   ["a file with a # in its name", from("./a#b.css.ts")],
   ["a package's module", from("acme/theme.css.js")],
   ["a path into a package", from("../node_modules/acme/theme.css.js")],
@@ -232,7 +310,26 @@ const unseen: ReadonlyArray<Case> = [
   ["an alias with no extension", from("@/looks.css")],
   ["no extension, from the root", from("/src/looks.css")],
   ["a module of a library", from("library/theme.css.js")],
-  ["an eager glob of any extension", glob('"./looks.css.*"', "eager: true")],
+  ...[
+    'import.meta.glob("/src/l*", { eager: true })',
+    'import.meta.glob("@/l*", { eager: true })',
+    'import.meta.glob("./l*", { eager: true, base: "/src" })',
+    'import.meta.glob("app/looks.css.ts", { eager: true })',
+  ].map(globbing),
+];
+
+// It passes each, where the rule cannot tell which files the root or an alias holds.
+const conservative: ReadonlyArray<Case> = [
+  'import.meta.glob("/src/none.css.ts", { eager: true })',
+  'import.meta.glob("@/none*.css.ts", { eager: true })',
+  'import.meta.glob(["./l*", "!/src/looks.css.ts"], { eager: true })',
+  'import.meta.glob(["./l*", "!@/looks.css.ts"], { eager: true })',
+].map(globbing);
+
+// It cannot read the types in a .cts file. It passes the file where `verbatimModuleSyntax` is off,
+// and otherwise refuses the style module as `SC105`.
+const unscanned: ReadonlyArray<Case> = [
+  ["read by types in .cts", typing("export type Card = typeof looks;"), "typed.cts"],
 ];
 
 const style = `import * as Look from "@kutur-kit/strict-css/Look";
@@ -253,6 +350,10 @@ const files = {
   "src/both.css": ".both { color: red; }\n",
   "src/plain.css": ".plain { color: red; }\n",
   "src/plain.ts": "export const plain = 1;\n",
+  "src/[id].css.ts": style,
+  "src/.dot.css.ts": style,
+  "src/deep/er/inner.css.ts": style,
+  "src/deep/node_modules/acme/theme.css.ts": style,
   "shared/looks.css.js": style,
   "node_modules/library/package.json": JSON.stringify({ name: "library", type: "module" }),
   "node_modules/library/theme.css.js": style,
@@ -260,8 +361,9 @@ const files = {
   "node_modules/acme/theme.css.js": "export const theme = 1;\n",
 };
 
-// A build that fails for another reason says nothing about the import.
-const isRefused = async (root: string, entry: string) => {
+// The code of what the compiler refuses. A build that fails for another reason says nothing about the
+// import.
+const refusalOf = async (root: string, entry: string) => {
   try {
     await build({
       configFile: false,
@@ -276,11 +378,16 @@ const isRefused = async (root: string, entry: string) => {
       build: { write: false, rolldownOptions: { input: entry } },
     });
 
-    return false;
+    return undefined;
   } catch (error) {
-    if (error instanceof Error && /BuildOnlyImport.* as a namespace/.test(error.message)) {
-      return true;
-    }
+    const [, namespace, unread] =
+      error instanceof Error
+        ? (/(SC103) BuildOnlyImport.* as a namespace|(SC105) NotScanned/.exec(error.message) ?? [])
+        : [];
+
+    const code = namespace ?? unread;
+
+    if (code !== undefined) return code;
 
     throw new Error(`The build of ${entry} fails.`, { cause: error });
   }
@@ -354,14 +461,18 @@ for (const verbatimModuleSyntax of [true, false]) {
     mkdirSync(path.join(root, "node_modules/@kutur-kit"), { recursive: true });
     symlinkSync(compiler, path.join(root, "node_modules/@kutur-kit/strict-css"));
 
+    const ifKept = (code: string) => (verbatimModuleSyntax ? code : undefined);
+
     const table = [
-      { cases: refused, expected: { compiler: true, rule: true } },
+      { cases: refused, expected: { compiler: "SC103", rule: true } },
       {
         cases: refusedIfKept,
-        expected: { compiler: verbatimModuleSyntax, rule: verbatimModuleSyntax },
+        expected: { compiler: ifKept("SC103"), rule: verbatimModuleSyntax },
       },
-      { cases: taken, expected: { compiler: false, rule: false } },
-      { cases: unseen, expected: { compiler: true, rule: false } },
+      { cases: taken, expected: { compiler: undefined, rule: false } },
+      { cases: unseen, expected: { compiler: "SC103", rule: false } },
+      { cases: conservative, expected: { compiler: undefined, rule: true } },
+      { cases: unscanned, expected: { compiler: ifKept("SC105"), rule: true } },
     ].flatMap(({ cases, expected }, group) =>
       cases.map(([name, code, file = "case.ts"], index) => ({
         name,
@@ -375,7 +486,7 @@ for (const verbatimModuleSyntax of [true, false]) {
     const found: Array<unknown> = [];
 
     for (const { name, entry } of table) {
-      found.push({ name, compiler: await isRefused(root, entry), rule: reported.has(entry) });
+      found.push({ name, compiler: await refusalOf(root, entry), rule: reported.has(entry) });
     }
 
     assert.deepEqual(

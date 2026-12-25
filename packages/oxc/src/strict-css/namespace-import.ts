@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 
 import { type Context, type ESTree, type SourceCode, defineRule } from "@oxlint/plugins";
@@ -13,8 +13,9 @@ import {
 } from "../rules/module-sources.ts";
 
 // @kutur-kit/strict-css refuses this as `SC103 BuildOnlyImport`, whatever the module exports.
-// test/strict-css-namespace-import.test.ts holds the rule to what the compiler refuses. `export *`
-// and `import()`, which it refuses by what the module exports, are not reported.
+// test/strict-css-namespace-import.test.ts holds the rule to what `vite build` refuses, and lists the
+// forms where the two differ: those reported beside a build that passes, and those left alone.
+// `export *` and `import()`, which the compiler refuses by what the module exports, are not reported.
 
 // A style module's file, as the compiler's `include` option matches it by default.
 const styleModule = /\.css\.[cm]?[jt]s$/;
@@ -36,9 +37,10 @@ const extensions = [".mjs", ".js", ".mts", ".ts"];
 const withExtension = (filename: string, specifier: string) => {
   const file = path.resolve(path.dirname(filename), specifier);
 
-  if (!isRelative(specifier) || !specifier.endsWith(".css") || existsSync(file)) return specifier;
+  if (!isRelative(specifier) || !specifier.endsWith(".css") || fs.existsSync(file))
+    return specifier;
 
-  return `${specifier}${extensions.find((extension) => existsSync(`${file}${extension}`)) ?? ""}`;
+  return `${specifier}${extensions.find((extension) => fs.existsSync(`${file}${extension}`)) ?? ""}`;
 };
 
 const namesStyleModule = (filename: string, written: string) => {
@@ -47,12 +49,15 @@ const namesStyleModule = (filename: string, written: string) => {
   return (
     styleModule.test(specifier) &&
     (isPath(specifier) || alias.test(specifier)) &&
-    !/(?:^|\/)node_modules\//.test(posixPath(specifier))
+    !inNodeModules.test(posixPath(specifier))
   );
 };
 
-// JavaScript has no import that only types read: Vite keeps each one, read or not.
-const javascript = /\.[cm]?jsx?$/;
+const inNodeModules = /(?:^|\/)node_modules\//;
+
+// JavaScript has no import that only types read, and Vite hands a .cts file on with its types: each
+// import stays, read or not.
+const keepsEveryImport = /\.(?:[cm]?jsx?|cts)$/;
 
 const declarationFile = /\.d\.[cm]?ts$/;
 
@@ -129,34 +134,73 @@ const isReadByTypes = (sourceCode: SourceCode, node: ESTree.Node): boolean => {
 // A value without what its types add, which is gone before Vite reads a glob.
 const untyped = (node: ESTree.Node): ESTree.Node =>
   node.type === "TSAsExpression" ||
+  node.type === "TSInstantiationExpression" ||
+  node.type === "TSNonNullExpression" ||
   node.type === "TSSatisfiesExpression" ||
-  node.type === "TSNonNullExpression"
+  node.type === "TSTypeAssertion"
     ? untyped(node.expression)
     : node;
 
+// A value with what its types add around it.
+const typed = (node: ESTree.Node): ESTree.Node =>
+  node.parent === null || untyped(node.parent) === node.parent ? node : typed(node.parent);
+
+type LiteralValue = string | number | bigint | boolean | RegExp | null | undefined;
+
 // What an option of a glob is given, which Vite takes as a literal alone. A minifier's `!0` is one.
-const literalOf = (written: ESTree.Node) => {
+const literalOf = (written: ESTree.Node): LiteralValue => {
   const node = untyped(written);
 
   if (node.type === "UnaryExpression" && node.operator === "!") {
-    return node.argument.type === "Literal" ? !node.argument.value : undefined;
+    const negated = literalOf(node.argument);
+
+    return negated === undefined ? undefined : !negated;
   }
 
   return node.type === "Literal" ? node.value : textOf(node);
 };
 
+// Of an option written twice the last is the one.
 const optionOf = (options: ESTree.Node | undefined, name: string) => {
   const given = options === undefined ? undefined : untyped(options);
+  let option: LiteralValue;
 
   for (const property of given?.type === "ObjectExpression" ? given.properties : []) {
     if (property.type !== "Property") continue;
 
-    const key = property.key.type === "Identifier" ? property.key.name : textOf(property.key);
+    const { computed, key } = property;
+    const written = !computed && key.type === "Identifier" ? key.name : textOf(untyped(key));
 
-    if (key === name) return literalOf(property.value);
+    if (written === name) option = literalOf(property.value);
   }
 
-  return undefined;
+  return option;
+};
+
+// Whether an eager glob takes each module as a namespace: it names no export, where an empty name
+// is none and the older option `as` takes the default one.
+const takesNamespace = (options: ESTree.Node | undefined) => {
+  const as = optionOf(options, "as");
+  const name = optionOf(options, "import") || (as === "raw" || as === "url" ? "default" : "*");
+
+  return optionOf(options, "eager") === true && name === "*";
+};
+
+// Whether a glob is all that `Object.keys` is given: Vite then writes the paths and no import.
+const isReadForKeys = (glob: ESTree.CallExpression) => {
+  const { parent: call } = typed(glob);
+
+  if (call?.type !== "CallExpression" || call.optional || call.arguments.length !== 1) return false;
+
+  const callee = untyped(call.callee);
+
+  if (callee.type !== "MemberExpression" || callee.optional || memberName(callee) !== "keys") {
+    return false;
+  }
+
+  const object = untyped(callee.object);
+
+  return object.type === "Identifier" && object.name === "Object";
 };
 
 // Each pattern that one with lists stands for, as `./{a,b}.css.{ts,js}`.
@@ -166,6 +210,66 @@ const patternsIn = (pattern: string): ReadonlyArray<string> => {
   return list === undefined
     ? [pattern]
     : list.split(",").flatMap((part) => patternsIn(`${start}${part}${end}`));
+};
+
+const styleExtensions = ["js", "ts", "mjs", "mts", "cjs", "cts"];
+
+// Whether the text of a pattern ends as a style module's name does, as `@/look?.css.ts` and
+// `/src/*.css.*`. No `?` starts a query in a pattern.
+const endsAsStyleModule = (pattern: string) =>
+  patternsIn(pattern).some((each) => {
+    const [, extension] = /\.css\.([^/]*)$/.exec(each) ?? [];
+
+    return (
+      extension !== undefined &&
+      (isPath(each) || alias.test(each)) &&
+      !inNodeModules.test(each) &&
+      styleExtensions.some((known) => path.matchesGlob(known, extension))
+    );
+  });
+
+// Node reads the backslash of `./\[id].css.ts` as a separator, and takes `[[]` for the same.
+const unescaped = (pattern: string) => pattern.replaceAll(/\\(.)/g, "[$1]");
+
+// The style modules on disk that a pattern matches from a directory, without what the others leave
+// out. One that leaves out by a path from the root or an alias is not read.
+const matchesStyleModule = (directory: string, pattern: string, negated: ReadonlyArray<string>) => {
+  const isLeftOut = (file: string) =>
+    negated.some((each) => {
+      const left = path.posix.normalize(unescaped(each));
+
+      return path.matchesGlob(file, left) || path.matchesGlob(path.resolve(directory, file), left);
+    });
+
+  return fs
+    .globSync(unescaped(pattern), { cwd: directory, exclude: ["**/node_modules"] })
+    .map(posixPath)
+    .some((file) => styleModule.test(file) && !inNodeModules.test(file) && !isLeftOut(file));
+};
+
+// Whether a pattern of a glob names a style module: by the files it matches or, where the linted file
+// does not say from which directory, by its text.
+const globsStyleModule = (
+  filename: string,
+  pattern: string,
+  negated: ReadonlyArray<string>,
+  options: ESTree.Node | undefined,
+) => {
+  const base = String(optionOf(options, "base") || ".");
+
+  // The root's directory, which the app's Vite config sets, or an alias's.
+  if (!isRelative(pattern) || !isRelative(base)) {
+    return endsAsStyleModule(pattern);
+  }
+
+  // Either option matches more files than Node does.
+  const matchesMore =
+    optionOf(options, "exhaustive") === true || optionOf(options, "caseSensitive") === false;
+
+  return (
+    matchesStyleModule(path.resolve(path.dirname(filename), base), pattern, negated) ||
+    (matchesMore && endsAsStyleModule(pattern))
+  );
 };
 
 const keepsImports = ({ options: [options] }: Context) =>
@@ -213,7 +317,7 @@ export const namespaceImport = defineRule({
         for (const node of declaration.specifiers) {
           if (
             node.type === "ImportNamespaceSpecifier" &&
-            (javascript.test(context.filename) ||
+            (keepsEveryImport.test(context.filename) ||
               keepsImports(context) ||
               isReadByValue(context.sourceCode, node))
           ) {
@@ -230,19 +334,19 @@ export const namespaceImport = defineRule({
           context.report({ node, messageId: "export", data: { source: node.source.value } });
         }
       },
-      CallExpression({ callee: called, arguments: [patterns, options], optional }) {
-        const callee = untyped(called);
+      CallExpression(call) {
+        const [patterns, options] = call.arguments;
+        const callee = untyped(call.callee);
 
         if (
           memberName(callee) !== "glob" ||
           callee.type !== "MemberExpression" ||
-          !isImportMeta(callee.object) ||
+          !isImportMeta(untyped(callee.object)) ||
           // Vite leaves a call with `?.` as it is.
-          optional ||
+          call.optional ||
           callee.optional ||
-          optionOf(options, "eager") !== true ||
-          // Vite takes an empty name as none.
-          ![undefined, "", "*"].some((name) => name === optionOf(options, "import")) ||
+          !takesNamespace(options) ||
+          isReadForKeys(call) ||
           !isRead()
         ) {
           return;
@@ -250,15 +354,22 @@ export const namespaceImport = defineRule({
 
         const given = patterns === undefined ? undefined : untyped(patterns);
 
-        for (const node of given?.type === "ArrayExpression" ? given.elements : [given]) {
-          const source = node === null || node === undefined ? undefined : textOf(untyped(node));
+        const written = (given?.type === "ArrayExpression" ? given.elements : [given]).flatMap(
+          (node) => {
+            const source = node === null || node === undefined ? undefined : textOf(untyped(node));
 
-          if (
-            node !== null &&
-            node !== undefined &&
-            source !== undefined &&
-            patternsIn(source).some((pattern) => namesStyleModule(context.filename, pattern))
-          ) {
+            return node === null || node === undefined || source === undefined
+              ? []
+              : [{ node, source }];
+          },
+        );
+
+        const negated = written.flatMap(({ source }) =>
+          source.startsWith("!") ? [source.slice(1)] : [],
+        );
+
+        for (const { node, source } of written) {
+          if (globsStyleModule(context.filename, source, negated, options)) {
             context.report({ node, messageId: "glob", data: { source } });
           }
         }

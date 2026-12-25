@@ -450,6 +450,12 @@ export const description = Symbol.keyFor(react);
     errors: [],
   },
   {
+    // What the glob below matches on disk.
+    file: "looks.css.ts",
+    code: "export const card = 1;\nexport type Card = typeof card;\nexport default card;\n",
+    errors: [],
+  },
+  {
     // test/strict-css-namespace-import.test.ts holds the rule to the compiler. Each report is at
     // the import, the export or the pattern that takes the module.
     file: "namespace-bad.ts",
