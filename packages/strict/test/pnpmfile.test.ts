@@ -283,7 +283,9 @@ await test("accepts scripts that pnpm runs by their name, and root-backed ones i
 await test("lists every command and alias of the installed pnpm", () => {
   // The pnpm that runs the test: one on the PATH switches to the pinned version for a command, and
   // answers `--help` as its own version. Forced color would wrap the names in escape codes.
-  const help = spawnSync(process.env["npm_execpath"] ?? "pnpm", ["--help"], {
+  const { npm_execpath: pnpm = "pnpm" } = process.env;
+
+  const help = spawnSync(pnpm, ["--help"], {
     encoding: "utf8",
     env: { ...process.env, NO_COLOR: "1" },
   }).stdout;
