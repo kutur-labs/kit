@@ -17,8 +17,10 @@ import {
   Latch,
   Layer,
   Logger,
+  Option,
   Ref,
   References,
+  Schedule,
   Tracer,
 } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
@@ -181,6 +183,12 @@ it.live("writes isolated entries of transactions that hold every connection of t
   }).pipe(Effect.scoped),
 );
 
+const countConnections = (client: PgClient.PgClient) =>
+  client<{ readonly connections: number }>`
+    SELECT count(*)::int AS connections FROM pg_stat_activity
+    WHERE datname = current_database() AND backend_type = 'client backend'
+  `.pipe(Effect.map(([row]) => row?.connections));
+
 it.effect.each([
   { isolatedConnections: undefined, opened: 2 },
   { isolatedConnections: 1, opened: 1 },
@@ -193,21 +201,48 @@ it.effect.each([
         { isolatedConnections },
       );
 
-      const countConnections = client<{ readonly connections: number }>`
-        SELECT count(*)::int AS connections FROM pg_stat_activity
-        WHERE datname = current_database() AND backend_type = 'client backend'
-      `;
-
-      const [before] = yield* countConnections;
+      const before = yield* countConnections(client);
 
       yield* Effect.forEach(entries(20), (one) => log.record(one, { isolated: true }), {
         concurrency: "unbounded",
       });
 
-      const [after] = yield* countConnections;
+      const after = yield* countConnections(client);
 
-      expect([before?.connections, after?.connections]).toEqual([3, 3 + opened]);
+      expect([before, after]).toEqual([3, 3 + opened]);
     }).pipe(Effect.scoped),
+);
+
+// On the live clock, as PostgreSQL ends a session some time after its connection closes.
+it.live("closes the connections of isolated entries with the scope of the log", () =>
+  Effect.gen(function* () {
+    const { client, database, reader, table } = yield* setup({
+      minConnections: 1,
+      maxConnections: 1,
+    });
+
+    const open = yield* Effect.gen(function* () {
+      const log = yield* Postgres.make(database, table);
+
+      yield* log.record(entry, { isolated: true });
+
+      return yield* countConnections(client);
+    }).pipe(Effect.scoped);
+
+    expect(open).toBe(2);
+
+    const left = yield* countConnections(client).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced("20 millis"),
+        until: (connections) => connections === 1,
+      }),
+      Effect.timeoutOption("3 seconds"),
+    );
+
+    expect(left).toEqual(Option.some(1));
+    // The pool of the app stays open.
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("refuses a pool that could never write", () =>
