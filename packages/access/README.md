@@ -53,7 +53,7 @@ Services the Layer reads while it is built, such as `Memberships`, are requireme
 
 Both are also available on the service itself (`const view = yield* ViewInvoice`), which is how other services and policies capture a permission when their Layer is built. A permission without a `target` takes no arguments.
 
-`Decision.Denied` carries the refusing permission's `id` and encodes with HTTP status 403. Each permission's `Denied` schema matches only its own refusals, so a caller can treat one refusal differently:
+`Decision.Denied` carries the refusing permission's `id` and encodes with HTTP status 403. Effect's error reporters ignore it, as they do Effect's own HTTP errors below 500, so `HttpApiBuilder` reports no refusals. A policy's other errors are reported unless they set `[ErrorReporter.ignore]` themselves. Each permission's `Denied` schema matches only its own refusals, so a caller can treat one refusal differently:
 
 ```ts
 const approve = (invoice: Invoice) =>
