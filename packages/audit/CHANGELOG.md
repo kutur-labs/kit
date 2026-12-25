@@ -1,5 +1,11 @@
 # @kutur-kit/audit
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- e3a0a2f: Requires Effect 4.2.2 or later: the `effect` peer range is now `^4.2.2`. The PostgreSQL adapter requires `drizzle-orm` 1.0.0-rc.6.
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes
