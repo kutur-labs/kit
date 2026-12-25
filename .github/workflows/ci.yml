@@ -128,24 +128,50 @@ jobs:
             gh run list --workflow ci.yml --branch main --event push --status completed --limit 10 \
               --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' "$@"
           }
-          if ! base=$(completed --commit "$BASE_SHA") || ! latest=$(completed); then
-            echo "reason=main's runs could not be listed" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           directory="$RUNNER_TEMP/main-audit"
-          while read -r run sha; do
-            rm -rf "$directory"
-            if gh run download "$run" --name gallery-audit-report --dir "$directory" && [ -f "$directory/report.json" ]; then
-              {
-                echo "directory=$directory"
-                echo "run=$run"
-                echo "sha=$sha"
-                echo "exact=$([ "$sha" = "$BASE_SHA" ] && echo true || echo false)"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done < <(printf '%s\n' "$base" "$latest" | awk 'NF && !seen[$1]++')
-          echo "reason=none of main's ten latest completed runs has a report to download" >> "$GITHUB_OUTPUT"
+          tried=" "
+          # Downloads the report of the first of the runs listed on its input that has one, and
+          # sets the outputs. A run already tried is passed over: the base's is in both lists.
+          download() {
+            local run sha
+            while read -r run sha; do
+              if [ -z "$run" ]; then continue; fi
+              case "$tried" in *" $run "*) continue ;; esac
+              tried="$tried$run "
+              rm -rf "$directory"
+              if gh run download "$run" --name gallery-audit-report --dir "$directory" < /dev/null && [ -f "$directory/report.json" ]; then
+                {
+                  echo "directory=$directory"
+                  echo "run=$run"
+                  echo "sha=$sha"
+                  echo "exact=$([ "$sha" = "$BASE_SHA" ] && echo true || echo false)"
+                } >> "$GITHUB_OUTPUT"
+                return 0
+              fi
+            done
+            return 1
+          }
+          # Each listing is asked for and used by itself, so one that fails does not cost the
+          # report the other leads to.
+          unlisted=()
+          if base=$(completed --commit "$BASE_SHA"); then
+            if download <<< "$base"; then exit 0; fi
+          else
+            unlisted+=(base)
+          fi
+          if latest=$(completed); then
+            if download <<< "$latest"; then exit 0; fi
+          else
+            unlisted+=(latest)
+          fi
+          rm -rf "$directory"
+          case "${unlisted[*]}" in
+            "base latest") reason="main's runs could not be listed" ;;
+            base) reason="the runs of the pull request's base commit could not be listed, and none of main's ten latest completed runs has a report to download" ;;
+            latest) reason="main's ten latest completed runs could not be listed, and the run of the pull request's base commit has no report to download" ;;
+            *) reason="none of main's ten latest completed runs has a report to download" ;;
+          esac
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
