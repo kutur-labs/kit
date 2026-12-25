@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { it } from "@effect/vitest";
 import * as PostgresContainer from "@kutur-kit/testcontainers/PostgresContainer";
@@ -10,6 +12,7 @@ import {
   customType,
   integer,
   numeric,
+  pgEnum,
   pgTable,
   text,
   uuid,
@@ -128,6 +131,22 @@ test("rejects uuids PostgreSQL would read differently from how JavaScript compar
   expect(() => Drizzle.where(unchecked, entry.oneOf("account", ["{" + canonical + "}"]))).toThrow(
     "is not a lowercase and canonical uuid",
   );
+  expect(() => Drizzle.where(unchecked, entry.eq("account", `${canonical} `))).toThrow(
+    "is not a lowercase and canonical uuid",
+  );
+  expect(() => Drizzle.where(unchecked, entry.eq("account", `x${canonical}`))).toThrow(
+    "is not a lowercase and canonical uuid",
+  );
+});
+
+test("rejects a field without a column", () => {
+  const { id }: { readonly id: Drizzle.Columns<Entry>["id"] } = unchecked;
+  const columns: object = { id };
+
+  expect(() =>
+    // SAFETY: deliberately bypasses the type check the runtime check backs up.
+    Drizzle.where(columns as Drizzle.Columns<Entry>, entry.not(entry.eq("code", "ab"))),
+  ).toThrow("No column for condition field code");
 });
 
 const custom = <Value, Driver>(sqlType: string, toDriver: (value: Value) => Driver) =>
@@ -170,4 +189,212 @@ test("rejects values a custom column would store as another value", () => {
   expect(() =>
     Drizzle.where(columns, profile.eq("account", "0190A5E2-0000-7000-8000-000000000001")),
   ).toThrow("is not a lowercase and canonical uuid");
+});
+
+const read = <Value, Driver>(
+  sqlType: string,
+  toDriver: (value: Value) => Driver,
+  fromDriver: (stored: Driver) => Value,
+) =>
+  customType<{ data: Value; driverData: Driver }>({
+    dataType: () => sqlType,
+    toDriver,
+    fromDriver,
+  })();
+
+const signed = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
+
+const readings = pgTable("readings", {
+  level: read("integer", Number, signed),
+  depth: read("double precision", Number, signed),
+  rounded: read(
+    "bigint",
+    (value: number) => BigInt(value) + 10n,
+    (stored) => Number(stored - 10n),
+  ),
+  tens: read(
+    "integer",
+    (value: number) => value * 10,
+    (stored) => Math.floor(stored / 10),
+  ),
+  coarse: read("double precision", (value: number) => value, Math.fround),
+  folded: read(
+    "text",
+    (value: string) => value,
+    (stored) => stored.toLowerCase(),
+  ),
+  shouted: read(
+    "text",
+    (value: string) => value,
+    (stored) => stored.toUpperCase(),
+  ),
+  leading: read(
+    "text",
+    (value: string) => value,
+    (stored) => stored.trimStart(),
+  ),
+  trailing: read(
+    "varchar(20)",
+    (value: string) => value,
+    (stored) => stored.trimEnd(),
+  ),
+  always: read(
+    "boolean",
+    (value: boolean) => value,
+    () => true,
+  ),
+  strict: read(
+    "integer",
+    (value: number) => value,
+    (stored) => {
+      if (stored < 1) throw new Error("Out of range");
+
+      return stored;
+    },
+  ),
+});
+
+const readingColumns = {
+  level: Drizzle.comparable(readings.level, "integer"),
+  depth: Drizzle.comparable(readings.depth, "double precision"),
+  rounded: Drizzle.comparable(readings.rounded, "bigint"),
+  tens: Drizzle.comparable(readings.tens, "integer"),
+  coarse: Drizzle.comparable(readings.coarse, "double precision"),
+  folded: Drizzle.comparable(readings.folded, "text"),
+  shouted: Drizzle.comparable(readings.shouted, "text"),
+  leading: Drizzle.comparable(readings.leading, "text"),
+  trailing: Drizzle.comparable(readings.trailing, "varchar"),
+  always: Drizzle.comparable(readings.always, "boolean"),
+  strict: Drizzle.comparable(readings.strict, "integer"),
+};
+
+const reading = Condition.make<typeof readings.$inferSelect>();
+
+test("rejects values that differ from others PostgreSQL finds equal", () => {
+  const refuse = (
+    condition: Condition.Condition<typeof readings.$inferSelect>,
+    message: string,
+  ) => {
+    expect(() => Drizzle.where(readingColumns, condition)).toThrow(message);
+    expect(() => Drizzle.where(readingColumns, reading.not(condition))).toThrow(message);
+  };
+
+  expect(() => Drizzle.where(readingColumns, reading.oneOf("level", ["0", "1"]))).not.toThrow();
+  refuse(reading.eq("level", "-0"), "Column level stores -0 as 0, which reads back as 0");
+
+  // PostgreSQL stores both zeros and finds them equal, but they read back as different strings.
+  expect(() => Drizzle.where(readingColumns, reading.eq("depth", "1.5"))).not.toThrow();
+  refuse(reading.eq("depth", "0"), "Column depth stores 0 as 0, which reads back as -0");
+  refuse(reading.eq("depth", "-0"), "Column depth stores -0 as 0, which reads back as 0");
+});
+
+test("rejects values a custom column also reads from others it could store", () => {
+  const refuse = (
+    condition: Condition.Condition<typeof readings.$inferSelect>,
+    message: string,
+  ) => {
+    expect(() => Drizzle.where(readingColumns, condition)).toThrow(message);
+    expect(() => Drizzle.where(readingColumns, reading.not(condition))).toThrow(message);
+  };
+
+  expect(() =>
+    Drizzle.where(readingColumns, reading.eq("rounded", Number.MAX_SAFE_INTEGER)),
+  ).not.toThrow();
+  refuse(
+    reading.eq("rounded", 2 ** 53),
+    "Column rounded reads both 9007199254741002 and 9007199254741003 as 9007199254740992",
+  );
+  // The largest bigint reads as 2^63 too, although no bigint is that value's own.
+  refuse(reading.eq("rounded", 2 ** 63), "and 9223372036854775807 as 9223372036854776000");
+  refuse(reading.oneOf("tens", [2]), "Column tens reads both 20 and 21 as 2");
+  refuse(reading.eq("coarse", 0.5), "Column coarse reads both 0.5 and");
+  refuse(reading.eq("folded", "ada"), "Column folded reads both ada and ADA as ada");
+  expect(() => Drizzle.where(readingColumns, reading.eq("folded", "42"))).not.toThrow();
+  refuse(reading.eq("shouted", "ADA"), "Column shouted reads both ADA and ada as ADA");
+  refuse(reading.eq("leading", "ada"), "Column leading reads both ada and  ada as ada");
+  refuse(reading.eq("trailing", "ada"), "Column trailing reads both ada and ada  as ada");
+  refuse(reading.eq("always", true), "Column always reads both true and false as true");
+
+  // Not reading a neighbour at all is not reading it as the same value.
+  expect(() => Drizzle.where(readingColumns, reading.eq("strict", 1))).not.toThrow();
+});
+
+test("looks for lost values on both sides of the one compared", () => {
+  const rounding = (sqlType: "integer" | "double precision", round: (value: number) => number) =>
+    read(
+      sqlType,
+      (value: number) => value * 2,
+      (stored) => round(stored / 2),
+    );
+
+  const rounded = pgTable("rounded", {
+    integerUp: rounding("integer", Math.ceil),
+    integerDown: rounding("integer", Math.floor),
+    doubleUp: rounding("double precision", Math.ceil),
+    doubleDown: rounding("double precision", Math.floor),
+    bigintUp: read(
+      "bigint",
+      (value: bigint) => value * 2n,
+      (stored) => (stored + 1n) / 2n,
+    ),
+    bigintDown: read(
+      "bigint",
+      (value: bigint) => value * 2n,
+      (stored) => stored / 2n,
+    ),
+  });
+
+  const columns = {
+    integerUp: Drizzle.comparable(rounded.integerUp, "integer"),
+    integerDown: Drizzle.comparable(rounded.integerDown, "integer"),
+    doubleUp: Drizzle.comparable(rounded.doubleUp, "double precision"),
+    doubleDown: Drizzle.comparable(rounded.doubleDown, "double precision"),
+    bigintUp: Drizzle.comparable(rounded.bigintUp, "bigint"),
+    bigintDown: Drizzle.comparable(rounded.bigintDown, "bigint"),
+  };
+
+  const value = Condition.make<typeof rounded.$inferSelect>();
+
+  for (const condition of [
+    value.eq("integerUp", 3),
+    value.eq("integerDown", 3),
+    value.eq("doubleUp", 3),
+    value.eq("doubleDown", 3),
+    value.eq("doubleUp", 0),
+    value.eq("doubleDown", 0),
+    value.eq("bigintUp", 3n),
+    value.eq("bigintDown", 3n),
+  ])
+    expect(() => Drizzle.where(columns, condition), inspect(condition)).toThrow("reads both");
+});
+
+test("rejects codecs that change what a custom column's fromDriver receives", () => {
+  const counters = pgTable("counters", {
+    exact: customType<{ data: bigint; driverData: bigint }>({
+      dataType: () => "bigint",
+      codec: "bigint",
+    })(),
+    // Drizzle reads the bigint as a number first, rounding it.
+    rounded: customType<{ data: bigint; driverData: bigint }>({
+      dataType: () => "bigint",
+      codec: "bigint:number",
+      fromDriver: BigInt,
+    })(),
+  });
+
+  expect(() => Drizzle.comparable(counters.exact, "bigint")).not.toThrow();
+  expect(() => Drizzle.comparable(counters.rounded, "bigint")).toThrow(
+    "Column rounded has the codec bigint:number, not bigint's",
+  );
+});
+
+test("rejects values missing from an enum, as rows may hold ones the schema lacks", () => {
+  const stage = pgEnum("stage", ["idea", "outline"]);
+  const drafts = pgTable("drafts", { stage: stage().notNull() });
+  const draft = Condition.make<{ readonly stage: string }>();
+
+  expect(() => Drizzle.where(drafts, draft.eq("stage", "idea"))).not.toThrow();
+  expect(() => Drizzle.where(drafts, draft.not(draft.eq("stage", "final")))).toThrow(
+    "Column stage cannot compare final, which is not a value of its enum",
+  );
 });

@@ -169,7 +169,15 @@ const page = Effect.gen(function* () {
 });
 ```
 
-The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean` and `double precision`. `numeric`, `real`, `char` and string-mode `bigint` columns are rejected, `uuid` values must be lowercase and canonical, and a value its column cannot hold matches no row. `oneOf` sends its values as one array parameter, however many there are.
+The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, `boolean` and `double precision`. `numeric`, `real`, `char` and string-mode `bigint` columns are rejected.
+
+A value its column cannot hold, such as a fraction for an `integer`, matches no row. `where` throws for values it cannot compare exactly:
+
+- `uuid` values that are not lowercase and canonical.
+- Integers beyond `Number.MAX_SAFE_INTEGER` or its negative for a `bigint` column in number mode. Drizzle rounds stored values beyond them, so one number can stand for several rows. Use `mode: "bigint"` for such columns.
+- Values missing from the enum in your schema, as the database's enum can have more and rows can hold them.
+
+Text compares byte by byte, whatever the column's collation: `Ada` does not match `ada` in a case-insensitive column. The query compares with the column's own collation as well, so an ordinary index on the column serves it. An index whose collation differs from the column's, `C` included, does not.
 
 Pagination is the query's own: the condition combines with a cursor as above, or with `LIMIT` and `OFFSET`.
 
@@ -209,9 +217,9 @@ Conditions hold application values. `where` encodes them with the column's `toDr
 | `bigint`                                  | `bigint`     |
 | `boolean`                                 | `boolean`    |
 
-`comparable` throws when the column's `dataType` names another SQL type, such as `citext`. `where` throws when an encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses.
+`comparable` throws when the column's `dataType` names another SQL type, such as `citext`, or its `codec` that of another type. `where` throws when an encoded value does not read back as the value it was given, since the query would select rows that `Condition.matches` refuses. This includes `0` in a `double precision` column whose `fromDriver` tells `-0` from `0`, which PostgreSQL finds equal.
 
-Declare only columns whose `fromDriver` reads different stored values as different values. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. Nothing detects this.
+Declare only columns whose `fromDriver` reads different stored values as different values. One that lowercases text, for example, makes stored `Ada` and `ada` match in memory while the query finds one of them. `where` throws when the numbers next to an encoded value, the other boolean, or its text in lowercase, in uppercase or with a space before or after it, read as the same value. It does not detect other losses, such as normalized accents.
 
 ### Keeping filters and policies in agreement
 
@@ -268,6 +276,6 @@ Checks run in spans named `<key>.check` and `<key>.require`, and conditions in `
 - Conditions compare fields with values. They have no ranges, patterns, date fields, optional or nested fields and no conditions over other tables, so lists such as shared ids are passed as values.
 - `Drizzle.where` needs a comparable column for every field of the target a condition could compare, even unused ones. Map columns with an object when the table's names differ.
 - The SQL translation supports PostgreSQL only.
-- Each `eq` and `oneOf` is one statement parameter, and the PostgreSQL driver sends at most 32,767. Prefer `oneOf` over many `eq`s.
+- A statement has at most 65,535 parameters, those of the rest of the query included. Each `eq` and each `oneOf` with one value uses one, and a longer `oneOf` one array however many values it has. On `text` and `varchar` columns they use two. Comparisons with `null` and empty lists use none. Prefer `oneOf` over many `eq`s.
 - Translation and evaluation recurse once per level of nesting. SQL translation overflows the stack below 2,000 levels.
 - Nothing enforces that a filter agrees with its policy except `assertFilterAgrees` in tests.

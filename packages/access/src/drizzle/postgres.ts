@@ -2,6 +2,7 @@ import { and, type Column, is, isNull, or, type SQL, sql } from "drizzle-orm";
 import { PgEnumColumn, PgEnumObjectColumn } from "drizzle-orm/pg-core";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import * as Condition from "../Condition.ts";
@@ -32,29 +33,85 @@ interface Stored {
   readonly expected: string;
   readonly accepts: Predicate.Refinement<unknown, Scalar>;
   /**
-   * Whether a column of the type can hold an accepted value. One it cannot hold
-   * equals no row, but casting it to the type could round it to one that does.
+   * Whether a column of the type can hold an accepted value. No row reads as one
+   * it cannot hold, so the value matches none, negated all. Casting it to the
+   * type could round it to one that a row does hold.
    */
   readonly holds: (value: Scalar) => boolean;
+  /** Other values the driver returns that SQL finds equal to this one. */
+  readonly equals: (value: Scalar) => ReadonlyArray<Scalar>;
+  /** Different values a `fromDriver` that loses information could read as this one. */
+  readonly near: (value: Scalar) => ReadonlyArray<Scalar>;
+  /** Whether a collation decides which values are equal. */
+  readonly collated: boolean;
 }
 
 const stored = <A extends Scalar>(
   type: SQL,
   expected: string,
   accepts: Predicate.Refinement<unknown, A>,
-  holds: (value: A) => boolean = () => true,
-): Stored => ({ type, expected, accepts, holds: (value) => accepts(value) && holds(value) });
+  options: {
+    readonly holds?: (value: A) => boolean;
+    readonly equals?: (value: A) => ReadonlyArray<A>;
+    readonly near?: (value: A) => ReadonlyArray<A>;
+    readonly collated?: boolean;
+  } = {},
+): Stored => {
+  const { holds = () => true, equals = () => [], near = () => [], collated = false } = options;
 
-// PostgreSQL refuses NUL, and clients send lone surrogates as U+FFFD.
-const isStorableText = (value: string) => !value.includes("\0") && !/\p{Surrogate}/u.test(value);
+  return {
+    type,
+    expected,
+    accepts,
+    holds: (value) => accepts(value) && holds(value),
+    equals: (value) => (accepts(value) ? equals(value) : []),
+    near: (value) =>
+      accepts(value) ? near(value).filter((other) => other !== value && holds(other)) : [],
+    collated,
+  };
+};
 
-const integer = (type: string, bits: number) =>
-  stored(
-    sql.raw(type),
-    "a number",
-    Predicate.isNumber,
-    (value) => Number.isInteger(value) && value >= -(2 ** (bits - 1)) && value < 2 ** (bits - 1),
-  );
+const string = (type: string) =>
+  stored(sql.raw(type), "a string", Predicate.isString, {
+    // PostgreSQL refuses NUL, and clients send lone surrogates as U+FFFD.
+    holds: (value) => !value.includes("\0") && !/\p{Surrogate}/u.test(value),
+    near: (value) => [value.toLowerCase(), value.toUpperCase(), ` ${value}`, `${value} `],
+    collated: true,
+  });
+
+const integer = (type: string, bits: number) => {
+  const min = -(2 ** (bits - 1));
+  const max = -min - 1;
+
+  return stored(sql.raw(type), "a number", Predicate.isNumber, {
+    holds: (value) => Number.isInteger(value) && value >= min && value <= max,
+    // The limits are nearest to values out of range.
+    near: (value) => [Math.floor(value) + 1, Math.ceil(value) - 1, min, max],
+  });
+};
+
+const minBigint = -(2n ** 63n);
+
+const maxBigint = 2n ** 63n - 1n;
+
+/** The double precision numbers before and after one. NaN has none. */
+const adjacent = (value: number): ReadonlyArray<number> => {
+  if (value === 0) return [Number.MIN_VALUE, -Number.MIN_VALUE];
+
+  const view = new DataView(new ArrayBuffer(8));
+
+  view.setFloat64(0, value);
+
+  const bits = view.getBigInt64(0);
+
+  return [bits + 1n, bits - 1n].flatMap((next) => {
+    view.setBigInt64(0, next);
+
+    const found = view.getFloat64(0);
+
+    return Number.isNaN(found) ? [] : [found];
+  });
+};
 
 const canonicalUuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
@@ -63,27 +120,33 @@ const isCanonicalUuid = (value: unknown): value is string =>
   Predicate.isString(value) && canonicalUuid.test(value);
 
 const types = {
-  text: stored(sql.raw("text"), "a string", Predicate.isString, isStorableText),
+  text: string("text"),
   // Without its length, as a cast to a length truncates.
-  varchar: stored(sql.raw("varchar"), "a string", Predicate.isString, isStorableText),
+  varchar: string("varchar"),
   uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid),
   smallint: integer("smallint", 16),
   integer: integer("integer", 32),
-  bigint: stored(
-    sql.raw("bigint"),
-    "a bigint",
-    Predicate.isBigInt,
-    (value) => BigInt.asIntN(64, value) === value,
-  ),
-  boolean: stored(sql.raw("boolean"), "a boolean", Predicate.isBoolean),
-  "double precision": stored(sql.raw("double precision"), "a number", Predicate.isNumber),
+  bigint: stored(sql.raw("bigint"), "a bigint", Predicate.isBigInt, {
+    holds: (value) => value >= minBigint && value <= maxBigint,
+    near: (value) => [value + 1n, value - 1n, minBigint, maxBigint],
+  }),
+  boolean: stored(sql.raw("boolean"), "a boolean", Predicate.isBoolean, {
+    near: (value) => [!value],
+  }),
+  "double precision": stored(sql.raw("double precision"), "a number", Predicate.isNumber, {
+    equals: (value) => (value === 0 ? [-0] : []),
+    near: adjacent,
+  }),
 } satisfies Record<keyof DriverTypes, Stored>;
 
+// From 2^53 on, Drizzle reads several bigints as one number. Selecting them all
+// would match what it returns, but the number no longer says which row it means.
 const bigintAsNumber = stored(
   sql.raw("bigint"),
-  "a number",
-  Predicate.isNumber,
-  Number.isSafeInteger,
+  "a safe integer",
+  (value): value is number =>
+    Predicate.isNumber(value) && (Number.isSafeInteger(value) || !Number.isInteger(value)),
+  { holds: Number.isInteger },
 );
 
 // char shares text's dataType and numeric's bigint mode shares bigint's, so
@@ -104,8 +167,13 @@ const storedBy = (column: Column): Stored | undefined => {
   if (is(column, PgEnumColumn) || is(column, PgEnumObjectColumn)) {
     const names: ReadonlySet<string> = new Set(column.enumValues);
 
-    // The enum itself renders quoted and with its schema.
-    return stored(sql`${column.enum}`, "a string", Predicate.isString, (value) => names.has(value));
+    // Refused instead of matching no row, as the database's enum may have
+    // values this schema lacks. The enum itself renders quoted and with its schema.
+    return stored(
+      sql`${column.enum}`,
+      "a value of its enum",
+      (value): value is string => Predicate.isString(value) && names.has(value),
+    );
   }
 
   return builtIn.get(column.columnType);
@@ -123,7 +191,7 @@ export interface DriverTypes {
   readonly "double precision": number;
 }
 
-// The names PostgreSQL has for each type.
+// The names PostgreSQL and Drizzle's codecs have for each type.
 const spellings: Readonly<Record<keyof DriverTypes, ReadonlyArray<string>>> = {
   text: ["text"],
   varchar: ["varchar", "character varying"],
@@ -156,10 +224,12 @@ export type ComparableColumn<Value> = Declared & { readonly "~value"?: (value: V
  * Values are encoded with the column's `toDriver`.
  *
  * Declare only columns whose `fromDriver` reads different stored values as
- * different values. One that ignores case, for example, reads rows as equal
- * that the query keeps apart, and nothing detects it. The opposite, a
- * `toDriver` that maps different values to one, fails when `where` encodes a
- * value that does not read back as itself.
+ * different values. One that ignores case or rounds, for example, reads rows as
+ * equal that the query keeps apart. `where` throws when it finds that the
+ * numbers next to a value, the other boolean, or its text in another case or
+ * with a space before or after it, read as that value too.
+ * It cannot find every such column. It also throws when a value does not read
+ * back as itself, as from a `toDriver` that maps different values to one.
  */
 export const comparable = <
   const S extends keyof DriverTypes,
@@ -170,6 +240,14 @@ export const comparable = <
 ): ComparableColumn<C["_"]["data"]> => {
   if (!spellings[sqlType].includes(nameOf(column.getSQLType())))
     throw new Error(`Column ${column.name} is ${column.getSQLType()}, not ${sqlType}`);
+
+  // Drizzle's codecs convert before `fromDriver`: bigint:number rounds. No type shows them.
+  if (
+    Predicate.hasProperty(column, "codec") &&
+    Predicate.isString(column.codec) &&
+    !spellings[sqlType].some((name) => name === column.codec)
+  )
+    throw new Error(`Column ${column.name} has the codec ${column.codec}, not ${sqlType}'s`);
 
   return new Declared({ column, stored: types[sqlType] });
 };
@@ -213,20 +291,43 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
     const parameters = values.flatMap((value) => {
       if (value === null) return [];
 
-      const encoded: unknown = column.mapToDriverValue(value);
+      const mapped: unknown = column.mapToDriverValue(value);
+
+      // Integers have no -0, so it is read back as the 0 they store.
+      const encoded = mapped === 0 ? 0 : mapped;
 
       if (!target.accepts(encoded))
         throw new Error(
           `Column ${field} cannot compare ${String(encoded)}, which is not ${target.expected}`,
         );
 
-      const decoded: unknown = column.mapFromDriverValue(encoded);
+      const read = (driverValue: Scalar) => {
+        const decoded: unknown = column.mapFromDriverValue(driverValue);
 
-      // Rows holding the encoded value would be selected without matching.
-      if (!Condition.matches(new Condition.Eq({ field, value }), { [field]: decoded }))
-        throw new Error(
-          `Column ${field} stores ${String(value)} as ${String(encoded)}, which reads back as ${String(decoded)}`,
-        );
+        return {
+          decoded,
+          matches: Condition.matches(new Condition.Eq({ field, value }), { [field]: decoded }),
+        };
+      };
+
+      // Rows holding these values would be selected without matching.
+      for (const selected of [encoded, ...target.equals(encoded)]) {
+        const { decoded, matches } = read(selected);
+
+        if (!matches)
+          throw new Error(
+            `Column ${field} stores ${String(value)} as ${String(encoded)}, which reads back as ${String(decoded)}`,
+          );
+      }
+
+      // Rows holding these values would match without being selected, and be
+      // selected by the negation without matching it. A value `fromDriver`
+      // refuses is not read as this one.
+      for (const other of target.near(encoded))
+        if (Option.exists(Option.liftThrowable(read)(other), ({ matches }) => matches))
+          throw new Error(
+            `Column ${field} reads both ${String(encoded)} and ${String(other)} as ${String(value)}`,
+          );
 
       if (!target.holds(encoded)) return [];
 
@@ -237,11 +338,21 @@ export const where = <T>(columns: Columns<T>, condition: Condition.Condition<T>)
 
     if (parameters.length === 0) return sql`false`;
 
-    // One array parameter however long the list: @effect/sql-pg sends at
-    // most 32767 parameters per statement.
-    return parameters.length === 1
-      ? sql`${column} = ${sql.param(parameters[0])}::${target.type}`
-      : sql`${column} = any(${sql.param(parameters)}::${target.type}[])`;
+    // One array parameter however long the list, as PostgreSQL takes at most
+    // 65535 parameters per statement.
+    const operand =
+      parameters.length === 1
+        ? sql`${sql.param(parameters[0])}::${target.type}`
+        : sql`any(${sql.param(parameters)}::${target.type}[])`;
+
+    if (!target.collated) return sql`${column} = ${operand}`;
+
+    // The column's collation may find different strings equal, such as in
+    // another case. "C" compares bytes, but only indexes of that collation serve
+    // it, so the column's own equality, which holds for equal bytes, comes first.
+    // Without coalesce the planner would count both as independent and expect
+    // too few rows.
+    return sql`(${column} = ${operand} and coalesce(${column} collate "C" = ${operand}, false))`;
   };
 
   const compare = (field: string, values: ReadonlyArray<Condition.Value>): SQL => {
