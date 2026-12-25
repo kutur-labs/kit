@@ -267,6 +267,12 @@ const addresses = [
     at: "HTTPS://Storage.test/s3/",
     expected: "https://avatars.storage.test/s3",
   },
+  {
+    bucket: "avatars",
+    style: "path",
+    at: "https://storage.test/100%25",
+    expected: "https://storage.test/100%/avatars",
+  },
   // Endpoints nothing can be added to. An empty one is a mistake, not AWS.
   { bucket: "avatars", style: "path", at: "", expected: "InvalidEndpoint" },
   { bucket: "avatars", style: "virtual-hosted", at: "", expected: "InvalidEndpoint" },
@@ -286,6 +292,8 @@ const addresses = [
     at: "https://storage.test/?token=1",
     expected: "InvalidEndpoint",
   },
+  { bucket: "avatars", style: "path", at: "https://storage.test/%", expected: "InvalidEndpoint" },
+  { bucket: "avatars", style: "path", at: "https://storage.test/%zz", expected: "InvalidEndpoint" },
   { bucket: "avatars", style: "path", at: "https://me@storage.test", expected: "InvalidEndpoint" },
   { bucket: "avatars", style: "path", at: "storage.test:9000", expected: "InvalidEndpoint" },
   { bucket: "avatars", style: "path", at: "localhost", expected: "InvalidEndpoint" },
@@ -508,11 +516,17 @@ it.effect("signs and sends nothing for a region no request can be signed for", (
 );
 
 // A `Signer` runs in another process, which can answer with anything.
-it.effect("sends and returns no URL a signer moved to another address", () =>
+it.effect("sends and returns no URL of a signer that differs in more than its query", () =>
   Effect.gen(function* () {
     for (const [from, to] of [
       ["storage.example.com", "elsewhere.test"],
       ["avatar", "other"],
+      ["https://", "https://me@"],
+      ["https://", "https://:secret@"],
+      // One segment, and so another key.
+      ["avatar/", "avatar%2F"],
+      [/$/u, "#fragment"],
+      [/$/u, "#"],
     ] as const) {
       const { sent, layer } = stub();
       const options = { bucket: "avatars", addressing: "path" } as const;
@@ -542,6 +556,36 @@ it.effect("sends and returns no URL a signer moved to another address", () =>
 
       expect(sent).toEqual([]);
     }
+  }),
+);
+
+it.effect("sends and returns a URL whose path a signer encoded in another way", () =>
+  Effect.gen(function* () {
+    const { sent, layer } = stub();
+    const options = { bucket: "avatars", addressing: "path" } as const;
+    const url = `https://storage.example.com:8443/avatars/${key.replace("ada", "%61d%61")}?signed`;
+
+    const encoding = Layer.succeed(Signer.Signer, {
+      sign: ({ method = "GET" }) => Effect.succeed({ method, url, headers: {} }),
+    });
+
+    yield* Effect.gen(function* () {
+      const bucket = yield* Private;
+      const signing = yield* AssetSigning.of(Private);
+
+      yield* bucket.delete(key);
+
+      const signed = yield* signing.signGet({ key, expiresIn: Duration.minutes(1) });
+
+      expect([signed.url, ...sent.map((request) => request.url)]).toEqual([url, url]);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          S3Assets.layer(Private, options),
+          S3Assets.signing(Private, { ...options, endpoint }),
+        ).pipe(Layer.provide([layer, credentials, Endpoint.of(endpoint), encoding])),
+      ),
+    );
   }),
 );
 

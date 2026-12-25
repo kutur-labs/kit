@@ -43,8 +43,9 @@ export interface Base {
 
 // An origin, a path or both. Credentials end in `@`, and URLs drop some white
 // space, so an origin has neither. Segments are not empty, so a path cannot be
-// read as a host, and slashes at the end are left out.
-const written = /^(https?:\/\/[^/\\?#@\s]+)?((?:\/[^/\\?#]+)*)\/*$/iu;
+// read as a host, and slashes at the end are left out. URLs keep a `%` that
+// encodes nothing, so a path has none.
+const written = /^(https?:\/\/[^/\\?#@\s]+)?((?:\/(?:[^/\\?#%]|%[\da-f]{2})+)*)\/*$/iu;
 
 /**
  * Reads an address: an `http` or `https` URL, or a path that starts with one

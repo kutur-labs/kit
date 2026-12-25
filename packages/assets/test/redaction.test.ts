@@ -7,6 +7,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
 import {
   ByteSize,
+  Cause,
   Deferred,
   Duration,
   Effect,
@@ -448,6 +449,45 @@ it.effect("passes on what a body given to a store fails to clean up when it is i
   }),
 );
 
+const readError = leaked("the read error");
+
+const closeError = leaked("the close error");
+
+// How reading a body ends whose finalizer dies as well. A defect takes a
+// failure's place, or a caller that handles the failure would not see it.
+const lost = [
+  {
+    ended: "a failure",
+    body: Stream.fail(readError),
+    reasons: [
+      ["Die", readError],
+      ["Die", closeError],
+    ],
+  },
+  {
+    ended: "a defect",
+    body: Stream.die(readError),
+    reasons: [
+      ["Die", readError],
+      ["Die", closeError],
+    ],
+  },
+  {
+    ended: "an interruption",
+    body: Stream.fromEffect(Effect.interrupt),
+    reasons: [["Interrupt"], ["Die", closeError]],
+  },
+];
+
+const reasonsOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.flip(Effect.sandbox(effect)), ({ reasons }) =>
+    reasons.map((reason) => {
+      if (Cause.isInterruptReason(reason)) return [reason._tag];
+
+      return [reason._tag, Cause.isFailReason(reason) ? reason.error : reason.defect];
+    }),
+  );
+
 const stored = () => new Response("bytes", { headers: { "content-type": "application/pdf" } });
 
 const working = [
@@ -502,6 +542,32 @@ for (const { store, layer } of working) {
         );
         expect(shown.spans[1]?.text).not.toContain("Confidential");
       }).pipe(Effect.provide(layer)),
+    );
+
+  for (const { ended, body: read, reasons } of lost)
+    it.effect(
+      `passes on ${ended} of a body given to ${store} and what its finalizer dies with`,
+      () =>
+        Effect.gen(function* () {
+          const bucket = yield* Private;
+
+          const body = Stream.transformPull(read, (pull, scope) =>
+            Effect.as(Scope.addFinalizer(scope, Effect.die(closeError)), pull),
+          );
+
+          expect(yield* reasonsOf(Stream.runDrain(body))).toEqual(reasons);
+
+          for (const operation of ["put", "create"] as const) {
+            const run = bucket[operation]({ key, contentType: "application/pdf", body });
+
+            expect(yield* reasonsOf(run)).toEqual(reasons);
+
+            const { spans } = yield* show(run);
+
+            expect(spans[1]?.text).toContain(`${operation} failed in bucket private: BodyFailed\n`);
+            expect(spans[1]?.text).not.toMatch(/Confidential|the (?:read|close) error/u);
+          }
+        }).pipe(Effect.provide(layer)),
     );
 }
 

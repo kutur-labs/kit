@@ -42,12 +42,24 @@ export const make = ({
   },
 });
 
-/** What a URL addresses, however its path is encoded. None for a malformed one. */
-const addressIn = Option.liftThrowable((url: string) => {
-  const { origin, pathname } = new URL(url);
+/**
+ * What a URL addresses, with its path encoded in one way. An encoded slash
+ * stays one, as it is part of a segment. None for a malformed URL, and for one
+ * with credentials or a fragment, which no URL to sign has.
+ */
+const addressIn = (text: string) =>
+  Option.fromNullishOr(URL.parse(text)).pipe(
+    Option.filter(
+      ({ username, password }) => username === "" && password === "" && !text.includes("#"),
+    ),
+    Option.flatMap(
+      Option.liftThrowable(({ origin, pathname }) => {
+        const segments = pathname.split("/").map(decodeURIComponent);
 
-  return `${origin}${decodeURIComponent(pathname)}`;
-});
+        return `${origin}${segments.map(encodeURIComponent).join("/")}`;
+      }),
+    ),
+  );
 
 /** Whether a signed URL is the one to sign, but for the query that signing adds to. */
 const isSame = (unsigned: string, signed: string) =>

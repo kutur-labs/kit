@@ -176,26 +176,34 @@ export const withBody = <E, A, E2, R>(
   store: (given: Stream.Stream<Uint8Array, BodyFailed>) => Effect.Effect<A, E2, R>,
 ): Effect.Effect<A, E | E2, R> =>
   Effect.contextWith((caller: Context.Context<never>) => {
-    const failures: Array<Cause.Cause<E>> = [];
+    // A body ends with one cause as it is read and another as it is closed.
+    const causes: Array<Cause.Cause<E>> = [];
 
     const passed = enclosed(
       given,
       (context) => Context.merge(context, audible(caller)),
       (cause): Cause.Cause<BodyFailed> => {
-        // The store stopped reading, which is no failure of the body.
-        if (Cause.hasInterruptsOnly(cause))
-          return Cause.fromReasons(cause.reasons.filter(Cause.isInterruptReason));
+        causes.push(cause);
 
-        failures.push(cause);
-
-        return Cause.fail(new BodyFailed());
+        // The store may have stopped reading, which is no failure of the body.
+        return Cause.hasInterruptsOnly(cause)
+          ? Cause.fromReasons(cause.reasons.filter(Cause.isInterruptReason))
+          : Cause.fail(new BodyFailed());
       },
     );
+
+    // Run one as the finalizer of the other, so that Effect joins them as it
+    // does for a stream: with a defect, a failure is a defect too.
+    const failed = () =>
+      causes.reduce<Effect.Effect<void, E>>(
+        (ended, cause) => Effect.onExit(ended, () => Effect.failCause(cause)),
+        Effect.void,
+      );
 
     // Not interrupted between the two, or the store's cause would be the caller's.
     return Effect.uninterruptibleMask((restore) =>
       Effect.flatMap(Effect.exit(restore(store(passed))), (exit): Effect.Effect<A, E | E2> =>
-        failures[0] === undefined ? exit : Effect.failCause(failures[0]),
+        causes.every(Cause.hasInterruptsOnly) ? exit : Effect.andThen(failed(), exit),
       ),
     );
   });

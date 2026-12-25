@@ -73,7 +73,7 @@ Keys can identify private objects, so an operation of a bucket or signer keeps i
 
 The original error is dropped, since its message and fields can hold the key. A defect is replaced the same way and stays a defect. The S3 client turns exceptions in its `HttpClient` and `Signer` into failures itself, with the reason `SdkError`. Log the id your app knows the object by where you handle a failure.
 
-Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. The body you pass to `put` or `create` runs with your tracer and loggers, and what it or its finalizers fail with reaches you unchanged.
+Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. The body you pass to `put` or `create` runs with your tracer and loggers, and what it and its finalizers fail or die with reaches you unchanged. As in Effect, a failure is a defect where a finalizer dies too.
 
 ### Private keys
 
@@ -124,7 +124,7 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
-The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`.
+The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. It throws for an account id that is empty or has other characters than letters and digits.
 
 The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each operation, so one that changes never gives a request two of them.
 
@@ -174,7 +174,7 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 });
 ```
 
-A `Signer` that answers with a URL of another origin or path than it was given fails the call, with `UnexpectedUrl` at the end of the reason. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
+A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call, with `UnexpectedUrl` at the end of the reason. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
 The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`.
 
@@ -199,7 +199,7 @@ They take the same stored keys, and so do those made with `AssetBucket.make` and
 
 The keys of assets are all of this kind. Another key fails with the reason `UnaddressableKey` before the body is read or a request is sent, and `url` of `Delivery` throws for it. The local routes answer it with 404, or with 403 where a signature is needed.
 
-A `baseUrl` is an `http` or `https` URL or a path that starts with one slash, such as `/files`, and `/` is the root. An `endpoint` is such a URL. Neither has credentials, a query or a fragment. Its path is written as it resolves, percent-encoded and without empty, `.` or `..` segments, and slashes at its end are ignored. Its host is used as URLs write it: in lowercase, and without the port of the scheme. `//cdn.example.com`, other schemes and an empty `baseUrl` are refused. A `baseUrl` throws when its layer or routes are made, and one for local routes also when its path has other characters than letters, digits and `- . _ ~`.
+A `baseUrl` is an `http` or `https` URL or a path that starts with one slash, such as `/files`, and `/` is the root. An `endpoint` is such a URL. Neither has credentials, a query or a fragment. Its path is written as it resolves, percent-encoded and without empty, `.` or `..` segments, with two hexadecimal digits after each `%`, and slashes at its end are ignored. Its host is used as URLs write it: in lowercase, and without the port of the scheme. `//cdn.example.com`, other schemes and an empty `baseUrl` are refused. A `baseUrl` throws when its layer or routes are made, and one for local routes also when its path has other characters than letters, digits and `- . _ ~`.
 
 ## R2 with alchemy
 

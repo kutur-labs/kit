@@ -93,6 +93,7 @@ const bases = {
   "https://cdn.test": "https://cdn.test",
   "HTTPS://CDN.test:443/a///": "https://cdn.test/a",
   "http://localhost:3000/a/b": "http://localhost:3000/a/b",
+  "https://cdn.test/100%25": "https://cdn.test/100%",
 };
 
 for (const [baseUrl, address] of Object.entries(bases))
@@ -264,6 +265,11 @@ test("refuses a base URL that is empty, protocol-relative or not written as it r
     "/a/../b",
     "/a/%2e%2E/b",
     "/a b",
+    // A `%` that encodes nothing, which URLs keep as it is.
+    "/%",
+    "/a%2/b",
+    "/%zz",
+    "https://cdn.test/a%",
     "/a?b",
     "/a#b",
     "ftp://cdn.test/a",
