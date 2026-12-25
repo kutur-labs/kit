@@ -770,6 +770,7 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
     before: Audit.Snapshot,
     after: Audit.Snapshot,
     findings: Audit.PageDiff["findings"],
+    context?: Audit.PageDiff["context"],
   ) => {
     const real = Audit.diff(before, after);
 
@@ -780,7 +781,7 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
           version: 1,
           before,
           after,
-          context: real.context,
+          context: context ?? real.context,
           options: real.options,
           coverage: real.coverage,
           statements: real.statements,
@@ -949,6 +950,18 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
     expect(shown(forged(blank, blank, findings), { artifacts: same })).toEqual([
       { chips: [], note: [], images: held },
     ]);
+
+    // Two pages at two addresses, in a diff whose `context` lists no difference. The diff reads
+    // as comparable, and its own snapshots show it is not.
+    const moved = snapshot([], { name: "blank", page: { ...page, where: "/elsewhere" } });
+
+    expect(Audit.diff(blank, moved).comparable).toBe(false);
+    expect(forged(blank, moved, [], []).comparable).toBe(true);
+    expect(
+      shown(forged(blank, moved, [], []), {
+        artifacts: { before: same.before, after: new Map([captured(moved, [], {}, 1)]) },
+      }),
+    ).toEqual([{ chips: [], note: [], images: held }]);
   });
 
   it("says where the screenshot files of a page differ and no finding changed", () => {
@@ -1025,11 +1038,15 @@ describe("formatHtml of a report's diff, with the screenshots of both sides", ()
     // finding that neither side holds. Its files differ, and the document does not say that no
     // finding changed.
     const found = named("redrawn", [target()]);
+    const other = named("redrawn", [edge(2.4)]);
 
     for (const omitting of [
       forged(redrawn, found, []),
       forged(found, redrawn, []),
       forged(redrawn, redrawn, Audit.diff(found, found).findings),
+      // One finding on each side, and not the same one: the list calls it unchanged, and by
+      // its length it could be.
+      forged(found, other, Audit.diff(found, found).findings),
     ]) {
       const read = parse(Audit.formatHtml(omitting, { artifacts }));
 

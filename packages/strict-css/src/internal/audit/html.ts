@@ -20,7 +20,13 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { readArtifacts } from "./artifacts.ts";
-import { type DiffSummary, FindingDiff, type PageDiff, type ReportDiff } from "./diff.ts";
+import {
+  type DiffSummary,
+  diffSnapshots,
+  FindingDiff,
+  type PageDiff,
+  type ReportDiff,
+} from "./diff.ts";
 import { RuleName } from "./finding.ts";
 import {
   cellOf,
@@ -487,13 +493,26 @@ const sameViewport = (
   b: LoadedSnapshotArtifacts["meta"]["viewport"],
 ): boolean => validViewport(a) && validViewport(b) && a.width === b.width && a.height === b.height;
 
-// Whether no finding of a page changed. A decoded diff may hold findings its `findings` omits or
-// list ones its sides do not hold, so each side's observations are counted against the list: a
-// change that is none pairs one finding of each side.
+// Whether a diff lists no finding of a page as changed. A decoded diff may hold findings its
+// `findings` omits or list ones its sides do not hold, so each side's observations are counted
+// against the list: a change that is none pairs one finding of each side.
 const settled = ({ before, after, findings }: PageDiff): boolean =>
   findings.every(FindingDiff.guards.Unchanged) &&
   before.observations.length === findings.length &&
   after.observations.length === findings.length;
+
+// What a page's two snapshots say of it, beside what its diff lists. A decoded diff is what its
+// file wrote: it may call unchanged two findings that differ, or leave out of its `context` that
+// its sides are two addresses. The snapshots are the evidence, as they are for the policy, so
+// the page is held to the diff they give as well as to its own.
+const agreed = (page: PageDiff): { readonly comparable: boolean; readonly settled: boolean } => {
+  const real = diffSnapshots(page.before, page.after);
+
+  return {
+    comparable: page.comparable && real.comparable,
+    settled: settled(page) && settled(real),
+  };
+};
 
 // The screenshot files of a report's diff, compared once and before any is encoded. Two page
 // images are left out only where they show nothing the document does not say: the same bytes,
@@ -515,17 +534,23 @@ const pairsOf = (diff: ReportDiff, captures: Captures): Pairs | undefined => {
       const first = before?.get(page.before.key);
       const second = after?.get(page.after.key);
 
+      // Neither is said of a pair that was not compared.
+      if (status === undefined || status === "NotCompared")
+        return { omitted: false, screenshotOnly: false };
+
+      const held = agreed(page);
+
       return {
         omitted:
           status === "Identical" &&
           embedded &&
-          page.comparable &&
-          settled(page) &&
+          held.comparable &&
+          held.settled &&
           page.findings.length === 0 &&
           first !== undefined &&
           second !== undefined &&
           sameViewport(first.meta.viewport, second.meta.viewport),
-        screenshotOnly: status === "Differs" && settled(page),
+        screenshotOnly: status === "Differs" && held.settled,
       };
     }),
   };
