@@ -759,7 +759,7 @@ const reportDiffText = (diff: ReportDiff): string => {
 // A page's name on the one line it is listed on, whatever the page named itself.
 const oneLine = (text: string): string => text.replaceAll(/\r\n?|\n/g, " ");
 
-const screenshotCounts = ({
+export const screenshotCounts = ({
   compared,
   identical,
   differing,

@@ -320,8 +320,9 @@ export {
  * A snapshot, a report or a diff as one HTML document that loads nothing: `formatHtml` gives its
  * text and `writeHtml` writes it as a file. Given what `layerArtifactsFile` or
  * `layerArtifactsMemory` captured, each finding is boxed on its page's screenshot, and a diff
- * shows its two sides beside each other or one over the other. Every string of a page is written
- * as text.
+ * shows its two sides beside each other or one over the other. A report's diff leaves out the two
+ * page images of a page where both are one file and the page has no finding. Every string of a
+ * page is written as text.
  *
  * @since 0.3.0
  * @category formatting

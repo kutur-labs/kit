@@ -1886,6 +1886,10 @@ With an artifacts layer beside the host, each run keeps screenshots of what it m
 
 Given `artifacts`, the document boxes each finding on its page's screenshot, and shows the two sides of a diff beside each other or one over the other. `artifacts` is one bundle, for a snapshot, a report or both sides of a diff, or `{ before, after }`, a bundle for each side. `formatHtml` holds each image in the document. With `links`, a directory as the document will reach it, or `{ before, after }`, it links each image by its file's name under that directory instead. `writeHtml` takes directories where `formatHtml` takes bundles and reads them with `readArtifacts`; with `embed: false` it links each image by its path from the document.
 
+In a report's diff the document leaves out the two page images of a compared page where neither shows what the other does not: both are held in the document, their files are the same bytes, both were captured at the same viewport size, the page is comparable and it has no finding on either side. The page's section says `Screenshot files identical on both sides, not shown` and keeps the rest, the links to a recording among them. A linked image stays. So do the images of added and removed pages, and those of a snapshot, a report and the diff of one page. No option brings the images back: they are in the directory of the artifacts.
+
+The verdict and the table by page and variation count changes to findings, so a diff with none reads `No finding changes`. Given the screenshots of a side, the counts of `Audit.diffScreenshots` stand beside the verdict. A page whose two files differ while no finding of it changed is marked in its section and in its cell of the table, and listed with a link under `Screenshot files differ with no finding change`.
+
 `Audit.diffScreenshots(diff, { before, after })` compares the screenshot files of a diff's two sides, from an `ArtifactBundle` for each. It gives a `ScreenshotDiff`: the pages the diff pairs, in the diff's order, each with a `status`, and their counts as `summary`. A report's added and removed pages are in neither.
 
 | Status        | The page's two screenshot files                |
