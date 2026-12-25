@@ -10,16 +10,16 @@ import type { ArtifactBundle, LoadedSnapshotArtifacts } from "./artifacts.ts";
 import type { Finding } from "./finding.ts";
 import type { Box } from "./protocol.ts";
 import type { ScreenshotDiff } from "./screenshots.ts";
-import type * as FileSystem from "effect/FileSystem";
 
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Equal from "effect/Equal";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { readArtifacts } from "./artifacts.ts";
+import { readArtifacts, unreadable } from "./artifacts.ts";
 import {
   type DiffSummary,
   diffSnapshots,
@@ -67,7 +67,7 @@ import {
   subjectLabel,
   variationKey,
 } from "./snapshot.ts";
-import { writeArtifact } from "./snapshots.ts";
+import { physical, unwritable, writeArtifact } from "./snapshots.ts";
 
 interface Titled {
   readonly title?: string | undefined;
@@ -1911,6 +1911,10 @@ const rendered = (
   );
 };
 
+// Whether a document shows two sides: a diff's, where a snapshot's and a report's shows one.
+const paired = (reportable: Reportable): reportable is PageDiff | ReportDiff =>
+  Predicate.isTagged(reportable, "PageDiff") || Predicate.isTagged(reportable, "ReportDiff");
+
 const heldOf = (bundle: ArtifactBundle | undefined, base: string | undefined): Held | undefined =>
   bundle === undefined ? undefined : { bundle, base };
 
@@ -1953,18 +1957,24 @@ export const formatHtml: <T extends Reportable>(
 ) => string = (reportable: Reportable, { title, artifacts, links }: AnyHtmlOptions = {}) => {
   if (artifacts === undefined) return rendered(reportable, title, uncaptured);
 
-  if (Symbol.iterator in artifacts)
+  // What the document is of says which shape it was given, as the options' types do. What the
+  // value has does not: an object of two sides may iterate, as a bundle does.
+  if (!paired(reportable))
     return rendered(reportable, title, {
       ...uncaptured,
-      whole: heldOf(artifacts, Predicate.isString(links) ? links : undefined),
+      whole: heldOf(
+        "get" in artifacts ? artifacts : undefined,
+        Predicate.isString(links) ? links : undefined,
+      ),
     });
 
+  const sides = "before" in artifacts || "after" in artifacts ? artifacts : {};
   const bases = links === undefined || Predicate.isString(links) ? {} : links;
 
   return rendered(reportable, title, {
     ...uncaptured,
-    before: heldOf(artifacts.before, bases.before),
-    after: heldOf(artifacts.after, bases.after),
+    before: heldOf(sides.before, bases.before),
+    after: heldOf(sides.after, bases.after),
   });
 };
 
@@ -1982,41 +1992,60 @@ export const writeHtml: <T extends Reportable>(
 ) => Effect.Effect<void, AuditReportError, FileSystem.FileSystem | Path.Path> = Effect.fn(
   "Audit.writeHtml",
 )(function* (path: string, reportable: Reportable, options: AnyWriteHtmlOptions = {}) {
+  const fileSystem = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
   const { artifacts: directories, embed, title } = options;
 
-  const held = (directory: string | undefined) =>
-    directory === undefined
-      ? Effect.undefined
-      : Effect.map(readArtifacts(directory), (bundle) =>
-          heldOf(
-            bundle,
-            embed === false
-              ? paths.relative(paths.dirname(path), directory).split(paths.sep).join("/")
-              : undefined,
-          ),
-        );
+  // `Audit.compare` keeps both of its snapshots in one directory, under two names: read once,
+  // each side finds its own. Only the same path is taken for the same directory. Two paths
+  // that resolve to one as text may be two directories, since `..` after a link leaves the
+  // link's target, and one of them may name nothing: each is read, and fails, as itself.
+  const named: { readonly [Part in keyof Captures]?: string | undefined } =
+    directories === undefined || Predicate.isString(directories)
+      ? { whole: directories }
+      : directories;
 
-  const sides = Effect.fnUntraced(function* (
-    given: Exclude<typeof directories, string | undefined>,
-  ) {
-    const before = yield* held(given.before);
+  const given = [
+    ...new Set([named.whole, named.before, named.after].filter(Predicate.isNotUndefined)),
+  ];
 
-    // `Audit.compare` keeps both of its snapshots in one directory, under two names: read once,
-    // each side finds its own. Only the same path is taken for the same directory. Two paths
-    // that resolve to one as text may be two directories, since `..` after a link leaves the
-    // link's target, and one of them may name nothing: each is read, and fails, as itself.
-    return {
-      ...uncaptured,
-      before,
-      after: given.after === given.before ? before : yield* held(given.after),
-    };
+  // Every directory is read before anything is made: one that cannot be read leaves no output.
+  const bundles = new Map(
+    yield* Effect.forEach(given, (directory) =>
+      Effect.map(readArtifacts(directory), (bundle) => [directory, bundle] as const),
+    ),
+  );
+
+  // A link is followed from where the document is to where the files are, and a path says
+  // neither as text: `..` after a link leaves the link's target. So the document's directory
+  // is made first, and both ends are named as the file system names them. Both, since one
+  // alone would be relative to a path the other is not under, as `/tmp` is `/private/tmp`.
+  const linked = Effect.gen(function* () {
+    const home = paths.dirname(path);
+
+    const from = yield* fileSystem
+      .makeDirectory(home, { recursive: true })
+      .pipe(Effect.andThen(physical(home)), Effect.mapError(unwritable(path)));
+
+    return yield* Effect.forEach(given, (directory) =>
+      Effect.map(
+        Effect.mapError(physical(directory), unreadable(directory)),
+        (to) => [directory, paths.relative(from, to).split(paths.sep).join("/")] as const,
+      ),
+    );
   });
 
-  const captures =
-    directories === undefined || Predicate.isString(directories)
-      ? Effect.map(held(directories), (whole) => ({ ...uncaptured, whole }))
-      : sides(directories);
+  const bases = new Map(embed === false && given.length > 0 ? yield* linked : []);
 
-  yield* writeArtifact(path, rendered(reportable, title, yield* captures));
+  const held = (directory: string | undefined) =>
+    directory === undefined ? undefined : heldOf(bundles.get(directory), bases.get(directory));
+
+  yield* writeArtifact(
+    path,
+    rendered(reportable, title, {
+      whole: held(named.whole),
+      before: held(named.before),
+      after: held(named.after),
+    }),
+  );
 });

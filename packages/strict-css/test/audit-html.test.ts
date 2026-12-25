@@ -442,6 +442,43 @@ describe("formatHtml", () => {
     expect(sources("javascript:alert(1)//")).toEqual([]);
   });
 
+  it("reads the two sides of a diff from an object that iterates as well", () => {
+    const before = snapshot();
+    const next = snapshot();
+
+    const sides = {
+      before: new Map([captured(before, [], {}, 1)]),
+      after: new Map([captured(next, [], {}, 2)]),
+    };
+
+    // A pair that can be spread too. A bundle iterates, and so does this: what the document is
+    // of says which of the two it was given.
+    const artifacts = {
+      ...sides,
+      *[Symbol.iterator]() {
+        yield sides.before;
+        yield sides.after;
+      },
+    };
+
+    const page = parse(Audit.formatHtml(Audit.diff(before, next), { artifacts }));
+
+    expect(
+      [...page.querySelectorAll(".compare .shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(2))]);
+
+    const report = parse(
+      Audit.formatHtml(Audit.diff(Audit.report([before]), Audit.report([next])), { artifacts }),
+    );
+
+    expect(
+      [...report.querySelectorAll(".shot img")].map((image) => image.getAttribute("src")),
+    ).toEqual([dataOf(png(1)), dataOf(png(2))]);
+    expect(texts(report, ".tally")).toEqual([
+      "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+    ]);
+  });
+
   it("links each side of a diff under its own directory, and holds a side given none", () => {
     const before = snapshot([edge(2.4)]);
     const next = snapshot([edge(1.5)]);
@@ -1635,6 +1672,58 @@ describe("writeHtml", () => {
         "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
       ]);
 
+      // Linked, each image is the file its side read: followed from the document as a browser
+      // follows it, the two links reach the bytes of two directories. A link made of the paths
+      // as text would name `shots` on both sides, under a tally that says the files differ.
+      const followed = Effect.flatMap(images, (sources) =>
+        Effect.forEach(sources, (source) =>
+          Effect.map(
+            fileSystem.readFile(path.resolve(path.dirname(file), decodeURIComponent(source ?? ""))),
+            (bytes) => [...bytes],
+          ),
+        ),
+      );
+
+      const pages = [[...png(5)], [...png(6)]];
+
+      yield* Audit.writeHtml(file, Audit.diff(before, after), {
+        artifacts: { before: shots, after: through },
+        embed: false,
+      });
+
+      expect(yield* followed).toEqual(pages);
+
+      yield* Audit.writeHtml(file, Audit.diff(Audit.report([before]), Audit.report([after])), {
+        artifacts: { before: shots, after: through },
+        embed: false,
+      });
+
+      expect(yield* followed).toEqual(pages);
+      expect(texts(parse(yield* fileSystem.readFileString(file)), ".tally")).toEqual([
+        "Screenshot files: 1 pair compared, 0 identical, 1 differs, 0 not compared",
+      ]);
+
+      // One snapshot's, and from a document in a directory of its own that is made for it.
+      const file2 = path.join(root, "made/report.html");
+
+      yield* Audit.writeHtml(file2, after, { artifacts: through, embed: false });
+
+      expect(
+        yield* Effect.flatMap(fileSystem.readFileString(file2), (html) =>
+          Effect.forEach([...parse(html).querySelectorAll(".shot img")], (image) =>
+            Effect.map(
+              fileSystem.readFile(
+                path.resolve(
+                  path.dirname(file2),
+                  decodeURIComponent(image.getAttribute("src") ?? ""),
+                ),
+              ),
+              (bytes) => [...bytes],
+            ),
+          ),
+        ),
+      ).toEqual([[...png(6)]]);
+
       // A path through a directory that is not there names nothing, whatever follows it.
       const nowhere = `${root}/absent/../shots`;
 
@@ -1647,6 +1736,21 @@ describe("writeHtml", () => {
       expect(
         Audit.AuditReportErrorReason.guards.Unreadable(error.reason) && error.reason.path,
       ).toBe(nowhere);
+
+      // Linked too, and before the document's directory is made.
+      const unmade = path.join(root, "unmade");
+
+      const unlinked = yield* Effect.flip(
+        Audit.writeHtml(path.join(unmade, "diff.html"), Audit.diff(before, after), {
+          artifacts: { before: shots, after: nowhere },
+          embed: false,
+        }),
+      );
+
+      expect(
+        Audit.AuditReportErrorReason.guards.Unreadable(unlinked.reason) && unlinked.reason.path,
+      ).toBe(nowhere);
+      expect(yield* fileSystem.exists(unmade)).toBe(false);
     }).pipe(Effect.provide(node)),
   );
 
