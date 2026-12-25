@@ -171,7 +171,17 @@ const page = Effect.gen(function* () {
 
 The query selects exactly the rows `Condition.matches` accepts, including rows with `NULL` values. To keep that true, only columns whose SQL equality matches JavaScript's are accepted: `text`, `varchar`, enums, `uuid`, `smallint`, `integer`, `bigint`, their serial types, `boolean` and `double precision`. `numeric`, `real`, `char`, array and string-mode `bigint` columns are rejected.
 
-Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. Pass the table, or an object of its columns with the types Drizzle gives them. A wider type written by hand, such as `Drizzle.Columns<T>` or `PgColumn`, hides which values a column takes and is refused: write `satisfies Drizzle.Columns<T>` instead.
+Pass a table, an alias, a view, a materialized view, a subquery or a common table expression, or an object of their columns. A field that is an SQL expression, such as ``sql`lower(name)`.as("name")``, has no column and cannot be compared. Each column must fit the field it stands for, or the code does not compile. It must take every value of the field, so an enum column needs all of the field's literals and a column with `$type` the field's brand. A plain `text` column takes any brand or literals. Only a field that can be `null` takes a nullable column. A field whose values are of several kinds, such as `string | number`, takes no built-in column, since none holds both.
+
+These checks read the column's type, so they hold for columns with the types Drizzle gives them. A type written by hand can hide which values the column takes. It is refused as far as it shows that it is not a column's own:
+
+| Type of the column                                                                                                                             | Result                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `Drizzle.Columns<T>`, `AnyPgColumn`, with or without its argument, and `PgColumn` without arguments                                            | Does not compile. Write `satisfies Drizzle.Columns<T>` instead.   |
+| `PgColumn` whose configuration leaves the kind, a flag such as `hasDefault`, `enumValues`, `generated` or `identity` open, or has `any` values | Does not compile.                                                 |
+| `PgColumn<ColumnType, …>` whose configuration states all of these as Drizzle does, and a cast                                                  | Compiles, also when the column has another brand or fewer values. |
+
+At run time `where` looks at the column itself, whatever its type says. For a built-in column the query selects exactly the rows that `Condition.matches` accepts for the column it was given, or `where` throws. For a declared column this also depends on its `fromDriver`: `where` finds the losses of information that [Custom types](#custom-types) lists and no others. It cannot tell that a column stands for something else, such as another entity's ids.
 
 A function that passes the columns of any target on to `where` takes them as `Drizzle.AcceptingColumns`:
 
@@ -219,7 +229,7 @@ const invoiceColumns = {
 Drizzle.where(invoiceColumns, condition);
 ```
 
-Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. Declare one column at a time, with the type its table gives it, as one SQL type: unions of either and wider column types do not compile. The types accept these declarations when the column's `driverData` is as listed:
+Conditions hold application values. `where` encodes them with the column's `toDriver`, including each value of `oneOf`, and compares them as the declared type. Declare one column at a time, with the type its table gives it, as one SQL type: unions of either do not compile, nor do the wider column types that `where` refuses. The types accept these declarations when the column's `driverData` is as listed:
 
 | SQL type                                  | `driverData` |
 | ----------------------------------------- | ------------ |
@@ -295,6 +305,7 @@ Checks run in spans named `<key>.check` and `<key>.require`, and conditions in `
 - Conditions compare fields with values. They have no ranges, patterns, date fields, optional or nested fields and no conditions over other tables, so lists such as shared ids are passed as values.
 - `Drizzle.where` needs a comparable column for every field of the target a condition could compare, even unused ones. Map columns with an object when the table's names differ.
 - The SQL translation supports PostgreSQL only.
+- `Drizzle.where` takes your Drizzle schema at its word: a column that the database has with another type, length or enum can compare differently.
 - `Drizzle.where` assumes the column codecs of `drizzle-orm/effect-postgres`. It cannot see others passed to the database as `codecs`.
 - TypeScript lets a column stand in for another one of its table whose type has more values, as in `isOther ? table.name : table.brandedId`, and shows only the wider type. Such a mistake compiles. The query still selects exactly the rows that match.
 - A statement has at most 65,535 parameters, those of the rest of the query included. Each `eq` and each `oneOf` with one value uses one, and a longer `oneOf` one array however many values it has. On `text` and `varchar` columns they use two. Comparisons with `null` and empty lists use none. Prefer `oneOf` over many `eq`s.

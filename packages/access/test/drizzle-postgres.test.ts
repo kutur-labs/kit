@@ -5,8 +5,10 @@ import { it } from "@effect/vitest";
 import * as PostgresContainer from "@kutur-kit/testcontainers/PostgresContainer";
 import { postgres } from "@kutur-kit/testcontainers/vitest";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api-postgres";
+import { getColumns, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import {
+  alias,
   boolean,
   char,
   customType,
@@ -14,7 +16,9 @@ import {
   integer,
   numeric,
   pgEnum,
+  pgMaterializedView,
   pgTable,
+  pgView,
   real,
   text,
   uuid,
@@ -86,6 +90,144 @@ it.effect("selects exactly the rows a condition matches in memory", () =>
         selected.map(({ id }) => id),
         JSON.stringify(condition),
       ).toEqual(data.flatMap((row) => (Condition.matches(condition, row) ? [row.id] : [])));
+    }
+  }).pipe(Effect.scoped, Effect.provide([Reactivity.layer, postgres])),
+);
+
+it.effect("selects by the fields of every source that Drizzle selects from", () =>
+  Effect.gen(function* () {
+    const client = yield* PgClient.make({ url: yield* PostgresContainer.database });
+
+    const database = yield* PgDrizzle.makeWithDefaults().pipe(
+      Effect.provideService(PgClient.PgClient, client),
+    );
+
+    const level = pgEnum("level", ["low", "high"]);
+
+    const tag = () =>
+      read(
+        "text",
+        (value: string) => `t_${value}`,
+        (stored) => {
+          if (!stored.startsWith("t_")) throw new Error("Not a tag");
+
+          return stored.slice(2);
+        },
+      );
+
+    const items = pgTable("items", {
+      id: integer().primaryKey(),
+      name: text().notNull(),
+      level: level().notNull(),
+      note: text(),
+      tag: tag().notNull(),
+    });
+
+    const query = database
+      .select({
+        ...getColumns(items),
+        // Without an alias, Drizzle throws when anything reads this field of a source.
+        size: sql<number>`length(${items.name})`,
+      })
+      .from(items);
+
+    const shown = pgView("shown").as(query);
+    const kept = pgMaterializedView("kept").as(query);
+
+    const existing = pgView("shown", {
+      id: integer().notNull(),
+      name: text().notNull(),
+      level: level().notNull(),
+      note: text(),
+      tag: tag().notNull(),
+    }).existing();
+
+    yield* Effect.forEach(
+      [
+        `create type level as enum ('low', 'high')`,
+        `create table items (
+          id integer primary key, name text not null, level level not null, note text, tag text not null
+        )`,
+        `insert into items values
+          (1, 'hi', 'low', null, 't_a'), (2, 'ho', 'high', 'x', 't_b'), (3, 'hi', 'high', 'y', 't_c')`,
+        `create view shown as select *, length(name) as size from items`,
+        `create materialized view kept as select *, length(name) as size from items`,
+      ],
+      (statement) => client.unsafe(statement),
+      { discard: true },
+    );
+
+    const same = alias(items, "same");
+    const other = alias(shown, "other");
+    const sub = query.as("sub");
+    const common = database.$with("common").as(query);
+
+    const item = Condition.make<{
+      readonly name: string;
+      readonly level: "low" | "high";
+      readonly note: string | null;
+    }>();
+
+    const last = item.and(
+      item.eq("name", "hi"),
+      item.not(item.eq("level", "low")),
+      item.oneOf("note", [null, "y"]),
+    );
+
+    const second = Condition.make<{ readonly tag: string }>().eq("tag", "b");
+
+    for (const { source, plain, declared, query } of [
+      {
+        source: "table",
+        plain: Drizzle.where(items, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(items.tag, "text") }, second),
+        query: database.select({ id: items.id }).from(items),
+      },
+      {
+        source: "aliased table",
+        plain: Drizzle.where(same, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(same.tag, "text") }, second),
+        query: database.select({ id: same.id }).from(same),
+      },
+      {
+        source: "view",
+        plain: Drizzle.where(shown, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(shown.tag, "text") }, second),
+        query: database.select({ id: shown.id }).from(shown),
+      },
+      {
+        source: "existing view",
+        plain: Drizzle.where(existing, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(existing.tag, "text") }, second),
+        query: database.select({ id: existing.id }).from(existing),
+      },
+      {
+        source: "aliased view",
+        plain: Drizzle.where(other, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(other.tag, "text") }, second),
+        query: database.select({ id: other.id }).from(other),
+      },
+      {
+        source: "materialized view",
+        plain: Drizzle.where(kept, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(kept.tag, "text") }, second),
+        query: database.select({ id: kept.id }).from(kept),
+      },
+      {
+        source: "subquery",
+        plain: Drizzle.where(sub, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(sub.tag, "text") }, second),
+        query: database.select({ id: sub.id }).from(sub),
+      },
+      {
+        source: "common table expression",
+        plain: Drizzle.where(common, last),
+        declared: Drizzle.where({ tag: Drizzle.comparable(common.tag, "text") }, second),
+        query: database.with(common).select({ id: common.id }).from(common),
+      },
+    ]) {
+      expect(yield* query.where(plain), source).toEqual([{ id: 3 }]);
+      expect(yield* query.where(declared), source).toEqual([{ id: 2 }]);
     }
   }).pipe(Effect.scoped, Effect.provide([Reactivity.layer, postgres])),
 );

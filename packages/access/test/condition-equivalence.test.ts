@@ -493,6 +493,9 @@ const seeded = Effect.gen(function* () {
         alter column title type text collate nocase,
         alter column code type varchar(4) collate nocase,
         alter column slug type varchar(8) collate nocase`,
+      // Before the rows, as PostgreSQL does not use an index made after their updates while an
+      // older transaction is open, such as one of another test's database.
+      `create index on documents (title)`,
     ],
     (statement) => client.unsafe(statement),
     { discard: true },
@@ -595,8 +598,6 @@ test("refuses values that a declared column cannot hold", () => {
 it.effect("finds text with the index of its column, whatever its collation", () =>
   Effect.gen(function* () {
     const { database, query } = yield* seeded;
-
-    yield* database.execute(sql`create index on ${documents} (${sql.identifier("title")})`);
 
     const plans = yield* database.transaction(
       Effect.fn(function* (transaction) {

@@ -1,4 +1,4 @@
-import { type ColumnType, getColumns, sql } from "drizzle-orm";
+import { type ColumnType, eq, getColumns, sql } from "drizzle-orm";
 import { int as mysqlInt, mysqlTable } from "drizzle-orm/mysql-core";
 import {
   alias,
@@ -348,6 +348,128 @@ it("refuses columns of another brand however a program picks them", () => {
   expectTypeOf(refused).toBeFunction();
 });
 
+it("refuses columns through annotations that leave some of their metadata open", () => {
+  type Target = { readonly id: typeof ThingId.Type };
+
+  const where = Condition.make<Target>().all();
+
+  type Text = {
+    readonly data: string;
+    readonly dataType: "string";
+    readonly notNull: true;
+    readonly isAutoincrement: false;
+  };
+
+  type Whole = Text & {
+    readonly hasDefault: false;
+    readonly isPrimaryKey: false;
+    readonly hasRuntimeDefault: false;
+    readonly enumValues: undefined;
+    readonly generated: undefined;
+    readonly identity: undefined;
+  };
+
+  type Anything = ReturnType<typeof JSON.parse>;
+
+  type Open<T> = PgColumn<ColumnType, PgColumnBaseConfig & Omit<Whole, keyof T> & T>;
+
+  const refused = (
+    text: AnyPgColumn<Text>,
+    anyColumn: AnyPgColumn<Whole>,
+    nothingOpen: Open<{}>,
+    defaults: Open<{ readonly hasDefault: boolean }>,
+    keys: Open<{ readonly isPrimaryKey: boolean }>,
+    runtimeDefaults: Open<{ readonly hasRuntimeDefault: boolean }>,
+    enums: Open<{ readonly enumValues: string[] | undefined }>,
+    anyEnums: Open<{ readonly enumValues: Anything }>,
+    generated: Open<{ readonly generated: unknown }>,
+    identities: Open<{ readonly identity: "always" | undefined }>,
+    kinds: Open<{ readonly dataType: "string" | "string uuid" }>,
+    anyKind: Open<{ readonly dataType: Anything }>,
+    anyData: Open<{ readonly data: Anything }>,
+  ) => {
+    const annotated: AnyPgColumn<Text> = members.creatorId;
+
+    // @ts-expect-error -- the column has another entity's ids, which the annotation hides
+    Drizzle.where({ id: annotated }, where);
+    // @ts-expect-error -- most of the metadata is open
+    Drizzle.where({ id: text }, where);
+    // @ts-expect-error -- `AnyPgColumn` itself is for columns of any kind
+    Drizzle.where({ id: anyColumn }, where);
+    // @ts-expect-error -- `hasDefault` is open
+    Drizzle.where({ id: defaults }, where);
+    // @ts-expect-error -- `isPrimaryKey` is open
+    Drizzle.where({ id: keys }, where);
+    // @ts-expect-error -- `hasRuntimeDefault` is open
+    Drizzle.where({ id: runtimeDefaults }, where);
+    // @ts-expect-error -- `enumValues` is open
+    Drizzle.where({ id: enums }, where);
+    // @ts-expect-error -- `enumValues` is open
+    Drizzle.where({ id: anyEnums }, where);
+    // @ts-expect-error -- `generated` is open
+    Drizzle.where({ id: generated }, where);
+    // @ts-expect-error -- `identity` is open
+    Drizzle.where({ id: identities }, where);
+    // @ts-expect-error -- the column has one of two kinds
+    Drizzle.where({ id: kinds }, where);
+    // @ts-expect-error -- the column has any kind
+    Drizzle.where({ id: anyKind }, where);
+    // @ts-expect-error -- the column has any values
+    Drizzle.where({ id: anyData }, where);
+
+    // All of it is as Drizzle states it, so nothing shows that the type was written by hand.
+    Drizzle.where({ id: nothingOpen }, where);
+  };
+
+  expectTypeOf(refused).toBeFunction();
+});
+
+it("refuses to declare a custom column through an annotation that adds values to it", () => {
+  const admins = pgTable("admins", {
+    role: customType<{ data: "admin"; driverData: string }>({ dataType: () => "text" })().notNull(),
+  });
+
+  const checked = () => {
+    const wide: AnyPgColumn<{
+      readonly data: "admin" | "member";
+      readonly dataType: "custom";
+      readonly driverParam: string;
+      readonly notNull: true;
+      readonly isAutoincrement: false;
+    }> = admins.role;
+
+    Drizzle.comparable(admins.role, "text");
+    // @ts-expect-error -- the column lacks a value that its type claims
+    Drizzle.comparable(wide, "text");
+  };
+
+  expectTypeOf(checked).toBeFunction();
+});
+
+it("refuses built-in columns for fields whose values are of several kinds", () => {
+  const mixed = pgTable("mixed", {
+    name: text().$type<string | number>().notNull(),
+    count: integer().$type<string | number>().notNull(),
+    flag: boolean().$type<boolean | string>().notNull(),
+    either: customType<{ data: string | number; driverData: string }>({
+      dataType: () => "text",
+      toDriver: String,
+    })().notNull(),
+  });
+
+  type Mixed = { readonly value: string | number };
+
+  expectTypeOf({ value: mixed.name }).not.toExtend<Drizzle.Columns<Mixed>>();
+  expectTypeOf({ value: mixed.count }).not.toExtend<Drizzle.Columns<Mixed>>();
+  expectTypeOf({ value: members.id }).not.toExtend<Drizzle.Columns<Mixed>>();
+  expectTypeOf({ value: mixed.flag }).not.toExtend<
+    Drizzle.Columns<{ readonly value: boolean | string }>
+  >();
+  expectTypeOf({ value: Drizzle.comparable(mixed.either, "text") }).toExtend<
+    Drizzle.Columns<Mixed>
+  >();
+});
+
 it("accepts columns whose values PostgreSQL or Drizzle fills in", () => {
   const filled = pgTable("filled", {
     id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -390,6 +512,18 @@ it("accepts columns of every table, view and subquery that Drizzle types", () =>
     Drizzle.where(existing, where);
     Drizzle.where(alias(view, "other"), where);
     Drizzle.where(query.as("sub"), where);
+
+    const joined = new QueryBuilder()
+      .select({ id: members.id, title: things.title })
+      .from(members)
+      .leftJoin(things, eq(things.title, members.id))
+      .as("joined");
+
+    const titles = Condition.make<{ readonly title: string | null }>().all();
+
+    Drizzle.where(joined, titles);
+    // @ts-expect-error -- the join leaves the title out of some rows
+    Drizzle.where(joined, Condition.make<{ readonly title: string }>().all());
   };
 
   expectTypeOf(checked).toBeFunction();

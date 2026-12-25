@@ -1,8 +1,21 @@
 import type * as Condition from "../Condition.ts";
 
-import { and, type ColumnType, is, isNull, type IsUnion, or, type SQL, sql } from "drizzle-orm";
 import {
-  type PgColumn,
+  and,
+  type ColumnType,
+  getColumns,
+  is,
+  isNull,
+  type IsUnion,
+  or,
+  type SQL,
+  sql,
+  Subquery,
+  Table,
+  View,
+} from "drizzle-orm";
+import {
+  PgColumn,
   type PgColumnBaseConfig,
   PgEnumColumn,
   PgEnumObjectColumn,
@@ -258,12 +271,8 @@ interface HiddenValues {
   readonly "~hidden": "the type of the column itself, not a wider one or a union, says which values it takes";
 }
 
-/**
- * Whether a column has a type written by hand, such as `PgColumn` or a member of
- * `Columns`. Drizzle gives each column of a table a `false` here, and a type
- * made for several columns `boolean`.
- */
-type IsWidened<C extends Column> = boolean extends C["_"]["isAutoincrement"] ? true : false;
+/** Only `any` takes both branches. */
+type IsAny<T> = boolean extends (T extends never ? true : false) ? true : false;
 
 /** Whether a type is a union, also when some of its members extend others. */
 type IsSeveral<C, All = C> = [C extends unknown ? ([All] extends [C] ? never : C) : never] extends [
@@ -271,6 +280,27 @@ type IsSeveral<C, All = C> = [C extends unknown ? ([All] extends [C] ? never : C
 ]
   ? false
   : true;
+
+/** What Drizzle states about a column besides its names and values, as one type each. */
+type Stated = Exclude<keyof PgColumnBaseConfig, "name" | "tableName" | "data" | "driverParam">;
+
+type IsOpen<T> = IsAny<T> | IsSeveral<T> | (unknown extends T ? true : false);
+
+/**
+ * Whether a column has a type written by hand, such as `AnyPgColumn` or a member
+ * of `Columns`, as far as types show it: a type for several columns leaves some of
+ * what Drizzle states open. A `PgColumn` that states all of it cannot be told from
+ * a column's own type.
+ */
+type IsWidened<C> =
+  C extends PgColumn<infer Kind, infer Config, infer _Runtime>
+    ? true extends
+        | { readonly [K in Stated]: IsOpen<Config[K]> }[Stated]
+        | IsAny<Kind>
+        | IsAny<Config["data"]>
+      ? true
+      : false
+    : true;
 
 /**
  * Declares that a `customType` column can be compared, and as which SQL type.
@@ -322,13 +352,13 @@ export const comparable = <
 };
 
 /** The type of all values of the same kind, such as every string for a brand. */
-type Widened<Value> = Value extends string
+type Widened<Value> = [Value] extends [string]
   ? string
-  : Value extends number
+  : [Value] extends [number]
     ? number
-    : Value extends bigint
+    : [Value] extends [bigint]
       ? bigint
-      : Value extends boolean
+      : [Value] extends [boolean]
         ? boolean
         : never;
 
@@ -338,15 +368,16 @@ type Widened<Value> = Value extends string
  * (rounds what it is compared with), char (space padded) and string-mode
  * bigints. Custom types hide theirs, so `comparable` declares them.
  *
- * By the values they hold, as `$type` can claim others.
+ * By the values they hold, as `$type` can claim others. None holds values of
+ * several kinds, such as strings and numbers.
  */
-type Comparable<Value> = Value extends string
+type Comparable<Value> = [Value] extends [string]
   ? "string" | "string enum" | "string uuid"
-  : Value extends number
+  : [Value] extends [number]
     ? "number int16" | "number int32" | "number int53" | "number double"
-    : Value extends bigint
+    : [Value] extends [bigint]
       ? "bigint int64"
-      : Value extends boolean
+      : [Value] extends [boolean]
         ? "boolean"
         : never;
 
@@ -355,8 +386,8 @@ type NotNull<Value> = null extends Value ? boolean : true;
 type BuiltInColumn<Value> = PgColumn<
   ColumnType,
   PgColumnBaseConfig & {
-    readonly dataType: Comparable<Value>;
-    readonly data: Widened<Value>;
+    readonly dataType: Comparable<NonNullable<Value>>;
+    readonly data: Widened<NonNullable<Value>>;
     readonly notNull: NotNull<Value>;
   }
 >;
@@ -384,13 +415,16 @@ interface MissingValues<Value> {
  * What keeps a column, or a member of a union of them, from taking every value
  * of its field. A declared column has exactly its field's.
  */
-type Refusal<Held, Value> = Held extends Column
-  ? IsWidened<Held> extends true
-    ? HiddenValues
-    : [Exclude<Value, Held["_"]["data"]>] extends [never]
-      ? never
-      : MissingValues<Exclude<Value, Held["_"]["data"]>>
-  : never;
+type Refusal<Held, Value> =
+  Held extends Declared<infer _Value, infer _NotNull>
+    ? never
+    : IsWidened<Held> extends true
+      ? HiddenValues
+      : Held extends Column
+        ? [Exclude<Value, Held["_"]["data"]>] extends [never]
+          ? never
+          : MissingValues<Exclude<Value, Held["_"]["data"]>>
+        : HiddenValues;
 
 /**
  * `C`, if each of its columns takes every value of its field, so none has
@@ -398,8 +432,9 @@ type Refusal<Held, Value> = Held extends Column
  * function that passes the columns of any `T` on to `where` takes them as this.
  *
  * Built-in columns must have the types that Drizzle gives them. An annotation
- * such as `Columns<T>` or `PgColumn` hides which values they take, so it is
- * refused, alone or in a union. Check columns with `satisfies` instead.
+ * such as `Columns<T>` or `AnyPgColumn` hides which values they take, so it is
+ * refused, alone or in a union, unless it states all that Drizzle does. Check
+ * columns with `satisfies` instead.
  */
 export type AcceptingColumns<T, C extends Columns<T>> = C & {
   readonly [K in Condition.Field<T> & keyof C]: [Refusal<C[K], NonNullable<T[K]>>] extends [never]
@@ -500,12 +535,15 @@ export const where = <T, C extends Columns<T>>(
   columns: AcceptingColumns<T, C>,
   condition: Condition.Condition<T>,
 ): SQL => {
-  const byField = new Map<string, Column | Declared<unknown, boolean>>(Object.entries(columns));
+  // The fields of a view or a subquery are not members of the object itself.
+  const fields: object =
+    is(columns, Table) || is(columns, View) || is(columns, Subquery)
+      ? getColumns(columns)
+      : columns;
 
   const resolve = (field: string) => {
-    const found = byField.get(field);
-
-    if (found === undefined) throw new Error(`No column for condition field ${field}`);
+    // One at a time, as a view or a subquery throws when a field of SQL without an alias is read.
+    const found = Predicate.hasProperty(fields, field) ? fields[field] : undefined;
 
     if (found instanceof Declared)
       return {
@@ -514,6 +552,8 @@ export const where = <T, C extends Columns<T>>(
         stored: found.stored,
         encodingsOf: encodingsOfDeclared,
       };
+
+    if (!is(found, PgColumn)) throw new Error(`No column for condition field ${field}`);
 
     const known = storedBy(found);
 
