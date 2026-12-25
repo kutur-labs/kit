@@ -9,12 +9,20 @@ import { isPath, posixPath } from "../rules/module-sources.ts";
 // A style module's file, as the compiler's `include` option matches it by default.
 const styleModule = /\.css\.[cm]?[jt]s$/;
 
+// `./page.css.ts?v=2` is the style module still. A `#` that starts a specifier is an alias's.
+const query = /(?!^)[?#].*$/;
+
+// The queries that ask Vite for the file's text, its address or a worker in place of the module, as
+// the compiler reads them.
+const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
+
 // The prefixes of an alias that no package's name can have. Any other specifier that is no path
 // may name a package, whose modules are style modules only where the build compiles it.
 const alias = /^(?:@\/|~\/|#)/;
 
 const namesStyleModule = (specifier: string) =>
-  styleModule.test(specifier) &&
+  styleModule.test(specifier.replace(query, "")) &&
+  !asset.test(specifier) &&
   (isPath(specifier) || alias.test(specifier)) &&
   !/(?:^|\/)node_modules\//.test(posixPath(specifier));
 

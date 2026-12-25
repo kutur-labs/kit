@@ -459,10 +459,16 @@ import * as aliased from "@/looks.css.ts";
 import * as subpath from "#looks.css.ts";
 import * as handed from "./looks.css.ts";
 export * as named from "./looks.css.ts";
+import * as versioned from "./looks.css.ts?v=2";
+import * as subpathVersioned from "#looks.css.ts?v=2";
+import * as fragment from "./looks.css.ts#card";
+import * as rawish from "./looks.css.ts?rawish";
+export * as namedVersion from "./looks.css.ts?v=2#card";
 
 export { handed };
 export const card = String(looks.card);
 export const all = { compiled, fallback, both, aliased, subpath };
+export const queried = { versioned, subpathVersioned, fragment, rawish };
 `,
     errors: [
       "strict-css-namespace-import:1",
@@ -472,12 +478,18 @@ export const all = { compiled, fallback, both, aliased, subpath };
       "strict-css-namespace-import:5",
       "strict-css-namespace-import:6",
       "strict-css-namespace-import:7",
+      "strict-css-namespace-import:8",
+      "strict-css-namespace-import:9",
+      "strict-css-namespace-import:10",
+      "strict-css-namespace-import:11",
+      "strict-css-namespace-import:12",
     ],
   },
   {
     // What a build takes. An import only types read is gone before the compiler sees the module,
     // `export *` and `import()` pass where every export of the module does, and a package's
-    // module is a style module only where the package is one of the build's libraries.
+    // module is a style module only where the package is one of the build's libraries. A query
+    // that asks Vite for the file's text, its address or a worker names no style module.
     file: "namespace-good.ts",
     code: `import { card } from "./looks.css.ts";
 import type * as types from "./looks.css.ts";
@@ -490,12 +502,17 @@ import * as sheet from "./looks.css";
 import * as other from "./looks.ts";
 import * as theme from "acme/theme.css.js";
 import * as vendored from "../node_modules/acme/theme.css.js";
+import * as text from "./looks.css.ts?raw";
+import * as address from "./looks.css.ts?v=2&url";
+import * as worker from "./looks.css.ts?worker";
+import * as part from "./looks.ts?from=page.css.ts";
 
 export type { handedOn };
 export { type handedOn as again };
 export type * as named from "./looks.css.ts";
 export * from "./looks.css.ts";
-export { card, other, sheet, theme, vendored };
+export * as source from "./looks.css.ts?raw";
+export { address, card, other, part, sheet, text, theme, vendored, worker };
 export type Card = typeof types.card | typeof typed.card | keyof typeof queried;
 export type Case = typed.Case;
 export interface Wide extends typed.Case {}
