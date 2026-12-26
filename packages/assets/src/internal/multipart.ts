@@ -75,9 +75,10 @@ export const isInParts = (length: ByteSize.ByteSize | undefined): length is Byte
  *
  * A body that is too large for that fails before the storage is asked.
  *
- * The object is there once every part is, in one step. An upload that fails or
- * is interrupted before leaves the object as it was, and its parts are
- * dropped. `send` runs each request.
+ * The object is there once every part is, in one step. An upload that ends
+ * before its last request leaves the object as it was. One that ends during it
+ * may have stored the object. In both cases the storage is asked to drop the
+ * parts, except where the upload has no id yet. `send` runs each request.
  */
 export const putInParts = <E>(
   { Bucket, Key, ContentType, CacheControl }: S3.CreateMultipartUploadRequest,
@@ -143,6 +144,7 @@ export const putInParts = <E>(
       });
 
       // Parts that stay cost money, and only a lifecycle rule drops them later.
+      // The object is kept where the storage did store it: its upload is over.
       const abort = send(S3.abortMultipartUpload(upload)).pipe(
         Effect.timeout(abortLimit),
         Effect.ignoreCause,
