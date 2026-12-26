@@ -1,7 +1,6 @@
+import type * as AssetBucket from "../src/AssetBucket.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { authorizeWith } from "@alchemy.run/cloudflare/HttpClientUtils";
-import * as R2 from "@alchemy.run/cloudflare/R2";
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as Retry from "@distilled.cloud/aws/Retry";
@@ -15,7 +14,6 @@ import {
   Deferred,
   Effect,
   Layer,
-  Option,
   Record,
   Redacted,
   Schedule,
@@ -24,14 +22,11 @@ import {
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { expect } from "vitest";
 
-import * as AssetsR2 from "../src/alchemy/r2.ts";
-import * as AssetBucket from "../src/AssetBucket.ts";
 import * as S3Assets from "../src/s3.ts";
 import { operations } from "./hostile.ts";
 import { printed } from "./observe.ts";
+import { Private, r2, r2Client } from "./r2-http.ts";
 import { serve } from "./serve.ts";
-
-class Private extends AssetBucket.Service<Private>()("private") {}
 
 const credentials = Credentials.fromCredentials(
   { accessKeyId: Redacted.make("key id"), secretAccessKey: Redacted.make("secret") },
@@ -351,24 +346,6 @@ it.live("sends requests with the fetch options given beside the client, not its 
   }).pipe(Effect.scoped),
 );
 
-/** The client `ReadWriteBucketHttp` makes, which has a fetch client of its own. */
-const r2Client = R2.makeReadWriteR2HttpClient(
-  {
-    authorize: authorizeWith({ value: Effect.succeed(Redacted.make("token")) }),
-    accountId: Effect.succeed("account"),
-  },
-  Effect.succeed("avatars"),
-  Effect.succeed("default"),
-);
-
-const r2 = Effect.provide(
-  Private.use(Effect.succeed),
-  // SAFETY: `ReadWriteBucket` is given its client, so nothing reads the resource.
-  AssetsR2.layer(Private, {} as R2.Bucket).pipe(
-    Layer.provide(Layer.succeed(R2.ReadWriteBucket, () => Effect.succeed(r2Client))),
-  ),
-);
-
 // `create` is left out: it asks nothing there, as it needs the binding.
 it.live("sends nothing where the API of R2 redirects to", () =>
   Effect.gen(function* () {
@@ -444,54 +421,3 @@ for (const [retrying, retry] of Object.entries(policies))
         }
       }),
     );
-
-it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
-  Effect.gen(function* () {
-    const bucket = yield* r2;
-
-    const reading = (response: () => Response) =>
-      bucket.get("a").pipe(
-        Effect.flatMap((object) =>
-          Stream.mkString(Stream.decodeText(Option.getOrThrow(object).body)),
-        ),
-        Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(response())),
-      );
-
-    const headers = { "content-type": "video/mp4", "content-length": "3" };
-
-    expect(yield* reading(() => new Response("012", { headers }))).toBe("012");
-    expect(
-      yield* Effect.flip(reading(() => new Response("012", { status: 206, headers }))),
-    ).toEqual(
-      new AssetBucket.AssetBucketError({
-        operation: "get",
-        bucket: "private",
-        reason: "UnexpectedRange",
-      }),
-    );
-  }),
-);
-
-it.live("fails a body of the API of R2 for its size where the connection is closed", () =>
-  Effect.gen(function* () {
-    const fetch = yield* FetchHttpClient.Fetch;
-
-    const origin = yield* serve((_, response) => {
-      response
-        .writeHead(200, {
-          "content-type": "video/mp4",
-          "content-length": 10,
-          connection: "close",
-        })
-        .end("abc");
-    });
-
-    const error = yield* (yield* r2).get("a").pipe(
-      Effect.flatMap((object) => Stream.runDrain(Option.getOrThrow(object).body)),
-      Effect.flip,
-      Effect.provideService(FetchHttpClient.Fetch, (_, init) => fetch(origin, init)),
-    );
-
-    expect(error).toMatchObject({ operation: "get", reason: "UnexpectedBodySize" });
-  }).pipe(Effect.scoped),
-);

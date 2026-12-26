@@ -1,0 +1,116 @@
+import Undici from "@effect/platform-node/Undici";
+import { it } from "@effect/vitest";
+import { ByteSize, Effect, Option, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { expect } from "vitest";
+
+import * as AssetBucket from "../src/AssetBucket.ts";
+import { r2 } from "./r2-http.ts";
+import { serve } from "./serve.ts";
+
+it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
+  Effect.gen(function* () {
+    const bucket = yield* r2;
+
+    const reading = (response: () => Response) =>
+      bucket.get("a").pipe(
+        Effect.flatMap((object) =>
+          Stream.mkString(Stream.decodeText(Option.getOrThrow(object).body)),
+        ),
+        Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(response())),
+      );
+
+    const headers = { "content-type": "video/mp4", "content-length": "3" };
+
+    expect(yield* reading(() => new Response("012", { headers }))).toBe("012");
+    expect(
+      yield* Effect.flip(reading(() => new Response("012", { status: 206, headers }))),
+    ).toEqual(
+      new AssetBucket.AssetBucketError({
+        operation: "get",
+        bucket: "private",
+        reason: "UnexpectedRange",
+      }),
+    );
+  }),
+);
+
+it.live("fails a body of the API of R2 for its size where the connection is closed", () =>
+  Effect.gen(function* () {
+    const fetch = yield* FetchHttpClient.Fetch;
+
+    const origin = yield* serve((_, response) => {
+      response
+        .writeHead(200, {
+          "content-type": "video/mp4",
+          "content-length": 10,
+          connection: "close",
+        })
+        .end("abc");
+    });
+
+    const error = yield* (yield* r2).get("a").pipe(
+      Effect.flatMap((object) => Stream.runDrain(Option.getOrThrow(object).body)),
+      Effect.flip,
+      Effect.provideService(FetchHttpClient.Fetch, (_, init) => fetch(origin, init)),
+    );
+
+    expect(error).toMatchObject({ operation: "get", reason: "UnexpectedBodySize" });
+  }).pipe(Effect.scoped),
+);
+
+const outside = new AssetBucket.RangeNotSatisfiable({
+  bucket: "private",
+  size: ByteSize.bytes(100),
+});
+
+const refusedOf = (range: AssetBucket.ByteRange) => (bucket: AssetBucket.Bucket) =>
+  Effect.map(Effect.flip(bucket.get("a", { range })), (error) => {
+    expect(error).toEqual(outside);
+  });
+
+for (const [reading, read] of Object.entries({
+  "a range past its end": refusedOf({ offset: ByteSize.bytes(200) }),
+  "a range past every object": refusedOf({ offset: ByteSize.bytes(Number.MAX_SAFE_INTEGER) }),
+  "a range without bytes": refusedOf({ offset: ByteSize.zero, length: ByteSize.zero }),
+  "its last 0 bytes": refusedOf({ suffix: ByteSize.zero }),
+  "its info": (bucket: AssetBucket.Bucket) =>
+    Effect.map(bucket.head("a"), (info) => {
+      expect(Option.getOrThrow(info).size).toBe(ByteSize.bytes(100));
+    }),
+}))
+  it.live(`leaves no answer of the API of R2 open for a read of ${reading}`, () =>
+    Effect.gen(function* () {
+      let requests = 0;
+
+      const origin = yield* serve((_, response) => {
+        requests += 1;
+        response.writeHead(200, { "content-type": "video/mp4", "content-length": 100 });
+
+        // The first answer never ends, and holds the one connection there is.
+        if (requests === 1) response.write("a");
+        else response.end("a".repeat(100));
+      });
+
+      const dispatcher = yield* Effect.acquireRelease(
+        Effect.sync(() => new Undici.Agent({ connections: 1 })),
+        (agent) => Effect.promise(() => agent.destroy()),
+      );
+
+      const send = yield* FetchHttpClient.Fetch;
+
+      const fetch: typeof send = (_, init) =>
+        send(origin, Object.assign({ ...init }, { dispatcher }));
+
+      yield* Effect.gen(function* () {
+        const bucket = yield* r2;
+
+        yield* read(bucket);
+
+        const object = Option.getOrThrow(yield* bucket.get("a"));
+
+        expect(yield* Stream.mkString(Stream.decodeText(object.body))).toBe("a".repeat(100));
+        expect(requests).toBe(2);
+      }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+    }).pipe(Effect.scoped),
+  );

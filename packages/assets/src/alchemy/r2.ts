@@ -22,6 +22,7 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { cancel, concat } from "../internal/bytes.ts";
+import { headersOnly } from "../internal/headers-only.ts";
 import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
 import { type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
@@ -144,8 +145,9 @@ export const layer = <Self, Id extends string, R = never>(
       const collected = <E>({ body }: AssetBucket.PutInput<E>) =>
         Effect.map(Stream.runCollect(body), concat);
 
+      // `ReadWriteBucketHttp` asks for the object, and hands on no body to close.
       const head = (key: string) =>
-        Effect.map(handling(client.head(key)), (object) =>
+        Effect.map(handling(headersOnly(client.head(key))), (object) =>
           object === null ? Option.none() : Option.some(infoOf(object)),
         );
 
