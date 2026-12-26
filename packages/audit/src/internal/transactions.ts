@@ -11,6 +11,8 @@ type Client = (typeof PgClient.PgClient)["Service"];
 interface Lasting {
   /** Whether the transaction has it, so that it needs no more than a commit. */
   isWritten: boolean;
+  /** Writes it in the transaction it is run in, and says whether that could. */
+  readonly write: Effect.Effect<boolean>;
   /** Writes it in what is around the level that lost it: a transaction, or none. */
   readonly writeAgain: Effect.Effect<void>;
 }
@@ -40,33 +42,48 @@ export const levelOf = (transaction: Transaction) =>
 export const hasEnded = ({ isOpen, parent }: Level): boolean =>
   !isOpen || (parent !== undefined && hasEnded(parent));
 
+/** Runs a write and keeps whether the transaction has it since. */
+const keeping = (one: Lasting, write: Effect.Effect<boolean>) =>
+  Effect.map(write, (isWritten) => {
+    one.isWritten = isWritten;
+  });
+
 /**
- * Writes something in a level that has not ended, and that has to last. `write` says whether it is written: a transaction
- * that cannot write cannot commit a change either, so it is written once that is over. If `write`
- * fails or is interrupted, nobody was told that it lasts, so it does not.
+ * Writes something in a level that has not ended, and that has to last. `write` says whether it is
+ * written, and answers with false only where the level could commit no change as it is: then it is
+ * written once that is over. If `write` fails or is interrupted, nobody was told that it lasts, so
+ * it does not.
  */
-export const writeLasting = <E>(
+export const writeLasting = (
   level: Level,
-  write: Effect.Effect<boolean, E>,
-  writeAgain: Effect.Effect<void>,
-): Effect.Effect<void, E> =>
+  write: Effect.Effect<boolean>,
+  later: Pick<Lasting, "write" | "writeAgain">,
+): Effect.Effect<void> =>
   Effect.suspend(() => {
-    const one: Lasting = { isWritten: false, writeAgain };
+    const one: Lasting = { isWritten: false, ...later };
 
     // Before it is written, as the level can end meanwhile if this is not its own fiber.
     level.lasting.push(one);
 
-    return write.pipe(
-      Effect.map((isWritten) => {
-        one.isWritten = isWritten;
+    return Effect.onError(keeping(one, write), () =>
+      Effect.sync(() => {
+        level.lasting = level.lasting.filter((other) => other !== one);
       }),
-      Effect.onError(() =>
-        Effect.sync(() => {
-          level.lasting = level.lasting.filter((other) => other !== one);
-        }),
-      ),
     );
   });
+
+/**
+ * Writes what a level could not, as it is about to end well. It can have gone on since, such as from
+ * a savepoint that code made itself, and then it commits changes. Where this fails, it does not.
+ */
+const writeLeft = (level: Level) =>
+  Effect.suspend(() =>
+    Effect.forEach(
+      level.lasting.filter(({ isWritten }) => !isWritten),
+      (one) => keeping(one, one.write),
+      { discard: true },
+    ),
+  );
 
 /**
  * How a transaction ends that something could not outlast: with that alone where it had only
@@ -110,6 +127,7 @@ export const follow = <C extends Client>(client: C): C => {
 
             return self;
           }),
+          Effect.tap(() => writeLeft(level)),
           Effect.onExit(() =>
             Effect.sync(() => {
               level.isOpen = false;

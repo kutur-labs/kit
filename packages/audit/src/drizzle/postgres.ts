@@ -303,8 +303,17 @@ export type Options = OwnConnection | AfterRollback;
 export const followTransactions: <Client extends Database["$client"]>(client: Client) => Client =
   follow;
 
-// A transaction that failed or is read-only can only be rolled back, or commit no change.
-const cannotWrite: ReadonlySet<string | undefined> = new Set(["25006", "25P02"]);
+/**
+ * Whether the transaction is read-only and changed nothing before. It stays so to its end, as it can
+ * be made writable only before its first query. One that changed something commits that.
+ */
+const canChangeNothing = `select (
+  pg_catalog.current_setting('transaction_read_only')::boolean
+  and pg_catalog.pg_current_xact_id_if_assigned() is null
+)::text`;
+
+/** What PostgreSQL answers every statement with in a transaction that can only be rolled back. */
+const failedTransaction = "25P02";
 
 /**
  * A log that writes isolated entries as its options say. By default, that is through a pool of its
@@ -501,14 +510,27 @@ export const make = Effect.fnUntraced(function* (
       { captureStackTrace: false },
     );
 
-  /** Writes in the caller's transaction and says whether that could. */
+  /**
+   * Whether the caller's transaction can commit no change as it is. PostgreSQL is asked in the
+   * transaction itself, since the error of a write proves nothing: a trigger can raise any code.
+   */
+  const commitsNothing = $client.queryTextValues(canChangeNothing).pipe(
+    Effect.map(({ values: [row] }) => row?.[0] === "true"),
+    Effect.catchTag("SqlError", ({ reason }) =>
+      Effect.succeed(codeOf(reason) === failedTransaction),
+    ),
+  );
+
+  /** Writes in the caller's transaction, and says whether that could where it commits nothing. */
   const storeIfWritable = (entry: Entry) =>
     limited(
       store(
         writeJoined(entry).pipe(
           Effect.as(true),
           Effect.catchTag("SqlError", (error) =>
-            cannotWrite.has(codeOf(error.reason)) ? Effect.succeed(false) : Effect.fail(error),
+            Effect.flatMap(commitsNothing, (isLeftForLater) =>
+              isLeftForLater ? Effect.succeed(false) : Effect.fail(error),
+            ),
           ),
         ),
       ),
@@ -525,10 +547,11 @@ export const make = Effect.fnUntraced(function* (
             onSome: (level) =>
               hasEnded(level)
                 ? storeIsolated(entry)
-                : writeLasting(
-                    level,
-                    storeIfWritable(entry),
-                    Effect.suspend(() => storeAfterRollback(entry)).pipe(recorded(true)),
+                : storeIfWritable(entry).pipe((write) =>
+                    writeLasting(level, write, {
+                      write: recorded(true)(write),
+                      writeAgain: recorded(true)(Effect.suspend(() => storeAfterRollback(entry))),
+                    }),
                   ),
           }),
       }),

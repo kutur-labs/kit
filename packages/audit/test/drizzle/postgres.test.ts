@@ -1490,6 +1490,23 @@ it.effect("keeps a JSON null target apart from no target", () =>
 
 const afterRollback = { isolated: "afterRollback" } as const;
 
+// Refuses entries but in a transaction that says so, such as one whose connection is lost later.
+const refusingOutside = trigger(`
+  IF current_setting('app.inside', true) = 'yes' THEN RETURN NEW; END IF;
+  RAISE EXCEPTION 'refused' USING ERRCODE = '23514';
+`);
+
+const refusedWith = (code: string, reason: Postgres.Reason) =>
+  new Postgres.EntryNotStored({ table: name, reason, operation: "query", code });
+
+/** What the app changes in a transaction that logs. */
+const invoices = `CREATE TABLE "invoices" ("id" int)`;
+
+const approve = (client: PgClient.PgClient, id: number) =>
+  client.unsafe(`INSERT INTO "invoices" VALUES (${id})`);
+
+const approved = (client: PgClient.PgClient) => client.unsafe(`SELECT "id" FROM "invoices"`);
+
 for (const { name, run } of AuditLogContract.cases)
   it.effect(`PostgreSQL after a rollback ${name}`, () =>
     Effect.gen(function* () {
@@ -1639,6 +1656,102 @@ it.effect("records an isolated entry after a transaction that could not write it
   }).pipe(Effect.scoped),
 );
 
+for (const code of ["25006", "25P02"])
+  it.effect(`commits nothing where a trigger refuses entries with ${code} as if it could not`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+      const refusing = trigger(`RAISE EXCEPTION 'refused' USING ERRCODE = '${code}';`);
+
+      yield* Effect.forEach([...refusing, invoices], (statement) => client.unsafe(statement));
+
+      const { defects } = yield* report(
+        approve(client, 1).pipe(
+          Effect.andThen(log.record(entry, { isolated: true })),
+          client.withTransaction,
+        ),
+      );
+
+      expect(defects).toEqual([refusedWith(code, "UnknownError")]);
+      expect(yield* approved(client)).toEqual([]);
+      expect(yield* reader.entries).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+it.effect("commits nothing of a transaction that wrote and was made read-only then", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+    yield* client.unsafe(invoices);
+
+    const { defects } = yield* report(
+      approve(client, 1).pipe(
+        Effect.andThen(client.unsafe("SET TRANSACTION READ ONLY")),
+        Effect.andThen(log.record(entry, { isolated: true })),
+        client.withTransaction,
+      ),
+    );
+
+    expect(defects).toEqual([refusedWith("25006", "UnknownError")]);
+    expect(yield* approved(client)).toEqual([]);
+    expect(yield* reader.entries).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+// Each can write no entry as it is logged, and commits a change all the same.
+for (const { state, transaction } of [
+  {
+    state: "goes on from a savepoint of its own after a statement failed",
+    transaction: (client: PgClient.PgClient, log: Effect.Effect<void>) =>
+      client
+        .unsafe("SAVEPOINT own")
+        .pipe(
+          Effect.andThen(Effect.ignore(client.unsafe("SELECT 1 / 0"))),
+          Effect.andThen(log),
+          Effect.andThen(client.unsafe("ROLLBACK TO SAVEPOINT own")),
+          Effect.andThen(approve(client, 1)),
+        ),
+  },
+  {
+    state: "is read-only for a part of it",
+    transaction: (client: PgClient.PgClient, log: Effect.Effect<void>) =>
+      client
+        .unsafe("SET TRANSACTION READ ONLY")
+        .pipe(Effect.andThen(log), client.withTransaction, Effect.andThen(approve(client, 1))),
+  },
+])
+  it.effect(`commits an isolated entry with a transaction that ${state}, or neither`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+      yield* Effect.forEach([...refusingOutside, invoices], (statement) =>
+        client.unsafe(statement),
+      );
+
+      const run = (inside: string) =>
+        client
+          .unsafe(`SET LOCAL app.inside = '${inside}'`)
+          .pipe(
+            Effect.andThen(transaction(client, log.record(entry, { isolated: true }))),
+            client.withTransaction,
+          );
+
+      const { defects } = yield* report(run("no"));
+
+      const refused = refusedWith("23514", "ConstraintError");
+
+      // As the transaction was to commit, and again after it.
+      expect(defects).toEqual([refused, refused]);
+      expect(yield* approved(client)).toEqual([]);
+      expect(yield* reader.entries).toEqual([]);
+
+      yield* run("yes");
+
+      expect(yield* approved(client)).toEqual([{ id: 1 }]);
+      expect(yield* reader.entries).toEqual([entry]);
+    }).pipe(Effect.scoped),
+  );
+
 it.effect("records an isolated entry whose transaction is refused as it commits", () =>
   Effect.gen(function* () {
     const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
@@ -1671,12 +1784,6 @@ it.live("records an isolated entry whose caller is gone before the transaction e
   }).pipe(Effect.scoped),
 );
 
-// Refuses entries but in a transaction that says so, such as one whose connection is lost later.
-const refusingOutside = trigger(`
-  IF current_setting('app.inside', true) = 'yes' THEN RETURN NEW; END IF;
-  RAISE EXCEPTION 'refused' USING ERRCODE = '23514';
-`);
-
 it.effect("dies where an isolated entry cannot be written after the rollback either", () =>
   Effect.gen(function* () {
     const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
@@ -1693,14 +1800,7 @@ it.effect("dies where an isolated entry cannot be written after the rollback eit
       ),
     );
 
-    const missing = new Postgres.EntryNotStored({
-      table: name,
-      reason: "ConstraintError",
-      operation: "query",
-      code: "23514",
-    });
-
-    expect(defects).toEqual([missing, new Rollback()]);
+    expect(defects).toEqual([refusedWith("23514", "ConstraintError"), new Rollback()]);
     expect(reported).toHaveLength(2);
     expect(yield* reader.entries).toEqual([]);
   }).pipe(Effect.scoped),

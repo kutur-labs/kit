@@ -144,7 +144,9 @@ const AuditLogLive = AuditPostgres.layer(database, auditEntries, { isolated: "af
 - **A transaction that commits** has the entry in it. No change is ever committed without its entry, and no second write follows.
 - **A transaction that is rolled back**, by a failure, a defect, an interruption or a refused `COMMIT`, gives its connection back. Then the entry is written over a connection of the pool, and `withTransaction` ends as it would have. This write is not interrupted, and `isolatedTimeout` limits it.
 - **A savepoint that is rolled back** has its entry written in the transaction around it at once.
-- **A transaction that cannot write**, because it is read-only or a statement failed in it, has its entry written once it is over, also if it commits.
+- **A transaction that cannot write**, because a statement failed in it or it is read-only and changed nothing, has its entry written once it is over, also if it commits. The log asks PostgreSQL for the state of the transaction and does not go by the error, which a trigger can raise as well. If the transaction can write again by the time it ends, the entry is written before the commit.
+- **A transaction that made changes and is read-only by then** is rolled back: `log` dies with `EntryNotStored`, as the commit would keep the changes without the entry.
+- **A savepoint that you make with SQL of your own** is not seen. An entry logged in one is lost if you roll that savepoint back and commit. Use `withTransaction`.
 - **If the second write fails**, `withTransaction` dies with `EntryNotStored`, and what the transaction failed with follows as a defect. So code that handles the failure does not take the refusal for recorded.
 - **If the write in your transaction fails**, `log` dies with `EntryNotStored`, and nothing is written later. Your role needs `INSERT` and `SELECT` on the table there.
 - **A fiber that outlives its transaction** writes the entry by itself.
