@@ -1,17 +1,29 @@
 import type * as ByteSize from "effect/ByteSize";
-import type * as Stream from "effect/Stream";
 import type * as Tracer from "effect/Tracer";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as ErrorReporter from "effect/ErrorReporter";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
+import { cancel, slice } from "./internal/bytes.ts";
+import {
+  type ByteRange,
+  isEmptyRange,
+  type Part,
+  parseRange,
+  partOf,
+  UnexpectedRange,
+} from "./internal/range.ts";
 import * as Redaction from "./internal/redaction.ts";
 import { AssetBucketError, complete } from "./internal/storage-error.ts";
 
-export { AssetBucketError };
+export { AssetBucketError, parseRange };
+
+export type { ByteRange, Part };
 
 export interface Info {
   readonly size: ByteSize.ByteSize;
@@ -26,9 +38,15 @@ export interface Info {
 export interface StoredObject {
   readonly info: Info;
   /**
+   * The bytes the body has, for an object that was read with a range. The size
+   * in `info` is that of the whole object.
+   */
+  readonly range?: Part | undefined;
+  /**
    * Fails with the reason `UnexpectedBodySize` if it ends before the size in
-   * `info` or goes on after it, so a part never passes as the whole.
-   * Implementations may stream from storage, so read it at most once.
+   * `info`, or the length of its `range`, or goes on after it, so a part never
+   * passes as the whole. Implementations may stream from storage, so read it
+   * at most once.
    */
   readonly body: Stream.Stream<Uint8Array, AssetBucketError>;
 }
@@ -63,6 +81,27 @@ export class ObjectExists extends Schema.TaggedError<
   override readonly [ErrorReporter.ignore] = true;
 }
 
+/** An object has no byte of the range it was to be read with, such as one that starts at its end. */
+export class RangeNotSatisfiable extends Schema.TaggedError<
+  RangeNotSatisfiable,
+  { readonly brand: unique symbol }
+>()(
+  "AssetRangeNotSatisfiable",
+  {
+    bucket: Schema.String,
+    /** The size of the object, for the `Content-Range` of an answer: `bytes *\/<size>`. */
+    size: Schema.ByteSize,
+  },
+  { httpApiStatus: 416 },
+) {
+  override readonly [ErrorReporter.ignore] = true;
+}
+
+export interface GetOptions {
+  /** The part of the object to read. The whole object without one. */
+  readonly range?: ByteRange | undefined;
+}
+
 /**
  * Object storage for one bucket. Implementations must keep keys apart,
  * including a key and the keys nested under it, replace an object on `put`,
@@ -80,7 +119,16 @@ export interface Bucket {
   readonly create: <E>(
     input: PutInput<E>,
   ) => Effect.Effect<Info, AssetBucketError | ObjectExists | E>;
-  readonly get: (key: string) => Effect.Effect<Option.Option<StoredObject>, AssetBucketError>;
+  readonly get: {
+    (
+      key: string,
+      options?: { readonly range?: undefined },
+    ): Effect.Effect<Option.Option<StoredObject>, AssetBucketError>;
+    (
+      key: string,
+      options: GetOptions,
+    ): Effect.Effect<Option.Option<StoredObject>, AssetBucketError | RangeNotSatisfiable>;
+  };
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, AssetBucketError>;
   readonly delete: (key: string) => Effect.Effect<void, AssetBucketError>;
 }
@@ -113,6 +161,14 @@ export const Service =
   <const Id extends string>(id: Id): Tag<Self, Id> =>
     Object.assign(Context.Service<Self, Bucket>()(`@kutur-kit/assets/AssetBucket/${id}`), { id });
 
+/** An object as a `Store` reads it. Its body can fail with anything, as the store can. */
+export interface ReadObject<E> {
+  readonly info: Info;
+  /** The bytes the body has, where they are not the whole object. */
+  readonly range?: Part | undefined;
+  readonly body: Stream.Stream<Uint8Array, E>;
+}
+
 /**
  * What an implementation of a `Bucket` does itself. It can fail with
  * anything: `make` turns that into an `AssetBucketError`.
@@ -121,13 +177,13 @@ export interface Store<E> {
   readonly put: (input: PutInput<BodyFailed>) => Effect.Effect<Info, E>;
   /** None when the key holds an object already. */
   readonly create: (input: PutInput<BodyFailed>) => Effect.Effect<Option.Option<Info>, E>;
-  readonly get: (key: string) => Effect.Effect<
-    Option.Option<{
-      readonly info: Info;
-      readonly body: Stream.Stream<Uint8Array, E>;
-    }>,
-    E
-  >;
+  /**
+   * Given a range, answers with that part and says so with `range`. A store
+   * that cannot read a part answers with the whole and no `range`, and `make`
+   * cuts the part from it. Of an object that has no byte of the range, only the
+   * info is used. The range is never one without bytes.
+   */
+  readonly get: (key: string, range?: ByteRange) => Effect.Effect<Option.Option<ReadObject<E>>, E>;
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, E>;
   readonly delete: (key: string) => Effect.Effect<void, E>;
 }
@@ -153,7 +209,7 @@ export interface Recorded {
  * does is traced, logged or reported, and its failures and defects are
  * replaced by an `AssetBucketError` that keeps their known tags, their codes
  * and the HTTP status, also when they come from a finalizer or an interrupted
- * operation. A body it returns fails unless it has the size in its info. Bodies
+ * operation. A body it returns fails unless it has the size it should. Bodies
  * run in the context of the caller that gave them. A key that
  * is not one fails with the reason `UnaddressableKey` before the store is
  * called.
@@ -168,6 +224,75 @@ export const make = <Self, Id extends string, E>(
       key,
       ask,
     );
+
+  const whole = ({ info, body }: ReadObject<E>): StoredObject => ({
+    info,
+    body: complete(bucket.id, info.size)(Redaction.body(bucket.id)(body)),
+  });
+
+  const part = (info: Info, range: Part, body: ReadObject<E>["body"]): StoredObject => ({
+    info,
+    range,
+    body: complete(bucket.id, range.length)(Redaction.body(bucket.id)(body)),
+  });
+
+  /** The part that was asked for of what a store answered with, which is it or the whole. */
+  const cut = (
+    { info, body, range: held }: ReadObject<E>,
+    asked: ByteRange,
+  ): Effect.Effect<Result.Result<StoredObject, RangeNotSatisfiable>, UnexpectedRange> =>
+    Option.match(partOf(asked, info.size), {
+      onNone: () =>
+        Effect.as(
+          cancel(body),
+          Result.fail(new RangeNotSatisfiable({ bucket: bucket.id, size: info.size })),
+        ),
+      onSome: (range) => {
+        if (held === undefined)
+          return Effect.succeed(
+            Result.succeed(part(info, range, slice(range.offset, range.length)(body))),
+          );
+
+        return held.offset === range.offset && held.length === range.length
+          ? Effect.succeed(Result.succeed(part(info, range, body)))
+          : Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange()));
+      },
+    });
+
+  const readPart = (key: string, range: ByteRange) =>
+    isEmptyRange(range)
+      ? Effect.map(
+          store.head(key),
+          Option.map((info) => ({ info, body: Stream.empty })),
+        )
+      : store.get(key, range);
+
+  function get(key: string): Effect.Effect<Option.Option<StoredObject>, AssetBucketError>;
+
+  function get(
+    key: string,
+    options?: GetOptions,
+  ): Effect.Effect<Option.Option<StoredObject>, AssetBucketError | RangeNotSatisfiable>;
+
+  function get(
+    key: string,
+    { range }: GetOptions = {},
+  ): Effect.Effect<Option.Option<StoredObject>, AssetBucketError | RangeNotSatisfiable> {
+    return range === undefined
+      ? Effect.map(
+          run("get", key, () => store.get(key)),
+          Option.map(whole),
+        )
+      : run("get", key, () =>
+          Effect.flatMap(readPart(key, range), (found) =>
+            Effect.transposeOption(Option.map(found, (object) => cut(object, range))),
+          ),
+        ).pipe(
+          Effect.flatMap((found) =>
+            Effect.transposeOption(Option.map(found, (result) => Effect.fromResult(result))),
+          ),
+        );
+  }
 
   return bucket.of({
     put: ({ body, ...input }) =>
@@ -185,14 +310,7 @@ export const make = <Self, Id extends string, E>(
           }),
         ),
       ),
-    get: (key) =>
-      Effect.map(
-        run("get", key, () => store.get(key)),
-        Option.map(({ info, body }) => ({
-          info,
-          body: complete(bucket.id, info.size)(Redaction.body(bucket.id)(body)),
-        })),
-      ),
+    get,
     head: (key) => run("head", key, () => store.head(key)),
     delete: (key) => run("delete", key, () => store.delete(key)),
   });

@@ -159,6 +159,31 @@ const readRuns = Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored)).
   Effect.map((runs) => runs.map(({ value, count }) => `${value}x${count}`).join()),
 );
 
+const digits = "0123456789";
+
+const from = (offset: number, length?: number): AssetBucket.ByteRange => ({
+  offset: ByteSize.bytes(offset),
+  length: length === undefined ? undefined : ByteSize.bytes(length),
+});
+
+const last = (suffix: number): AssetBucket.ByteRange => ({ suffix: ByteSize.bytes(suffix) });
+
+/** What a read of a part answers: `<bytes> <offset>+<length>/<size>`, or how it failed. */
+const readPart = (range: AssetBucket.ByteRange) =>
+  Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored, { range })).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.succeed("missing"),
+        onSome: ({ info, body, range: part }) =>
+          Effect.map(
+            Stream.mkString(Stream.decodeText(body)),
+            (bytes) => `${bytes} ${part?.offset}+${part?.length}/${info.size}`,
+          ),
+      }),
+    ),
+    Effect.catchTag("AssetRangeNotSatisfiable", ({ size }) => Effect.succeed(`none of ${size}`)),
+  );
+
 const nested = "contract/nested";
 
 const child = "contract/nested/child";
@@ -182,6 +207,39 @@ export const cases: ReadonlyArray<Case> = [
       yield* put(stored, [], "application/octet-stream");
       yield* expectHead(stored, { size: ByteSize.zero, contentType: "application/octet-stream" });
       yield* expectBody(stored, "");
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "answers a byte range with that part and the size of the whole",
+    run: Effect.gen(function* () {
+      yield* put(stored, ["0123", "4567", "89"]);
+
+      const parts: ReadonlyArray<readonly [AssetBucket.ByteRange, string]> = [
+        [from(0, 1), "0 0+1/10"],
+        [from(2, 4), "2345 2+4/10"],
+        [from(7), "789 7+3/10"],
+        [from(8, 100), "89 8+2/10"],
+        [from(0), `${digits} 0+10/10`],
+        [last(3), "789 7+3/10"],
+        [last(100), `${digits} 0+10/10`],
+        [from(10), "none of 10"],
+        [from(99, 1), "none of 10"],
+        [from(2, 0), "none of 10"],
+        [last(0), "none of 10"],
+      ];
+
+      for (const [range, expected] of parts)
+        yield* expectEqual(
+          `the part ${"suffix" in range ? `-${range.suffix}` : `${range.offset}+${range.length}`}`,
+          expected,
+          yield* readPart(range),
+        );
+
+      yield* put(stored, []);
+      yield* expectEqual("a part of an empty object", "none of 0", yield* readPart(from(0)));
+      yield* remove(stored);
+      yield* expectEqual("a part of a missing object", "missing", yield* readPart(from(0, 1)));
+      yield* expectEqual("no part of a missing object", "missing", yield* readPart(from(0, 0)));
     }).pipe(Effect.orDie),
   },
   {

@@ -63,6 +63,29 @@ export const exactly =
       );
     });
 
+/** The `length` bytes of a body from `offset`. Reads nothing after them. */
+export const slice =
+  (offset: bigint, length: bigint) =>
+  <E>(body: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E> =>
+    body.pipe(
+      Stream.mapAccum(
+        () => 0n,
+        (start, chunk) => {
+          const end = start + BigInt(chunk.length);
+
+          const within = (position: bigint) =>
+            Math.min(Math.max(Number(position - start), 0), chunk.length);
+
+          const bytes = chunk.subarray(within(offset), within(offset + length));
+
+          return [end, [{ bytes, isLast: end >= offset + length }]];
+        },
+      ),
+      Stream.takeUntil(({ isLast }) => isLast),
+      Stream.map(({ bytes }) => bytes),
+      Stream.filter((bytes) => bytes.length > 0),
+    );
+
 /**
  * Cuts a body into parts of `size` bytes, the last of which can be shorter.
  * Each part is a copy, so what is held of the body is one part, however many

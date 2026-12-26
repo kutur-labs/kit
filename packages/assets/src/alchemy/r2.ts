@@ -1,5 +1,11 @@
 import type * as AssetSigning from "../AssetSigning.ts";
-import type { Bucket, BucketCorsRule, PutOptions, R2Object } from "@alchemy.run/cloudflare/R2";
+import type {
+  Bucket,
+  BucketCorsRule,
+  GetOptions,
+  PutOptions,
+  R2Object,
+} from "@alchemy.run/cloudflare/R2";
 import type { WorkerEnvironment } from "@alchemy.run/cloudflare/Workers";
 
 import { ReadWriteBucket, S3Credentials } from "@alchemy.run/cloudflare/R2";
@@ -16,6 +22,7 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { concat } from "../internal/bytes.ts";
+import { readablePart } from "../internal/range.ts";
 import { refuseFetchRedirects } from "../internal/redirects.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
@@ -42,6 +49,48 @@ const infoOf = (object: R2Object): AssetBucket.Info => ({
   contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
   cacheControl: object.httpMetadata?.cacheControl,
 });
+
+/** R2's code for a range the object has no byte of. */
+const invalidRange = 10_039;
+
+const readOptions = (range: AssetBucket.ByteRange | undefined): GetOptions => {
+  if (range === undefined) return {};
+
+  if ("suffix" in range) return { range: { suffix: Number(range.suffix) } };
+
+  const offset = Number(range.offset);
+
+  return {
+    range: range.length === undefined ? { offset } : { offset, length: Number(range.length) },
+  };
+};
+
+/** An `R2Range` as Workers return it: with every field, some of them undefined. */
+interface AnsweredRange {
+  readonly suffix?: number | undefined;
+  readonly offset?: number | undefined;
+  readonly length?: number | undefined;
+}
+
+/**
+ * The part of an object R2 answered with, which can be written as it was asked
+ * for. Undefined from `ReadWriteBucketHttp`, which answers with the whole.
+ */
+const heldRange = ({ range, size }: R2Object) => {
+  if (range === undefined) return undefined;
+
+  const { suffix, offset = 0, length }: AnsweredRange = range;
+
+  const asked =
+    suffix === undefined
+      ? {
+          offset: ByteSize.bytes(offset),
+          length: length === undefined ? undefined : ByteSize.bytes(length),
+        }
+      : { suffix: ByteSize.bytes(suffix) };
+
+  return readablePart(asked, ByteSize.bytes(size));
+};
 
 /**
  * Backs a bucket with an R2 bucket through alchemy's `ReadWriteBucket`.
@@ -75,6 +124,11 @@ export const layer = <Self, Id extends string, R = never>(
       const collected = <E>({ body }: AssetBucket.PutInput<E>) =>
         Effect.map(Stream.runCollect(body), concat);
 
+      const head = (key: string) =>
+        Effect.map(handling(client.head(key)), (object) =>
+          object === null ? Option.none() : Option.some(infoOf(object)),
+        );
+
       return AssetBucket.make(
         bucket,
         {
@@ -105,16 +159,28 @@ export const layer = <Self, Id extends string, R = never>(
 
               return object === null ? Option.none() : Option.some(stored(object, input));
             }),
-          get: (key) =>
-            Effect.map(handling(client.get(key)), (object) =>
-              object === null
-                ? Option.none()
-                : Option.some({ info: infoOf(object), body: object.body }),
+          get: (key, range) =>
+            handling(client.get(key, readOptions(range))).pipe(
+              Effect.map((object) =>
+                object === null
+                  ? Option.none()
+                  : Option.some({
+                      info: infoOf(object),
+                      range: range === undefined ? undefined : heldRange(object),
+                      body: object.body,
+                    }),
+              ),
+              // The error for a range the object has no byte of does not tell its size.
+              Effect.catchTag("R2Error", (error) =>
+                error.code === invalidRange
+                  ? Effect.map(
+                      head(key),
+                      Option.map((info) => ({ info, body: Stream.empty })),
+                    )
+                  : Effect.fail(error),
+              ),
             ),
-          head: (key) =>
-            Effect.map(handling(client.head(key)), (object) =>
-              object === null ? Option.none() : Option.some(infoOf(object)),
-            ),
+          head,
           delete: (key) => handling(client.delete(key)),
         },
         { kind: "client" },

@@ -231,9 +231,14 @@ export interface Info<Type extends MediaType> extends AssetBucket.Info {
 export interface StoredObject<Type extends MediaType> {
   readonly info: Info<Type>;
   /**
+   * The bytes the body has, for an object that was read with a range. The size
+   * in `info` is that of the whole object.
+   */
+  readonly range?: AssetBucket.Part | undefined;
+  /**
    * Fails with the reason `UnexpectedBodySize` if it ends before the size in
-   * `info`, which is at most `maxSize`, or goes on after it. May stream from
-   * storage, so read it at most once.
+   * `info`, which is at most `maxSize`, or the length of its `range`, or goes
+   * on after it. May stream from storage, so read it at most once.
    */
   readonly body: Stream.Stream<Uint8Array, AssetBucket.AssetBucketError>;
 }
@@ -291,7 +296,21 @@ export interface Asset<Id extends string, Type extends MediaType, K, B> {
     | E,
     B
   >;
-  readonly get: (key: K) => Effect.Effect<Option.Option<StoredObject<Type>>, ReadError, B>;
+  /** Reads an object, or with `range` a part of it. */
+  readonly get: {
+    (
+      key: K,
+      options?: { readonly range?: undefined },
+    ): Effect.Effect<Option.Option<StoredObject<Type>>, ReadError, B>;
+    (
+      key: K,
+      options: AssetBucket.GetOptions,
+    ): Effect.Effect<
+      Option.Option<StoredObject<Type>>,
+      ReadError | AssetBucket.RangeNotSatisfiable,
+      B
+    >;
+  };
   readonly head: (key: K) => Effect.Effect<Option.Option<Info<Type>>, ReadError, B>;
   readonly delete: (key: K) => Effect.Effect<void, InvalidKey | AssetBucket.AssetBucketError, B>;
   /** The key the object is stored under in the bucket: `<id>/<encoded key>`, checked. */
@@ -410,6 +429,38 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
         )(limited);
   };
 
+  type Read<E> = Effect.Effect<Option.Option<StoredObject<Type>>, E, B>;
+
+  function get(key: K): Read<ReadError>;
+
+  function get(
+    key: K,
+    options?: AssetBucket.GetOptions,
+  ): Read<ReadError | AssetBucket.RangeNotSatisfiable>;
+
+  function get(
+    key: K,
+    options: AssetBucket.GetOptions = {},
+  ): Read<ReadError | AssetBucket.RangeNotSatisfiable> {
+    return Effect.gen(function* () {
+      const stored = yield* locate(key);
+      const bucket = yield* definition.bucket;
+      const object = yield* bucket.get(stored, options);
+
+      if (Option.isNone(object)) return Option.none();
+
+      const { body, range } = object.value;
+      const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
+
+      // `AssetBucket.make` does this too, but a bucket can be made without it.
+      const whole = complete(definition.bucket.id, range?.length ?? info.size)(body);
+
+      return Option.some(
+        range === undefined ? { info, body: whole } : { info, range, body: whole },
+      );
+    });
+  }
+
   return {
     id,
     bucket: definition.bucket,
@@ -437,20 +488,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
         return { ...info, contentType };
       }),
-    get: (key) =>
-      Effect.gen(function* () {
-        const stored = yield* locate(key);
-        const bucket = yield* definition.bucket;
-        const object = yield* bucket.get(stored);
-
-        if (Option.isNone(object)) return Option.none();
-
-        const { body } = object.value;
-        const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
-
-        // `AssetBucket.make` does this too, but a bucket can be made without it.
-        return Option.some({ info, body: complete(definition.bucket.id, info.size)(body) });
-      }),
+    get,
     head: (key) =>
       Effect.gen(function* () {
         const stored = yield* locate(key);

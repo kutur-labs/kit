@@ -423,6 +423,20 @@ it.live("serves an avatar uploaded through the app to anyone, from the CDN path"
       "content-security-policy": "default-src 'none'; sandbox",
     });
     expect(new Uint8Array(yield* response.arrayBuffer)).toEqual(png);
+
+    // As a browser asks for a part of a film.
+    const part = yield* anonymous.httpClient.execute(
+      HttpClientRequest.get(`${origin}${avatarUrl ?? ""}`).pipe(
+        HttpClientRequest.setHeader("range", "bytes=1-3"),
+      ),
+    );
+
+    expect(part.status).toBe(206);
+    expect(part.headers).toMatchObject({
+      "content-range": `bytes 1-3/${png.length}`,
+      "content-length": "3",
+    });
+    expect(new Uint8Array(yield* part.arrayBuffer)).toEqual(png.slice(1, 4));
     expect(yield* recorded).toEqual([["avatar.changed", "success", ada]]);
   }).pipe(Effect.scoped, Effect.provide(api)),
 );

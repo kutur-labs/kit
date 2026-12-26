@@ -12,9 +12,10 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "./AssetBucket.ts";
 import * as AssetSigningModule from "./AssetSigning.ts";
 import { access } from "./internal/access.ts";
-import { concat } from "./internal/bytes.ts";
+import { cancel, concat } from "./internal/bytes.ts";
 import { client, type Requirements } from "./internal/client.ts";
 import { isInParts, putInParts } from "./internal/multipart.ts";
+import { parseContentRange, rangeHeader, UnexpectedRange } from "./internal/range.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
@@ -49,11 +50,31 @@ const methods = {
   delete: "DeleteObject",
 };
 
-const infoOf = (object: S3.GetObjectOutput | S3.HeadObjectOutput): AssetBucket.Info => ({
-  size: ByteSize.bytes(object.ContentLength ?? 0),
+const infoOf = (
+  object: S3.GetObjectOutput | S3.HeadObjectOutput,
+  size = ByteSize.bytes(object.ContentLength ?? 0),
+): AssetBucket.Info => ({
+  size,
   contentType: object.ContentType ?? "application/octet-stream",
   cacheControl: object.CacheControl,
 });
+
+/** An object as S3 answered with it: a part of it where it says so, or else the whole. */
+const readObject = (
+  object: S3.GetObjectOutput,
+): Effect.Effect<
+  AssetBucket.ReadObject<Stream.Error<S3.GetObjectOutput["Body"]>>,
+  UnexpectedRange
+> => {
+  const { Body: body = Stream.empty, ContentRange } = object;
+
+  if (ContentRange === undefined) return Effect.succeed({ info: infoOf(object), body });
+
+  return Option.match(parseContentRange(ContentRange), {
+    onNone: () => Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange())),
+    onSome: ({ part, size }) => Effect.succeed({ info: infoOf(object, size), range: part, body }),
+  });
+};
 
 /**
  * Backs a bucket with S3 or a store with its API, such as R2 or RustFS,
@@ -112,6 +133,12 @@ export const layer = <Self, Id extends string>(
         return { size, contentType, cacheControl };
       });
 
+      const head = (key: string) =>
+        send(S3.headObject({ Bucket, Key: key })).pipe(
+          Effect.map((object) => Option.some(infoOf(object))),
+          Effect.catchTag("NotFound", () => Effect.succeed(Option.none<AssetBucket.Info>())),
+        );
+
       return AssetBucket.make(
         bucket,
         {
@@ -129,20 +156,22 @@ export const layer = <Self, Id extends string>(
                   error.code === "PreconditionFailed" ? Effect.succeedNone : Effect.fail(error),
               }),
             ),
-          get: (key) =>
-            S3.getObject({ Bucket, Key: key }).pipe(
-              Effect.map((object) =>
-                Option.some({ info: infoOf(object), body: object.Body ?? Stream.empty }),
-              ),
-              Effect.catchTag("NoSuchKey", () => Effect.succeedNone),
-              send,
+          get: (key, range) =>
+            send(S3.getObject({ Bucket, Key: key, Range: range && rangeHeader(range) })).pipe(
+              Effect.flatMap((object) => Effect.asSome(readObject(object))),
+              Effect.catchTags({
+                NoSuchKey: () => Effect.succeedNone,
+                // The answer to a range the object has no byte of does not tell its size.
+                UnknownAwsError: (error) =>
+                  error.code === "InvalidRange"
+                    ? Effect.map(
+                        head(key),
+                        Option.map((info) => ({ info, body: Stream.empty })),
+                      )
+                    : Effect.fail(error),
+              }),
             ),
-          head: (key) =>
-            S3.headObject({ Bucket, Key: key }).pipe(
-              Effect.map((object) => Option.some(infoOf(object))),
-              Effect.catchTag("NotFound", () => Effect.succeedNone),
-              send,
-            ),
+          head,
           delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send),
         },
         {

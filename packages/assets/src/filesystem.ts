@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
+import { readablePart } from "./internal/range.ts";
 
 export interface Options {
   /** The directory holding the bucket's files. It is created when needed. Not empty. */
@@ -174,10 +175,18 @@ export const layer = <Self, Id extends string>(
             Effect.asSome,
             Effect.catchTag("Taken", () => Effect.succeedNone),
           ),
-        get: (key) =>
+        get: (key, range) =>
           Effect.map(
             read(key),
-            Option.map(({ entry, file }) => ({ info: infoOf(entry), body: fs.stream(file) })),
+            Option.map(({ entry, file }) => {
+              const part = readablePart(range, entry.size);
+
+              return {
+                info: infoOf(entry),
+                range: part,
+                body: fs.stream(file, { offset: part?.offset, bytesToRead: part?.length }),
+              };
+            }),
           ),
         head: (key) =>
           Effect.map(

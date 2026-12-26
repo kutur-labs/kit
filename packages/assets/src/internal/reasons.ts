@@ -15,6 +15,7 @@ const own = [
   "UnaddressableBucket",
   "UnaddressableKey",
   "UnexpectedBodySize",
+  "UnexpectedRange",
   "UnexpectedUrl",
   "UploadNotStarted",
 ];

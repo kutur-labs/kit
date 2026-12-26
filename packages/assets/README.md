@@ -51,6 +51,27 @@ const program = Effect.gen(function* () {
 
 The body of an object has the size in its `info`, or reading it fails: one that ends early, or goes on, fails with an `AssetBucketError` whose reason is `UnexpectedBodySize`. This holds for any bucket read through an asset, and for the buckets of this package and those made with `AssetBucket.make` read by themselves. The bytes before the failure have been passed on by then, so act on a file only once its body has ended.
 
+### Parts of an object
+
+`get` of an asset and of a bucket takes a byte range. Every store reads that part alone, except `ReadWriteBucketHttp` of alchemy, which has no ranges and reads the object up to the end of the part:
+
+```ts
+const range = AssetBucket.parseRange(request.headers.range);
+const film = yield * Film.get(filmId, { range });
+
+if (Option.isSome(film)) {
+  const { info, body, range: part } = film.value;
+  // `part` is `{ offset, length }` in bytes, and undefined for the whole film. `info.size` is always that of the whole.
+}
+```
+
+- A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
+- A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, whose `size` is that of the object. Only a call that is given a range can fail with it.
+- The body fails with the reason `UnexpectedBodySize` unless it has the length of the part, and a storage that answers with another part fails the call with the reason `UnexpectedRange`.
+- A part is not checked against a version of the object. Two parts of a key that was replaced in between are of two objects, so give an object a new key when its content changes.
+
+`AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.
+
 ## Errors
 
 | Error                             | Status | Reported |
@@ -61,6 +82,7 @@ The body of an object has the size in its `info`, or reading it fails: one that 
 | `Asset.UnsupportedContentType`    | 415    | No       |
 | `AssetSigning.UploadNotConfirmed` | 409    | No       |
 | `AssetBucket.ObjectExists`        | 412    | No       |
+| `AssetBucket.RangeNotSatisfiable` | 416    | No       |
 | `Asset.UnexpectedContentType`     | None   | Yes      |
 | `Asset.UnexpectedSize`            | None   | Yes      |
 | `AssetBucket.AssetBucketError`    | None   | Yes      |
@@ -196,13 +218,13 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 
 A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call, with `UnexpectedUrl` at the end of the reason. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
-The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`.
+The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`, and it serves the part a `Range` header asks for.
 
 Browsers send a CORS preflight before a signed upload. Allow `AssetSigning.uploadHeaders` for `PUT` from your app's origin in the bucket's CORS rules; `AssetsR2.corsRule(origins)` builds that rule for alchemy.
 
 ## Public delivery
 
-`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy.
+`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy. It answers a `Range` header with the part it asks for. Objects have no `ETag` there, so a request with `If-Range` gets the whole object.
 
 The HTTP logger and tracer record requests to the routes of `delivery/local` and `signing/local` with `REDACTED` in place of the key.
 
@@ -260,7 +282,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`:
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part:
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";
