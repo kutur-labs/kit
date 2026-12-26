@@ -276,6 +276,24 @@ const apart = {
   "apart/beside/box.css.ts": box,
 };
 
+// A page whose style module is imported through a module that takes the style module's hot
+// updates itself: Vite does not make it stale with the style module.
+const accepting = {
+  ...renamed(wrapped, "wrapped", "accepting"),
+  "accepting/wrapper.ts": `${importing}
+if (import.meta.hot) import.meta.hot.accept("./box.css.ts", () => undefined);
+`,
+};
+
+// A page whose style module is imported through a module that imports itself too.
+const itself = {
+  ...renamed(wrapped, "wrapped", "itself"),
+  "itself/wrapper.ts": `import * as self from "./wrapper.ts";
+${importing}
+export const own = (): unknown => self;
+`,
+};
+
 // A page with a module nothing imports yet. It imports the style module, and a module the server
 // takes its time to find.
 const early = {
@@ -356,6 +374,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     lazy: { asked: gate(), freed: gate() },
     bare: { asked: gate(), freed: gate() },
   };
+
+  // The server's answer to a request for a module of the `fetched` page that names no script,
+  // as a test runner's that reads a module's code, held back.
+  const fetched = { asked: gate(), freed: gate() };
 
   // Vite's second search for the module `early/later.ts` imports, held back. The plugin reads a
   // module's imports first; Vite reads them next, as it writes their addresses into the module.
@@ -463,6 +485,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...lazy("lazy"),
       ...lazy("bare"),
       ...gone,
+      ...renamed(wrapped, "wrapped", "fetched"),
+      ...accepting,
+      ...itself,
+      ...renamed(computed, "computed", "restarted"),
     });
 
     server = await createServer({
@@ -507,6 +533,17 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
               const [, folder, file] = /^\/(\w+)\/(\w+)\.ts/.exec(request.url ?? "") ?? [];
 
               if (folder === "waiting" && file === "held") response.once("close", given.open);
+
+              if (
+                folder === "fetched" &&
+                file === "wrapper" &&
+                request.headers["sec-fetch-dest"] === "empty"
+              ) {
+                fetched.asked.open();
+                void fetched.freed.opened.then(next);
+
+                return;
+              }
 
               if ((folder !== "lazy" && folder !== "bare") || file !== "late") {
                 next();
@@ -634,6 +671,29 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await padded("32px");
 
     expect(await held()).toEqual(["wrapped/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("draws the rules again through a module that takes the style module's updates itself", async () => {
+    await opened("accepting");
+    await settled("accepting/first.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+
+    await written("accepting/first.ts", wrapped["wrapped/first.ts"]);
+    await padded("32px");
+
+    expect(await held()).toEqual(["accepting/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away when the module that imported the style module imports itself", async () => {
+    await opened("itself");
+    await settled("itself/first.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
     expect(await kept()).toBe(true);
   });
 
@@ -895,6 +955,112 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await opened("cycled");
     await written("cycled/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
     await padded("48px");
+  });
+
+  it("keeps the rules while the server has yet to answer a request no import makes", async () => {
+    try {
+      await opened("fetched");
+      await tab().evaluate('void fetch("/fetched/wrapper.ts")');
+      await fetched.asked.opened;
+
+      const heard = questioned();
+
+      await settled("fetched/first.ts");
+      await heard;
+      // A server that takes the module for one only imports ask for has answered the page by
+      // the next update.
+      await settled("fetched/first.ts");
+      fetched.freed.open();
+      await settled("fetched/first.ts");
+      await settled("fetched/first.ts");
+
+      expect(await held()).toEqual(["fetched/box.css.ts"]);
+      await padded("32px");
+      expect(await kept()).toBe(true);
+    } finally {
+      fetched.freed.open();
+    }
+  });
+
+  it("keeps the rules while a module the browser kept from an earlier server computes an address", async () => {
+    // What the browser sent with each request for the module, to hold its copy against.
+    const marks: Array<string | undefined> = [];
+
+    const served = (port: number): Promise<ViteDevServer> =>
+      createServer({
+        configFile: false,
+        root: path.join(root, "restarted"),
+        cacheDir: path.join(root, "node_modules/.vite-restarted"),
+        logLevel: "silent",
+        plugins: [
+          strictCss(),
+          {
+            name: "marks",
+            configureServer(dev) {
+              dev.middlewares.use((request, _, next) => {
+                if (request.url?.startsWith("/second.ts") === true) {
+                  marks.push(request.headers["if-none-match"]);
+                }
+
+                next();
+              });
+            },
+          },
+        ],
+        server: { port, strictPort: true, host: "127.0.0.1" },
+      });
+
+    const visited = async (address: string): Promise<void> => {
+      const ready = connected();
+
+      await tab().goto(address);
+      await ready;
+      await padded("32px");
+    };
+
+    // A server the browser has the page's modules from, and one that has answered nothing yet
+    // for the same address. The second is made before the first ends, so that it listens there
+    // at once.
+    const again = async (): Promise<readonly [address: string, later: ViteDevServer]> => {
+      const earlier = await served(0);
+
+      try {
+        await earlier.listen();
+
+        const address = earlier.resolvedUrls?.local[0] ?? "";
+
+        await visited(address);
+        await tab().goto("about:blank");
+
+        return [address, await served(Number(new URL(address).port))];
+      } finally {
+        await earlier.close();
+      }
+    };
+
+    const [address, later] = await again();
+
+    try {
+      await later.listen();
+      await visited(address);
+
+      // The server said the browser's copy stands, and sent no code.
+      expect(marks.map((mark) => mark !== undefined)).toEqual([false, true]);
+
+      await settled("restarted/first.ts");
+      await settled("restarted/first.ts");
+
+      expect(await held()).toEqual(["box.css.ts"]);
+      await padded("32px");
+
+      // No module computes an address any more, and none imports the module.
+      await settled("restarted/second.ts");
+      await padded("0px");
+
+      expect(await held()).toEqual([]);
+    } finally {
+      await later.close();
+    }
   });
 
   // The last: where one fails, a module that computes an address is imported still, and the
