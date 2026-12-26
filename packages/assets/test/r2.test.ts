@@ -1,6 +1,6 @@
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import { it } from "@effect/vitest";
-import { ByteSize, DateTime, Effect, Layer, Option, Stream } from "effect";
+import { ByteSize, DateTime, Effect, Layer, Option, Result, Stream } from "effect";
 import { expect } from "vitest";
 
 import * as AssetsR2 from "../src/alchemy/r2.ts";
@@ -95,6 +95,8 @@ it.effect("asks R2 for no number that JavaScript cannot hold", () =>
       );
     }
 
+    yield* store.get("a");
+
     const largest = Number.MAX_SAFE_INTEGER;
 
     // The offset is past every object, so R2 is asked for the size alone.
@@ -103,6 +105,7 @@ it.effect("asks R2 for no number that JavaScript cannot hold", () =>
       { suffix: largest },
       { offset: 1, length: largest - 1 },
       { suffix: largest },
+      undefined,
     ]);
   }),
 );
@@ -142,16 +145,75 @@ it.effect("fails where an object grew after R2 refused the range", () =>
   }),
 );
 
-it.effect("reads the whole of an R2 object whose range the binding names unasked", () =>
+/** What reading the object gives, or fails with, and how often its body was closed. */
+const readOf = (object: R2.ObjectBody, range?: AssetBucket.ByteRange) =>
   Effect.gen(function* () {
-    const { asked, bucket } = bucketOf(10, () =>
-      Effect.succeed(objectOf("0123456789", 10, { offset: 0, length: 10 })),
+    let closed = 0;
+
+    const body = Stream.ensuring(
+      object.body,
+      Effect.sync(() => {
+        closed += 1;
+      }),
     );
 
-    const { body, range } = Option.getOrThrow(yield* (yield* bucket).get("a"));
+    const { bucket } = bucketOf(object.size, () => Effect.succeed({ ...object, body }));
 
-    expect(range).toBeUndefined();
-    expect(yield* Stream.mkString(Stream.decodeText(body))).toBe("0123456789");
-    expect(asked).toEqual([undefined]);
+    // The call alone, so a body that fails is not taken for a call that does.
+    const found = yield* Effect.result((yield* bucket).get("a", { range }));
+
+    if (Result.isFailure(found)) return { failed: found.failure, closed };
+
+    const { body: read, range: part } = Option.getOrThrow(found.success);
+
+    return { text: yield* Stream.mkString(Stream.decodeText(read)), part, closed };
+  });
+
+for (const { answer, object } of [
+  { answer: "by its length", object: objectOf("0123456789", 10, { offset: 0, length: 10 }) },
+  { answer: "from its start", object: objectOf("0123456789", 10, { offset: 0 }) },
+  { answer: "by its last bytes", object: objectOf("0123456789", 10, { suffix: 10 }) },
+  { answer: "that is empty", object: objectOf("", 0, { offset: 0, length: 0 }) },
+])
+  it.effect(`reads a whole R2 object that the binding names unasked ${answer}`, () =>
+    Effect.gen(function* () {
+      expect(yield* readOf(object)).toEqual({
+        text: object.size === 0 ? "" : "0123456789",
+        part: undefined,
+        closed: 1,
+      });
+    }),
+  );
+
+for (const { answer, object } of [
+  { answer: "a part of it", object: objectOf("34", 10, { offset: 3, length: 2 }) },
+  { answer: "a part with the whole", object: objectOf("0123456789", 10, { offset: 3, length: 2 }) },
+  { answer: "all but its start", object: objectOf("123456789", 10, { offset: 1 }) },
+  { answer: "its last bytes", object: objectOf("89", 10, { suffix: 2 }) },
+  { answer: "more than it has", object: objectOf("0123456789", 10, { offset: 0, length: 20 }) },
+  { answer: "no number", object: objectOf("0123456789", 10, { offset: Number.NaN }) },
+  { answer: "a part of an empty one", object: objectOf("", 0, { offset: 3 }) },
+])
+  it.effect(`refuses an R2 object of which the binding names ${answer}, unasked`, () =>
+    Effect.gen(function* () {
+      expect(yield* readOf(object)).toEqual({
+        failed: new AssetBucket.AssetBucketError({
+          operation: "get",
+          bucket: "private",
+          reason: "UnexpectedRange",
+        }),
+        closed: 1,
+      });
+    }),
+  );
+
+it.effect("says that an empty R2 object has no byte of a range the binding answers with", () =>
+  Effect.gen(function* () {
+    expect(
+      yield* readOf(objectOf("", 0, { offset: 0, length: 0 }), { offset: ByteSize.zero }),
+    ).toEqual({
+      failed: new AssetBucket.RangeNotSatisfiable({ bucket: "private", size: ByteSize.zero }),
+      closed: 1,
+    });
   }),
 );

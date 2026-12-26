@@ -94,9 +94,13 @@ const partOfAnswer = ({ suffix, offset = 0, length }: AnsweredRange, size: ByteS
     return yield* partOf(range, size);
   });
 
+/** Whether R2 names the whole of an object of this size, which can be empty. */
+const isWhole = ({ suffix, offset = 0, length }: AnsweredRange, size: number) =>
+  suffix === undefined ? offset === 0 && (length ?? size) === size : suffix === size;
+
 /**
  * An object R2 answered a read with. `ReadWriteBucketHttp` names no range and
- * answers with the whole, and the binding names one without being asked.
+ * answers with the whole, and the binding names the whole without being asked.
  */
 const readObject = <E>(
   object: R2Object & { readonly body: Stream.Stream<Uint8Array, E> },
@@ -105,10 +109,18 @@ const readObject = <E>(
   const { body, range } = object;
   const info = infoOf(object);
 
-  if (asked === undefined || range === undefined) return Effect.succeed({ info, body });
+  const whole = Effect.succeed({ info, body });
+  const refused = Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange()));
+
+  if (range === undefined) return whole;
+
+  if (asked === undefined) return isWhole(range, object.size) ? whole : refused;
+
+  // `make` uses the size alone of an object that has no byte of the range.
+  if (Option.isNone(partOf(asked, info.size))) return whole;
 
   return Option.match(partOfAnswer(range, info.size), {
-    onNone: () => Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange())),
+    onNone: () => refused,
     onSome: (part) => Effect.succeed({ info, range: part, body }),
   });
 };
