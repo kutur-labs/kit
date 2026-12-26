@@ -420,7 +420,8 @@ const prunedEvent = "strict-css:pruned";
 // for each address a file is imported under, `./box.css.ts` and `./box.css.ts?v=2`.
 // Vite's client applies a `prune` after the update whose modules it loads when the message comes.
 // Where an edit moves an import from one module to another, the style module has by then run
-// again for the second, under an address of the prune's time or a later one, and it stays.
+// again for the second, under an address of the prune's time or a later one, and it stays. The
+// update of an earlier edit can run after that one, so the latest time is kept.
 const devClientCode = (root: string): string => `const sheets = new Map();
 const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
 const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
@@ -445,7 +446,8 @@ export const adopt = (id, css, classes, module, address) => {
     sheets.set(id, sheet);
   }
   if (module !== undefined) {
-    sheet.modules.set(module, Number(new URL(address).searchParams.get("t") ?? 0));
+    const time = Number(new URL(address).searchParams.get("t") ?? 0);
+    sheet.modules.set(module, Math.max(sheet.modules.get(module) ?? 0, time));
   }
   if (sheet.style.textContent !== css) sheet.style.textContent = css;
 };
