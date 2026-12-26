@@ -108,8 +108,10 @@ const awaited = (request: IncomingMessage): boolean => {
     : what === "script";
 };
 
-// What an answer gave the page: the code, or no code where it cannot be read here.
+// What an answer gave the page: the mark the server put on the code, and the code, or no code
+// where it cannot be read here.
 interface Answer {
+  readonly mark: string | undefined;
   readonly code: string | undefined;
 }
 
@@ -213,9 +215,10 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
   environment.transformRequest = (url) => flown(() => transformRequest(url));
   environment.warmupRequest = (url) => flown(() => warmupRequest(url));
 
-  // By module, the code a page last got and whether it computes an address: a module is asked
-  // for with each load of a page, and its code is read once.
-  const read = new WeakMap<EnvironmentModuleNode, readonly [code: string, computes: boolean]>();
+  // By module, the mark of the code a page last got and whether that code computes an address:
+  // a module is asked for with each load of a page, and its code is read once. The mark stands
+  // for the code, which the server would otherwise keep a copy of for every module.
+  const read = new WeakMap<EnvironmentModuleNode, readonly [mark: string, computes: boolean]>();
 
   // Reads what a request was answered with: who asked, and the module's code as the page has
   // it. An answer that is no module's code leaves what is known of the module as it is. One
@@ -229,11 +232,13 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
 
     if (answer === undefined) return;
 
-    const { code } = answer;
+    const { code, mark } = answer;
     const known = read.get(module);
-    const found = code === undefined || (known?.[0] === code ? known[1] : computes(code));
 
-    if (code !== undefined) read.set(module, [code, found]);
+    const found =
+      code === undefined || (mark !== undefined && known?.[0] === mark ? known[1] : computes(code));
+
+    if (code !== undefined && mark !== undefined) read.set(module, [mark, found]);
 
     if (found) computing.add(module);
     else computing.delete(module);
@@ -282,9 +287,14 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
       const held = graph.urlToModuleMap.get(address)?.transformResult;
 
       if (response.statusCode === 304 && held?.etag === request.headers["if-none-match"]) {
-        answer = { code: held?.code };
+        answer = { mark: held?.etag, code: held?.code };
       } else if (response.statusCode === 200 && type.includes("javascript")) {
-        answer = { code: response.hasHeader("content-encoding") ? undefined : text };
+        const mark = response.getHeader("etag");
+
+        answer = {
+          mark: Predicate.isString(mark) ? mark : undefined,
+          code: response.hasHeader("content-encoding") ? undefined : text,
+        };
       }
     });
 
