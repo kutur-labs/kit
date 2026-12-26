@@ -5,7 +5,7 @@
 // The app's config is loaded a second time for it. This plugin finds itself in that server by the
 // plugin named below, and does nothing there: style modules run as the modules they are.
 
-import type { InlineConfig, ResolvedConfig, RunnableDevEnvironment } from "vite";
+import type { ESTree, InlineConfig, ResolvedConfig, RunnableDevEnvironment } from "vite";
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile } from "node:fs/promises";
@@ -54,6 +54,72 @@ const exportsThen = (file: string, code: string): boolean => {
   return module.staticExports.some((each) =>
     each.entries.some((entry) => entry.exportName.name === "then"),
   );
+};
+
+const isNode = (value: unknown): value is ESTree.Node =>
+  Predicate.hasProperty(value, "type") && Predicate.isString(value.type);
+
+const isGlob = (node: ESTree.Node): node is ESTree.CallExpression =>
+  node.type === "CallExpression" &&
+  node.callee.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.object.type === "MetaProperty" &&
+  node.callee.object.meta.name === "import" &&
+  node.callee.object.property.name === "meta" &&
+  node.callee.property.type === "Identifier" &&
+  node.callee.property.name === "glob";
+
+// A module's text with every `import.meta.glob` pattern that starts with `**` read from the
+// app's root, or `undefined` where it has none. A build reads such a pattern from the root: Vite
+// bundles `**/*.md` as it bundles `/**/*.md`. Where it serves a module, as this server does,
+// Vite gives the pattern to its file search with no folder, and the search starts at the root of
+// the file system: the walk of an app that has one waited for every file of the disk to be read.
+// A pattern after `!` takes files away and starts no search.
+const rooted = (file: string, code: string): string | undefined => {
+  if (!code.includes("import.meta.glob") || !code.includes("**")) return undefined;
+
+  const { program } = parseSync(file, code, { lang: file.endsWith("x") ? "tsx" : "ts" });
+  // Where each such pattern's text starts, past its quote.
+  const starts: Array<number> = [];
+
+  const pattern = (node: ESTree.Node | null | undefined): void => {
+    const text =
+      node?.type === "Literal"
+        ? node.value
+        : node?.type === "TemplateLiteral" && node.expressions.length === 0
+          ? node.quasis[0]?.value.raw
+          : undefined;
+
+    if (node != null && Predicate.isString(text) && text.startsWith("**")) {
+      starts.push(node.start + 1);
+    }
+  };
+
+  const visit = (node: ESTree.Node): void => {
+    if (isGlob(node)) {
+      const [first] = node.arguments;
+
+      for (const each of first?.type === "ArrayExpression" ? first.elements : [first]) {
+        pattern(each);
+      }
+    }
+
+    const values: ReadonlyArray<unknown> = Object.values(node);
+
+    for (const value of values) {
+      const children: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
+
+      for (const child of children) if (isNode(child)) visit(child);
+    }
+  };
+
+  visit(program);
+
+  return starts.length === 0
+    ? undefined
+    : [...starts]
+        .sort((one, other) => other - one)
+        .reduce((text, start) => `${text.slice(0, start)}/${text.slice(start)}`, code);
 };
 
 // The module whose body is running, through every await of it: a module's imports run inside
@@ -209,7 +275,13 @@ const started = (
               // was not told of, has no token and no helper to give: it is refused by name here,
               // before a style module fails on what the package no longer exports.
               async transform(code, id) {
-                if (id.includes("/node_modules/") || id.includes("\0")) return undefined;
+                // Vite reads the patterns after this hook, those of a module a plugin makes
+                // too. One character is added to a line, so the module's map stands but for
+                // the columns after it on that line.
+                const read = rooted(id.replace(/[?#].*$/, ""), code);
+                const again = read === undefined ? undefined : { code: read, map: null };
+
+                if (id.includes("\0") || id.includes("/node_modules/")) return again;
 
                 if (exportsThen(id.replace(/[?#].*$/, ""), code)) {
                   throw new NotKept({
@@ -232,7 +304,7 @@ const started = (
                   if (refusal !== undefined) throw refusal;
                 }
 
-                return undefined;
+                return again;
               },
               // A module `strict-css build` compiled is text: the one it was made from runs here,
               // under the compiled one's address, so every import of it finds the same module.
