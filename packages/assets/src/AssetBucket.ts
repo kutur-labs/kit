@@ -9,14 +9,14 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { cancel, exactly, slice } from "./internal/bytes.ts";
+import { exactly } from "./internal/bytes.ts";
 import {
   type ByteRange,
   isEmptyRange,
   type Part,
   parseRange,
-  partOf,
-  UnexpectedRange,
+  select,
+  type UnexpectedRange,
 } from "./internal/range.ts";
 import * as Redaction from "./internal/redaction.ts";
 import { AssetBucketError, complete, UnexpectedBodySize } from "./internal/storage-error.ts";
@@ -166,7 +166,10 @@ export const Service =
 /** An object as a `Store` reads it. Its body can fail with anything, as the store can. */
 export interface ReadObject<E> {
   readonly info: Info;
-  /** The bytes the body has, where they are not the whole object. */
+  /**
+   * The bytes the body has, where they are not the whole object. Only for a
+   * read that was given a range.
+   */
   readonly range?: Part | undefined;
   readonly body: Stream.Stream<Uint8Array, E>;
 }
@@ -182,8 +185,10 @@ export interface Store<E> {
   /**
    * Given a range, answers with that part and says so with `range`. A store
    * that cannot read a part answers with the whole and no `range`, and `make`
-   * cuts the part from it. Of an object that has no byte of the range, only the
-   * info is used. The range is never one without bytes.
+   * cuts the part from it. An answer with another part, or with one where no
+   * range was given, fails with the reason `UnexpectedRange`. Of an object that
+   * has no byte of the range, only the info is used. The range is never one
+   * without bytes.
    */
   readonly get: (key: string, range?: ByteRange) => Effect.Effect<Option.Option<ReadObject<E>>, E>;
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, E>;
@@ -248,42 +253,27 @@ export const make = <Self, Id extends string, E>(
       ),
     );
 
-  const whole = ({ info, body }: ReadObject<E>): StoredObject => ({
-    info,
-    body: complete(bucket.id, info.size)(Redaction.body(bucket.id)(body)),
-  });
-
-  const part = (info: Info, range: Part, body: ReadObject<E>["body"]): StoredObject => ({
-    info,
-    range,
-    body: complete(bucket.id, range.length)(Redaction.body(bucket.id)(body)),
-  });
-
-  /** The part that was asked for of what a store answered with, which is it or the whole. */
-  const cut = (
-    { info, body, range: held }: ReadObject<E>,
-    asked: ByteRange,
+  /** What was asked for, of what a store answered with. */
+  const readable = (
+    object: ReadObject<E>,
+    asked: ByteRange | undefined,
   ): Effect.Effect<Result.Result<StoredObject, RangeNotSatisfiable>, UnexpectedRange> =>
-    Option.match(partOf(asked, info.size), {
-      onNone: () =>
-        Effect.as(
-          cancel(body),
-          Result.fail(new RangeNotSatisfiable({ bucket: bucket.id, size: info.size })),
-        ),
-      onSome: (range) => {
-        if (held === undefined)
-          return Effect.succeed(
-            Result.succeed(part(info, range, slice(range.offset, range.length)(body))),
-          );
+    Effect.map(
+      select(object, asked),
+      Option.match({
+        onNone: () =>
+          Result.fail(new RangeNotSatisfiable({ bucket: bucket.id, size: object.info.size })),
+        onSome: ({ range, length, body }) =>
+          Result.succeed({
+            info: object.info,
+            range,
+            body: complete(bucket.id, length)(Redaction.body(bucket.id)(body)),
+          }),
+      }),
+    );
 
-        return held.offset === range.offset && held.length === range.length
-          ? Effect.succeed(Result.succeed(part(info, range, body)))
-          : Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange()));
-      },
-    });
-
-  const readPart = (key: string, range: ByteRange) =>
-    isEmptyRange(range)
+  const read = (key: string, range: ByteRange | undefined) =>
+    range !== undefined && isEmptyRange(range)
       ? Effect.map(
           store.head(key),
           Option.map((info) => ({ info, body: Stream.empty })),
@@ -301,20 +291,15 @@ export const make = <Self, Id extends string, E>(
     key: string,
     { range }: GetOptions = {},
   ): Effect.Effect<Option.Option<StoredObject>, AssetBucketError | RangeNotSatisfiable> {
-    return range === undefined
-      ? Effect.map(
-          run("get", key, () => store.get(key)),
-          Option.map(whole),
-        )
-      : run("get", key, () =>
-          Effect.flatMap(readPart(key, range), (found) =>
-            Effect.transposeOption(Option.map(found, (object) => cut(object, range))),
-          ),
-        ).pipe(
-          Effect.flatMap((found) =>
-            Effect.transposeOption(Option.map(found, (result) => Effect.fromResult(result))),
-          ),
-        );
+    return run("get", key, () =>
+      Effect.flatMap(read(key, range), (found) =>
+        Effect.transposeOption(Option.map(found, (object) => readable(object, range))),
+      ),
+    ).pipe(
+      Effect.flatMap((found) =>
+        Effect.transposeOption(Option.map(found, (result) => Effect.fromResult(result))),
+      ),
+    );
   }
 
   return bucket.of({

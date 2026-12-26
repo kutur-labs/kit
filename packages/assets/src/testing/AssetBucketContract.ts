@@ -230,7 +230,7 @@ export const cases: ReadonlyArray<Case> = [
 
       for (const [range, expected] of parts)
         yield* expectEqual(
-          `the part ${"suffix" in range ? `-${range.suffix}` : `${range.offset}+${range.length}`}`,
+          `the part ${range.offset === undefined ? `-${range.suffix}` : `${range.offset}+${range.length}`}`,
           expected,
           yield* readPart(range),
         );

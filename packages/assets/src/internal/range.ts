@@ -1,6 +1,11 @@
+import type * as Stream from "effect/Stream";
+
 import * as ByteSize from "effect/ByteSize";
 import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+
+import { cancel, slice } from "./bytes.ts";
 
 /**
  * A part to read of an object: `length` bytes from `offset`, all from there
@@ -11,8 +16,13 @@ export type ByteRange =
   | {
       readonly offset: ByteSize.ByteSize;
       readonly length?: ByteSize.ByteSize | undefined;
+      readonly suffix?: undefined;
     }
-  | { readonly suffix: ByteSize.ByteSize };
+  | {
+      readonly suffix: ByteSize.ByteSize;
+      readonly offset?: undefined;
+      readonly length?: undefined;
+    };
 
 /** The bytes a range has of an object. */
 export interface Part {
@@ -28,14 +38,59 @@ export const partOf = (range: ByteRange, size: ByteSize.ByteSize): Option.Option
   const rest = (offset: ByteSize.ByteSize) =>
     Option.getOrElse(ByteSize.subtract(size, offset), () => ByteSize.zero);
 
-  const offset = "suffix" in range ? rest(range.suffix) : range.offset;
+  const offset = range.suffix === undefined ? range.offset : rest(range.suffix);
 
   const length =
-    "suffix" in range || range.length === undefined
-      ? rest(offset)
-      : ByteSize.min(range.length, rest(offset));
+    range.length === undefined ? rest(offset) : ByteSize.min(range.length, rest(offset));
 
   return length === ByteSize.zero ? Option.none() : Option.some({ offset, length });
+};
+
+/** An object as a store or a bucket answers with it. */
+interface Answered<E> {
+  readonly info: { readonly size: ByteSize.ByteSize };
+  readonly range?: Part | undefined;
+  readonly body: Stream.Stream<Uint8Array, E>;
+}
+
+/** What a read asked for of an object: its bytes, and how many there must be. */
+interface Selected<E> {
+  readonly range: Part | undefined;
+  readonly length: ByteSize.ByteSize;
+  readonly body: Stream.Stream<Uint8Array, E>;
+}
+
+/**
+ * What was asked for, of the object that a read was answered with. It follows
+ * from the range that was asked for and the size of the object, and not from
+ * the range of the answer, which must be the same. A part is cut from an
+ * object that was answered with as a whole. None where the object has no byte
+ * of the range. The body is closed where it is not returned.
+ */
+export const select = <E>(
+  { info, range: held, body }: Answered<E>,
+  asked: ByteRange | undefined,
+): Effect.Effect<Option.Option<Selected<E>>, UnexpectedRange> => {
+  const refuse = Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange()));
+
+  if (asked === undefined)
+    return held === undefined
+      ? Effect.succeedSome({ range: undefined, length: info.size, body })
+      : refuse;
+
+  return Option.match(partOf(asked, info.size), {
+    onNone: () => Effect.as(cancel(body), Option.none()),
+    onSome: (range) => {
+      const { offset, length } = range;
+
+      if (held === undefined)
+        return Effect.succeedSome({ range, length, body: slice(offset, length)(body) });
+
+      return held.offset === offset && held.length === length
+        ? Effect.succeedSome({ range, length, body })
+        : refuse;
+    },
+  });
 };
 
 /**
@@ -46,12 +101,11 @@ export const readablePart = (range: ByteRange | undefined, size: ByteSize.ByteSi
   range === undefined ? undefined : Option.getOrUndefined(partOf(range, size));
 
 /** Whether a range has no byte of any object. HTTP cannot ask for one. */
-export const isEmptyRange = (range: ByteRange) =>
-  ("suffix" in range ? range.suffix : range.length) === ByteSize.zero;
+export const isEmptyRange = (range: ByteRange) => (range.suffix ?? range.length) === ByteSize.zero;
 
 /** A `Range` header for a range that is not empty. */
 export const rangeHeader = (range: ByteRange) => {
-  if ("suffix" in range) return `bytes=-${range.suffix}`;
+  if (range.suffix !== undefined) return `bytes=-${range.suffix}`;
 
   const { offset, length } = range;
 

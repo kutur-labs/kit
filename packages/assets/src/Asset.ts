@@ -1,4 +1,3 @@
-import type * as AssetBucket from "./AssetBucket.ts";
 import type * as Stream from "effect/Stream";
 
 import * as ByteSize from "effect/ByteSize";
@@ -8,8 +7,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
+import * as AssetBucket from "./AssetBucket.ts";
 import { cancel, exactly, limit } from "./internal/bytes.ts";
-import { complete } from "./internal/storage-error.ts";
+import { select } from "./internal/range.ts";
+import { complete, failure } from "./internal/storage-error.ts";
 import { maxKeyBytes } from "./internal/url.ts";
 
 /**
@@ -449,15 +450,28 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
       if (Option.isNone(object)) return Option.none();
 
-      const { body, range } = object.value;
-      const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
+      const { id: bucketId } = definition.bucket;
+
+      const info = yield* Effect.onError(expect(object.value.info), () =>
+        cancel(object.value.body),
+      );
 
       // `AssetBucket.make` does this too, but a bucket can be made without it.
-      const whole = complete(definition.bucket.id, range?.length ?? info.size)(body);
-
-      return Option.some(
-        range === undefined ? { info, body: whole } : { info, range, body: whole },
+      // So the body has no more bytes than `info.size`, which `maxSize` limits.
+      const { range, length, body } = yield* select(object.value, options.range).pipe(
+        Effect.mapError(failure(bucketId, "get")),
+        Effect.flatMap(
+          Option.match({
+            onNone: () =>
+              Effect.fail(
+                new AssetBucket.RangeNotSatisfiable({ bucket: bucketId, size: info.size }),
+              ),
+            onSome: Effect.succeed,
+          }),
+        ),
       );
+
+      return Option.some({ info, range, body: complete(bucketId, length)(body) });
     });
   }
 

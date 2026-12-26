@@ -69,7 +69,7 @@ const program = Effect.gen(function* () {
 - A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
 - A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, whose `size` is that of the object. Only a call that is given a range can fail with it.
 - The body fails with the reason `UnexpectedBodySize` unless it has the length of the part.
-- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part. A storage may ignore the range and answer with the whole: the part is cut from it then.
+- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part. A storage may ignore the range and answer with the whole: the part is cut from it then. An asset checks this for a bucket your app provides too, and gives no more bytes than its `maxSize`.
 - A part is not checked against a version of the object. Two parts of a key that was replaced in between are of two objects, so give an object a new key when its content changes.
 
 `AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.

@@ -58,7 +58,7 @@ const invalidRange = 10_039;
 const readOptions = (range: AssetBucket.ByteRange | undefined): GetOptions => {
   if (range === undefined) return {};
 
-  if ("suffix" in range) return { range: { suffix: Number(range.suffix) } };
+  if (range.suffix !== undefined) return { range: { suffix: Number(range.suffix) } };
 
   const offset = Number(range.offset);
 

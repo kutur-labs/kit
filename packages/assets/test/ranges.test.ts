@@ -271,6 +271,116 @@ it.effect("reads no more of a body than the part it cuts from it", () =>
   }),
 );
 
+const unused = {
+  put: () => Effect.die("unused"),
+  create: () => Effect.die("unused"),
+  head: () => Effect.die("unused"),
+  delete: () => Effect.die("unused"),
+};
+
+const part = (offset: number, length: number) => ({
+  offset: ByteSize.bytes(offset),
+  length: ByteSize.bytes(length),
+});
+
+const digits = "0123456789";
+
+/** A read of the film, what its bucket answers with, and what the read gives or fails with. */
+interface Read {
+  readonly answer: string;
+  readonly asked?: AssetBucket.ByteRange;
+  readonly held?: AssetBucket.Part;
+  readonly body: string;
+  readonly gives?: string;
+  readonly fails?: string;
+}
+
+const unexpected = "UnexpectedRange";
+
+const reads: ReadonlyArray<Read> = [
+  { answer: "the whole", body: digits, gives: digits },
+  { answer: "a part, unasked", held: part(2, 3), body: "234", fails: unexpected },
+  {
+    answer: "more than the object has, unasked",
+    held: part(0, 20),
+    body: digits.repeat(2),
+    fails: unexpected,
+  },
+  { answer: "the part", asked: part(2, 3), held: part(2, 3), body: "234", gives: "234" },
+  { answer: "the whole for a part", asked: part(2, 3), body: digits, gives: "234" },
+  { answer: "another part", asked: part(1, 1), held: part(3, 1), body: "3", fails: unexpected },
+  {
+    answer: "a longer part",
+    asked: part(1, 1),
+    held: part(0, 20),
+    body: digits.repeat(2),
+    fails: unexpected,
+  },
+  {
+    answer: "more bytes than the part has",
+    asked: part(1, 1),
+    held: part(1, 1),
+    body: digits,
+    fails: "UnexpectedBodySize",
+  },
+  {
+    answer: "a part for a range past its end",
+    asked: { offset: ByteSize.bytes(10) },
+    held: part(10, 1),
+    body: "0",
+    fails: "AssetRangeNotSatisfiable",
+  },
+];
+
+const gets = (object: AssetBucket.StoredObject) => ({
+  ...unused,
+  get: () => Effect.succeedSome(object),
+});
+
+for (const { answer, asked, held, body, gives, fails } of reads)
+  for (const [origin, bucketOf] of [
+    [
+      "made with `make`",
+      (object: AssetBucket.StoredObject) => AssetBucket.make(Private, gets(object)),
+    ],
+    ["of the app", (object: AssetBucket.StoredObject) => Private.of(gets(object))],
+  ] as const)
+    it.effect(
+      `an asset ${fails === undefined ? "reads" : "refuses"} ${answer} from a bucket ${origin}`,
+      () =>
+        Effect.gen(function* () {
+          let closed = 0;
+
+          const bucket = bucketOf({
+            info: { size: ByteSize.bytes(10), contentType: "video/mp4" },
+            range: held,
+            body: Stream.make(encode(body)).pipe(
+              Stream.ensuring(
+                Effect.sync(() => {
+                  closed += 1;
+                }),
+              ),
+            ),
+          });
+
+          const read = Film.get(film, { range: asked }).pipe(
+            Effect.map(Option.getOrThrow),
+            Effect.flatMap((found) =>
+              Effect.map(text(found.body), (bytes) => ({ bytes, range: found.range })),
+            ),
+            Effect.provideService(Private, bucket),
+          );
+
+          const outcome = yield* Effect.match(read, {
+            onFailure: (error) => ("reason" in error ? error.reason : error._tag),
+            onSuccess: (part) => part,
+          });
+
+          expect(outcome).toEqual(fails ?? { bytes: gives, range: asked });
+          expect(closed).toBe(1);
+        }),
+    );
+
 const secret = Redacted.make("development secret");
 
 const signed = AssetSigning.presignGet(Film, film, { expiresIn: Duration.minutes(5) }).pipe(
@@ -383,3 +493,34 @@ test("fails with `RangeNotSatisfiable` only where a range is given", () => {
     >
   >();
 });
+
+test("takes a range with an offset or with a suffix, and not with both", () => {
+  const two = ByteSize.bytes(2);
+
+  // Values, so nothing but the types of the fields is checked.
+  const both = { offset: two, suffix: two };
+  const lengthOfSuffix = { length: two, suffix: two };
+
+  expectTypeOf({ offset: two, length: two }).toExtend<AssetBucket.ByteRange>();
+  expectTypeOf({ suffix: two }).toExtend<AssetBucket.ByteRange>();
+  expectTypeOf({
+    offset: two,
+    length: undefined,
+    suffix: undefined,
+  }).toExtend<AssetBucket.ByteRange>();
+
+  // @ts-expect-error -- a range has an offset or a suffix
+  Film.get(film, { range: both });
+  // @ts-expect-error -- a suffix has no length
+  Film.get(film, { range: lengthOfSuffix });
+});
+
+it.effect("reads from an offset where a suffix is given as undefined", () =>
+  Effect.gen(function* () {
+    yield* store;
+
+    const found = yield* Film.get(film, { range: { ...range, suffix: undefined } });
+
+    expect(yield* text(Option.getOrThrow(found).body)).toBe("234");
+  }).pipe(Effect.provide(Memory.layer(Private))),
+);
