@@ -12,16 +12,36 @@ export interface Rendered {
   readonly ancestors: ReadonlyArray<Rendered>;
   /** The text directly inside it. */
   readonly text: string;
+  /**
+   * The stylesheet as the page's elements read it: written and parsed at the first read, and
+   * kept for the page. Writing it takes as long as drawing a page, and a test of a calendar
+   * asks for a value of each of its 42 days: a read for each took 3 s of that test's 5 s on a
+   * busy runner. A class of the page was made by the time the page was drawn, so its rules
+   * are in.
+   */
+  readonly sheet: Read;
+}
+
+interface Read {
+  readonly rules: () => ReadonlyArray<Rule>;
+  readonly classes: () => ReadonlyArray<Sheet.Class>;
 }
 
 const voids = new Set(["input", "br", "hr", "img", "meta", "link"]);
 
 type Open = { -readonly [Key in keyof Rendered]: Rendered[Key] };
 
+const once = <A>(make: () => A): (() => A) => {
+  let made: { readonly value: A } | undefined;
+
+  return () => (made ??= { value: make() }).value;
+};
+
 /** Every element of `html`, in document order. */
 export const elements = (html: string): ReadonlyArray<Rendered> => {
   const found: Array<Open> = [];
   const open: Array<Open> = [];
+  const sheet: Read = { rules: once(() => rulesIn(Sheet.css())), classes: once(Sheet.classes) };
 
   for (const [, closing, tag = "", rest = "", text = ""] of html.matchAll(
     /<(\/?)([\w-]+)((?:"[^"]*"|[^>"])*)>([^<]*)/g,
@@ -42,6 +62,7 @@ export const elements = (html: string): ReadonlyArray<Rendered> => {
         classes: (attributes.get("class") ?? "").split(" ").filter((token) => token !== ""),
         ancestors: [...open].reverse(),
         text: "",
+        sheet,
       };
 
       found.push(element);
@@ -93,7 +114,8 @@ export const within = (all: ReadonlyArray<Rendered>, parent: Rendered): Readonly
  * is its custom property.
  */
 export const properties = (element: Rendered): ReadonlyArray<string> =>
-  Sheet.classes()
+  element.sheet
+    .classes()
     .filter(({ className }) => element.classes.includes(className))
     .map(({ property, pseudo }) => (pseudo === "" ? property : `${pseudo} ${property}`))
     .sort();
@@ -168,7 +190,7 @@ const rulesIn = (css: string): ReadonlyArray<Rule> => {
 
 /** The rules of an element's classes, with the conditions each holds under. */
 export const rules = (element: Rendered): ReadonlyArray<Rule> =>
-  rulesIn(Sheet.css()).filter(({ className }) => element.classes.includes(className));
+  element.sheet.rules().filter(({ className }) => element.classes.includes(className));
 
 /**
  * What an element's classes declare where no condition holds: each `property:value` as the
