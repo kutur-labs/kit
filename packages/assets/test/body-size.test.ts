@@ -1,11 +1,26 @@
+import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
+
 import { gzipSync } from "node:zlib";
 
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, FileSystem, Layer, Option, Redacted, Stream } from "effect";
+import {
+  ByteSize,
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Redacted,
+  Stream,
+} from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { expect } from "vitest";
 
@@ -247,6 +262,129 @@ it.effect("closes the body of an object that an asset refuses, through a store",
 
     expect(closed).toEqual(["cancelled"]);
   }),
+);
+
+const clients = {
+  fetch: FetchHttpClient.layer,
+  undici: NodeHttpClient.layerUndici,
+  "node:http": NodeHttpClient.layerNodeHttp,
+};
+
+/** A storage that sends the start of a body of ten bytes, and then what `next` does with it. */
+const starting = (headers: OutgoingHttpHeaders = {}) =>
+  Effect.gen(function* () {
+    const responses: Array<ServerResponse> = [];
+
+    const origin = yield* serve((_, response) => {
+      responses.push(response);
+      response
+        .writeHead(200, {
+          "content-type": contentType,
+          "content-length": 10,
+          connection: "close",
+          ...headers,
+        })
+        .write("abc");
+    });
+
+    const next = (act: (response: ServerResponse) => void) =>
+      Effect.sync(() => {
+        responses.forEach(act);
+      });
+
+    return { origin, next };
+  });
+
+/** Ways a connection ends before the body it sends does. */
+const endings = {
+  "is closed after an answer that ends early": (response: ServerResponse) => {
+    response.end();
+  },
+  "is closed": (response: ServerResponse) => {
+    response.destroy();
+  },
+  "is reset": (response: ServerResponse) => {
+    response.socket?.resetAndDestroy();
+  },
+};
+
+for (const [name, client] of Object.entries(clients)) {
+  for (const [ending, end] of Object.entries(endings))
+    it.live(`fails a body for its size where the connection ${ending}, with ${name}`, () =>
+      Effect.gen(function* () {
+        const { origin, next } = yield* starting();
+        const received: Array<Uint8Array> = [];
+
+        const ended = yield* viaBucket.pipe(
+          Effect.flatMap((object) =>
+            Stream.runForEach(Option.getOrThrow(object).body, (chunk) => {
+              received.push(chunk);
+
+              return next(end);
+            }),
+          ),
+          Effect.exit,
+          Effect.provide(s3.pipe(Layer.provide([client, Endpoint.of(origin)]))),
+        );
+
+        expect(ended).toEqual(
+          Exit.fail(
+            new AssetBucket.AssetBucketError({
+              operation: "get",
+              bucket: "private",
+              reason: "UnexpectedBodySize",
+            }),
+          ),
+        );
+        expect(Buffer.concat(received).toString()).toBe("abc");
+      }).pipe(Effect.scoped),
+    );
+
+  it.live(`passes on that a read was interrupted, with ${name}`, () =>
+    Effect.gen(function* () {
+      const { origin } = yield* starting();
+      const received = yield* Deferred.make<void>();
+
+      const fiber = yield* viaBucket.pipe(
+        Effect.flatMap((object) =>
+          Stream.runForEach(Option.getOrThrow(object).body, () =>
+            Deferred.succeed(received, undefined),
+          ),
+        ),
+        Effect.provide(s3.pipe(Layer.provide([client, Endpoint.of(origin)]))),
+        Effect.forkChild,
+      );
+
+      yield* Deferred.await(received);
+      yield* Fiber.interrupt(fiber);
+
+      const ended = yield* Fiber.await(fiber);
+
+      expect(Exit.isFailure(ended) && Cause.hasInterruptsOnly(ended.cause)).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+}
+
+it.live("passes on another failure of the client than a connection that closed", () =>
+  Effect.gen(function* () {
+    // `fetch` decodes it, though it was asked for as it is, and cannot.
+    const { origin } = yield* starting({ "content-encoding": "gzip" });
+
+    const error = yield* viaBucket.pipe(
+      Effect.flatMap((object) => Stream.runDrain(Option.getOrThrow(object).body)),
+      Effect.flip,
+      Effect.provide(s3.pipe(Layer.provide([FetchHttpClient.layer, Endpoint.of(origin)]))),
+    );
+
+    expect(error).toEqual(
+      new AssetBucket.AssetBucketError({
+        operation: "get",
+        bucket: "private",
+        reason: "HttpClientError: DecodeError: TypeError",
+        status: 200,
+      }),
+    );
+  }).pipe(Effect.scoped),
 );
 
 // `fetch` offers to take a compressed response, and decodes it.

@@ -302,3 +302,27 @@ it.live("takes no part of an object that the API of R2 answers with as the whole
     );
   }),
 );
+
+it.live("fails a body of the API of R2 for its size where the connection is closed", () =>
+  Effect.gen(function* () {
+    const fetch = yield* FetchHttpClient.Fetch;
+
+    const origin = yield* serve((_, response) => {
+      response
+        .writeHead(200, {
+          "content-type": "video/mp4",
+          "content-length": 10,
+          connection: "close",
+        })
+        .end("abc");
+    });
+
+    const error = yield* (yield* r2).get("a").pipe(
+      Effect.flatMap((object) => Stream.runDrain(Option.getOrThrow(object).body)),
+      Effect.flip,
+      Effect.provideService(FetchHttpClient.Fetch, (_, init) => fetch(origin, init)),
+    );
+
+    expect(error).toMatchObject({ operation: "get", reason: "UnexpectedBodySize" });
+  }).pipe(Effect.scoped),
+);

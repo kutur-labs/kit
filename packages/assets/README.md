@@ -51,6 +51,8 @@ const program = Effect.gen(function* () {
 
 The body of an object has the size in its `info`, or reading it fails: one that ends early, or goes on, fails with an `AssetBucketError` whose reason is `UnexpectedBodySize`. This holds for any bucket read through an asset, and for the buckets of this package and those made with `AssetBucket.make` read by themselves. The bytes before the failure have been passed on by then, so act on a file only once its body has ended.
 
+A connection that closes in the middle of a body is the same failure with `fetch` on Node, undici and `node:http`. Another runtime can report it in its own way, which fails the body too, with the names of that failure as the reason. So does everything else that ends a body, such as a timeout.
+
 `put` and `create` of these buckets fail with the same reason when the body differs from its `contentLength`, and leave the object as it was. `put` of an asset fails with `Asset.ContentLengthMismatch` first.
 
 ### Parts of an object

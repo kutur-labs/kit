@@ -12,7 +12,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 
-import { type AssetBucketError, failure, type Operation } from "./storage-error.ts";
+import { type AssetBucketError, bodyFailure, failure, type Operation } from "./storage-error.ts";
 import { isStoredKey, UnaddressableKey } from "./url.ts";
 
 // What a store runs, such as an HTTP client, a signer or a file system, knows
@@ -58,10 +58,9 @@ const audible = (caller: Context.Context<never>): Context.Context<never> =>
  * The cause with every failure and defect in it made an `AssetBucketError`.
  * Its annotations, which hold the names of the store's spans, are left out.
  */
-const redact = (bucket: string, operation: Operation) => {
-  const describe = failure(bucket, operation);
-
-  return (cause: Cause.Cause<unknown>): Cause.Cause<AssetBucketError> =>
+const redact =
+  (describe: (cause: unknown) => AssetBucketError) =>
+  (cause: Cause.Cause<unknown>): Cause.Cause<AssetBucketError> =>
     Cause.fromReasons(
       cause.reasons.map((reason) => {
         if (Cause.isInterruptReason(reason)) return Cause.makeInterruptReason(reason.fiberId);
@@ -71,7 +70,6 @@ const redact = (bucket: string, operation: Operation) => {
           : Cause.makeDieReason(describe(reason.defect));
       }),
     );
-};
 
 /**
  * Passes on how an effect ends with its cause changed. Effect skips
@@ -103,7 +101,7 @@ export const operation =
       isStoredKey(key) ? run() : Effect.fail(new UnaddressableKey()),
     ).pipe(
       Effect.updateContext(silent<R>),
-      (asked) => ending(asked, redact(bucket, name)),
+      (asked) => ending(asked, redact(failure(bucket, name))),
       Effect.map((result) => () => result),
       Effect.withSpan(`AssetBucket.${name}`, {
         kind,
@@ -160,7 +158,7 @@ const enclosed = <A, E, E2>(
 export const body =
   (bucket: string) =>
   <E>(stored: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, AssetBucketError> =>
-    enclosed(stored, silent, redact(bucket, "get"));
+    enclosed(stored, silent, redact(bodyFailure(bucket)));
 
 /** What a store sees of a caller's body that failed. */
 export class BodyFailed extends Data.TaggedError("BodyFailed") {}
