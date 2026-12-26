@@ -194,11 +194,13 @@ Other bodies are collected first and sent as one request: those of at most 5 MiB
 
 ### Redirects
 
-No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. A redirect is any status from 300 to 399 except 304, also one without a `Location`: S3 answers 301 without one where the bucket is in another region than the request is for. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
 
 The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
 
 An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. Nor can one that sends a redirected request again itself, such as with `HttpClient.retry` after `HttpClient.filterStatusOk`. The clients of `effect` and `@effect/platform-node` follow none by default.
+
+Provide one that hands on answers of every status. With `HttpClient.filterStatusOk`, a redirect is refused the same, but the layer cannot tell why the storage refused a request: `get` of a missing object fails with the status 404 in place of `Option.none()`.
 
 ### Creating objects
 

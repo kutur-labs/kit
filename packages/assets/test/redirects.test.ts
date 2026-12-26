@@ -21,7 +21,7 @@ import {
   Schedule,
   Stream,
 } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { expect } from "vitest";
 
 import * as AssetsR2 from "../src/alchemy/r2.ts";
@@ -64,7 +64,8 @@ const accessDenied = (response: ServerResponse) => {
 /**
  * A storage that does `answer` with a request where it returns something to do,
  * and else answers as one that stores the object. `asked` is what it was asked
- * for, and `elsewhere` what arrived at the host it can redirect to.
+ * for, and `elsewhere` what arrived at the host it can redirect to. `closed`
+ * waits for its answers to have ended, or the client to have closed them.
  */
 const answering = (
   answer: (
@@ -75,6 +76,7 @@ const answering = (
   Effect.gen(function* () {
     const asked: Array<string> = [];
     const elsewhere: Array<string | undefined> = [];
+    const closing: Array<Deferred.Deferred<void>> = [];
     const first = yield* Deferred.make<void>();
 
     const other = yield* serve((request, response) => {
@@ -86,7 +88,13 @@ const answering = (
     const origin = yield* serve((request, response) => {
       const name = nameOf(request);
 
+      const closed = Deferred.makeUnsafe<void>();
+
       asked.push(name);
+      closing.push(closed);
+      response.on("close", () => {
+        Deferred.doneUnsafe(closed, Effect.void);
+      });
 
       const act = answer(name, asked.filter((earlier) => earlier === name).length);
 
@@ -116,7 +124,9 @@ const answering = (
         contentLength: ByteSize.mebibytes(6),
       });
 
-    return { origin, asked, elsewhere, storeLarge };
+    const closed = Effect.suspend(() => Effect.forEach(closing, Deferred.await));
+
+    return { origin, asked, elsewhere, closed, storeLarge };
   });
 
 const redirect = (response: ServerResponse, location: string) => {
@@ -194,34 +204,108 @@ for (const [name, client] of Object.entries(clients)) {
         }).pipe(Effect.scoped),
       );
 
-  it.live(`sends nothing where the storage redirects to, with the client of ${name}`, () =>
-    Effect.gen(function* () {
-      const { origin, asked, elsewhere, storeLarge } = yield* answering(() => redirect);
+  for (const [filtering, layer] of Object.entries({
+    "that hands every answer on": client,
+    "that fails for the status": Layer.effect(
+      HttpClient.HttpClient,
+      Effect.map(HttpClient.HttpClient, HttpClient.filterStatusOk),
+    ).pipe(Layer.provide(client)),
+  })) {
+    for (const { redirects, status, headers } of [
+      {
+        redirects: "to another host",
+        status: 307,
+        headers: (location: string) => ({ location }),
+      },
+      // As for a bucket that another region has: the host is in the body alone.
+      { redirects: "without a location", status: 301, headers: () => ({}) },
+    ])
+      it.live(`refuses a redirect ${redirects}, with a client of ${name} ${filtering}`, () =>
+        Effect.gen(function* () {
+          const { origin, asked, elsewhere, closed, storeLarge } = yield* answering(
+            () => (response, location) => {
+              response.writeHead(status, headers(location));
 
-      yield* Effect.gen(function* () {
-        const bucket = yield* Private;
+              // The rest of the answer never comes, so it stays open unless the client closes it.
+              if (response.req.method === "HEAD") response.end();
+              else response.write("<Error><Code>PermanentRedirect</Code>");
+            },
+          );
 
-        for (const [operation, run] of [
-          ...Object.entries(operations(bucket)),
-          ["put", storeLarge(bucket)] as const,
-        ]) {
-          const error = yield* Effect.flip(Effect.asVoid(run));
+          yield* Effect.gen(function* () {
+            const bucket = yield* Private;
 
-          expect(error).toMatchObject({ operation, ...refusedRedirect });
-          expect(printed(error)).not.toMatch(/Confidential|127\.0\.0\.1/u);
-        }
-      }).pipe(
-        Effect.provide(
-          S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
-            Layer.provide([client, credentials, Endpoint.of(origin)]),
-          ),
-        ),
-        // For another service the caller talks to.
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "follow" }),
+            for (const [operation, run] of [
+              ...Object.entries(operations(bucket)),
+              ["put", storeLarge(bucket)] as const,
+            ]) {
+              const error = yield* Effect.flip(Effect.asVoid(run));
+
+              expect(error).toMatchObject({ operation, ...refusedRedirect, status });
+              expect(printed(error)).not.toMatch(/Confidential|127\.0\.0\.1/u);
+            }
+
+            // While the client has its connections: it closes them as its layer is.
+            yield* closed;
+          }).pipe(
+            Effect.provide(
+              S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
+                Layer.provide([layer, credentials, Endpoint.of(origin)]),
+              ),
+            ),
+            // For another service the caller talks to.
+            Effect.provideService(FetchHttpClient.RequestInit, { redirect: "follow" }),
+          );
+
+          expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST uploads"]);
+          expect(elsewhere).toEqual([]);
+        }).pipe(Effect.scoped),
       );
 
-      expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST uploads"]);
-      expect(elsewhere).toEqual([]);
+    it.live(`takes 304 for no redirect, with a client of ${name} ${filtering}`, () =>
+      Effect.gen(function* () {
+        const { origin } = yield* answering(() => (response, location) => {
+          response.writeHead(304, { location }).end();
+        });
+
+        const error = yield* Effect.flatMap(Private, (bucket) => bucket.get("a")).pipe(
+          Effect.flip,
+          Effect.provide(
+            S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
+              Layer.provide([layer, credentials, Endpoint.of(origin)]),
+            ),
+          ),
+        );
+
+        expect(error.operation).toBe("get");
+        expect(error.reason).not.toContain("RedirectRefused");
+      }).pipe(Effect.scoped),
+    );
+  }
+
+  it.live(`closes an answer that a client of ${name} fails with for its status`, () =>
+    Effect.gen(function* () {
+      const { origin, closed } = yield* answering(() => (response) => {
+        response.writeHead(403).write("<Error><Code>AccessDenied</Code>");
+      });
+
+      const filtered = Effect.map(HttpClient.HttpClient, HttpClient.filterStatusOk);
+
+      const error = yield* Effect.flatMap(Private, (bucket) => bucket.get("a")).pipe(
+        Effect.flip,
+        Effect.tap(closed),
+        Effect.provide(
+          S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
+            Layer.provide([
+              Layer.provide(Layer.effect(HttpClient.HttpClient, filtered), client),
+              credentials,
+              Endpoint.of(origin),
+            ]),
+          ),
+        ),
+      );
+
+      expect(error).toMatchObject({ reason: "HttpClientError: StatusCodeError", status: 403 });
     }).pipe(Effect.scoped),
   );
 
@@ -328,36 +412,38 @@ it.live("sends nothing where the API of R2 redirects to", () =>
 class R2Retry extends Context.Service<R2Retry, Retry.Policy>()("CloudflareRetry") {}
 
 for (const [retrying, retry] of Object.entries(policies))
-  it.live(`asks the API of R2 once where it redirects, with ${retrying}`, () =>
-    Effect.gen(function* () {
-      const { create: _, ...asked } = operations(yield* r2);
+  for (const { redirects, status, headers } of [
+    { redirects: "to another host", status: 307, headers: { location: "https://elsewhere.test" } },
+    { redirects: "without a location", status: 301, headers: {} },
+  ])
+    it.live(`asks the API of R2 once where it redirects ${redirects}, with ${retrying}`, () =>
+      Effect.gen(function* () {
+        const { create: _, ...asked } = operations(yield* r2);
 
-      for (const [operation, ask] of Object.entries(asked)) {
-        const answers = [
-          new Response(null, { status: 307, headers: { location: "https://elsewhere.test" } }),
-        ];
+        for (const [operation, ask] of Object.entries(asked)) {
+          let requests = 0;
 
-        let requests = 0;
+          const fetch: typeof globalThis.fetch = () => {
+            requests += 1;
 
-        const fetch: typeof globalThis.fetch = () => {
-          requests += 1;
+            return Promise.resolve(
+              requests === 1
+                ? new Response(null, { status, headers })
+                : Response.json({ success: true, errors: [], messages: [], result: {} }),
+            );
+          };
 
-          return Promise.resolve(
-            answers.pop() ?? Response.json({ success: true, errors: [], messages: [], result: {} }),
+          const error = yield* ask.pipe(
+            Effect.flip,
+            Effect.provideService(FetchHttpClient.Fetch, fetch),
+            Effect.provideService(R2Retry, retry),
           );
-        };
 
-        const error = yield* ask.pipe(
-          Effect.flip,
-          Effect.provideService(FetchHttpClient.Fetch, fetch),
-          Effect.provideService(R2Retry, retry),
-        );
-
-        expect(error).toMatchObject({ operation, reason: "RedirectRefused", status: 307 });
-        expect(requests).toBe(1);
-      }
-    }),
-  );
+          expect(error).toMatchObject({ operation, reason: "RedirectRefused", status });
+          expect(requests).toBe(1);
+        }
+      }),
+    );
 
 it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
   Effect.gen(function* () {

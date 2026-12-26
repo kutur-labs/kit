@@ -1,4 +1,5 @@
 import type { Options, Policy } from "@distilled.cloud/aws/Retry";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -31,21 +32,19 @@ type Refusal = RedirectRefused | UnexpectedRange;
 /** What decides whether an answer is handed on. */
 interface Answer {
   readonly status: number;
-  readonly location: string | undefined;
   readonly contentRange: string | undefined;
 }
 
 /**
- * Why an answer is not handed on, if it is not: it is a redirect, or not one of
- * a whole object, with 200 and no range, and the part that was asked for, with
- * 206 and the range it has. https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7
+ * Why an answer is not handed on, if it is not: it is a redirect, which has no
+ * `Location` where S3 names the region of a bucket, or not one of a whole
+ * object, with 200 and no range, and the part that was asked for, with 206 and
+ * the range it has. https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7
  */
-const refusalOf = (
-  { status, location, contentRange }: Answer,
-  askedPart: boolean,
-): Refusal | undefined => {
+const refusalOf = ({ status, contentRange }: Answer, askedPart: boolean): Refusal | undefined => {
   if (status >= 300)
-    return status < 400 && location !== undefined ? new RedirectRefused({ status }) : undefined;
+    // 304 answers a conditional read, and sends the client nowhere.
+    return status < 400 && status !== 304 ? new RedirectRefused({ status }) : undefined;
 
   const expected =
     status === 206
@@ -53,6 +52,26 @@ const refusalOf = (
       : contentRange === undefined;
 
   return expected ? undefined : new UnexpectedRange();
+};
+
+/** Fails with the refusal of an answer as a client fails for a status, if there is one. */
+const accept = (
+  response: HttpClientResponse.HttpClientResponse,
+): Effect.Effect<void, HttpClientError.HttpClientError> => {
+  const { request, status, headers } = response;
+
+  const refusal = refusalOf(
+    { status, contentRange: headers["content-range"] },
+    request.headers["range"] !== undefined,
+  );
+
+  return refusal === undefined
+    ? Effect.void
+    : Effect.fail(
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.StatusCodeError({ request, response, cause: refusal }),
+        }),
+      );
 };
 
 /**
@@ -66,29 +85,13 @@ export const refusing = (
   HttpClient.transformResponse(client, (sent) =>
     sent.pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { ...init, redirect: "manual" }),
-      Effect.tap((response) => {
-        const { request, status, headers } = response;
-
-        const refusal = refusalOf(
-          { status, location: headers["location"], contentRange: headers["content-range"] },
-          request.headers["range"] !== undefined,
-        );
-
-        return refusal === undefined
-          ? Effect.void
-          : Effect.andThen(
-              cancel(response.stream),
-              Effect.fail(
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.StatusCodeError({
-                    request,
-                    response,
-                    cause: refusal,
-                  }),
-                }),
-              ),
-            );
-      }),
+      // One with `filterStatusOk` fails with the answer, which no one reads then.
+      Effect.tapError(({ reason }) =>
+        Predicate.isTagged(reason, "StatusCodeError")
+          ? Effect.andThen(cancel(reason.response.stream), accept(reason.response))
+          : Effect.void,
+      ),
+      Effect.tap((response) => Effect.onError(accept(response), () => cancel(response.stream))),
     ),
   );
 
@@ -135,7 +138,6 @@ export const refusingFetch = <A, E, R>(
         const refusal = refusalOf(
           {
             status: response.status,
-            location: response.headers.get("location") ?? undefined,
             contentRange: response.headers.get("content-range") ?? undefined,
           },
           new Headers(init?.headers).has("range"),
