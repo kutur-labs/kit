@@ -22,7 +22,9 @@ import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type {
   EnvironmentModuleNode,
+  HotPayload,
   HtmlTagDescriptor,
+  InferCustomEventPayload,
   Plugin,
   ResolvedConfig,
   ViteDevServer,
@@ -1410,6 +1412,35 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       if (inner) return;
 
       watcher = server.watcher;
+
+      // Vite tells a page the address of each module whose last importer dropped it. The
+      // address a style module watched a file under is one, once the module is made from the
+      // file no more, and it is no module of the page. No hook reports the message, so the
+      // address is taken from it where it is sent, in every environment `watching` gives such
+      // addresses in.
+      for (const { config, hot } of Object.values(server.environments)) {
+        if (config.consumer !== "client") continue;
+
+        const send = hot.send.bind(hot);
+
+        hot.send = (first: HotPayload | string, data?: InferCustomEventPayload<string>): void => {
+          if (Predicate.isString(first)) {
+            send(first, data);
+
+            return;
+          }
+
+          if (first.type !== "prune") {
+            send(first);
+
+            return;
+          }
+
+          const paths = first.paths.filter((each) => !each.endsWith(`?${watchedQuery}`));
+
+          if (paths.length > 0) send({ ...first, paths });
+        };
+      }
 
       const { hot, moduleGraph } = server.environments.client;
       const reach = Unimported.make(server.environments.client, resolved().base);

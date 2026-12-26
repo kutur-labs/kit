@@ -342,6 +342,27 @@ const entered = {
   "entered/entry.html": documentOf("entered", ["./wrapper.ts"]),
 };
 
+// A page that keeps the addresses Vite tells it of as it takes modules away.
+const pruning = {
+  ...renamed(unmade, "unmade", "pruning"),
+  ...aside("pruning"),
+  "pruning/tokens.css.ts": tokens("pruning"),
+  "pruning/main.ts": `import "./first.ts";
+import "./second.ts";
+import "./aside.ts";
+
+if (import.meta.hot) {
+  import.meta.hot.accept();
+  import.meta.hot.on("vite:beforePrune", ({ paths }) => {
+    document.body.setAttribute(
+      "data-pruned",
+      [document.body.getAttribute("data-pruned") ?? "", ...paths].join(" ").trim(),
+    );
+  });
+}
+`,
+};
+
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
 
 // What the page says to the server after each hot update.
@@ -475,6 +496,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...fromPlain,
       ...fromStyle,
       ...unmade,
+      ...pruning,
       ...queried,
       ...twice,
       ...beside,
@@ -790,6 +812,20 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await opened("entered", tab(), server, "entry.html");
     await written("entered/box.css.ts", box.replace("32px", "48px"));
     await padded("48px");
+  });
+
+  it("tells a page of no address a style module watched a file under", async () => {
+    await opened("pruning");
+    await written("pruning/box.css.ts", box);
+    await settled("pruning/second.ts", importing);
+    await settled(
+      "pruning/main.ts",
+      pruning["pruning/main.ts"].replace('import "./aside.ts";\n', ""),
+    );
+
+    expect(
+      await tab().evaluate(() => document.body.getAttribute("data-pruned")?.split(" ").sort()),
+    ).toEqual(["/pruning/aside.ts"]);
   });
 
   it("draws an edit of a style module in a folder beside the app's root", async () => {
