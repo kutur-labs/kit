@@ -22,7 +22,7 @@ import { isPartOfKey } from "./internal/listing.ts";
 import { isInParts, putInParts } from "./internal/multipart.ts";
 import { parseContentRange, rangeHeader, UnexpectedRange, unsatisfied } from "./internal/range.ts";
 import * as Redaction from "./internal/redaction.ts";
-import { listedKeys, listedUploads, type UploadMarker } from "./internal/s3-documents.ts";
+import { listedKeys, listedUploads, type UploadsPlace } from "./internal/s3-documents.ts";
 import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 import { isStoredKey, UnaddressableKey } from "./internal/url.ts";
@@ -277,8 +277,9 @@ export interface UnfinishedOptions extends Options {
  * S3Assets.abortUnfinished({ bucket: "avatars", addressing: "virtual-hosted", olderThan: "1 day" })
  * ```
  *
- * It ends at the first upload that the storage does not drop. One that ended
- * meanwhile is none. Throws for an `olderThan` that is not longer than zero.
+ * It ends at the first upload that the storage does not drop, and at the first page
+ * of the list that is not whole, not about what was asked or goes back, before it
+ * drops anything of that. An upload that ended meanwhile is none. Throws for an `olderThan` that is not longer than zero.
  */
 export const abortUnfinished = ({
   olderThan,
@@ -296,7 +297,7 @@ export const abortUnfinished = ({
     const { other: ask } = yield* client(options);
     const newest = DateTime.subtractDuration(yield* DateTime.now, age);
 
-    const list = (after: Option.Option<UploadMarker>) => {
+    const list = (after: Option.Option<UploadsPlace>) => {
       const { key, uploadId } = Option.getOrElse(after, () => ({
         key: undefined,
         uploadId: undefined,
@@ -310,7 +311,7 @@ export const abortUnfinished = ({
       }).pipe((listing) => listedUploads(listing, Bucket, { prefix, after }), ask);
     };
 
-    const pages = Stream.paginate(Option.none<UploadMarker>(), (after) =>
+    const pages = Stream.paginate(Option.none<UploadsPlace>(), (after) =>
       Effect.map(list(after), ({ uploads, next }) => [
         // An upload to a key that this package does not take is of other code.
         uploads.filter(

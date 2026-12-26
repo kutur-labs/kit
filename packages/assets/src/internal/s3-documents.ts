@@ -3,11 +3,12 @@ import type { Requirements } from "./client.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Xml from "effect/encoding/Xml";
-import * as Equal from "effect/Equal";
+import * as HashSet from "effect/HashSet";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -15,9 +16,11 @@ import * as Stream from "effect/Stream";
 
 import {
   IncompleteListing,
+  keyOrder,
   type ListedKeys,
   type ListRequest,
   UnexpectedListing,
+  UnorderedListing,
 } from "./listing.ts";
 
 // The S3 client gives what it could read of an answer that is not whole, down to
@@ -199,16 +202,20 @@ export interface UnfinishedUpload {
   readonly initiated: DateTime.Utc;
 }
 
-/** Where a listing of uploads goes on. */
-export interface UploadMarker {
+/** Where a listing of uploads goes on, and what it had of the key it is at. */
+export interface UploadsPlace {
   readonly key: string;
   readonly uploadId: string;
+  /** The id of each place it was at under this key, this one included. */
+  readonly visited: HashSet.HashSet<string>;
+  /** The ids of the uploads it had under this key. */
+  readonly listed: HashSet.HashSet<string>;
 }
 
 export interface ListedUploads {
   readonly uploads: ReadonlyArray<UnfinishedUpload>;
   /** None for a listing that ends. */
-  readonly next: Option.Option<UploadMarker>;
+  readonly next: Option.Option<UploadsPlace>;
 }
 
 /** Whether a day and a time are read as they are written, down to the second. */
@@ -246,13 +253,50 @@ const decodeUploads = Schema.decodeUnknownEffect(
 export interface UploadsRequest {
   /** What the key of each starts with. Empty for every upload. */
   readonly prefix: string;
-  readonly after: Option.Option<UploadMarker>;
+  readonly after: Option.Option<UploadsPlace>;
 }
+
+const isNotBefore = Order.isGreaterThanOrEqualTo(keyOrder);
+
+/**
+ * Where the next page of a listing begins. The keys of a listing never go back,
+ * but an upload id says nothing of its place, as each storage makes them in its
+ * own way. So under one key, a listing has to go on from an id that it did not go
+ * on from before, and has to have had an upload that it did not have before.
+ * Without either, it could go on for ever.
+ */
+const placeAfter = (
+  uploads: ReadonlyArray<UnfinishedUpload>,
+  { key, uploadId }: Pick<UploadsPlace, "key" | "uploadId">,
+  before: Option.Option<UploadsPlace>,
+): Option.Option<UploadsPlace> => {
+  const isNew = (upload: UnfinishedUpload) =>
+    !Option.exists(
+      before,
+      (place) => place.key === upload.key && HashSet.has(place.listed, upload.uploadId),
+    );
+
+  const { visited, listed } = Option.getOrElse(
+    Option.filter(before, (place) => place.key === key),
+    () => ({ visited: HashSet.empty<string>(), listed: HashSet.empty<string>() }),
+  );
+
+  if (HashSet.has(visited, uploadId) || !uploads.some(isNew)) return Option.none();
+
+  const ofKey = uploads.filter((upload) => upload.key === key).map((upload) => upload.uploadId);
+
+  return Option.some({
+    key,
+    uploadId,
+    visited: HashSet.add(visited, uploadId),
+    listed: HashSet.union(listed, HashSet.fromIterable(ofKey)),
+  });
+};
 
 /**
  * The uploads in the answer to a `ListMultipartUploads` for a bucket. Fails
- * unless the answer is whole and about what was asked: whoever gets it drops
- * what is in it.
+ * unless the answer is whole, is about what was asked and goes on from there:
+ * whoever gets it drops what is in it.
  */
 export const listedUploads = Effect.fnUntraced(function* <E>(
   request: Effect.Effect<unknown, E, Requirements>,
@@ -282,23 +326,40 @@ export const listedUploads = Effect.fnUntraced(function* <E>(
     }),
   );
 
+  const asked = Option.getOrElse(after, () => ({ key: "", uploadId: "" }));
+
   yield* isAnswer(
     says(document, "Bucket", (text) => text === bucket) &&
       says(document, "Prefix", (text) => text === prefix) &&
-      saysNothing(document, ["EncodingType"]) &&
+      says(document, "KeyMarker", (text) => text === asked.key) &&
+      says(document, "UploadIdMarker", (text) => text === asked.uploadId) &&
+      saysNothing(document, ["Delimiter", "EncodingType"]) &&
       uploads.every(({ key }) => key.startsWith(prefix)),
   );
 
   const [[goesOn]] = IsTruncated;
-  const [key, uploadId] = [NextKeyMarker.flat()[0], NextUploadIdMarker.flat()[0]];
 
-  const next =
-    goesOn === "true" && key !== undefined && uploadId !== undefined
-      ? Option.some<UploadMarker>({ key, uploadId })
+  const markers =
+    goesOn === "true"
+      ? Option.all({
+          key: Option.fromUndefinedOr(NextKeyMarker.flat()[0]),
+          uploadId: Option.fromUndefinedOr(NextUploadIdMarker.flat()[0]),
+        })
       : Option.none();
 
-  // Without both markers, or with those it was asked for, the next page could be this again.
-  yield* isWhole(goesOn === "false" || (Option.isSome(next) && !Equal.equals(next, after)));
+  const keys = [
+    asked.key,
+    ...uploads.map(({ key }) => key),
+    ...Option.toArray(Option.map(markers, ({ key }) => key)),
+  ];
+
+  yield* keys.every((key, index) => isNotBefore(key, keys[index - 1] ?? ""))
+    ? Effect.void
+    : Effect.fail(new UnorderedListing());
+
+  const next = Option.flatMap(markers, (marker) => placeAfter(uploads, marker, after));
+
+  yield* isWhole(goesOn === "false" || Option.isSome(next));
 
   const listed: ListedUploads = { uploads, next };
 

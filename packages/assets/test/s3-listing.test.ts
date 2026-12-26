@@ -298,17 +298,19 @@ it.effect("drops the uploads that began before the limit, on every page, and no 
             ends,
             // Some storages say so on the last page too.
             "<NextKeyMarker>c</NextKeyMarker><NextUploadIdMarker>6</NextUploadIdMarker>",
-            upload("b", "4", "2026-12-25T11:59:59.999Z"),
+            "<KeyMarker>a b</KeyMarker><UploadIdMarker>2</UploadIdMarker>",
+            upload("a b", "4", "2026-12-25T11:59:59.999Z"),
             upload("b", "5", "2026-12-26T11:00:00Z"),
             upload("c", "6", "2026-12-24T11:00:00Z"),
           )
         : uploads(
             flag("true"),
-            "<NextKeyMarker>a b</NextKeyMarker><NextUploadIdMarker>3</NextUploadIdMarker>",
+            "<KeyMarker/><UploadIdMarker/>",
+            "<NextKeyMarker>a b</NextKeyMarker><NextUploadIdMarker>2</NextUploadIdMarker>",
+            // Of other code: no address could hold it.
+            upload("/a", "3", "2026-12-01T00:00:00Z"),
             upload("a b", "1", "2026-12-01T00:00:00.000Z"),
             upload("a b", "2", "2026-12-25T12:00:00Z"),
-            // Of other code: no address could hold it.
-            upload("folder/", "3", "2026-12-01T00:00:00Z"),
           );
     });
 
@@ -318,11 +320,121 @@ it.effect("drops the uploads that began before the limit, on every page, and no 
       "GET https://files.storage.test/?uploads",
       expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/a%20b\?.*uploadId=1&/u),
       expect.stringMatching(
-        /^GET https:\/\/files\.storage\.test\/\?.*key-marker=a%20b.*upload-id-marker=3/u,
+        /^GET https:\/\/files\.storage\.test\/\?.*key-marker=a%20b.*upload-id-marker=2/u,
       ),
-      expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/b\?.*uploadId=4&/u),
+      expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/a%20b\?.*uploadId=4&/u),
       expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/c\?.*uploadId=6&/u),
     ]);
+  }),
+);
+
+const goingOn = (key: string, uploadId: string) =>
+  `${flag("true")}<NextKeyMarker>${key}</NextKeyMarker><NextUploadIdMarker>${uploadId}</NextUploadIdMarker>`;
+
+const old = (key: string, uploadId: string) => upload(key, uploadId, "2026-12-01T00:00:00Z");
+
+const echo = (key: string, uploadId: string) =>
+  `<KeyMarker>${key}</KeyMarker><UploadIdMarker>${uploadId}</UploadIdMarker>`;
+
+// Each ends at the page that is refused, of which nothing is dropped. The ids are in no order.
+it.effect.each([
+  {
+    list: "comes back to a place it was at",
+    pages: [
+      uploads(goingOn("b", "y"), old("b", "y")),
+      uploads(goingOn("b", "x"), old("b", "x")),
+      uploads(goingOn("b", "y"), old("b", "z")),
+    ],
+    reason: "IncompleteListing",
+    dropped: ["y", "x"],
+  },
+  {
+    list: "goes on for ever from new places with the same uploads",
+    pages: Array.from({ length: 8 }, (_, page) =>
+      uploads(goingOn("b", `marker ${page}`), old("b", "y"), old("b", "x")),
+    ),
+    reason: "IncompleteListing",
+    dropped: ["y", "x"],
+  },
+  {
+    list: "goes on after nothing",
+    pages: [uploads(goingOn("b", "x"))],
+    reason: "IncompleteListing",
+    dropped: [],
+  },
+  {
+    list: "goes back to a key before",
+    pages: [uploads(goingOn("b", "y"), old("b", "y")), uploads(ends, old("a", "x"))],
+    reason: "UnorderedListing",
+    dropped: ["y"],
+  },
+  {
+    list: "has its keys in no order",
+    pages: [uploads(ends, old("b", "y"), old("a", "x"))],
+    reason: "UnorderedListing",
+    dropped: [],
+  },
+  {
+    list: "goes on before its last key",
+    pages: [uploads(goingOn("a", "x"), old("a", "x"), old("b", "y"))],
+    reason: "UnorderedListing",
+    dropped: [],
+  },
+  {
+    list: "goes on before the place it was asked for",
+    pages: [uploads(goingOn("b", "y"), old("b", "y")), uploads(goingOn("a", "x"))],
+    reason: "UnorderedListing",
+    dropped: ["y"],
+  },
+  ...[
+    { place: "another key", echoed: echo("a", "y") },
+    { place: "another upload", echoed: echo("b", "x") },
+    { place: "another upload alone", echoed: "<UploadIdMarker>x</UploadIdMarker>" },
+    { place: "two places", echoed: `${echo("b", "y")}${echo("b", "y")}` },
+  ].map(({ place, echoed }) => ({
+    list: `says that it begins after ${place}`,
+    pages: [
+      uploads(goingOn("b", "y"), old("b", "y")),
+      uploads(echoed, ends, old("b", "z"), old("c", "x")),
+    ],
+    reason: "UnexpectedListing",
+    dropped: ["y"],
+  })),
+  {
+    list: "begins after a place nobody asked for",
+    pages: [uploads(echo("a", "x"), ends, old("b", "y"))],
+    reason: "UnexpectedListing",
+    dropped: [],
+  },
+  {
+    list: "leaves out what has a delimiter",
+    pages: [uploads("<Delimiter>/</Delimiter>", ends, old("b", "y"))],
+    reason: "UnexpectedListing",
+    dropped: [],
+  },
+])("drops nothing of a page where the list of uploads $list", ({ pages, reason, dropped }) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+
+    let page = 0;
+
+    const { asked, services } = storage((_, method) => {
+      if (method === "DELETE") return new Response(null, { status: 204 });
+
+      page += 1;
+
+      // Whoever asks for more than there is gets an end, and is not refused.
+      return pages[page - 1] ?? uploads(ends);
+    });
+
+    const error = yield* abort.pipe(Effect.flip, Effect.provide(services));
+
+    expect(error).toMatchObject({ operation: "abortUnfinished", reason });
+    expect(
+      asked
+        .filter((request) => request.startsWith("DELETE"))
+        .map((request) => parametersOf(request)["uploadId"]),
+    ).toEqual(dropped);
   }),
 );
 

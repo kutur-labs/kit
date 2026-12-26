@@ -263,7 +263,10 @@ const dropped = S3Assets.abortUnfinished({
 It needs the services of the S3 layer. It goes through the uploads of the bucket a page at a time, or through those under a `prefix`, and drops each that began longer ago than `olderThan`. Choose a time that is longer than any upload takes: one that is still on its way fails with `NoSuchUpload` then. The age is compared with the clock of the process, and `olderThan` has no default.
 
 - It ends with an `AssetBucketError` at the first upload that the storage does not drop. Those before it are dropped.
-- A list that does not show that it is whole, or an upload without its date, ends it with the reason `IncompleteListing`.
+- Nothing of a page is dropped unless the whole page is in order. It ends with one of the reasons of a [listing](#listing-keys) otherwise, and the uploads of the pages before stay dropped:
+  - `IncompleteListing` for a page that does not show that it is whole, has an upload without a date that is in the calendar, or goes on to a place where the list was before or without an upload that is new.
+  - `UnexpectedListing` for a page of another bucket or prefix, or one that begins after another place than it was asked for.
+  - `UnorderedListing` for keys that go back, as in directory buckets of AWS.
 - Uploads to keys this package [does not take](#keys-and-addresses) stay, as other code made them.
 - The credentials need `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload` on AWS.
 
