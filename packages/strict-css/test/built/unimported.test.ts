@@ -392,6 +392,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     server = await createServer({
       configFile: false,
       root,
+      // The copy's own, as in hmr.test.ts.
+      cacheDir: path.join(root, "node_modules/.vite"),
       logLevel: "silent",
       plugins: [
         strictCss(),
@@ -575,6 +577,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     const beside = await createServer({
       configFile: false,
       root: path.join(root, "apart/app"),
+      cacheDir: path.join(root, "apart/.vite"),
       logLevel: "silent",
       plugins: [strictCss()],
       server: { port: 0, host: "127.0.0.1" },

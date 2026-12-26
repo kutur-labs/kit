@@ -55,6 +55,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     server = await createServer({
       configFile: false,
       root,
+      // The copy's own: with none named, every copy's server writes the dependencies it bundles
+      // to the package's one folder, and a server that bundles there while a page of another
+      // loads takes that page's dependencies from under it.
+      cacheDir: path.join(root, "node_modules/.vite"),
       logLevel: "silent",
       plugins: [strictCss()],
       server: { port: 0, host: "127.0.0.1" },
