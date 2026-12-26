@@ -56,13 +56,12 @@ The body of an object has the size in its `info`, or reading it fails: one that 
 `get` of an asset and of a bucket takes a byte range. Every store reads that part alone, except `ReadWriteBucketHttp` of alchemy, which has no ranges and reads the object up to the end of the part:
 
 ```ts
-const range = AssetBucket.parseRange(request.headers.range);
-const film = yield * Film.get(filmId, { range });
-
-if (Option.isSome(film)) {
-  const { info, body, range: part } = film.value;
-  // `part` is `{ offset, length }` in bytes, and undefined for the whole film. `info.size` is always that of the whole.
-}
+const program = Effect.gen(function* () {
+  const range = AssetBucket.parseRange(request.headers["range"]);
+  // Option of { info, body, range }. `range` is the part as { offset, length } in
+  // bytes, and undefined for the whole film. `info.size` is that of the whole.
+  const film = yield* Film.get(filmId, { range });
+});
 ```
 
 - A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
@@ -148,6 +147,24 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
+For requests this package does not make, such as those for a bucket's CORS and lifecycle rules, there are two helpers:
+
+- `S3Assets.bucketUrl({ endpoint, bucket, addressing })` is the address of a bucket, without a slash at its end. It throws where a call would fail with `InvalidEndpoint` or `UnaddressableBucket`.
+- `S3Assets.virtualHostedSigner({ endpoint })` is a `Signer` for `@distilled.cloud/aws`, whose S3 client names the bucket in the path under an `Endpoint` and has no option for the host. It puts the bucket of each request to the endpoint in the host and signs the request with the client's own `Credentials`. Requests to other addresses, and those that name no bucket, are signed as they are.
+
+```ts
+S3.putBucketCors({ Bucket: "avatars", CORSConfiguration }).pipe(
+  Effect.provide([
+    S3Assets.virtualHostedSigner({ endpoint }),
+    Endpoint.of(endpoint),
+    credentials,
+    FetchHttpClient.layer,
+  ]),
+);
+```
+
+These requests are the client's: what this page says of [redirects](#redirects) and [private keys](#private-keys) does not hold for them. The S3 layer and `S3Assets.signing` need neither helper.
+
 The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. It throws for an account id that is empty or has other characters than letters and digits.
 
 The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each request, so one that changes never gives a request two of them.
@@ -156,7 +173,7 @@ These services are taken when the layer is built and nothing else is, so calls r
 
 ### Large bodies
 
-The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: storing 256 MiB on Node took 290 MiB of memory with `fetch` and 130 MiB with undici, and 1 GiB took about the same. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: storing 256 MiB on Node took less than 300 MiB of memory with `fetch` and 140 MiB with undici, and 1 GiB took about the same. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
 
 - The object is there in one step, once every part is. A body that fails and an interrupted call leave the object as it was, and the layer drops the parts they sent. It waits at most 10 seconds for the storage to do so. Parts stay, and cost money, where the storage does not answer or the process ends: add a lifecycle rule that aborts incomplete multipart uploads.
 - The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.

@@ -12,7 +12,10 @@ import { readBase } from "./url.ts";
 export type Addressing = "path" | "virtual-hosted";
 
 /** The endpoint is not an HTTP address that a bucket can be added to. */
-export class InvalidEndpoint extends Data.TaggedError("InvalidEndpoint") {}
+export class InvalidEndpoint extends Data.TaggedError("InvalidEndpoint") {
+  override readonly message =
+    "An endpoint is an http or https URL without credentials, a query and a fragment";
+}
 
 /**
  * A bucket's name cannot be where the addressing puts it: in the path, one
@@ -20,7 +23,10 @@ export class InvalidEndpoint extends Data.TaggedError("InvalidEndpoint") {}
  * not a DNS name there, such as a name with capitals or one in front of an IP
  * address.
  */
-export class UnaddressableBucket extends Data.TaggedError("UnaddressableBucket") {}
+export class UnaddressableBucket extends Data.TaggedError("UnaddressableBucket") {
+  override readonly message =
+    "The bucket cannot be addressed so: its name is not one a path or a host can have";
+}
 
 /** A client or a signer made a URL with another address than it was given. */
 export class UnexpectedUrl extends Data.TaggedError("UnexpectedUrl") {}
@@ -92,3 +98,30 @@ export const readdress = (
   url.startsWith(`${byPath}/`)
     ? Result.succeed(`${objects}${url.slice(byPath.length)}`)
     : Result.fail(new UnexpectedUrl());
+
+/**
+ * Moves the bucket from the path to the host of a URL the S3 client built under
+ * an endpoint, for whatever bucket it names. Another URL stays as it is.
+ */
+export const moveToHost = (endpoint: string) =>
+  Result.map(
+    Result.fromOption(
+      Option.filter(readBase(endpoint), ({ origin }) => origin !== ""),
+      () => new InvalidEndpoint(),
+    ),
+    (base) =>
+      (url: string): Result.Result<string, InvalidEndpoint | UnaddressableBucket> => {
+        const { origin, pathname = "", search } = URL.parse(url) ?? {};
+        const under = origin === base.origin && pathname.startsWith(`${base.path}/`);
+
+        const [, bucket, key = ""] =
+          /^\/+([^/]+)\/?(.*)$/u.exec(under ? pathname.slice(base.path.length) : "") ?? [];
+
+        return bucket === undefined
+          ? Result.succeed(url)
+          : Result.map(
+              addressOf(`${base.origin}${base.path}`, bucket, "virtual-hosted"),
+              ({ objects }) => `${objects}/${key}${search}`,
+            );
+      },
+  );

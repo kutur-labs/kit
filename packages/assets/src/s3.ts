@@ -1,21 +1,24 @@
 import type * as AssetSigning from "./AssetSigning.ts";
-import type { Addressing } from "./internal/addressing.ts";
-import type * as Credentials from "@distilled.cloud/aws/Credentials";
 
+import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as S3 from "@distilled.cloud/aws/s3";
+import * as Signer from "@distilled.cloud/aws/Signer";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
 import * as AssetSigningModule from "./AssetSigning.ts";
 import { access } from "./internal/access.ts";
+import { type Addressing, addressOf, moveToHost } from "./internal/addressing.ts";
 import { cancel, concat } from "./internal/bytes.ts";
 import { client, type Requirements } from "./internal/client.ts";
 import { isInParts, putInParts } from "./internal/multipart.ts";
 import { parseContentRange, rangeHeader, UnexpectedRange } from "./internal/range.ts";
+import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
@@ -205,6 +208,46 @@ export const signing = <Self, Id extends string>(
       ),
     ),
   );
+
+/**
+ * Where the objects of a bucket are, without a slash at its end, for requests
+ * your app makes itself. Throws for an endpoint or a bucket's name that has no
+ * such address, as `layer` fails for them.
+ */
+export const bucketUrl = ({ endpoint, bucket, addressing }: SigningOptions): string =>
+  Result.getOrThrow(addressOf(endpoint, bucket, addressing)).objects;
+
+/**
+ * Puts the bucket in the host of requests your app makes with the S3 client of
+ * `@distilled.cloud/aws` itself, such as those for the CORS or lifecycle rules
+ * of a bucket. The client names the bucket in the path under an `Endpoint`, and
+ * has no option for the host. `layer` and `signing` do not need this.
+ *
+ * Provide it to the client beside its `Endpoint`, the same as here. It signs
+ * each request with the `Credentials` the client is given. Requests to another
+ * address, and those that name no bucket, are signed as they are.
+ */
+export const virtualHostedSigner = (
+  options: Pick<SigningOptions, "endpoint">,
+): Layer.Layer<Signer.Signer> => {
+  const inHost = Result.getOrThrow(moveToHost(options.endpoint));
+
+  return Layer.succeed(Signer.Signer, {
+    sign: ({ url, ...request }) =>
+      Effect.gen(function* () {
+        // The client reads them before it signs, so its requests have them.
+        const credentials = yield* Effect.flatMap(
+          Effect.serviceOption(Credentials.Credentials),
+          Option.getOrElse(() => Effect.die(new Error("The request to sign has no Credentials"))),
+        );
+
+        return yield* LocalSigner.make(credentials).sign({
+          ...request,
+          url: yield* Effect.fromResult(inHost(url)),
+        });
+      }),
+  });
+};
 
 /**
  * R2's S3 endpoint for an account, for `signing` and an S3 `Endpoint`.
