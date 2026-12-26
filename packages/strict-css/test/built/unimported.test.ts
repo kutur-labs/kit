@@ -139,12 +139,51 @@ const renamed = (files: Readonly<Record<string, string>>, from: string, to: stri
 
 const nothing = `export {};\n`;
 
+// A style module whose rules leave the page with the edit a test makes, and a module that
+// imports it: the page has had the server's answer once they are gone.
+const aside = (name: string) => ({
+  [`${name}/aside.ts`]: `import { aside } from "./aside.css.ts";
+
+document.body.setAttribute("data-aside", aside);
+`,
+  [`${name}/aside.css.ts`]: `import * as Look from "@kutur-kit/strict-css/Look";
+
+export const aside = Look.make({ marginBlockStart: "1px" });
+`,
+});
+
 // A page whose style module is made from a module that is no style module, and imported under
 // an address with a query alone.
 const queried = {
   ...renamed(fromPlain, "plain", "queried"),
   "queried/first.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2"),
   "queried/second.ts": nothing,
+};
+
+// A page that imports one style module under two addresses.
+const twice = {
+  ...pageOf("twice"),
+  ...aside("twice"),
+  "twice/second.ts": `import "./aside.ts";\n${importing.replace("./box.css.ts", "./box.css.ts?v=2")}`,
+};
+
+// A page that imports a style module itself and through a module that imports nothing else.
+const beside = {
+  ...pageOf("beside"),
+  "beside/second.ts": `import "./wrapper.ts";\n`,
+  "beside/wrapper.ts": importing,
+};
+
+// A page whose entry is imported by a module it imports.
+const cycled = {
+  ...renamed(fromPlain, "plain", "cycled"),
+  "cycled/main.ts": `import "./cycle.ts";
+import "./first.ts";
+import "./second.ts";
+
+if (import.meta.hot) import.meta.hot.accept();
+`,
+  "cycled/cycle.ts": `import "./main.ts";\n`,
 };
 
 // A page with two style modules, each made from a module of its own.
@@ -173,6 +212,37 @@ import { gap } from "./block.ts";
 
 export const pad = Look.make({ paddingBlockStart: gap });
 `,
+};
+
+// Two pages of one app. Both import a module that imports the style module; the second's
+// document asks for that module itself too.
+const tabs = {
+  ...renamed(wrapped, "wrapped", "tabs"),
+  ...aside("tabs"),
+  "tabs/first.ts": `import "./wrapper.ts";\nimport "./aside.ts";\n`,
+  "tabs/direct.html": documentOf("tabs", ["./main.ts", "./wrapper.ts"]),
+};
+
+// A page that imports a module that imports the style module, and imports it again by an
+// address it computes: Vite does not read that import, and the browser, which has the module,
+// asks the server for nothing.
+const computed = {
+  ...renamed(wrapped, "wrapped", "computed"),
+  "computed/second.ts": `const name = "wrapper";
+
+await import(/* @vite-ignore */ \`./\${name}.ts\`);
+`,
+};
+
+// A page whose requests name no module that asks: the server cannot tell an import from any
+// other request.
+const unnamed = {
+  ...pageOf("unnamed"),
+  "unnamed/index.html": documentOf(
+    "unnamed",
+    ["./main.ts"],
+    `\n    <meta name="referrer" content="no-referrer" />`,
+  ),
 };
 
 // An app whose style module is in a folder beside the app's root.
@@ -268,7 +338,13 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...fromStyle,
       ...unmade,
       ...queried,
+      ...twice,
+      ...beside,
+      ...cycled,
       ...together,
+      ...tabs,
+      ...computed,
+      ...unnamed,
       ...apart,
     });
 
@@ -480,9 +556,84 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     );
   });
 
+  it("keeps the rules in a page whose document asks for the module another page drops", async () => {
+    const other = (await browser?.newPage()) ?? expect.fail("No browser.");
+
+    try {
+      await opened("tabs");
+      await opened("tabs", other, server, "direct.html");
+
+      expect(await held(other)).toEqual(["tabs/aside.css.ts", "tabs/box.css.ts"]);
+
+      await settled("tabs/first.ts");
+      // The rules another module brought are gone: the server's answer has reached this page.
+      await expect.poll(() => held(other), { timeout: 20_000 }).toEqual(["tabs/box.css.ts"]);
+      await padded("32px", other);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("keeps the rules while a module of the page imports by an address it computes", async () => {
+    await opened("computed");
+    await settled("computed/first.ts");
+    // The update of a second edit follows the server's answer to the page after the first.
+    await settled("computed/first.ts");
+
+    expect(await held()).toEqual(["computed/box.css.ts"]);
+    await padded("32px");
+
+    // No module computes an address any more, and none imports the module.
+    await settled("computed/second.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("keeps the rules where a page's requests do not name the module that imports", async () => {
+    await opened("unnamed");
+    await settled("unnamed/first.ts");
+    await settled("unnamed/second.ts");
+    // The update of another edit follows the server's answer to the page after the last.
+    await settled("unnamed/second.ts");
+
+    expect(await held()).toEqual(["unnamed/box.css.ts"]);
+    await padded("32px");
+    expect(await kept()).toBe(true);
+  });
+
   it("draws an edit of what a style module imported under a query alone was made from", async () => {
     await opened("queried");
     await written("queried/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
+    await padded("48px");
+  });
+
+  it("keeps the rules while one of a style module's two addresses is still imported", async () => {
+    await opened("twice");
+
+    expect(await held()).toEqual(["twice/aside.css.ts", "twice/box.css.ts"]);
+
+    await settled("twice/second.ts");
+    await expect.poll(() => held(), { timeout: 20_000 }).toEqual(["twice/box.css.ts"]);
+    await padded("32px");
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away when a module dropped before held the style module's last import", async () => {
+    await opened("beside");
+    await settled("beside/second.ts");
+    await padded("32px");
+    await settled("beside/first.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("draws an edit in a page whose entry is imported by a module it imports", async () => {
+    await opened("cycled");
+    await written("cycled/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
     await padded("48px");
   });
 });

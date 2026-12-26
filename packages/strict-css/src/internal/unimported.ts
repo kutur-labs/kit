@@ -1,0 +1,261 @@
+// Which modules of a dev server's page nothing imports any more.
+//
+// Vite's module graph has, for every module, the modules whose last transform imports it. It does
+// not have what else runs a module: a document's script tag, an `import()` of an address the page
+// computes, a test runner. And it tells a page of a module nothing imports only when that
+// module's last importer drops it, not of what the module imported in turn, and tells every page
+// alike.
+//
+// So a module is taken to be imported until the graph and the requests the server answers prove
+// otherwise. A browser names the module that imports in the `Referer` of the request an import
+// makes. A module is proven unimported when
+//
+// - nothing imports it, a module that imported it then has asked for it, and nothing else ever
+//   has: its importers dropped it; or
+// - every module that imports it is proven so.
+//
+// One asked for in any other way, without a `Referer` too, is imported for as long as the server
+// runs. So is every module of a cycle that no proven module leads to. A server whose requests
+// are not read here proves nothing.
+//
+// A page that has run a module imports it again without a request. Where the import is one the
+// graph has not, the server cannot hear of it. A module whose code has an `import()` of anything
+// but a literal may import any module that way, so while a page may run one, nothing is proven.
+//
+// Not known, and so not kept: a module a page has run and imports again from code this server
+// never served as a module of the page: a script that is no module, the console, a module the
+// browser took from its cache without asking.
+//
+// The graph may also be ahead of a page: another page's edit can drop the last import of a module
+// before this page has had that edit's update. The rules leave such a page a moment early.
+
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { EnvironmentModuleGraph, EnvironmentModuleNode } from "vite";
+
+import { parseSync } from "vite";
+
+// Vite's client, which fetches a hot update: the page ran that module before, under a request
+// read then.
+const viteClient = "/@vite/client";
+
+// As Vite reads them from a request's address before it looks for the module.
+const timed = /(\?|&)t=\d{13}(?:&|$)/;
+const marked = /(\?|&)import=?(?:&|$)/;
+const trailing = /[?&]$/;
+
+// A request's address as the module graph has it, or `undefined` for one it cannot have.
+const addressOf = (base: string, raw: string): string | undefined => {
+  try {
+    const whole = decodeURI(
+      raw.replace(timed, "$1").replace(trailing, "").replace(marked, "$1").replace(trailing, ""),
+    );
+
+    return whole.startsWith(base) ? `/${whole.slice(base.length)}` : whole;
+  } catch {
+    return undefined;
+  }
+};
+
+const refererOf = (base: string, request: IncomingMessage): string | undefined => {
+  const { referer } = request.headers;
+
+  if (referer === undefined || !URL.canParse(referer)) return undefined;
+
+  const { pathname, search } = new URL(referer);
+
+  return addressOf(base, `${pathname}${search}`);
+};
+
+// By a module's code as Vite made it: whether it computes an address. A module is asked for with
+// each load of a page, and its code is read once.
+const read = new WeakMap<object, boolean>();
+
+// Whether a module's code, as Vite serves it, has an `import()` of anything but a literal, or
+// `undefined` for a module with no code to read. Vite writes an import it reads as a literal. One
+// it cannot read it leaves, or sends through a helper that marks the request only where the
+// address is a path: the browser asks the server only if the page has not run that module.
+const computes = (module: EnvironmentModuleNode): boolean | undefined => {
+  const result = module.transformResult;
+
+  if (result === null) return undefined;
+
+  const known = read.get(result);
+
+  if (known !== undefined) return known;
+
+  const { code } = result;
+
+  const found =
+    /\bimport\s*\(/.test(code) &&
+    parseSync("module.js", code).module.dynamicImports.some((each) => {
+      const text = code
+        .slice(each.moduleRequest.start, each.moduleRequest.end)
+        .replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
+        .trim();
+
+      return !/^(?:"[^"\\]*"|'[^'\\]*'|`[^`\\$]*`)$/.test(text);
+    });
+
+  read.set(result, found);
+
+  return found;
+};
+
+export interface Unimported {
+  /** Reads a request the server is about to answer: which module asks for which. */
+  readonly heard: (request: IncomingMessage, response: ServerResponse) => void;
+  /**
+   * Those of `modules` that are proven unimported. Each is made stale, with every module that
+   * imports it: a page that took its rules away has run the module under its address so far, and
+   * a module that imports it again must ask for it under one the page has not met, so the page
+   * runs it and its rules are back.
+   */
+  readonly left: (
+    modules: ReadonlyArray<EnvironmentModuleNode>,
+    timestamp?: number,
+  ) => Promise<ReadonlySet<EnvironmentModuleNode>>;
+}
+
+export const make = (graph: EnvironmentModuleGraph, base: string): Unimported => {
+  // Asked for by a module that imported it.
+  const imported = new WeakSet<EnvironmentModuleNode>();
+  // Asked for in any other way.
+  const asked = new WeakSet<EnvironmentModuleNode>();
+  // The addresses asked for in another way that have no answer yet, each with how many requests
+  // wait: the graph may not have the module so far.
+  const asking = new Map<string, number>();
+
+  // The modules whose code, as a page last had it, imports by an address it computes, and those
+  // whose code is not known.
+  const computing = new Set<EnvironmentModuleNode>();
+
+  // Reads what a request was answered with: the module's code as the page has it.
+  const answered = (module: EnvironmentModuleNode, other: boolean): void => {
+    if (other) asked.add(module);
+
+    if (computes(module) ?? true) computing.add(module);
+    else computing.delete(module);
+  };
+
+  const heard: Unimported["heard"] = (request, response) => {
+    const address = addressOf(base, request.url ?? "");
+    const by = refererOf(base, request);
+
+    if (address === undefined || address === viteClient) return;
+
+    const module = graph.urlToModuleMap.get(address);
+    const importer = by === undefined ? undefined : graph.urlToModuleMap.get(by);
+
+    if (module !== undefined && importer?.importedModules.has(module) === true) {
+      imported.add(module);
+    }
+
+    const other =
+      by !== viteClient && (module === undefined || importer?.importedModules.has(module) !== true);
+
+    if (other) asking.set(address, (asking.get(address) ?? 0) + 1);
+
+    const done = (): void => {
+      if (!other) return;
+
+      const waiting = (asking.get(address) ?? 1) - 1;
+
+      if (waiting === 0) asking.delete(address);
+      else asking.set(address, waiting);
+    };
+
+    response.once("close", () => {
+      const found = graph.urlToModuleMap.get(address);
+
+      if (found !== undefined) answered(found, other);
+
+      // An address with no extension is a module's under another: Vite resolves it. Asked only
+      // of what was answered as a module, so a request for a picture or for data resolves nothing.
+      const type = String(response.getHeader("content-type") ?? "");
+
+      if (found !== undefined || !(response.statusCode === 304 || type.includes("javascript"))) {
+        done();
+
+        return;
+      }
+
+      graph.getModuleByUrl(address).then(
+        (resolved) => {
+          if (resolved !== undefined) answered(resolved, other);
+
+          done();
+        },
+        () => {
+          done();
+        },
+      );
+    });
+  };
+
+  // The modules among `seeds` and what imports them that are proven unimported, with `now` asked
+  // for in another way too.
+  const proved = (
+    seeds: Iterable<EnvironmentModuleNode>,
+    now: ReadonlySet<EnvironmentModuleNode>,
+  ): ReadonlySet<EnvironmentModuleNode> => {
+    const above = new Set(seeds);
+
+    for (const each of above) for (const importer of each.importers) above.add(importer);
+
+    const proven = new Set<EnvironmentModuleNode>();
+
+    const isProven = (each: EnvironmentModuleNode): boolean => {
+      // A module that watches its own file imports itself, as Vite has it.
+      const importers = [...each.importers].filter((importer) => importer !== each);
+
+      return importers.length === 0
+        ? imported.has(each)
+        : importers.every((importer) => proven.has(importer));
+    };
+
+    // The importers first: a pass proves most of what the one before would have left.
+    const open = [...above].reverse().filter((each) => !asked.has(each) && !now.has(each));
+
+    for (let size = -1; size !== proven.size;) {
+      size = proven.size;
+
+      for (const each of open) if (!proven.has(each) && isProven(each)) proven.add(each);
+    }
+
+    return proven;
+  };
+
+  const left: Unimported["left"] = async (modules, timestamp) => {
+    const waiting = await Promise.allSettled(
+      [...asking.keys()].map((address) => graph.getModuleByUrl(address)),
+    );
+
+    const now = new Set(
+      waiting.flatMap((each) =>
+        each.status === "fulfilled" && each.value !== undefined ? [each.value] : [],
+      ),
+    );
+
+    // From here on nothing waits: the graph is read and changed as it stands.
+    const proven = proved([...modules, ...computing], now);
+
+    // A module a page may still run imports by an address it computes: any module may be the
+    // one it imports, and nothing is proven.
+    if ([...computing].some((each) => !proven.has(each))) return new Set();
+
+    const gone = new Set(modules.filter((each) => proven.has(each)));
+    // Every importer of a proven module is proven.
+    const stale = new Set(gone);
+
+    for (const each of stale) for (const importer of each.importers) stale.add(importer);
+
+    const seen = new Set<EnvironmentModuleNode>();
+
+    // Each by name: Vite stops at an importer that accepts the module's updates.
+    for (const each of stale) graph.invalidateModule(each, seen, timestamp, true);
+
+    return gone;
+  };
+
+  return { heard, left };
+};

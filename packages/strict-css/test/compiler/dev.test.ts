@@ -305,18 +305,6 @@ describe("what the modules of a dev server made, after an edit", () => {
 
     expect(await sent("supported.css.ts")).toContain("@supports (color:oklch(.6 .2 240))");
   });
-
-  it("takes a module's rules out of the page when no module imports it any more", async () => {
-    const code = await sent("page.css.ts");
-
-    expect(code).toMatch(/import\.meta\.hot\.prune\(\(\) => __strictCssDrop\("page\.css\.ts"\)\)/);
-
-    const client = await dev().environments.client.pluginContainer.load("\0virtual:strict-css/dev");
-
-    expect(Predicate.isString(client) ? client : client?.code).toContain(
-      "sheets.get(id)?.remove()",
-    );
-  });
 });
 
 describe("a surface's id in dev", () => {
