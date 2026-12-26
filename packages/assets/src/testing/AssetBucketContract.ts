@@ -122,6 +122,43 @@ const expectHead = (key: string, expected: AssetBucket.Info | null) =>
 
 const stored = "contract/stored.txt";
 
+// More than the 5 MiB S3 takes as one part of an upload, which a store of S3
+// sends in several. No two parts of it are the same.
+const large = Array.from({ length: 6 }, (_, mebibyte) =>
+  new Uint8Array(1024 * 1024).fill(mebibyte + 1),
+);
+
+const putLarge = <E>(body: Stream.Stream<Uint8Array, E>) =>
+  Effect.flatMap(ContractBucket, (bucket) =>
+    bucket.put({
+      key: stored,
+      contentType: "text/plain",
+      body,
+      contentLength: ByteSize.mebibytes(large.length),
+    }),
+  );
+
+/** The bytes of the stored object as runs of one value, such as `1x1048576`. */
+const readRuns = Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored)).pipe(
+  Effect.flatMap((object) =>
+    Stream.runFold(
+      Option.match(object, { onNone: () => Stream.empty, onSome: ({ body }) => body }),
+      (): Array<{ readonly value: number; count: number }> => [],
+      (runs, chunk) => {
+        for (const value of chunk) {
+          const last = runs.at(-1);
+
+          if (last?.value === value) last.count += 1;
+          else runs.push({ value, count: 1 });
+        }
+
+        return runs;
+      },
+    ),
+  ),
+  Effect.map((runs) => runs.map(({ value, count }) => `${value}x${count}`).join()),
+);
+
 const nested = "contract/nested";
 
 const child = "contract/nested/child";
@@ -256,6 +293,31 @@ export const cases: ReadonlyArray<Case> = [
       );
       yield* expectHead(stored, { size: ByteSize.bytes(8), contentType: "text/plain" });
       yield* expectBody(stored, "previous");
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "stores a body whose length is known, and keeps the object when such a body fails",
+    run: Effect.gen(function* () {
+      const info = yield* putLarge(Stream.fromIterable(large));
+      const expected = { size: ByteSize.mebibytes(large.length), contentType: "text/plain" };
+      const runs = large.map((_, mebibyte) => `${mebibyte + 1}x${1024 * 1024}`).join();
+
+      yield* expectInfo("put info", expected, info);
+      yield* expectHead(stored, expected);
+      yield* expectEqual("the bytes of a large object", runs, yield* readRuns);
+
+      const failing = Stream.concat(
+        Stream.fromIterable(large.slice(1)),
+        Stream.fail("body failed" as const),
+      );
+
+      yield* expectEqual<unknown>(
+        "error of a large put whose body failed",
+        "body failed",
+        yield* Effect.flip(putLarge(failing)),
+      );
+      yield* expectEqual("the bytes after a put that failed", runs, yield* readRuns);
+      yield* remove(stored);
     }).pipe(Effect.orDie),
   },
   {

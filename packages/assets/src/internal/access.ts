@@ -13,7 +13,7 @@ import { InvalidEndpoint } from "./addressing.ts";
 import * as LocalSigner from "./signer.ts";
 
 /**
- * Whom a request is signed for and by. Resolved once for each operation, so
+ * Whom a request is signed for and by. Resolved once for each request, so
  * its URL, its headers and its signature agree when a value changes.
  */
 export interface Access {
@@ -24,7 +24,7 @@ export interface Access {
 
 /**
  * Takes the credentials, region and signer from the context, and resolves
- * them for an operation. The region is the `Region`'s where one is provided
+ * them for a request. The region is the `Region`'s where one is provided
  * and the credentials' otherwise, for the S3 client and signed URLs alike.
  */
 export const access = Effect.map(
@@ -56,7 +56,7 @@ export const access = Effect.map(
  */
 export class InvalidRegion extends Data.TaggedError("InvalidRegion") {}
 
-/** The services of the SDK that read an operation's `Access`. */
+/** The services of the SDK that read a request's `Access`. */
 export const servicesOf = ({
   credentials,
   region,

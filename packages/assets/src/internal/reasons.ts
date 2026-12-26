@@ -16,6 +16,7 @@ const own = [
   "UnaddressableKey",
   "UnexpectedBodySize",
   "UnexpectedUrl",
+  "UploadNotStarted",
 ];
 
 /** Of JavaScript and the web platform. `Error` is every error's name, so it tells nothing. */

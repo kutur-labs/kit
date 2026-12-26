@@ -128,9 +128,19 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 
 The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. It throws for an account id that is empty or has other characters than letters and digits.
 
-The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each operation, so one that changes never gives a request two of them.
+The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each request, so one that changes never gives a request two of them.
 
 These services are taken when the layer is built and nothing else is, so calls run with their caller's other services, and a caller's credentials or endpoint for another store do not reach the bucket.
+
+### Large bodies
+
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: storing 256 MiB on Node took 290 MiB of memory with `fetch` and 130 MiB with undici, and 1 GiB took about the same. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+
+- The object is there in one step, once every part is. A body that fails and an interrupted call leave the object as it was, and the layer drops the parts they sent. It waits at most 10 seconds for the storage to do so. Parts stay, and cost money, where the storage does not answer or the process ends: add a lifecycle rule that aborts incomplete multipart uploads.
+- The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.
+- `create` needs a storage that honors `If-None-Match` when a multipart upload completes, as AWS, R2 and RustFS do. One that ignores it replaces the object.
+
+Other bodies are collected first and sent as one request: those of at most 5 MiB, so a failing one sends nothing, and those of unknown length, which are limited by memory.
 
 ### Redirects
 
@@ -279,12 +289,12 @@ const layer = Layer.effect(
 
 - Objects that other code stored under keys this package [does not take](#keys-and-addresses), such as `folder/`, cannot be read or deleted.
 - `AssetSigning.make` returns the URL a signer of your own made. Only the signers of this package keep it at the address of the key.
-- The S3 and R2 layers collect a body before sending it, so uploads through the app are limited by memory. Larger files belong in signed uploads.
+- The R2 layer collects a body before sending it, and the S3 layer one [of unknown length](#large-bodies), so these uploads are limited by memory. Larger files belong in signed uploads.
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.
 - Signed URLs work until they expire, whoever holds them. Removing a user's access does not revoke URLs already handed out.
 - An object that other code stored with a `Content-Encoding` cannot be read through an `HttpClient` that decodes it, as `fetch` does: its body has another size than the storage reports. The S3 layer asks for objects as they are stored, so storages and proxies do not compress them on the way.
-- `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. Compare the object, or turn retries off with a `Retry`, where that matters.
+- `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. For the same reason, storing a [large body](#large-bodies) can fail with `NoSuchUpload` once the object is stored. Compare the object, or turn retries off with a `Retry`, where that matters.
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.

@@ -6,7 +6,7 @@ import * as S3 from "@distilled.cloud/aws/s3";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import { it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
-import { Effect, Layer, Redacted } from "effect";
+import { ByteSize, Effect, Layer, Redacted, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -60,8 +60,19 @@ for (const [name, client] of Object.entries(clients)) {
       yield* Effect.gen(function* () {
         const bucket = yield* Private;
 
-        for (const [operation, run] of Object.entries(operations(bucket))) {
-          const error = yield* Effect.flip(run);
+        // Sent in parts, with other requests than a small one.
+        const large = bucket.put({
+          key: "a",
+          contentType: "video/mp4",
+          body: Stream.make(new Uint8Array(6 * 1024 * 1024)),
+          contentLength: ByteSize.mebibytes(6),
+        });
+
+        for (const [operation, run] of [
+          ...Object.entries(operations(bucket)),
+          ["put", large] as const,
+        ]) {
+          const error = yield* Effect.flip(Effect.asVoid(run));
 
           expect(error).toMatchObject({
             operation,
@@ -80,7 +91,7 @@ for (const [name, client] of Object.entries(clients)) {
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "follow" }),
       );
 
-      expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE"]);
+      expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST"]);
       expect(elsewhere).toEqual([]);
     }).pipe(Effect.scoped),
   );

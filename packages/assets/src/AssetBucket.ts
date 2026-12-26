@@ -50,7 +50,7 @@ export interface PutInput<E> {
   readonly body: Stream.Stream<Uint8Array, E>;
   /**
    * The body's exact length, when the caller knows it. Stores that need a
-   * length to stream, such as R2, would otherwise buffer the body.
+   * length to send a body as it is read, such as S3, collect it otherwise.
    */
   readonly contentLength?: ByteSize.ByteSize | undefined;
 }

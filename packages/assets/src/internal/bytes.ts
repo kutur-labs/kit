@@ -62,3 +62,38 @@ export const exactly =
         Stream.onEnd(complete),
       );
     });
+
+/**
+ * Cuts a body into parts of `size` bytes, the last of which can be shorter.
+ * Each part is a copy, so what is held of the body is one part, however many
+ * chunks its source has ready.
+ */
+export const inPartsOf =
+  (size: number) =>
+  <E>(body: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E> =>
+    body.pipe(
+      Stream.map((chunk) =>
+        Array.from({ length: Math.ceil(chunk.length / size) }, (_, index) =>
+          chunk.subarray(index * size, (index + 1) * size),
+        ),
+      ),
+      Stream.flattenIterable,
+      Stream.rechunk(1),
+      Stream.mapAccum(
+        () => ({ part: new Uint8Array(size), filled: 0 }),
+        ({ part, filled }, chunk) => {
+          const fits = chunk.subarray(0, size - filled);
+
+          part.set(fits, filled);
+
+          if (filled + fits.length < size) return [{ part, filled: filled + fits.length }, []];
+
+          const next = new Uint8Array(size);
+
+          next.set(chunk.subarray(fits.length));
+
+          return [{ part: next, filled: chunk.length - fits.length }, [part]];
+        },
+        { onHalt: ({ part, filled }) => (filled === 0 ? [] : [part.subarray(0, filled)]) },
+      ),
+    );
