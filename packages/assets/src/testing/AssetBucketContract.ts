@@ -161,6 +161,8 @@ const readRuns = Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored)).
 
 const digits = "0123456789";
 
+const huge = ByteSize.bytes(10n ** 310n);
+
 const from = (offset: number, length?: number): AssetBucket.ByteRange => ({
   offset: ByteSize.bytes(offset),
   length: length === undefined ? undefined : ByteSize.bytes(length),
@@ -226,6 +228,10 @@ export const cases: ReadonlyArray<Case> = [
         [from(99, 1), "none of 10"],
         [from(2, 0), "none of 10"],
         [last(0), "none of 10"],
+        // More than a JavaScript number holds.
+        [{ offset: ByteSize.bytes(7), length: huge }, "789 7+3/10"],
+        [{ suffix: huge }, `${digits} 0+10/10`],
+        [{ offset: huge }, "none of 10"],
       ];
 
       for (const [range, expected] of parts)

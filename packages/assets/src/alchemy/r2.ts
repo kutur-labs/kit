@@ -21,8 +21,8 @@ import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
-import { concat } from "../internal/bytes.ts";
-import { readablePart, type UnexpectedRange } from "../internal/range.ts";
+import { cancel, concat } from "../internal/bytes.ts";
+import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
 import { type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
@@ -55,15 +55,20 @@ const infoOf = (object: R2Object): AssetBucket.Info => ({
 /** R2's code for a range the object has no byte of. */
 const invalidRange = 10_039;
 
+/** The range R2 is asked for. `AssetBucket.make` passes on none with larger numbers. */
 const readOptions = (range: AssetBucket.ByteRange | undefined): GetOptions => {
   if (range === undefined) return {};
 
-  if (range.suffix !== undefined) return { range: { suffix: Number(range.suffix) } };
+  if (range.suffix !== undefined)
+    return { range: { suffix: ByteSize.toNumberUnsafe(range.suffix) } };
 
-  const offset = Number(range.offset);
+  const offset = ByteSize.toNumberUnsafe(range.offset);
 
   return {
-    range: range.length === undefined ? { offset } : { offset, length: Number(range.length) },
+    range:
+      range.length === undefined
+        ? { offset }
+        : { offset, length: ByteSize.toNumberUnsafe(range.length) },
   };
 };
 
@@ -74,24 +79,37 @@ interface AnsweredRange {
   readonly length?: number | undefined;
 }
 
+/** The part of an object of this size that R2 names, written as it was asked for or not. */
+const partOfAnswer = ({ suffix, offset = 0, length }: AnsweredRange, size: ByteSize.ByteSize) =>
+  Option.gen(function* () {
+    const range =
+      suffix === undefined
+        ? {
+            offset: yield* ByteSize.fromInput(offset),
+            length: length === undefined ? undefined : yield* ByteSize.fromInput(length),
+          }
+        : { suffix: yield* ByteSize.fromInput(suffix) };
+
+    return yield* partOf(range, size);
+  });
+
 /**
- * The part of an object R2 answered with, which can be written as it was asked
- * for. Undefined from `ReadWriteBucketHttp`, which answers with the whole.
+ * An object R2 answered a read with. `ReadWriteBucketHttp` names no range and
+ * answers with the whole, and the binding names one without being asked.
  */
-const heldRange = ({ range, size }: R2Object) => {
-  if (range === undefined) return undefined;
+const readObject = <E>(
+  object: R2Object & { readonly body: Stream.Stream<Uint8Array, E> },
+  asked: AssetBucket.ByteRange | undefined,
+): Effect.Effect<AssetBucket.ReadObject<E>, UnexpectedRange> => {
+  const { body, range } = object;
+  const info = infoOf(object);
 
-  const { suffix, offset = 0, length }: AnsweredRange = range;
+  if (asked === undefined || range === undefined) return Effect.succeed({ info, body });
 
-  const asked =
-    suffix === undefined
-      ? {
-          offset: ByteSize.bytes(offset),
-          length: length === undefined ? undefined : ByteSize.bytes(length),
-        }
-      : { suffix: ByteSize.bytes(suffix) };
-
-  return readablePart(asked, ByteSize.bytes(size));
+  return Option.match(partOfAnswer(range, info.size), {
+    onNone: () => Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange())),
+    onSome: (part) => Effect.succeed({ info, range: part, body }),
+  });
 };
 
 /**
@@ -163,21 +181,14 @@ export const layer = <Self, Id extends string, R = never>(
             }),
           get: (key, range) =>
             handling(client.get(key, readOptions(range))).pipe(
-              Effect.map((object) =>
-                object === null
-                  ? Option.none()
-                  : Option.some({
-                      info: infoOf(object),
-                      range: range === undefined ? undefined : heldRange(object),
-                      body: object.body,
-                    }),
+              Effect.flatMap((object) =>
+                object === null ? Effect.succeedNone : Effect.asSome(readObject(object, range)),
               ),
               // The error for a range the object has no byte of does not tell its size.
               Effect.catchTag("R2Error", (error) =>
                 error.code === invalidRange
-                  ? Effect.map(
-                      head(key),
-                      Option.map((info) => ({ info, body: Stream.empty })),
+                  ? Effect.flatMap(head(key), (found) =>
+                      Effect.transposeOption(Option.map(found, (info) => unsatisfied(range, info))),
                     )
                   : Effect.fail(error),
               ),

@@ -121,6 +121,35 @@ it.effect("asks S3 for the part alone", () => {
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("fails where an object grew after its storage refused the range", () =>
+  Effect.gen(function* () {
+    let size = "10";
+
+    const answer = (header: string | undefined) =>
+      header === undefined
+        ? new Response(null, { headers: { "content-type": "video/mp4", "content-length": size } })
+        : new Response("<Error><Code>InvalidRange</Code></Error>", { status: 416 });
+
+    const get = Effect.flatMap(Private, (bucket) =>
+      bucket.get(stored, { range: { offset: ByteSize.bytes(10) } }),
+    ).pipe(Effect.flip, Effect.provide(s3(answer)));
+
+    expect(yield* get).toEqual(
+      new AssetBucket.RangeNotSatisfiable({ bucket: "private", size: ByteSize.bytes(10) }),
+    );
+
+    size = "20";
+
+    expect(yield* get).toEqual(
+      new AssetBucket.AssetBucketError({
+        operation: "get",
+        bucket: "private",
+        reason: "UnexpectedRange",
+      }),
+    );
+  }),
+);
+
 it.effect("cuts the part from the whole where a storage ignores the range", () =>
   Effect.gen(function* () {
     expect(yield* reading).toBe("234");
@@ -429,6 +458,22 @@ for (const [name, routes, url] of [
       expect(yield* ask({ range: "bytes=8-" })).toEqual([206, "bytes 8-9/10", "2", "89"]);
       expect(yield* ask({ range: "bytes=-1" })).toEqual([206, "bytes 9-9/10", "1", "9"]);
       expect(yield* ask({ range: "bytes=10-" })).toEqual([416, "bytes */10", null, ""]);
+      // Numbers past what a client could take, and past what any object has.
+      const huge = "9".repeat(310);
+
+      expect(yield* ask({ range: `bytes=2-${huge}` })).toEqual([
+        206,
+        "bytes 2-9/10",
+        "8",
+        "23456789",
+      ]);
+      expect(yield* ask({ range: `bytes=-${huge}` })).toEqual([
+        206,
+        "bytes 0-9/10",
+        "10",
+        "0123456789",
+      ]);
+      expect(yield* ask({ range: `bytes=${huge}-` })).toEqual([416, "bytes */10", null, ""]);
       // A server may ignore these, and has nothing to compare an `If-Range` with.
       expect(yield* ask({ range: "bytes=0-1,4-5" })).toEqual(whole);
       expect(yield* ask({ range: "bytes=2-4", "if-range": '"etag"' })).toEqual(whole);
@@ -451,7 +496,25 @@ test("reads a Range header, and none from one that a server ignores", () => {
     { suffix: bytes(0) },
   ]);
 
+  // No object is this large, and a client could not take the number.
+  const largest = bytes(Number.MAX_SAFE_INTEGER);
+  const huge = "9".repeat(310);
+
+  expect(
+    [`bytes=0-${huge}`, `bytes=7-${huge}`, `bytes=-${huge}`, `bytes=${huge}-`].map(
+      AssetBucket.parseRange,
+    ),
+  ).toEqual([
+    { offset: bytes(0), length: largest },
+    { offset: bytes(7), length: bytes(largest - 6n) },
+    { suffix: largest },
+    { offset: largest },
+  ]);
+  expect(AssetBucket.parseRange(`bytes=${"0".repeat(310)}2-04`)).toEqual(range);
+
   for (const ignored of [
+    `bytes=${huge}-${huge.slice(1)}`,
+    `bytes=${huge}-5`,
     undefined,
     "",
     "bytes",

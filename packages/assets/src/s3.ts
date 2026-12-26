@@ -17,7 +17,7 @@ import { type Addressing, addressOf, moveToHost } from "./internal/addressing.ts
 import { cancel, concat } from "./internal/bytes.ts";
 import { client, type Requirements } from "./internal/client.ts";
 import { isInParts, putInParts } from "./internal/multipart.ts";
-import { parseContentRange, rangeHeader, UnexpectedRange } from "./internal/range.ts";
+import { parseContentRange, rangeHeader, UnexpectedRange, unsatisfied } from "./internal/range.ts";
 import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 
@@ -167,9 +167,10 @@ export const layer = <Self, Id extends string>(
                 // The answer to a range the object has no byte of does not tell its size.
                 UnknownAwsError: (error) =>
                   error.code === "InvalidRange"
-                    ? Effect.map(
-                        head(key),
-                        Option.map((info) => ({ info, body: Stream.empty })),
+                    ? Effect.flatMap(head(key), (found) =>
+                        Effect.transposeOption(
+                          Option.map(found, (info) => unsatisfied(range, info)),
+                        ),
                       )
                     : Effect.fail(error),
               }),

@@ -11,8 +11,8 @@ import * as Stream from "effect/Stream";
 
 import { exactly } from "./internal/bytes.ts";
 import {
+  askableRange,
   type ByteRange,
-  isEmptyRange,
   type Part,
   parseRange,
   select,
@@ -188,7 +188,7 @@ export interface Store<E> {
    * cuts the part from it. An answer with another part, or with one where no
    * range was given, fails with the reason `UnexpectedRange`. Of an object that
    * has no byte of the range, only the info is used. The range is never one
-   * without bytes.
+   * without bytes, and its numbers are at most `Number.MAX_SAFE_INTEGER`.
    */
   readonly get: (key: string, range?: ByteRange) => Effect.Effect<Option.Option<ReadObject<E>>, E>;
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, E>;
@@ -272,13 +272,19 @@ export const make = <Self, Id extends string, E>(
       }),
     );
 
-  const read = (key: string, range: ByteRange | undefined) =>
-    range !== undefined && isEmptyRange(range)
+  /** Asks a store for a range that has a byte of an object it could hold, or else for the info. */
+  const read = (key: string, range: ByteRange | undefined) => {
+    if (range === undefined) return store.get(key);
+
+    const askable = askableRange(range);
+
+    return askable === undefined
       ? Effect.map(
           store.head(key),
           Option.map((info) => ({ info, body: Stream.empty })),
         )
-      : store.get(key, range);
+      : store.get(key, askable);
+  };
 
   function get(key: string): Effect.Effect<Option.Option<StoredObject>, AssetBucketError>;
 
