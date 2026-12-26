@@ -7,6 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import { contentRange, parseRange } from "./range.ts";
 import { isStoredKey, parseBase } from "./url.ts";
 
 /**
@@ -80,34 +81,57 @@ const inert = {
   "content-security-policy": "default-src 'none'; sandbox",
 };
 
+const served = ({ info, range, body }: AssetBucket.StoredObject) => {
+  const response = HttpServerResponse.stream(body, {
+    status: range === undefined ? 200 : 206,
+    contentType: info.contentType,
+    contentLength: Number(range?.length ?? info.size),
+    headers: { ...inert, "accept-ranges": "bytes" },
+  });
+
+  const cached =
+    info.cacheControl === undefined
+      ? response
+      : HttpServerResponse.setHeader(response, "cache-control", info.cacheControl);
+
+  return range === undefined
+    ? cached
+    : HttpServerResponse.setHeader(cached, "content-range", contentRange(range, info.size));
+};
+
 /**
- * Serves a stored object with its type, length and cache control, or 404. A
- * `HEAD` request opens no body, as no server reads or closes it.
+ * Serves a stored object with its type, length and cache control, or 404, and
+ * the part a `Range` header asks for. A `HEAD` request opens no body, as no
+ * server reads or closes it.
  */
 export const respond = (
   bucket: AssetBucket.Bucket,
-  { method }: HttpServerRequest.HttpServerRequest,
+  { method, headers }: HttpServerRequest.HttpServerRequest,
   key: string,
-) =>
-  Effect.map(
+) => {
+  // `If-Range` compares an object with one the client has a part of. Objects
+  // have nothing here to compare, so the client gets the whole.
+  const range = headers["if-range"] === undefined ? parseRange(headers["range"]) : undefined;
+
+  const object =
     method === "HEAD"
       ? Effect.map(
           bucket.head(key),
-          Option.map((info) => ({ info, body: Stream.empty })),
+          Option.map((info): AssetBucket.StoredObject => ({ info, body: Stream.empty })),
         )
-      : bucket.get(key),
-    Option.match({
-      onNone: () => HttpServerResponse.empty({ status: 404 }),
-      onSome: ({ info, body }) => {
-        const response = HttpServerResponse.stream(body, {
-          contentType: info.contentType,
-          contentLength: Number(info.size),
-          headers: inert,
-        });
+      : bucket.get(key, { range });
 
-        return info.cacheControl === undefined
-          ? response
-          : HttpServerResponse.setHeader(response, "cache-control", info.cacheControl);
-      },
-    }),
+  return object.pipe(
+    Effect.map(
+      Option.match({
+        onNone: () => HttpServerResponse.empty({ status: 404 }),
+        onSome: served,
+      }),
+    ),
+    Effect.catchTag("AssetRangeNotSatisfiable", ({ size }) =>
+      Effect.succeed(
+        HttpServerResponse.empty({ status: 416, headers: { "content-range": `bytes */${size}` } }),
+      ),
+    ),
   );
+};

@@ -1,5 +1,11 @@
 import type * as AssetSigning from "../AssetSigning.ts";
-import type { Bucket, BucketCorsRule, PutOptions, R2Object } from "@alchemy.run/cloudflare/R2";
+import type {
+  Bucket,
+  BucketCorsRule,
+  GetOptions,
+  PutOptions,
+  R2Object,
+} from "@alchemy.run/cloudflare/R2";
 import type { WorkerEnvironment } from "@alchemy.run/cloudflare/Workers";
 
 import { ReadWriteBucket, S3Credentials } from "@alchemy.run/cloudflare/R2";
@@ -15,7 +21,10 @@ import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
-import { concat } from "../internal/bytes.ts";
+import { cancel, concat } from "../internal/bytes.ts";
+import { headersOnly } from "../internal/headers-only.ts";
+import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
+import { type ObjectRefusal, type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
 
@@ -26,8 +35,11 @@ export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
 // `Bucket` methods carry no requirements, so the marker is satisfied here,
 // as alchemy does where it implements other interfaces. The methods read
 // nothing from it, but they fail if called while a Worker is constructed.
-const handling = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>): Effect.Effect<A, E> =>
-  Effect.provide(effect, RuntimeContext.phantom);
+// `ReadWriteBucketHttp` sends requests with a `FetchHttpClient` of its own.
+const handling = <A, E>(
+  effect: Effect.Effect<A, E, RuntimeContext>,
+): Effect.Effect<A, E | RedirectRefused | ObjectRefusal> =>
+  refusingFetch(Effect.provide(effect, RuntimeContext.phantom));
 
 /** `create` was called on a client that cannot make a write conditional. */
 class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsupported") {}
@@ -40,6 +52,78 @@ const infoOf = (object: R2Object): AssetBucket.Info => ({
   contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
   cacheControl: object.httpMetadata?.cacheControl,
 });
+
+/** R2's code for a range the object has no byte of. */
+const invalidRange = 10_039;
+
+/** The range R2 is asked for. `AssetBucket.make` passes on none with larger numbers. */
+const readOptions = (range: AssetBucket.ByteRange | undefined): GetOptions => {
+  if (range === undefined) return {};
+
+  if (range.suffix !== undefined)
+    return { range: { suffix: ByteSize.toNumberUnsafe(range.suffix) } };
+
+  const offset = ByteSize.toNumberUnsafe(range.offset);
+
+  return {
+    range:
+      range.length === undefined
+        ? { offset }
+        : { offset, length: ByteSize.toNumberUnsafe(range.length) },
+  };
+};
+
+/** An `R2Range` as Workers return it: with every field, some of them undefined. */
+interface AnsweredRange {
+  readonly suffix?: number | undefined;
+  readonly offset?: number | undefined;
+  readonly length?: number | undefined;
+}
+
+/** The part of an object of this size that R2 names, written as it was asked for or not. */
+const partOfAnswer = ({ suffix, offset = 0, length }: AnsweredRange, size: ByteSize.ByteSize) =>
+  Option.gen(function* () {
+    const range =
+      suffix === undefined
+        ? {
+            offset: yield* ByteSize.fromInput(offset),
+            length: length === undefined ? undefined : yield* ByteSize.fromInput(length),
+          }
+        : { suffix: yield* ByteSize.fromInput(suffix) };
+
+    return yield* partOf(range, size);
+  });
+
+/** Whether R2 names the whole of an object of this size, which can be empty. */
+const isWhole = ({ suffix, offset = 0, length }: AnsweredRange, size: number) =>
+  suffix === undefined ? offset === 0 && (length ?? size) === size : suffix === size;
+
+/**
+ * An object R2 answered a read with. `ReadWriteBucketHttp` names no range and
+ * answers with the whole, and the binding names the whole without being asked.
+ */
+const readObject = <E>(
+  object: R2Object & { readonly body: Stream.Stream<Uint8Array, E> },
+  asked: AssetBucket.ByteRange | undefined,
+): Effect.Effect<AssetBucket.ReadObject<E>, UnexpectedRange> => {
+  const { body, range } = object;
+  const info = infoOf(object);
+
+  const whole = Effect.succeed({ info, body });
+  const refused = Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange()));
+
+  if (range === undefined) return whole;
+
+  if (asked === undefined) return isWhole(range, object.size) ? whole : refused;
+
+  // `make` uses the size alone of an object that has no byte of the range.
+  if (Option.isNone(partOf(asked, info.size))) return whole;
+
+  return Option.match(partOfAnswer(range, info.size), {
+    onNone: () => refused,
+    onSome: (part) => Effect.succeed({ info, range: part, body }),
+  });
+};
 
 /**
  * Backs a bucket with an R2 bucket through alchemy's `ReadWriteBucket`.
@@ -73,6 +157,12 @@ export const layer = <Self, Id extends string, R = never>(
       const collected = <E>({ body }: AssetBucket.PutInput<E>) =>
         Effect.map(Stream.runCollect(body), concat);
 
+      // `ReadWriteBucketHttp` asks for the object, and hands on no body to close.
+      const head = (key: string) =>
+        Effect.map(handling(headersOnly(client.head(key))), (object) =>
+          object === null ? Option.none() : Option.some(infoOf(object)),
+        );
+
       return AssetBucket.make(
         bucket,
         {
@@ -103,16 +193,21 @@ export const layer = <Self, Id extends string, R = never>(
 
               return object === null ? Option.none() : Option.some(stored(object, input));
             }),
-          get: (key) =>
-            Effect.map(handling(client.get(key)), (object) =>
-              object === null
-                ? Option.none()
-                : Option.some({ info: infoOf(object), body: object.body }),
+          get: (key, range) =>
+            handling(client.get(key, readOptions(range))).pipe(
+              Effect.flatMap((object) =>
+                object === null ? Effect.succeedNone : Effect.asSome(readObject(object, range)),
+              ),
+              // The error for a range the object has no byte of does not tell its size.
+              Effect.catchTag("R2Error", (error) =>
+                error.code === invalidRange
+                  ? Effect.flatMap(head(key), (found) =>
+                      Effect.transposeOption(Option.map(found, (info) => unsatisfied(range, info))),
+                    )
+                  : Effect.fail(error),
+              ),
             ),
-          head: (key) =>
-            Effect.map(handling(client.head(key)), (object) =>
-              object === null ? Option.none() : Option.some(infoOf(object)),
-            ),
+          head,
           delete: (key) => handling(client.delete(key)),
         },
         { kind: "client" },

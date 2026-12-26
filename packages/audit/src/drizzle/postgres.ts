@@ -7,8 +7,10 @@ import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-cor
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -142,7 +144,9 @@ export class EntryNotStored extends Schema.TaggedError<
    * - `UnsupportedTable` if the table is a view, a foreign, partitioned or temporary one or has child
    *   tables;
    * - `SharedConstraint` if a deferrable constraint of the table and one of another table in its
-   *   schema have the same name.
+   *   schema have the same name;
+   * - `IsolatedTimeout` if an isolated entry took longer than `isolatedTimeout`. It can still be
+   *   stored, if its transaction was committing by then.
    */
   reason: Schema.String,
   /** What the client was doing, such as `query` or `acquireConnection`. */
@@ -223,6 +227,15 @@ export interface Options {
    * @default 2
    */
   readonly isolatedConnections?: number | undefined;
+  /**
+   * How long a caller waits for an isolated entry, from the wait for a connection to the commit,
+   * until the write dies with the reason `IsolatedTimeout`. The caller may hold a connection that
+   * the write needs, as when a pooler gives every one it has to such callers. `"Infinity"` waits
+   * for ever.
+   *
+   * @default "10 seconds"
+   */
+  readonly isolatedTimeout?: Duration.Input | undefined;
 }
 
 /**
@@ -233,13 +246,24 @@ export interface Options {
 export const make = Effect.fnUntraced(function* (
   { $client }: Database,
   table: Table,
-  { isolatedConnections = 2 }: Options = {},
+  // Longer than a connection may take by default, so an unreachable server is reported as such.
+  { isolatedConnections = 2, isolatedTimeout = "10 seconds" }: Options = {},
 ) {
   yield* Number.isInteger(isolatedConnections) && isolatedConnections > 0
     ? Effect.void
     : Effect.die(
         new Error(`isolatedConnections must be a positive integer, not ${isolatedConnections}`),
       );
+
+  const limit = Duration.fromInputUnsafe(isolatedTimeout);
+
+  yield* Duration.isPositive(limit)
+    ? Effect.void
+    : Effect.die(
+        new Error(`isolatedTimeout must be longer than zero, not ${Duration.format(limit)}`),
+      );
+
+  const scope = yield* Effect.scope;
 
   const pool = PgClient.layer({
     ...$client.config,
@@ -254,6 +278,9 @@ export const make = Effect.fnUntraced(function* (
   const drizzle = yield* PgDrizzle.makeWithDefaults().pipe(
     Effect.provideService(PgClient.PgClient, $client),
   );
+
+  const expect = (holds: boolean, reason: string) =>
+    holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
 
   const write = Effect.fnUntraced(function* (
     client: Database["$client"],
@@ -291,9 +318,6 @@ export const make = Effect.fnUntraced(function* (
         .toSQL(),
     );
 
-    const expect = (holds: boolean, reason: string) =>
-      holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
-
     yield* expect(isSupported === "true", "UnsupportedTable");
     yield* expect(isShared === "false", "SharedConstraint");
     // No row without an error: the id is there from an earlier try, or a trigger dropped the entry.
@@ -320,26 +344,73 @@ export const make = Effect.fnUntraced(function* (
   });
 
   /**
-   * Stores the entry and reads it back, in a transaction or in a savepoint of the caller's. What a
-   * trigger made of an entry that differs is rolled back, also when the caller goes on.
+   * Runs a write of an entry. What a trigger made of an entry that differs is rolled back, also when
+   * the caller goes on.
    */
-  const store = (client: Database["$client"], entry: Entry) =>
-    Effect.serviceOption(client.transactionService).pipe(
+  const store = (writing: Effect.Effect<void, SqlError.SqlError | EntryNotStored>) =>
+    writing.pipe(
+      // The client ends its span with PostgreSQL's error before it is caught here.
+      Effect.withTracerEnabled(false),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
+      ),
+    );
+
+  /** Writes in a transaction, or in a savepoint of the caller's. */
+  const writeJoined = (entry: Entry) =>
+    Effect.serviceOption($client.transactionService).pipe(
       Effect.flatMap((joined) =>
-        client.withTransaction(write(client, entry, Option.isSome(joined))),
+        $client.withTransaction(write($client, entry, Option.isSome(joined))),
       ),
       // The caller may have provided another for its own transaction, such as a read-only one.
       Effect.provideService(SqlClient.BeginTransaction, undefined),
     );
 
+  /**
+   * Writes in a transaction that can be interrupted at any statement. `withTransaction` waits for
+   * its `COMMIT` and `ROLLBACK` for as long as they take, so one that stalls would keep the
+   * connection and the scope. The client ends an interrupted statement within 5 seconds, and closes
+   * a connection that is released with its transaction open.
+   */
+  const writeIsolated = Effect.fnUntraced(function* (entry: Entry) {
+    const connection = yield* isolatedClient.reserve;
+
+    const run = (statement: string) => isolatedClient.queryTextValues(statement);
+
+    yield* run("BEGIN").pipe(
+      Effect.andThen(write(isolatedClient, entry, false)),
+      Effect.andThen(run("COMMIT")),
+      // PostgreSQL answers so when it had to roll back.
+      Effect.flatMap(({ command }) => expect(command !== "ROLLBACK", "MissingRow")),
+      // Keeps the connection. If this fails, it closes.
+      Effect.tapError(() => Effect.ignore(run("ROLLBACK"))),
+      Effect.provideService(isolatedClient.transactionService, [connection, 0]),
+    );
+  }, Effect.scoped);
+
+  /**
+   * Stores the entry in a fiber of its own, which a caller that stops waiting does not wait for. To
+   * end a statement, the client asks the server to cancel it, for up to 5 seconds. A pooler with no
+   * free connection does not answer, and the caller could hold the one it lacks.
+   */
+  const storeIsolated = (entry: Entry) =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(Effect.forkIn(store(writeIsolated(entry)), scope), (writing) =>
+        restore(
+          Effect.timeoutOrElse(Fiber.join(writing), {
+            duration: limit,
+            orElse: () =>
+              Effect.die(
+                new EntryNotStored({ table: getTableName(table), reason: "IsolatedTimeout" }),
+              ),
+          }),
+        ).pipe(Effect.onError(() => Effect.forkIn(Fiber.interrupt(writing), scope))),
+      ),
+    );
+
   return AuditLog.of({
     record: (entry, { isolated }) =>
-      store(isolated ? isolatedClient : $client, entry).pipe(
-        // The client ends its span with PostgreSQL's error before it is caught here.
-        Effect.withTracerEnabled(false),
-        Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
-        ),
+      (isolated ? storeIsolated(entry) : store(writeJoined(entry))).pipe(
         Effect.withSpan(
           "AuditLog.record",
           { attributes: { table: getTableName(table), isolated } },

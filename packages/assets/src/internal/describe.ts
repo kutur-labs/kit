@@ -24,7 +24,8 @@ const maxDepth = 8;
 
 /** What `describe` keeps of an error. */
 export interface Description {
-  readonly reason: string;
+  /** The tags, names and codes it knows of the error and its causes, outermost first. */
+  readonly names: ReadonlyArray<string>;
   readonly status?: number;
 }
 
@@ -51,11 +52,9 @@ const read = (cause: unknown): Description => {
     failure = Option.orElse(failureOf(reason), () => failureOf(next));
   }
 
-  const reason = found.length === 0 ? "Unknown" : found.join(": ");
-
   return Option.match(status, {
-    onNone: () => ({ reason }),
-    onSome: ({ status: answered }) => ({ reason, status: answered }),
+    onNone: () => ({ names: found }),
+    onSome: ({ status: answered }) => ({ names: found, status: answered }),
   });
 };
 
@@ -69,4 +68,4 @@ const attempt = Option.liftThrowable(read);
  * carries.
  */
 export const describe = (cause: unknown): Description =>
-  Option.getOrElse(attempt(cause), () => ({ reason: "Unknown" }));
+  Option.getOrElse(attempt(cause), () => ({ names: [] }));

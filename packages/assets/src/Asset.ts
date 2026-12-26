@@ -1,4 +1,3 @@
-import type * as AssetBucket from "./AssetBucket.ts";
 import type * as Stream from "effect/Stream";
 
 import * as ByteSize from "effect/ByteSize";
@@ -8,7 +7,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
+import * as AssetBucket from "./AssetBucket.ts";
 import { cancel, exactly, limit } from "./internal/bytes.ts";
+import { select } from "./internal/range.ts";
+import { complete, failure } from "./internal/storage-error.ts";
 import { maxKeyBytes } from "./internal/url.ts";
 
 /**
@@ -230,11 +232,16 @@ export interface Info<Type extends MediaType> extends AssetBucket.Info {
 export interface StoredObject<Type extends MediaType> {
   readonly info: Info<Type>;
   /**
-   * Fails with `UnexpectedSize` if the storage sends more than `maxSize`,
-   * whatever length it reported. May stream from storage, so read it at most
-   * once.
+   * The bytes the body has, for an object that was read with a range. The size
+   * in `info` is that of the whole object.
    */
-  readonly body: Stream.Stream<Uint8Array, UnexpectedSize | AssetBucket.AssetBucketError>;
+  readonly range?: AssetBucket.Part | undefined;
+  /**
+   * Fails with the reason `UnexpectedBodySize` if it ends before the size in
+   * `info`, which is at most `maxSize`, or the length of its `range`, or goes
+   * on after it. May stream from storage, so read it at most once.
+   */
+  readonly body: Stream.Stream<Uint8Array, AssetBucket.AssetBucketError>;
 }
 
 export type ReadError =
@@ -290,7 +297,21 @@ export interface Asset<Id extends string, Type extends MediaType, K, B> {
     | E,
     B
   >;
-  readonly get: (key: K) => Effect.Effect<Option.Option<StoredObject<Type>>, ReadError, B>;
+  /** Reads an object, or with `range` a part of it. */
+  readonly get: {
+    (
+      key: K,
+      options?: { readonly range?: undefined },
+    ): Effect.Effect<Option.Option<StoredObject<Type>>, ReadError, B>;
+    (
+      key: K,
+      options: AssetBucket.GetOptions,
+    ): Effect.Effect<
+      Option.Option<StoredObject<Type>>,
+      ReadError | AssetBucket.RangeNotSatisfiable,
+      B
+    >;
+  };
   readonly head: (key: K) => Effect.Effect<Option.Option<Info<Type>>, ReadError, B>;
   readonly delete: (key: K) => Effect.Effect<void, InvalidKey | AssetBucket.AssetBucketError, B>;
   /** The key the object is stored under in the bucket: `<id>/<encoded key>`, checked. */
@@ -376,8 +397,6 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
       ? Effect.void
       : Effect.fail(new UnsupportedContentType({ asset: id, contentType }));
 
-  const oversized = () => new UnexpectedSize({ asset: id, maxSize });
-
   const expect = (
     info: AssetBucket.Info,
   ): Effect.Effect<Info<Type>, UnexpectedContentType | UnexpectedSize> => {
@@ -386,7 +405,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
     if (!isAccepted(contentType)) return Effect.fail(new UnexpectedContentType({ asset: id }));
 
     return info.size > maxSize
-      ? Effect.fail(oversized())
+      ? Effect.fail(new UnexpectedSize({ asset: id, maxSize }))
       : Effect.succeed({ ...info, contentType });
   };
 
@@ -395,21 +414,62 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
   const declared = (contentLength: ByteSize.ByteSize | undefined) =>
     contentLength !== undefined && contentLength > maxSize ? Effect.fail(tooLarge()) : Effect.void;
 
-  // Fails a body over maxSize or its declared length as soon as it is, and
-  // one shorter than its declared length at its end, before the bucket commits.
+  // Fails a body that is not of its declared length, which `declared` checked
+  // against maxSize, or else one over maxSize. One limit at a time, or the
+  // chunks a body comes in would decide which of the two it fails with. It is
+  // failed before the bucket commits, and a longer body as soon as it is.
   const measure = <E>(
     body: Stream.Stream<Uint8Array, E>,
     contentLength: ByteSize.ByteSize | undefined,
-  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> => {
-    const limited = limit(maxSize, tooLarge)(body);
+  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> =>
+    contentLength === undefined
+      ? limit(maxSize, tooLarge)(body)
+      : exactly(contentLength, () => new ContentLengthMismatch({ asset: id, contentLength }))(body);
 
-    return contentLength === undefined
-      ? limited
-      : exactly(
-          contentLength,
-          () => new ContentLengthMismatch({ asset: id, contentLength }),
-        )(limited);
-  };
+  type Read<E> = Effect.Effect<Option.Option<StoredObject<Type>>, E, B>;
+
+  function get(key: K): Read<ReadError>;
+
+  function get(
+    key: K,
+    options?: AssetBucket.GetOptions,
+  ): Read<ReadError | AssetBucket.RangeNotSatisfiable>;
+
+  function get(
+    key: K,
+    options: AssetBucket.GetOptions = {},
+  ): Read<ReadError | AssetBucket.RangeNotSatisfiable> {
+    return Effect.gen(function* () {
+      const stored = yield* locate(key);
+      const bucket = yield* definition.bucket;
+      const object = yield* bucket.get(stored, options);
+
+      if (Option.isNone(object)) return Option.none();
+
+      const { id: bucketId } = definition.bucket;
+
+      const info = yield* Effect.onError(expect(object.value.info), () =>
+        cancel(object.value.body),
+      );
+
+      // `AssetBucket.make` does this too, but a bucket can be made without it.
+      // So the body has no more bytes than `info.size`, which `maxSize` limits.
+      const { range, length, body } = yield* select(object.value, options.range).pipe(
+        Effect.mapError(failure(bucketId, "get")),
+        Effect.flatMap(
+          Option.match({
+            onNone: () =>
+              Effect.fail(
+                new AssetBucket.RangeNotSatisfiable({ bucket: bucketId, size: info.size }),
+              ),
+            onSome: Effect.succeed,
+          }),
+        ),
+      );
+
+      return Option.some({ info, range, body: complete(bucketId, length)(body) });
+    });
+  }
 
   return {
     id,
@@ -438,19 +498,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
 
         return { ...info, contentType };
       }),
-    get: (key) =>
-      Effect.gen(function* () {
-        const stored = yield* locate(key);
-        const bucket = yield* definition.bucket;
-        const object = yield* bucket.get(stored);
-
-        if (Option.isNone(object)) return Option.none();
-
-        const { body } = object.value;
-        const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
-
-        return Option.some({ info, body: limit(maxSize, oversized)(body) });
-      }),
+    get,
     head: (key) =>
       Effect.gen(function* () {
         const stored = yield* locate(key);

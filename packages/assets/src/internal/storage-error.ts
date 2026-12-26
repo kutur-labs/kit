@@ -1,5 +1,7 @@
+import * as Data from "effect/Data";
 import * as Schema from "effect/Schema";
 
+import { exactly } from "./bytes.ts";
 import { describe } from "./describe.ts";
 
 /**
@@ -35,5 +37,41 @@ export type Operation = AssetBucketError["operation"];
 /** The error for what an operation failed with. */
 export const failure =
   (bucket: string, operation: Operation) =>
+  (cause: unknown): AssetBucketError => {
+    const { names, ...answered } = describe(cause);
+    const reason = names.length === 0 ? "Unknown" : names.join(": ");
+
+    return new AssetBucketError({ operation, bucket, reason, ...answered });
+  };
+
+/**
+ * A body ended before the size it should have, or went on after it: a stored
+ * one, the size the storage reported, and one to store, its `contentLength`.
+ */
+export class UnexpectedBodySize extends Data.TaggedError("UnexpectedBodySize") {}
+
+// What the clients of Node fail a body with whose connection closed before the
+// end of it. One that was reset looks the same to `node:http`.
+const closedEarly: ReadonlySet<string | undefined> = new Set([
+  "ECONNRESET",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "UND_ERR_RES_CONTENT_LENGTH_MISMATCH",
+  "UND_ERR_SOCKET",
+]);
+
+/**
+ * The error for what the body of a stored object failed with as it was read.
+ * One whose connection closed ended before its size, as one does that a client
+ * passes on as whole.
+ */
+export const bodyFailure =
+  (bucket: string) =>
   (cause: unknown): AssetBucketError =>
-    new AssetBucketError({ operation, bucket, ...describe(cause) });
+    failure(
+      bucket,
+      "get",
+    )(closedEarly.has(describe(cause).names.at(-1)) ? new UnexpectedBodySize() : cause);
+
+/** The body of a stored object, which fails unless it has exactly this many bytes. */
+export const complete = (bucket: string, size: bigint) =>
+  exactly(size, () => failure(bucket, "get")(new UnexpectedBodySize()));

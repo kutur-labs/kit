@@ -1,3 +1,5 @@
+import * as Net from "node:net";
+import { Duplex } from "node:stream";
 import { inspect } from "node:util";
 
 import * as PgClient from "@effect/sql-pg/PgClient";
@@ -14,19 +16,23 @@ import {
   Effect,
   ErrorReporter,
   Exit,
+  Fiber,
   Latch,
   Layer,
   Logger,
   Option,
+  Redacted,
   Ref,
   References,
   Schedule,
   Schema,
+  Scope,
   Tracer,
 } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
+import { TestClock } from "effect/testing";
 import { expect } from "vitest";
 
 import * as Audit from "../../src/Audit.ts";
@@ -149,15 +155,13 @@ it.effect("writes isolated entries on their own connection, so they survive a ro
   }).pipe(Effect.scoped),
 );
 
-const entries = (count: number) =>
-  Array.from(
-    { length: count },
-    (_, index) =>
-      new Audit.Entry({
-        ...fields,
-        id: `0190a5e2-0000-7000-8000-${String(index).padStart(12, "0")}`,
-      }),
-  );
+const numbered = (index: number, rest: typeof fields = fields) =>
+  new Audit.Entry({
+    ...rest,
+    id: `0190a5e2-0000-7000-8000-${String(index).padStart(12, "0")}`,
+  });
+
+const entries = (count: number) => Array.from({ length: count }, (_, index) => numbered(index));
 
 // On the live clock, so a wait for a connection ends in a failure and not in the test's timeout.
 it.live("writes isolated entries of transactions that hold every connection of the pool", () =>
@@ -258,6 +262,18 @@ it.effect("refuses a pool that could never write", () =>
   }).pipe(Effect.scoped),
 );
 
+it.effect.each([0, "-1 second", Number.NaN] as const)(
+  "refuses %s as the limit of an isolated entry",
+  (isolatedTimeout) =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(setup({}, { isolatedTimeout }));
+
+      expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+        "isolatedTimeout must be longer than zero",
+      );
+    }).pipe(Effect.scoped),
+);
+
 // `outcome` is a word no part of Effect uses, so each value below can be looked for by its text.
 const personal = {
   ...fields,
@@ -321,6 +337,351 @@ const report = Effect.fnUntraced(function* <E>(write: Effect.Effect<void, E>) {
     }),
   };
 });
+
+const timedOut = new Postgres.EntryNotStored({ table: name, reason: "IsolatedTimeout" });
+
+/** The last bytes of an answer after which a session is in no transaction. */
+const idle = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
+
+/** Connections to the server of the tests through one that sees and can hold what they send. */
+const relay = Effect.gen(function* () {
+  const { url } = yield* PostgresContainer.PostgresContainer;
+  const { hostname, port } = new URL(Redacted.value(url));
+
+  return (hooks: {
+    /** One chunk at a time, as the next waits until this one is sent on. */
+    readonly send: (chunk: Buffer, sendOn: () => void) => void;
+    readonly receive?: (chunk: Buffer) => void;
+    readonly close?: () => void;
+  }) => {
+    const socket = Net.connect({ host: hostname, port: Number(port) });
+
+    const session = new Duplex({
+      read: () => {},
+      write: (chunk: Buffer, _, done) => {
+        hooks.send(chunk, () => socket.write(chunk, done));
+      },
+      final: (done) => {
+        socket.end(done);
+      },
+      destroy: (error, done) => {
+        socket.destroy();
+        done(error);
+      },
+    });
+
+    socket.on("data", (chunk: Buffer) => {
+      hooks.receive?.(chunk);
+      session.push(chunk);
+    });
+    socket.on("error", (error) => session.destroy(error));
+    socket.on("close", () => {
+      hooks.close?.();
+      session.destroy();
+    });
+
+    return session;
+  };
+}).pipe(Effect.provide(postgres));
+
+/**
+ * Connections as a pooler with few of its own gives them, such as PgBouncer in transaction mode.
+ * Sessions always open, and one that starts a transaction gets no answer until another ends its
+ * own. Nor does a request to cancel it get one, so the client waits for as long as it ever does for
+ * a cancelled statement.
+ */
+const poolerOf = (connections: number) =>
+  Effect.map(relay, (connect) => {
+    const waiting = new Set<() => void>();
+    let free = connections;
+
+    const stream = () => {
+      let [isOpen, isHolding] = [false, false];
+      let held = () => {};
+
+      const start = () => {
+        [isHolding, free] = [true, free - 1];
+        waiting.delete(start);
+        held();
+      };
+
+      const end = () => {
+        waiting.delete(start);
+
+        if (!isHolding) return;
+
+        [isHolding, free] = [false, free + 1];
+        waiting.values().next().value?.();
+      };
+
+      return connect({
+        send: (_, sendOn) => {
+          held = sendOn;
+
+          if (!isOpen || isHolding) held();
+          else if (free > 0) start();
+          else waiting.add(start);
+        },
+        receive: (chunk) => {
+          if (chunk.subarray(-idle.length).equals(idle)) {
+            isOpen = true;
+            end();
+          }
+        },
+        close: end,
+      });
+    };
+
+    return { stream };
+  });
+
+/**
+ * Connections that stall for good as they send a statement, as when the network drops their
+ * packets. Those that send it after `restore` do not.
+ */
+const stallingAt = (statement: string) =>
+  Effect.map(relay, (connect) => {
+    let isStalling = true;
+    let stalled = 0;
+
+    const stream = () =>
+      connect({
+        send: (chunk, sendOn) => {
+          if (isStalling && chunk.includes(statement)) stalled += 1;
+          else sendOn();
+        },
+      });
+
+    const restore = Effect.sync(() => {
+      isStalling = false;
+
+      return stalled;
+    });
+
+    return { stream, restore };
+  });
+
+// On the live clock, as the client waits for a cancelled statement on the clock of the system.
+it.live("ends the wait of transactions that hold every connection of a pooler", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup(yield* poolerOf(2), {
+      isolatedTimeout: "200 millis",
+    });
+
+    const refusals = [numbered(0, personal), numbered(1, personal)];
+    const [allHeld, held] = [yield* Latch.make(), yield* Ref.make(0)];
+
+    const outcomes = yield* Effect.forEach(
+      refusals,
+      (refusal) =>
+        Effect.gen(function* () {
+          yield* client.unsafe("SELECT 1");
+
+          const count = yield* Ref.updateAndGet(held, (before) => before + 1);
+
+          yield* count === 2 ? Latch.open(allHeld) : Effect.void;
+          yield* Latch.await(allHeld);
+
+          const { defects, spans, text } = yield* report(log.record(refusal, { isolated: true }));
+
+          // A caller that goes on still has its transaction.
+          const after = yield* client.unsafe("SELECT 1 AS one");
+
+          return { defects, spans, after, isQuoted: recorded.test(text) };
+        }).pipe(client.withTransaction),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.timeoutOption("2 seconds"));
+
+    const ended = {
+      defects: [timedOut],
+      spans: ["AuditLog.record"],
+      after: [{ one: 1 }],
+      isQuoted: false,
+    };
+
+    expect(outcomes).toEqual(Option.some([ended, ended]));
+    expect(yield* reader.entries).toEqual([]);
+
+    // The pool for isolated entries has its connections again.
+    yield* Effect.forEach(refusals, (refusal) => log.record(refusal, { isolated: true }), {
+      concurrency: "unbounded",
+    });
+
+    expect(yield* reader.entries).toEqual(refusals);
+  }).pipe(Effect.scoped),
+);
+
+it.live("lets go of an interrupted caller that a pooler has no connection for", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup(yield* poolerOf(1));
+
+    const outcome = yield* client
+      .unsafe("SELECT 1")
+      .pipe(
+        Effect.andThen(log.record(entry, { isolated: true })),
+        Effect.timeoutOption("200 millis"),
+        client.withTransaction,
+        Effect.timeoutOption("2 seconds"),
+      );
+
+    expect(outcome).toEqual(Option.some(Option.none()));
+
+    yield* log.record(entry, { isolated: true });
+
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+// On the live clock, as the entries wait in PostgreSQL.
+it.live("limits a write that has begun, if it is of an isolated entry", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup(
+      {},
+      { isolatedConnections: 1, isolatedTimeout: "200 millis" },
+    );
+
+    const [isolated, joined] = [numbered(0, personal), numbered(1, personal)];
+    const locked = yield* Latch.make();
+
+    const holder = yield* client
+      .unsafe(`LOCK TABLE "${name}" IN EXCLUSIVE MODE`)
+      .pipe(
+        Effect.andThen(Latch.open(locked)),
+        Effect.andThen(Effect.sleep("600 millis")),
+        client.withTransaction,
+        Effect.forkScoped,
+      );
+
+    yield* Latch.await(locked);
+
+    const { defects, text } = yield* Effect.all(
+      [report(log.record(isolated, { isolated: true })), log.record(joined, { isolated: false })],
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map(([reported]) => reported));
+
+    yield* Fiber.join(holder);
+
+    expect(defects).toEqual([timedOut]);
+    expect(text).not.toMatch(recorded);
+    expect(yield* reader.entries).toEqual([joined]);
+
+    yield* log.record(isolated, { isolated: true });
+
+    expect(yield* reader.entries).toEqual([isolated, joined]);
+  }).pipe(Effect.scoped),
+);
+
+// On the live clock, as the client waits for a cancelled statement on the clock of the system.
+it.live.each([
+  { stalled: "COMMIT", cause: "of an entry", reason: "timely", stalls: 2 },
+  { stalled: "ROLLBACK", cause: "of an entry that PostgreSQL refused", reason: "bad", stalls: 2 },
+  // Its connection closes instead.
+  { stalled: "ROLLBACK", cause: "of an entry that took too long", reason: "slow", stalls: 0 },
+])(
+  "gives up a connection that stalls at the $stalled $cause",
+  ({ stalled, reason, stalls }) =>
+    Effect.gen(function* () {
+      const { restore, stream } = yield* stallingAt(stalled);
+
+      const options = { isolatedConnections: 1, isolatedTimeout: "1 second" } as const;
+      const { client, database, log, reader, table } = yield* setup({ stream }, options);
+
+      yield* Effect.forEach(
+        trigger(`
+          IF NEW.reason = 'bad' THEN RAISE EXCEPTION 'bad'; END IF;
+          IF NEW.reason = 'slow' THEN PERFORM pg_sleep(60); END IF;
+          RETURN NEW;
+        `),
+        (statement) => client.unsafe(statement),
+      );
+
+      const closing = yield* Scope.make();
+      const closed = yield* Postgres.make(database, table, options).pipe(Scope.provide(closing));
+
+      const stalling = { ...fields, reason };
+
+      const reports = yield* Effect.forEach(
+        [log, closed],
+        (one, index) => report(one.record(numbered(index, stalling), { isolated: true })),
+        { concurrency: "unbounded" },
+      );
+
+      expect(reports.map(({ defects }) => defects)).toEqual([[timedOut], [timedOut]]);
+      expect(yield* restore).toBe(stalls);
+
+      const next = numbered(2);
+
+      const ended = yield* Effect.all(
+        [
+          // Each try waits for the only connection until its own limit.
+          log
+            .record(next, { isolated: true })
+            .pipe(Effect.exit, Effect.repeat({ until: Exit.isSuccess })),
+          Scope.close(closing, Exit.void),
+        ],
+        { concurrency: "unbounded", discard: true },
+      ).pipe(Effect.timeoutOption("8 seconds"));
+
+      expect(ended).toEqual(Option.some(undefined));
+      expect(yield* reader.entries).toEqual([next]);
+    }).pipe(Effect.scoped),
+  20_000,
+);
+
+it.effect("limits an isolated entry to 10 seconds unless told otherwise", () =>
+  Effect.gen(function* () {
+    const { client, log } = yield* setup();
+    const [first, second] = [numbered(0), numbered(1)];
+
+    // Opens the connection, which has a limit of its own.
+    yield* log.record(first, { isolated: true });
+
+    yield* client.withTransaction(
+      Effect.gen(function* () {
+        yield* client.unsafe(`LOCK TABLE "${name}" IN EXCLUSIVE MODE`);
+
+        const write = yield* report(log.record(second, { isolated: true })).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+
+        yield* TestClock.adjust("9999 millis");
+        expect(write.pollUnsafe()).toBeUndefined();
+
+        yield* TestClock.adjust("1 millis");
+        expect((yield* Fiber.join(write)).defects).toEqual([timedOut]);
+      }),
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.effect("waits for an isolated entry without a limit if told so", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({}, { isolatedTimeout: "Infinity" });
+    const [first, second] = [numbered(0), numbered(1)];
+
+    // Opens the connection, which has a limit of its own.
+    yield* log.record(first, { isolated: true });
+
+    const write = yield* client.withTransaction(
+      Effect.gen(function* () {
+        yield* client.unsafe(`LOCK TABLE "${name}" IN EXCLUSIVE MODE`);
+
+        const waiting = yield* log
+          .record(second, { isolated: true })
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+
+        yield* TestClock.adjust("1 hour");
+        expect(waiting.pollUnsafe()).toBeUndefined();
+
+        return waiting;
+      }),
+    );
+
+    yield* Fiber.join(write);
+
+    expect(yield* reader.entries).toEqual([first, second]);
+  }).pipe(Effect.scoped),
+);
 
 const trigger = (body: string, when = "BEFORE") => [
   `CREATE FUNCTION intercept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} END $$`,

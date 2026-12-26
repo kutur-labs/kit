@@ -166,6 +166,32 @@ it.effect(
     }).pipe(Effect.provide(Buckets)),
 );
 
+it.effect("fails a body the same way however it is cut into chunks", () =>
+  Effect.gen(function* () {
+    for (const { declared, error } of [
+      {
+        declared: { contentLength: ByteSize.bytes(2) },
+        error: new Asset.ContentLengthMismatch({
+          asset: "avatar",
+          contentLength: ByteSize.bytes(2),
+        }),
+      },
+      { declared: {}, error: new Asset.TooLarge({ asset: "avatar", maxSize: ByteSize.bytes(4) }) },
+    ])
+      // Longer than what is declared and than maxSize, at once and by and by.
+      for (const body of [
+        bytes("abcdef"),
+        bytes("abc", "def"),
+        bytes("a", "b", "c", "d", "e", "f"),
+      ])
+        expect(
+          yield* Effect.flip(
+            Avatar.put(key("a.png"), body, { contentType: "image/png", ...declared }),
+          ),
+        ).toEqual(error);
+  }).pipe(Effect.provide(Buckets)),
+);
+
 it.effect("passes the declared length to the bucket", () =>
   Effect.gen(function* () {
     const lengths: Array<ByteSize.ByteSize | undefined> = [];
@@ -392,40 +418,6 @@ it.effect("fails reads of objects stored with more bytes than its maxSize", () =
     expect(yield* Effect.flip(Avatar.get(key("large.png")))).toEqual(unexpected);
     expect(yield* read("fits.png")).toBe("abcd");
   }).pipe(Effect.provide(Buckets)),
-);
-
-it.effect("stops reading a body that is larger than the storage reported", () =>
-  Effect.gen(function* () {
-    const received: Array<string> = [];
-
-    const body = Stream.concat(
-      bytes("abc", "de"),
-      Stream.fromEffect(Effect.die("body read too far")),
-    );
-
-    const lying = Layer.effect(
-      Public,
-      Effect.map(Public, (bucket) => ({
-        ...bucket,
-        get: () =>
-          Effect.succeedSome({ info: { size: ByteSize.zero, contentType: "image/png" }, body }),
-      })),
-    ).pipe(Layer.provide(Memory.layer(Public)));
-
-    const object = Option.getOrThrow(yield* Avatar.get(key("a.png")).pipe(Effect.provide(lying)));
-
-    const error = yield* object.body.pipe(
-      Stream.runForEach((chunk) =>
-        Effect.sync(() => received.push(new TextDecoder().decode(chunk))),
-      ),
-      Effect.flip,
-    );
-
-    expect(error).toEqual(
-      new Asset.UnexpectedSize({ asset: "avatar", maxSize: ByteSize.bytes(4) }),
-    );
-    expect(received).toEqual(["abc"]);
-  }),
 );
 
 it.effect("reports faults of the storage, and not refusals a client is answered with", () =>
