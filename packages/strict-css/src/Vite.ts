@@ -1490,7 +1490,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       await build(this.environment.config.consumer === "server");
     },
 
-    async watchChange(id) {
+    async watchChange(id, change) {
       if (inner) return;
 
       // `vite build --watch`: the next build compiles the style modules again.
@@ -1501,6 +1501,9 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       }
 
       const file = cleaned(id);
+
+      // Before Vite takes the imports of the file's modules from its graph.
+      if (change.event === "delete") unimported?.deleted(file);
 
       // What an earlier edit of the file left is not this edit's.
       affected.delete(file);

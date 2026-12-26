@@ -300,6 +300,23 @@ document.body.setAttribute("data-late", "");
 `,
 });
 
+// A page with a module that takes hot updates itself, so the page has them after another of its
+// modules is gone from the disk.
+const gone = {
+  ...pageOf("gone"),
+  ...aside("gone"),
+  "gone/main.ts": `import "./first.ts";
+import "./second.ts";
+import "./aside.ts";
+
+if (import.meta.hot) import.meta.hot.accept();
+`,
+  "gone/second.ts": nothing,
+  "gone/aside.ts": `${aside("gone")["gone/aside.ts"]}
+if (import.meta.hot) import.meta.hot.accept();
+`,
+};
+
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
 
 // What the page says to the server after each hot update.
@@ -445,6 +462,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...early,
       ...lazy("lazy"),
       ...lazy("bare"),
+      ...gone,
     });
 
     server = await createServer({
@@ -819,6 +837,30 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     } finally {
       slow.freed.open();
     }
+  });
+
+  it("keeps the rules a module brought that is gone from the disk and imported still", async () => {
+    await opened("gone");
+
+    // The update fails: the module the entry imports is not there. The page runs it still.
+    const failed = tab().waitForEvent("console", {
+      predicate: (message) => message.text().includes("Failed to reload"),
+      timeout: 20_000,
+    });
+
+    await rm(path.join(root, "gone/first.ts"));
+    await failed;
+    await written("gone/aside.ts", `if (import.meta.hot) import.meta.hot.accept();\n`);
+    // The rules another module brought are gone: the server's answer has reached the page.
+    await expect.poll(() => held(), { timeout: 20_000 }).toEqual(["gone/box.css.ts"]);
+    await padded("32px");
+
+    // The module is back, and imports the style module no more.
+    await settled("gone/first.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
   });
 
   it("draws an edit of what a style module imported under a query alone was made from", async () => {

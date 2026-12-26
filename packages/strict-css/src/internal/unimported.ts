@@ -37,9 +37,13 @@
 // imports it is made, and to the end where the browser gave the request up. So nothing is proven
 // while Vite makes a module, nor while a browser waits for an answer: what the answer's code
 // imports is not known before it is out.
+//
+// The graph also loses the imports of a module whose file is gone from the disk, while a page
+// that ran the module runs it still. Those are kept here until the module is made again, and
+// count as imports for as long as the module is imported itself.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { DevEnvironment, EnvironmentModuleNode } from "vite";
+import type { DevEnvironment, EnvironmentModuleNode, TransformResult } from "vite";
 
 import * as Predicate from "effect/Predicate";
 import { parseSync } from "vite";
@@ -132,6 +136,8 @@ const ended = (response: ServerResponse, read: (text: string | undefined) => voi
 export interface Unimported {
   /** Reads a request the server is about to answer: which module asks for which. */
   readonly heard: (request: IncomingMessage, response: ServerResponse) => void;
+  /** Reads a file that is gone from the disk, before Vite takes its modules' imports away. */
+  readonly deleted: (file: string) => void;
   /**
    * Those of `modules` that are proven unimported. Each is made stale, with every module that
    * imports it: a page that took its rules away has run the module under its address so far, and
@@ -162,6 +168,12 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
   // The modules whose code, as a page last had it, imports by an address it computes, and those
   // whose code is not known.
   const computing = new Set<EnvironmentModuleNode>();
+
+  // By module of a file that is gone from the disk: what it imported, and its code as it was.
+  const lost = new Map<
+    EnvironmentModuleNode,
+    readonly [imports: ReadonlySet<EnvironmentModuleNode>, code: TransformResult | null]
+  >();
 
   // The requests a browser waits for that have no answer yet and the modules Vite is making, and
   // what waits for the last of them.
@@ -225,6 +237,14 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
 
     if (found) computing.add(module);
     else computing.delete(module);
+  };
+
+  const deleted: Unimported["deleted"] = (file) => {
+    for (const each of graph.getModulesByFile(file) ?? []) {
+      if (each.importedModules.size > 0) {
+        lost.set(each, [new Set(each.importedModules), each.transformResult]);
+      }
+    }
   };
 
   const heard: Unimported["heard"] = (request, response) => {
@@ -316,9 +336,13 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
     seeds: Iterable<EnvironmentModuleNode>,
     now: ReadonlySet<EnvironmentModuleNode>,
   ): ReadonlySet<EnvironmentModuleNode> => {
-    // A module that watches its own file imports itself, as Vite has it.
+    // The modules that import one: those the graph has, and those of files gone from the disk.
     const importersOf = (each: EnvironmentModuleNode): ReadonlyArray<EnvironmentModuleNode> =>
-      [...each.importers].filter((importer) => importer !== each);
+      [
+        ...each.importers,
+        ...Array.from(lost, ([module, [imports]]) => (imports.has(each) ? [module] : [])).flat(),
+        // A module that watches its own file imports itself, as Vite has it.
+      ].filter((importer) => importer !== each);
 
     const above = new Set(seeds);
 
@@ -361,6 +385,11 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
 
     // From here on nothing waits: the graph is read and changed as it stands.
 
+    // A module made again since its file went has its imports in the graph again.
+    for (const [module, [, code]] of lost) {
+      if (module.transformResult !== null && module.transformResult !== code) lost.delete(module);
+    }
+
     const now = new Set([
       ...waiting.flatMap((each) =>
         each.status === "fulfilled" && each.value !== undefined ? [each.value] : [],
@@ -373,6 +402,9 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
     // A module a page may still run imports by an address it computes: any module may be the
     // one it imports, and nothing is proven.
     if ([...computing].some((each) => !proven.has(each))) return new Set();
+
+    // No page imports a proven module of a file that is gone, nor what it imported through it.
+    for (const each of lost.keys()) if (proven.has(each)) lost.delete(each);
 
     const gone = new Set(modules.filter((each) => proven.has(each)));
     // Every importer of a proven module is proven.
@@ -388,5 +420,5 @@ export const make = (environment: DevEnvironment, base: string): Unimported => {
     return gone;
   };
 
-  return { heard, left };
+  return { heard, deleted, left };
 };
