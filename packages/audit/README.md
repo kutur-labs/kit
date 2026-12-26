@@ -133,7 +133,8 @@ It takes a `Duration` and covers the whole write: the wait for a connection, the
 
 - **Your transaction**: the isolated entry is not part of it. The defect rolls it back and frees its connection, as any defect does. If you catch the defect, the transaction is as it was before `log` and can go on.
 - **The entry**: the write is cancelled and rolled back. If it was already committing, the entry can be stored although `log` died.
-- **The connection of the write**: the client cancels the statement in the background, which `log` does not wait for. The connection counts against `isolatedConnections` until then, for up to about 5 seconds, and is reused or replaced afterwards. Other isolated entries can reach their own limit in that time.
+- **The connection of the write**: `log` does not wait for it. The client asks PostgreSQL to cancel the statement that runs, `COMMIT` and `ROLLBACK` included, and closes the connection if that is not confirmed after 5 seconds or the transaction is still open. A connection that is being opened has the `connectTimeout` of the config. Until then it counts against `isolatedConnections`, so other isolated entries can reach their own limit, and the scope of the layer waits for it when it closes. The finalizers of your own `onAcquire` hook have no such limit.
+- **The session in PostgreSQL**: it ends once the server learns that the connection closed. If the network drops packets, that takes until the server's `tcp_keepalives_idle` or `idle_in_transaction_session_timeout` ends it, and the session counts against `max_connections` until then.
 
 The same holds for a caller that is interrupted while it waits: it ends at once. The limit does not apply to entries that join your transaction or are written without `isolated`. Use PostgreSQL's `statement_timeout` or `lock_timeout` for those.
 

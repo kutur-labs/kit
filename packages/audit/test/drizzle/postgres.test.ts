@@ -26,6 +26,7 @@ import {
   References,
   Schedule,
   Schema,
+  Scope,
   Tracer,
 } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
@@ -342,21 +343,59 @@ const timedOut = new Postgres.EntryNotStored({ table: name, reason: "IsolatedTim
 /** The last bytes of an answer after which a session is in no transaction. */
 const idle = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 
+/** Connections to the server of the tests through one that sees and can hold what they send. */
+const relay = Effect.gen(function* () {
+  const { url } = yield* PostgresContainer.PostgresContainer;
+  const { hostname, port } = new URL(Redacted.value(url));
+
+  return (hooks: {
+    /** One chunk at a time, as the next waits until this one is sent on. */
+    readonly send: (chunk: Buffer, sendOn: () => void) => void;
+    readonly receive?: (chunk: Buffer) => void;
+    readonly close?: () => void;
+  }) => {
+    const socket = Net.connect({ host: hostname, port: Number(port) });
+
+    const session = new Duplex({
+      read: () => {},
+      write: (chunk: Buffer, _, done) => {
+        hooks.send(chunk, () => socket.write(chunk, done));
+      },
+      final: (done) => {
+        socket.end(done);
+      },
+      destroy: (error, done) => {
+        socket.destroy();
+        done(error);
+      },
+    });
+
+    socket.on("data", (chunk: Buffer) => {
+      hooks.receive?.(chunk);
+      session.push(chunk);
+    });
+    socket.on("error", (error) => session.destroy(error));
+    socket.on("close", () => {
+      hooks.close?.();
+      session.destroy();
+    });
+
+    return session;
+  };
+}).pipe(Effect.provide(postgres));
+
 /**
- * Connections to the server of the tests as a pooler with few of its own gives them, such as
- * PgBouncer in transaction mode. Sessions always open, and one that starts a transaction gets no
- * answer until another ends its own. Nor does a request to cancel it get one, so the client waits
- * for as long as it ever does for a cancelled statement.
+ * Connections as a pooler with few of its own gives them, such as PgBouncer in transaction mode.
+ * Sessions always open, and one that starts a transaction gets no answer until another ends its
+ * own. Nor does a request to cancel it get one, so the client waits for as long as it ever does for
+ * a cancelled statement.
  */
 const poolerOf = (connections: number) =>
-  Effect.gen(function* () {
-    const { url } = yield* PostgresContainer.PostgresContainer;
-    const { hostname, port } = new URL(Redacted.value(url));
+  Effect.map(relay, (connect) => {
     const waiting = new Set<() => void>();
     let free = connections;
 
     const stream = () => {
-      const socket = Net.connect({ host: hostname, port: Number(port) });
       let [isOpen, isHolding] = [false, false];
       let held = () => {};
 
@@ -375,44 +414,52 @@ const poolerOf = (connections: number) =>
         waiting.values().next().value?.();
       };
 
-      const session = new Duplex({
-        read: () => {},
-        // One at a time, as each write waits for `done` of the one before.
-        write: (chunk: Buffer, _, done) => {
-          held = () => socket.write(chunk, done);
+      return connect({
+        send: (_, sendOn) => {
+          held = sendOn;
 
           if (!isOpen || isHolding) held();
           else if (free > 0) start();
           else waiting.add(start);
         },
-        final: (done) => {
-          socket.end(done);
+        receive: (chunk) => {
+          if (chunk.subarray(-idle.length).equals(idle)) {
+            isOpen = true;
+            end();
+          }
         },
-        destroy: (error, done) => {
-          socket.destroy();
-          done(error);
-        },
+        close: end,
       });
-
-      socket.on("data", (chunk: Buffer) => {
-        if (chunk.subarray(-idle.length).equals(idle)) {
-          isOpen = true;
-          end();
-        }
-
-        session.push(chunk);
-      });
-      socket.on("error", (error) => session.destroy(error));
-      socket.on("close", () => {
-        end();
-        session.destroy();
-      });
-
-      return session;
     };
 
     return { stream };
-  }).pipe(Effect.provide(postgres));
+  });
+
+/**
+ * Connections that stall for good as they send a statement, as when the network drops their
+ * packets. Those that send it after `restore` do not.
+ */
+const stallingAt = (statement: string) =>
+  Effect.map(relay, (connect) => {
+    let isStalling = true;
+    let stalled = 0;
+
+    const stream = () =>
+      connect({
+        send: (chunk, sendOn) => {
+          if (isStalling && chunk.includes(statement)) stalled += 1;
+          else sendOn();
+        },
+      });
+
+    const restore = Effect.sync(() => {
+      isStalling = false;
+
+      return stalled;
+    });
+
+    return { stream, restore };
+  });
 
 // On the live clock, as the client waits for a cancelled statement on the clock of the system.
 it.live("ends the wait of transactions that hold every connection of a pooler", () =>
@@ -522,6 +569,63 @@ it.live("limits a write that has begun, if it is of an isolated entry", () =>
 
     expect(yield* reader.entries).toEqual([isolated, joined]);
   }).pipe(Effect.scoped),
+);
+
+// On the live clock, as the client waits for a cancelled statement on the clock of the system.
+it.live.each([
+  { stalled: "COMMIT", cause: "of an entry", reason: "timely", stalls: 2 },
+  { stalled: "ROLLBACK", cause: "of an entry that PostgreSQL refused", reason: "bad", stalls: 2 },
+  // Its connection closes instead.
+  { stalled: "ROLLBACK", cause: "of an entry that took too long", reason: "slow", stalls: 0 },
+])(
+  "gives up a connection that stalls at the $stalled $cause",
+  ({ stalled, reason, stalls }) =>
+    Effect.gen(function* () {
+      const { restore, stream } = yield* stallingAt(stalled);
+
+      const options = { isolatedConnections: 1, isolatedTimeout: "1 second" } as const;
+      const { client, database, log, reader, table } = yield* setup({ stream }, options);
+
+      yield* Effect.forEach(
+        trigger(`
+          IF NEW.reason = 'bad' THEN RAISE EXCEPTION 'bad'; END IF;
+          IF NEW.reason = 'slow' THEN PERFORM pg_sleep(60); END IF;
+          RETURN NEW;
+        `),
+        (statement) => client.unsafe(statement),
+      );
+
+      const closing = yield* Scope.make();
+      const closed = yield* Postgres.make(database, table, options).pipe(Scope.provide(closing));
+
+      const stalling = { ...fields, reason };
+
+      const reports = yield* Effect.forEach(
+        [log, closed],
+        (one, index) => report(one.record(numbered(index, stalling), { isolated: true })),
+        { concurrency: "unbounded" },
+      );
+
+      expect(reports.map(({ defects }) => defects)).toEqual([[timedOut], [timedOut]]);
+      expect(yield* restore).toBe(stalls);
+
+      const next = numbered(2);
+
+      const ended = yield* Effect.all(
+        [
+          // Each try waits for the only connection until its own limit.
+          log
+            .record(next, { isolated: true })
+            .pipe(Effect.exit, Effect.repeat({ until: Exit.isSuccess })),
+          Scope.close(closing, Exit.void),
+        ],
+        { concurrency: "unbounded", discard: true },
+      ).pipe(Effect.timeoutOption("8 seconds"));
+
+      expect(ended).toEqual(Option.some(undefined));
+      expect(yield* reader.entries).toEqual([next]);
+    }).pipe(Effect.scoped),
+  20_000,
 );
 
 it.effect("limits an isolated entry to 10 seconds unless told otherwise", () =>

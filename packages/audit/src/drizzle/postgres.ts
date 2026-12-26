@@ -279,6 +279,9 @@ export const make = Effect.fnUntraced(function* (
     Effect.provideService(PgClient.PgClient, $client),
   );
 
+  const expect = (holds: boolean, reason: string) =>
+    holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
+
   const write = Effect.fnUntraced(function* (
     client: Database["$client"],
     entry: Entry,
@@ -315,9 +318,6 @@ export const make = Effect.fnUntraced(function* (
         .toSQL(),
     );
 
-    const expect = (holds: boolean, reason: string) =>
-      holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
-
     yield* expect(isSupported === "true", "UnsupportedTable");
     yield* expect(isShared === "false", "SharedConstraint");
     // No row without an error: the id is there from an earlier try, or a trigger dropped the entry.
@@ -344,22 +344,49 @@ export const make = Effect.fnUntraced(function* (
   });
 
   /**
-   * Stores the entry and reads it back, in a transaction or in a savepoint of the caller's. What a
-   * trigger made of an entry that differs is rolled back, also when the caller goes on.
+   * Runs a write of an entry. What a trigger made of an entry that differs is rolled back, also when
+   * the caller goes on.
    */
-  const store = (client: Database["$client"], entry: Entry) =>
-    Effect.serviceOption(client.transactionService).pipe(
-      Effect.flatMap((joined) =>
-        client.withTransaction(write(client, entry, Option.isSome(joined))),
-      ),
-      // The caller may have provided another for its own transaction, such as a read-only one.
-      Effect.provideService(SqlClient.BeginTransaction, undefined),
+  const store = (writing: Effect.Effect<void, SqlError.SqlError | EntryNotStored>) =>
+    writing.pipe(
       // The client ends its span with PostgreSQL's error before it is caught here.
       Effect.withTracerEnabled(false),
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
       ),
     );
+
+  /** Writes in a transaction, or in a savepoint of the caller's. */
+  const writeJoined = (entry: Entry) =>
+    Effect.serviceOption($client.transactionService).pipe(
+      Effect.flatMap((joined) =>
+        $client.withTransaction(write($client, entry, Option.isSome(joined))),
+      ),
+      // The caller may have provided another for its own transaction, such as a read-only one.
+      Effect.provideService(SqlClient.BeginTransaction, undefined),
+    );
+
+  /**
+   * Writes in a transaction that can be interrupted at any statement. `withTransaction` waits for
+   * its `COMMIT` and `ROLLBACK` for as long as they take, so one that stalls would keep the
+   * connection and the scope. The client ends an interrupted statement within 5 seconds, and closes
+   * a connection that is released with its transaction open.
+   */
+  const writeIsolated = Effect.fnUntraced(function* (entry: Entry) {
+    const connection = yield* isolatedClient.reserve;
+
+    const run = (statement: string) => isolatedClient.queryTextValues(statement);
+
+    yield* run("BEGIN").pipe(
+      Effect.andThen(write(isolatedClient, entry, false)),
+      Effect.andThen(run("COMMIT")),
+      // PostgreSQL answers so when it had to roll back.
+      Effect.flatMap(({ command }) => expect(command !== "ROLLBACK", "MissingRow")),
+      // Keeps the connection. If this fails, it closes.
+      Effect.tapError(() => Effect.ignore(run("ROLLBACK"))),
+      Effect.provideService(isolatedClient.transactionService, [connection, 0]),
+    );
+  }, Effect.scoped);
 
   /**
    * Stores the entry in a fiber of its own, which a caller that stops waiting does not wait for. To
@@ -368,7 +395,7 @@ export const make = Effect.fnUntraced(function* (
    */
   const storeIsolated = (entry: Entry) =>
     Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(Effect.forkIn(store(isolatedClient, entry), scope), (writing) =>
+      Effect.flatMap(Effect.forkIn(store(writeIsolated(entry)), scope), (writing) =>
         restore(
           Effect.timeoutOrElse(Fiber.join(writing), {
             duration: limit,
@@ -383,7 +410,7 @@ export const make = Effect.fnUntraced(function* (
 
   return AuditLog.of({
     record: (entry, { isolated }) =>
-      (isolated ? storeIsolated(entry) : store($client, entry)).pipe(
+      (isolated ? storeIsolated(entry) : store(writeJoined(entry))).pipe(
         Effect.withSpan(
           "AuditLog.record",
           { attributes: { table: getTableName(table), isolated } },
