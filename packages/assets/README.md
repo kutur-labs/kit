@@ -104,11 +104,11 @@ const program = Effect.gen(function* () {
 
 A key that is missing from a page was not in the bucket. Where the storage does not show that, the call fails, with one of these reasons:
 
-| Reason              | The answer                                                                                                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncompleteListing` | Was cut, has no count or another than of its keys, does not say whether or where it goes on, or has something this package does not know. The S3 client reads such an answer as a shorter list. |
-| `UnexpectedListing` | Is about another bucket, prefix or place, or has keys that were not asked for.                                                                                                                  |
-| `UnorderedListing`  | Has its keys in no order or in another, so the next page could leave some out. Directory buckets of AWS do that.                                                                                |
+| Reason              | The answer                                                                                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncompleteListing` | Was cut, has an object without a key, does not say whether or where it goes on, or has something this package does not know. From S3, also one with no count or another than of its keys. The clients of S3 and R2 read such an answer as a shorter list. |
+| `UnexpectedListing` | Is about another bucket, prefix or place, or has keys that were not asked for.                                                                                                                                                                            |
+| `UnorderedListing`  | Has its keys in no order or in another, so the next page could leave some out. Directory buckets of AWS do that.                                                                                                                                          |
 
 The memory layer sorts its keys for each page. The filesystem layer also reads the record of every object, which is enough for development.
 

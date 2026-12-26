@@ -231,6 +231,7 @@ it.effect.each([
   { answer: "the key it was to begin after", keys: ["a/a", "a/b"], reason: "UnexpectedListing" },
   { answer: "more keys than asked for", keys: ["a/b", "a/c", "a/d"], reason: "UnexpectedListing" },
   { answer: "no key and that more follow", keys: [], reason: "IncompleteListing" },
+  { answer: "an empty key", keys: ["", "a/b"], reason: "IncompleteListing" },
   // The other way around in the units of UTF-16.
   {
     answer: "a character past the others first",
@@ -243,6 +244,20 @@ it.effect.each([
     const error = yield* Effect.flip(bucket.list({ prefix: "a/", after: "a/a", limit: 2 }));
 
     expect(error).toMatchObject({ operation: "list", bucket: "public", reason });
+  }),
+);
+
+it.effect("takes no empty key from a store, which would list from the start again", () =>
+  Effect.gen(function* () {
+    const { asked, bucket } = listing({ keys: [""], goesOn: true });
+
+    const error = yield* Stream.runDrain(Stream.take(AssetBucket.keys(Public), 3)).pipe(
+      Effect.flip,
+      Effect.provideService(Public, bucket),
+    );
+
+    expect(error).toMatchObject({ operation: "list", reason: "IncompleteListing" });
+    expect(asked).toHaveLength(1);
   }),
 );
 

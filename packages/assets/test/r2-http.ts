@@ -17,11 +17,15 @@ export const r2Client = R2.makeReadWriteR2HttpClient(
   Effect.succeed("default"),
 );
 
-/** A bucket over that client, which asks the API of R2 with the `fetch` in its context. */
-export const r2 = Effect.provide(
-  Private.use(Effect.succeed),
-  // SAFETY: `ReadWriteBucket` is given its client, so nothing reads the resource.
-  AssetsR2.layer(Private, {} as R2.Bucket).pipe(
-    Layer.provide(Layer.succeed(R2.ReadWriteBucket, () => Effect.succeed(r2Client))),
-  ),
-);
+/** A bucket over a client of alchemy. */
+export const bucketOver = (client: R2.ReadWriteBucketClient) =>
+  Effect.provide(
+    Private.use(Effect.succeed),
+    // SAFETY: `ReadWriteBucket` is given its client, so nothing reads the resource.
+    AssetsR2.layer(Private, {} as R2.Bucket).pipe(
+      Layer.provide(Layer.succeed(R2.ReadWriteBucket, () => Effect.succeed(client))),
+    ),
+  );
+
+/** One that asks the API of R2 with the `fetch` in its context. */
+export const r2 = bucketOver(r2Client);

@@ -153,18 +153,36 @@ export const endingAtRedirects = (policy: Policy): Policy => {
   return Predicate.isFunction(policy) ? (lastError) => ending(policy(lastError)) : ending(policy);
 };
 
+/** What an answer to `refusingFetch` is of. */
+export interface Asked<E> {
+  /**
+   * Whether the request is for an object, whose size the answer has to say.
+   *
+   * @default true
+   */
+  readonly isOfObject?: boolean | undefined;
+  /** Why an answer with this text is not handed on, if it is not. Without it, no body is read. */
+  readonly refusalOfText?: ((text: string) => E | undefined) | undefined;
+}
+
 /**
  * The same for an effect that makes a `FetchHttpClient` of its own: it ends with
  * the refusal as soon as there is one, before it can ask again or make
  * something of the answer. It asks for objects as they are stored too: a
  * compressed answer does not say the size of the object.
  */
-export const refusingFetch = <A, E, R>(
+export const refusingFetch = <A, E, R, E2 = never>(
   effect: Effect.Effect<A, E, R>,
-  isOfObject = true,
-): Effect.Effect<A, E | Refusal, R> =>
+  { isOfObject = true, refusalOfText }: Asked<E2> = {},
+): Effect.Effect<A, E | E2 | Refusal, R> =>
   Effect.gen(function* () {
-    const refused = yield* Deferred.make<never, Refusal>();
+    const refused = yield* Deferred.make<never, E2 | Refusal>();
+
+    const refuse = (refusal: E2 | Refusal) => {
+      Deferred.doneUnsafe(refused, Effect.fail(refusal));
+
+      return new Response(null, { status: 400 });
+    };
 
     const guarded = Effect.updateContext(effect, (context: Context.Context<R>) => {
       const fetch = Context.get(context, FetchHttpClient.Fetch);
@@ -187,12 +205,19 @@ export const refusingFetch = <A, E, R>(
           headers.has("range"),
         );
 
-        if (refusal === undefined) return response;
+        if (refusal !== undefined) {
+          await response.body?.cancel().catch(() => undefined);
 
-        await response.body?.cancel().catch(() => undefined);
-        Deferred.doneUnsafe(refused, Effect.fail(refusal));
+          return refuse(refusal);
+        }
 
-        return new Response(null, { status: 400 });
+        // One of another status says why the storage refused.
+        if (refusalOfText === undefined || !response.ok) return response;
+
+        const text = await response.text();
+        const refusalOfBody = refusalOfText(text);
+
+        return refusalOfBody === undefined ? new Response(text, response) : refuse(refusalOfBody);
       });
     });
 

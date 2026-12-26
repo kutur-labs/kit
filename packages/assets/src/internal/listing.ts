@@ -33,8 +33,9 @@ export interface KeyPage {
 }
 
 /**
- * The storage did not say all that a listing has to: its answer was cut, has no
- * count or another than of the keys in it, or goes on and does not say where.
+ * The storage did not say all that a listing has to: its answer was cut, has an
+ * object without a key, has no count or another than of the keys in it, or does
+ * not say whether and where it goes on.
  */
 export class IncompleteListing extends Data.TaggedError("IncompleteListing") {}
 
@@ -98,6 +99,9 @@ export const pageOf = (
   { keys, goesOn }: ListedKeys,
   { prefix, after, limit }: ListRequest,
 ): Effect.Effect<KeyPage, ListingRefusal> => {
+  // What a client makes of an object without a key. The page after it would be the first again.
+  if (keys.includes("")) return Effect.fail(new IncompleteListing());
+
   const isAsked = (key: string) =>
     key.startsWith(prefix) && (after === undefined || isAfter(key, after));
 

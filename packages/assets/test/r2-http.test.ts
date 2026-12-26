@@ -1,13 +1,15 @@
+import type * as R2 from "@alchemy.run/cloudflare/R2";
+
 import { gzipSync } from "node:zlib";
 
 import Undici from "@effect/platform-node/Undici";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Option, Stream } from "effect";
+import { ByteSize, Effect, Option, type Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
-import { Private, r2 } from "./r2-http.ts";
+import { bucketOver, Private, r2, r2Client } from "./r2-http.ts";
 import { serve } from "./serve.ts";
 
 it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
@@ -195,5 +197,108 @@ it.live("lists the keys that the API of R2 answers with, without the size of its
 
     expect(listed).toEqual(["a/1", "a/2", "a/3"]);
     expect(asked).toEqual(["a/,,2", "a/,a/2,2"]);
+  }),
+);
+
+const envelope = (fields: Readonly<Record<string, Schema.Json>>) =>
+  JSON.stringify({ success: true, errors: [], messages: [], ...fields });
+
+const objects = [{ key: "a/1" }, { key: "a/2" }];
+
+it.live.each([
+  { answer: "goes on, and does not say where", result: objects, info: { is_truncated: true } },
+  {
+    answer: "goes on after nothing",
+    result: objects,
+    info: { is_truncated: true, cursor: "" },
+  },
+  { answer: "ends, and says where it goes on", info: { is_truncated: false, cursor: "more" } },
+  { answer: "says where it goes on, and not whether", info: { cursor: "more" } },
+  { answer: "does not say whether it goes on", info: { per_page: 2 } },
+  { answer: "says nothing of its end", info: undefined },
+  { answer: "has a word for whether it goes on", info: { is_truncated: "false" } },
+  {
+    answer: "has the start of some keys in place of the keys",
+    info: { is_truncated: false, delimited: ["a/b/"] },
+  },
+  { answer: "has no list", result: null, info: { is_truncated: false } },
+  { answer: "has an object without a key", result: [{ size: 1 }], info: { is_truncated: false } },
+  {
+    answer: "goes on after an object without a key",
+    result: [{ size: 1 }],
+    info: { is_truncated: true, cursor: "more" },
+  },
+  {
+    answer: "has an object with an empty key",
+    result: [{ key: "" }],
+    info: { is_truncated: true, cursor: "more" },
+  },
+])("proves nothing if the API of R2 $answer", ({ result = objects, info }) =>
+  Effect.gen(function* () {
+    let requests = 0;
+
+    const error = yield* AssetBucket.keys(Private).pipe(
+      Stream.take(6),
+      Stream.runDrain,
+      Effect.flip,
+      Effect.provideService(Private, yield* r2),
+      Effect.provideService(FetchHttpClient.Fetch, () => {
+        requests += 1;
+
+        return Promise.resolve(
+          new Response(envelope({ result, ...(info !== undefined && { result_info: info }) })),
+        );
+      }),
+    );
+
+    expect(error).toMatchObject({ operation: "list", reason: "IncompleteListing" });
+    expect(requests).toBe(1);
+  }),
+);
+
+it.live("fails a listing with what the API of R2 refused it for", () =>
+  Effect.gen(function* () {
+    const refusal = envelope({ success: false, errors: [{ code: 10_006, message: "none" }] });
+
+    const listing = (response: () => Response) =>
+      Effect.flatMap(r2, (bucket) => Effect.flip(bucket.list())).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(response())),
+      );
+
+    for (const status of [200, 404])
+      expect(yield* listing(() => new Response(refusal, { status }))).toMatchObject({
+        operation: "list",
+        reason: "10006",
+      });
+
+    expect(yield* listing(() => new Response("Welcome"))).toMatchObject({
+      reason: "IncompleteListing",
+    });
+  }),
+);
+
+it.live.each([
+  { answer: "goes on, and does not say where", page: { truncated: true } },
+  { answer: "ends, and says where it goes on", page: { truncated: false, cursor: "more" } },
+  { answer: "does not say whether it goes on", page: { truncated: undefined } },
+  {
+    answer: "has the start of some keys in place of the keys",
+    page: { delimitedPrefixes: ["a/b/"] },
+  },
+  { answer: "has an object without a key", page: { objects: [{ size: 1 }] } },
+])("proves nothing if the binding of R2 $answer", ({ page }) =>
+  Effect.gen(function* () {
+    const listed: R2.Objects = { objects: [], delimitedPrefixes: [], truncated: false };
+    const bucket = yield* bucketOver({ ...r2Client, list: () => Effect.succeed(listed) });
+
+    expect(yield* bucket.list()).toEqual({ keys: [], next: Option.none() });
+
+    // What a runtime answers with that breaks its own types.
+    Object.assign(listed, page);
+
+    expect(yield* Effect.flip(bucket.list())).toMatchObject({
+      operation: "list",
+      reason: "IncompleteListing",
+    });
   }),
 );
