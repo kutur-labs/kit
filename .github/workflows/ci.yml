@@ -117,9 +117,17 @@ jobs:
     # one file too, is divided the same way.
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
-    # and the mutations drive Chromium alone. `minutes` is about twice what a leg takes without
-    # Turbo's cache. The docs' and the gallery's are twice what their suites took as one file
-    # each, 8 and 12.5 minutes: no run on GitHub has timed them divided.
+    # and the mutations drive Chromium alone. `minutes` is twice the longest a leg took, rounded
+    # up, in the ten runs of this matrix from 51848313527 to 51866656713, the last a release's:
+    # the gallery 9.5 minutes (51866656713), effect-ui 9.0 (51864956321), strict-css-built 7.3
+    # (51853952095), strict-css-drawn 6.2 and the mutations 3.2 (both 51848313527) and the docs
+    # 5.7 (51866656713). One run is too few to set a limit from: effect-ui took 5.6 to 9.0
+    # minutes in them, the longer since its suite gained a run against a dev server. The other
+    # half is the room for a slower runner and for a run that restores nothing from a cache,
+    # which builds the suite's dependencies and downloads its browsers. It is not room for a
+    # slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
+    # download the browsers' libraries, 140 MB that no cache holds, and a leg was stopped at its
+    # limit of 15 minutes.
     strategy:
       fail-fast: false
       matrix:
@@ -128,7 +136,7 @@ jobs:
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:drawn test:packed
             browsers: chromium firefox webkit
-            minutes: 15
+            minutes: 13
           - suite: strict-css-built
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:built
@@ -138,22 +146,22 @@ jobs:
             filter: --filter=@kutur-kit/strict-css
             tasks: test:mutation
             browsers: chromium
-            minutes: 8
+            minutes: 7
           - suite: effect-ui
             filter: --filter=@kutur-kit/ui
             tasks: test:browser test:packed
             browsers: chromium firefox webkit
-            minutes: 15
+            minutes: 18
           - suite: docs
             filter: --filter=@kutur-kit/docs
             tasks: test:browser
             browsers: chromium firefox webkit
-            minutes: 15
+            minutes: 12
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
             tasks: test:browser
             browsers: chromium
-            minutes: 25
+            minutes: 19
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
