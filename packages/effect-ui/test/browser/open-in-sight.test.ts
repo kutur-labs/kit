@@ -10,11 +10,12 @@ import { page, userEvent } from "vitest/browser";
 
 import { City } from "../app/city.ts";
 import { Document } from "../app/document.ts";
+import { Profile } from "../app/profile.ts";
 import { Region } from "../app/region.ts";
 import { Share } from "../app/share.ts";
 import { Tags } from "../app/tags.ts";
 import { Trip } from "../app/trip.ts";
-import { container, eventually, focusByKeyboard } from "./page.ts";
+import { container, eventually, focusByKeyboard, settle } from "./page.ts";
 
 interface Popup {
   readonly name: string;
@@ -143,39 +144,102 @@ const isSeen = (element: Element | null) =>
 // effect/ui/kit says on the popup which side of its trigger it is on.
 const popupOf = (item: Element | null) => item?.closest("[data-side]") ?? null;
 
-const places = [
+interface Place {
+  readonly place: string;
+  readonly scene: (root: Element) => { readonly block: Element; readonly scroller: Element };
+  /** Which end of the scroller is in sight before the key is pressed. */
+  readonly to: "start" | "end";
+  /** Where the scroller comes to rest, once the trigger is drawn. */
+  readonly stops?: (trigger: Element, scroller: Element) => void;
+}
+
+const inWindow = (root: Element) => ({ block: tall(root), scroller: document.documentElement });
+
+const inBox = (root: Element) => {
+  const scroller = scrollbox(root);
+
+  return { block: tall(scroller), scroller };
+};
+
+// A box that rests at three places: one shows the trigger whole, `past` has it 8px out of sight,
+// and the last is where the box is before the key is pressed. `past` is the closer one to where
+// the trigger would lie just inside the box's edge.
+const snapping = (to: "start" | "end") => (trigger: Element, scroller: Element) => {
+  const height = trigger.getBoundingClientRect().height;
+
+  const start = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
+  const top = trigger.getBoundingClientRect().top - start + scroller.scrollTop;
+
+  const [whole, past, away] =
+    to === "end"
+      ? [top - (scroller.clientHeight - height - 4), top + height + 8, top + far / 2]
+      : [top - 4, top - scroller.clientHeight - 8, top - far / 2];
+
+  if (!(scroller instanceof HTMLElement)) return;
+
+  // The page's own element holds what is placed against no other.
+  const holder =
+    scroller === document.documentElement ? (trigger.closest("[dir]") ?? scroller) : scroller;
+
+  if (holder === scroller) scroller.style.position = "relative";
+
+  scroller.style.scrollSnapType = "y mandatory";
+
+  for (const at of [whole, past, away]) {
+    const stop = holder.appendChild(document.createElement("div"));
+    stop.style.cssText = `position: absolute; inset-block-start: ${at}px; block-size: 1px; inline-size: 1px; scroll-snap-align: start`;
+  }
+};
+
+const places: ReadonlyArray<Place> = [
   {
     place: "above the window",
-    scene: (root: Element) => ({ block: tall(root), scroller: document.documentElement }),
+    scene: inWindow,
     to: "end",
   },
   {
     place: "below the window",
-    scene: (root: Element) => ({ block: tall(root), scroller: document.documentElement }),
+    scene: inWindow,
     to: "start",
   },
   {
     place: "above the part a scrolling box shows",
-    scene: (root: Element) => {
-      const scroller = scrollbox(root);
-
-      return { block: tall(scroller), scroller };
-    },
+    scene: inBox,
     to: "end",
   },
   {
     place: "below the part a scrolling box shows",
-    scene: (root: Element) => {
-      const scroller = scrollbox(root);
-
-      return { block: tall(scroller), scroller };
-    },
+    scene: inBox,
     to: "start",
   },
-] as const;
+  {
+    place: "above what a box that snaps shows",
+    scene: inBox,
+    to: "end",
+    stops: snapping("end"),
+  },
+  {
+    place: "below what a box that snaps shows",
+    scene: inBox,
+    to: "start",
+    stops: snapping("start"),
+  },
+  {
+    place: "above the window of a page that snaps",
+    scene: inWindow,
+    to: "end",
+    stops: snapping("end"),
+  },
+  {
+    place: "above what a box that snaps shows, itself below the window",
+    scene: (root) => inBox(tall(root)),
+    to: "end",
+    stops: snapping("end"),
+  },
+];
 
 describe.each(popups)("$name", ({ mount, trigger, key, active, picked, pick }) => {
-  it.live.each(places)("opens in sight and takes the keys from $place", ({ scene, to }) =>
+  it.live.each(places)("opens in sight and takes the keys from $place", ({ scene, to, stops }) =>
     Effect.gen(function* () {
       const root = yield* container();
 
@@ -188,19 +252,25 @@ describe.each(popups)("$name", ({ mount, trigger, key, active, picked, pick }) =
       const { block, scroller } = scene(root);
 
       yield* mount(block);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => stops?.(trigger(), scroller)),
+        // The page's own element outlives the test.
+        () => Effect.sync(() => document.documentElement.style.removeProperty("scroll-snap-type")),
+      );
       yield* focusByKeyboard(trigger());
       scroller.scrollTo({ top: to === "end" ? scroller.scrollHeight : 0, behavior: "instant" });
 
-      const shows =
+      const shows = () =>
         scroller === document.documentElement
           ? { top: 0, bottom: scroller.clientHeight }
           : scroller.getBoundingClientRect();
 
-      expect(isWithin(trigger().getBoundingClientRect(), shows)).toBe(false);
+      expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(false);
 
       yield* Effect.promise(() => userEvent.keyboard(key));
       yield* eventually(() => isSeen(popupOf(active())), true);
-      expect(isWithin(trigger().getBoundingClientRect(), shows)).toBe(true);
+      expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(true);
+      expect(isInWindow(trigger())).toBe(true);
       expect(isSeen(active())).toBe(true);
 
       yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}"));
@@ -209,6 +279,137 @@ describe.each(popups)("$name", ({ mount, trigger, key, active, picked, pick }) =
     }),
   );
 });
+
+// Places nothing scrolls a trigger into sight from.
+const unreachable = [
+  {
+    place: "the part a box cuts off for good",
+    scene: (root: Element) => {
+      const box = scrollbox(root);
+      box.style.overflow = "clip";
+      const block = box.appendChild(document.createElement("div"));
+      block.style.paddingBlockStart = "13rem";
+
+      return block;
+    },
+  },
+  {
+    place: "above the window for good",
+    scene: (root: Element) => {
+      const block = root.appendChild(document.createElement("div"));
+      block.style.cssText = `position: fixed; inset-block-start: -${far}px`;
+
+      return block;
+    },
+  },
+  {
+    place: "beside the window for good",
+    scene: (root: Element) => {
+      const block = root.appendChild(document.createElement("div"));
+      block.style.cssText = `position: fixed; inset-block-start: 0; inset-inline-start: -${far}px`;
+
+      return block;
+    },
+  },
+] as const;
+
+/** Whether the focus is where the next key still does something. */
+const isFocusSafe = () => focused() !== null && focused() !== document.body;
+
+describe.each(popups)("$name", ({ mount, trigger, key, active, picked, pick }) => {
+  it.live.each(unreachable)("shows in the window from $place", ({ scene }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* Effect.promise(() =>
+        userEvent.hover(document.documentElement, { position: { x: 0, y: 0 } }),
+      );
+
+      const block = scene(root);
+
+      yield* mount(block);
+      yield* focusByKeyboard(trigger());
+      yield* Effect.promise(() => userEvent.keyboard(key));
+      yield* eventually(() => isSeen(popupOf(active())), true);
+      expect(isSeen(active())).toBe(true);
+
+      yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}"));
+      yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
+      yield* eventually(() => picked(block), pick);
+      yield* eventually(isFocusSafe, true);
+    }),
+  );
+
+  it.live.each([
+    { from: "the window", scene: inWindow },
+    { from: "a scrolling box", scene: inBox },
+  ])("keeps the keys while it is scrolled out of $from", ({ scene }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* Effect.promise(() =>
+        userEvent.hover(document.documentElement, { position: { x: 0, y: 0 } }),
+      );
+
+      const { block, scroller } = scene(root);
+
+      yield* mount(block);
+      yield* focusByKeyboard(trigger());
+      yield* Effect.promise(() => userEvent.keyboard(key));
+      yield* eventually(() => isSeen(popupOf(active())), true);
+
+      const holder = focused();
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: "instant" });
+      // effect/ui/kit has placed the popup again and said that its trigger is out of sight.
+      yield* settle;
+      yield* settle;
+      expect(focused()).toBe(holder);
+      expect(active()?.checkVisibility({ visibilityProperty: true })).toBe(true);
+
+      yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}"));
+      yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
+      yield* eventually(() => picked(block), pick);
+    }),
+  );
+});
+
+// The one popup beside a tooltip that hides once its trigger is out of sight.
+it.live("hides a PreviewCard scrolled out of sight, but not one that holds the focus", () =>
+  Effect.gen(function* () {
+    const block = tall(yield* container());
+
+    yield* BrowserHost.mountEffect(Profile, { open: false }, block);
+
+    const name = page.getByRole("link", { name: "Ada Lovelace" }).element();
+    const text = page.getByText("Wrote the first program for Babbage's Analytical Engine.");
+
+    name.scrollIntoView();
+    yield* focusByKeyboard(name);
+    yield* eventually(() => text.query() !== null, true);
+
+    const card = text.element();
+    const link = document.createElement("a");
+    link.href = "#notes";
+    link.textContent = "Her notes";
+    card.append(link);
+
+    const isDrawn = () => card.checkVisibility({ visibilityProperty: true });
+    const scrollAway = () => scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+
+    yield* eventually(isDrawn, true);
+    scrollAway();
+    yield* eventually(isDrawn, false);
+    name.scrollIntoView();
+    yield* eventually(isDrawn, true);
+
+    link.focus();
+    scrollAway();
+    yield* settle;
+    yield* settle;
+    expect(focused()).toBe(link);
+    expect(isDrawn()).toBe(true);
+  }),
+);
 
 // The window's edge lies 10px into the trigger, so most of it is out of sight, under the edge.
 const peeking = Effect.gen(function* () {
@@ -261,6 +462,25 @@ it.live(
       yield* isOpen(trigger);
       yield* eventually(() => steps, [height - 10]);
     }),
+);
+
+it.live("leaves alone a box that scrolls behind the trigger", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const { block, scroller } = inBox(root);
+    const fixed = block.appendChild(document.createElement("div"));
+    // Under the box, in the window: the box's own edge is no edge of it.
+    fixed.style.cssText = "position: fixed; inset-block-start: 14rem";
+
+    yield* BrowserHost.mountEffect(Region, { open: false, value: null, aligned: false }, fixed);
+    scroller.scrollTo({ top: 500, behavior: "instant" });
+
+    const trigger = page.getByRole("combobox", { name: "Region" }).element();
+    yield* focusByKeyboard(trigger);
+    yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
+    yield* isOpen(trigger);
+    expect(scroller.scrollTop).toBe(500);
+  }),
 );
 
 it.live("keeps the page still under a pointer that presses what shows of the trigger", () =>

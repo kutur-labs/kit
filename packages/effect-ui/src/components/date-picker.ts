@@ -54,15 +54,18 @@ export const DatePickerTrigger = <Msg>(
     .attr("aria-label", options.label ?? "Choose a date")
     .children(CalendarIcon(h));
 
-/** The popover effect/ui/kit places under the input. Its place is not an override's to set. */
+/**
+ * The popover effect/ui/kit places under the input. Its place is not an override's to set. It
+ * brings a trigger that is out of sight back as the popup opens.
+ */
 export const DatePickerPositioner = <Msg>(
   h: Html.H<Msg>,
-  picker: Pick<DatePickerParts, "positioner" | "open">,
+  picker: Pick<DatePickerParts, "positioner"> & Pick<DatePickerParts, "open">,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: picker.positioner }).children(
     // Also for a pointer: effect/ui/kit does not say what opened a date picker.
-    OpenInSight(h, { props: { open: picker.open } }),
+    OpenInSight(h, { props: { open: picker.open, scroll: true } }),
   );
 
 /**

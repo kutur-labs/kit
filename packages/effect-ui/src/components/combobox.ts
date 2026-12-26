@@ -176,16 +176,19 @@ export const ComboboxChip = <Msg>(
     part: (element) => combobox.chip({ element, value: option.value }),
   }).children(option.label, ComboboxChipRemove(h, combobox, option));
 
-/** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
+ * brings a trigger that is out of sight back as the popup opens.
+ */
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner" | "open">,
+  combobox: Pick<ComboboxParts, "positioner"> & Pick<ComboboxParts, "open">,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: combobox.positioner }).children(
     // Also for a pointer: a combobox's `openMethod` is the last one it was opened by, and says
     // "mouse" of one a message of the app's opens later.
-    OpenInSight(h, { props: { open: combobox.open } }),
+    OpenInSight(h, { props: { open: combobox.open, scroll: true } }),
   );
 
 /**
@@ -218,7 +221,8 @@ export const ComboboxPopup = <Msg>(
 /** The popup in its positioner: chain `ComboboxEmpty`, `ComboboxList` and `ComboboxStatus` on it. */
 export const ComboboxContent = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus" | "open">,
+  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus"> &
+    Pick<ComboboxParts, "open">,
   options: ComboboxPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

@@ -140,8 +140,8 @@ describe("effectUi", () => {
         "@kutur-kit/strict-css/effect-ui/Style",
         "effect/Effect",
         "effect/Schema",
-        "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/UiSchema",
         "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
@@ -152,8 +152,8 @@ describe("effectUi", () => {
       linked: [
         "effect/Effect",
         "effect/Schema",
-        "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/UiSchema",
         "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
@@ -665,8 +665,8 @@ describe("what the preset pre-bundles for an installed package", () => {
       "@kutur-kit/strict-css/effect-ui/Style",
       "effect/Effect",
       "effect/Schema",
-      "effect/ui/Component",
       "effect/ui/Mount",
+      "effect/ui/UiSchema",
       "effect/ui/html/Html",
     ]);
     expect([...imported].filter((name) => !included.has(name))).toEqual([]);

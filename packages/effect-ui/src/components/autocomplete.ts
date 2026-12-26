@@ -133,10 +133,13 @@ export const AutocompleteTrigger = <Msg>(
     }).children(Chevron(h)),
   );
 
-/** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
+ * brings a trigger that is out of sight back as the popup opens.
+ */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner" | "open">,
+  autocomplete: Pick<AutocompleteParts, "positioner"> & Pick<AutocompleteParts, "open">,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, {
@@ -144,7 +147,7 @@ export const AutocompletePositioner = <Msg>(
     part: autocomplete.positioner,
   }).children(
     // Also for a pointer, as in `ComboboxPositioner`.
-    OpenInSight(h, { props: { open: autocomplete.open } }),
+    OpenInSight(h, { props: { open: autocomplete.open, scroll: true } }),
   );
 
 /**
@@ -177,7 +180,8 @@ export const AutocompletePopup = <Msg>(
 /** The popup in its positioner: chain `AutocompleteEmpty`, `AutocompleteList` and `AutocompleteStatus` on it. */
 export const AutocompleteContent = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus" | "open">,
+  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus"> &
+    Pick<AutocompleteParts, "open">,
   options: AutocompletePopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

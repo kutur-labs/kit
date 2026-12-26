@@ -12,7 +12,6 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import { rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
-  anchored,
   disabled,
   field,
   focus,
@@ -20,12 +19,14 @@ import {
   listBox,
   motion,
   origin,
+  reachable,
   sizes,
   surface,
   surfaces,
   themes,
   tones,
 } from "../design/looks.css.ts";
+import { stray } from "../design/open-in-sight.css.ts";
 import { color, layers, moves, size, space, time, type } from "../design/tokens.css.ts";
 
 const placed = Facts.menuPopup.vars;
@@ -85,9 +86,7 @@ export const parts = {
 export const backdrop = Recipe.make(parts.backdrop, { base: surface.topLayer });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
-export const positioner = Recipe.make(parts.positioner, {
-  base: Look.merge(surface.topLayer, anchored),
-});
+export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer });
 
 /**
  * The raised list of actions, its padding hanging out of both sides of the trigger. It is as
@@ -96,7 +95,7 @@ export const positioner = Recipe.make(parts.positioner, {
  */
 export const popup = Recipe.make(parts.popup, {
   base: Look.replace(
-    Look.merge(surface.raised, origin, motion.pop, listBox),
+    Look.merge(surface.raised, origin, motion.pop, listBox, reachable),
     Look.merge(
       Look.make({
         minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
@@ -125,7 +124,10 @@ export const popup = Recipe.make(parts.popup, {
 });
 
 /** The override that positions a popup for `MenuClear`: `MenuPopup(h, menu, { style })`. */
-export const holdsClear = Part.override(parts.popup, Look.make({ position: "relative" }));
+export const holdsClear = Part.override(
+  parts.popup,
+  Look.make({ position: { rest: "relative", [stray]: "fixed" } }),
+);
 
 /** A chevron for the end of a trigger's label, which turns over while the menu is open. */
 export const chevron = Recipe.make(parts.chevron, {

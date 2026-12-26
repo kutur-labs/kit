@@ -31,6 +31,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { segmentLayout } from "../segment-layout.ts";
 import { coarse, focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
 import * as Facts from "./facts.css.ts";
+import { stray } from "./open-in-sight.css.ts";
 import {
   box,
   color,
@@ -499,7 +500,22 @@ const pop = Motion.transitions(
  * For a popup a positioner holds: it grows from the point effect/ui/kit names. A look that reads
  * what a part writes is drawn by a recipe made for that part.
  */
-export const origin = Look.make({ transformOrigin: placed.transformOrigin });
+export const origin = Look.make({
+  transformOrigin: { rest: placed.transformOrigin, [stray]: "center" },
+});
+
+/**
+ * For a popup that takes the focus: in the middle of the window while its trigger is out of it.
+ * effect/ui/kit places a positioner beside the trigger wherever that is, and this takes the popup
+ * out of it. The popup's own look adds `position: fixed`, its width and its inline margins, which
+ * it also sets at rest.
+ */
+export const reachable = Look.make({
+  insetBlock: { [stray]: 0 },
+  insetInline: { [stray]: 0 },
+  marginBlock: { [stray]: "auto" },
+  blockSize: { [stray]: "fit-content" },
+});
 
 export const motion = {
   // An element that fades and grows in, and leaves faster than it came: a transition takes the
@@ -538,8 +554,10 @@ export const listBox = Look.make({
   display: "flex",
   flexDirection: "column",
   minInlineSize: Css.plus(placed.anchorWidth, Css.times(space.x1, 2)),
-  maxBlockSize: placed.availableHeight,
-  marginInline: outdent,
+  position: { [stray]: "fixed" },
+  inlineSize: { [stray]: "fit-content" },
+  maxBlockSize: { rest: placed.availableHeight, [stray]: Css.minus("100dvh", "2rem") },
+  marginInline: { rest: outdent, [stray]: "auto" },
   paddingBlock: space.x1,
   paddingInline: space.x1,
   overflowBlock: "auto",
@@ -1024,12 +1042,16 @@ export const popup = {
 };
 
 /**
- * On a positioner. The one state its parts object does not carry: effect/ui/kit learns from its
- * mount that the trigger is scrolled out of view and says so with this attribute alone. The
- * popup would otherwise point at nothing.
+ * On the positioner of a popup that only shows something, as a tooltip or a preview card. The one
+ * state its parts object does not carry: effect/ui/kit learns from its mount that the trigger is
+ * scrolled out of view and says so with this attribute alone. The popup would otherwise point at
+ * nothing. What is hidden loses the focus for good, so one that holds it stays, and a popup that
+ * takes it as it opens is never drawn with this.
  */
 export const anchored = Look.make({
-  visibility: { [Facts.positioner.states["anchor-hidden"]]: "hidden" },
+  visibility: {
+    [Cond.and(Facts.positioner.states["anchor-hidden"], Cond.not(Cond.focusWithin))]: "hidden",
+  },
 });
 
 // effect/ui/kit names physical sides. `left` and `right` are written for both directions: the

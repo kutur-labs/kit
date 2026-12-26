@@ -104,11 +104,13 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // Effect 4.2.2 and the mark of a calendar's focused day under forced colors: 60,781 bytes of CSS,
 // and 944,186 / 321,068 of JS (size is no constraint now).
 // The popups bring their trigger into view as they open: 945,246 / 321,388 of JS.
+// One whose trigger is out of the window shows in the middle of it, and a trigger in a box that
+// snaps is sought twice: 61,324 / 11,580 of CSS and 946,747 / 321,855 of JS.
 const held = {
-  cssBytes: 60_900,
-  cssGzip: 11_500,
-  jsBytes: 946_000,
-  jsGzip: 321_500,
+  cssBytes: 61_500,
+  cssGzip: 11_700,
+  jsBytes: 947_500,
+  jsGzip: 322_200,
   classBytes: 805_000,
   htmlGzip: 183_200,
 };

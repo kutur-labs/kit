@@ -9,7 +9,6 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
 import {
-  anchored,
   disabled,
   field,
   focus,
@@ -18,6 +17,7 @@ import {
   listBox,
   motion,
   origin,
+  reachable,
   sizes,
   surface,
   surfaces,
@@ -101,16 +101,14 @@ export const icon = Recipe.make(parts.icon, {
   variants: { open: Recipe.flag(motion.turned) },
 });
 
-export const positioner = Recipe.make(parts.positioner, {
-  base: Look.merge(surface.topLayer, anchored),
-});
+export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer });
 
 // A transition of the fade alone, for a list laid over its trigger.
 const fading = (duration: Css.Value<"time", Css.TokenRead<"scale">>) =>
   Motion.transitions(Motion.fade("opacity", duration));
 
 export const popup = Recipe.make(parts.popup, {
-  base: Look.merge(surface.raised, origin, motion.pop, listBox),
+  base: Look.merge(surface.raised, origin, motion.pop, listBox, reachable),
   variants: {
     size: Recipe.optional(sizes),
     /** Leaving, or not yet in. */

@@ -36,16 +36,23 @@ export const PopoverBackdrop = <Msg>(
   options: Recipe.Options<typeof backdrop> = {},
 ) => Style.on(h, "div", backdrop, { override: options.style, part: popover.backdrop });
 
-/** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
+ * brings a trigger that is out of sight back as the popup opens.
+ */
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
-  popover: Pick<PopoverParts, "positioner" | "open" | "openMethod" | "openReason">,
+  popover: Pick<PopoverParts, "positioner"> &
+    Pick<PopoverParts, "open" | "openMethod" | "openReason">,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: popover.positioner }).children(
     // effect/ui/kit gives a popover that hovering opened no method.
     OpenInSight(h, {
-      props: { open: isOpenedUnseen(popover) && popover.openReason !== "trigger-hover" },
+      props: {
+        open: popover.open,
+        scroll: isOpenedUnseen(popover.openMethod) && popover.openReason !== "trigger-hover",
+      },
     }),
   );
 
@@ -119,17 +126,8 @@ export const PopoverDescription = <Msg>(
  */
 export const PopoverContent = <Msg>(
   h: Html.H<Msg>,
-  popover: Pick<
-    PopoverParts,
-    | "portal"
-    | "positioner"
-    | "popup"
-    | "transitionStatus"
-    | "instant"
-    | "open"
-    | "openMethod"
-    | "openReason"
-  >,
+  popover: Pick<PopoverParts, "portal" | "positioner" | "popup" | "transitionStatus" | "instant"> &
+    Pick<PopoverParts, "open" | "openMethod" | "openReason">,
   options: PopoverPopupOptions = {},
 ) => {
   const portal = popover.portal(h.div);

@@ -68,14 +68,19 @@ export const SelectTrigger = <Msg>(
     ),
   );
 
-/** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
+ * brings a trigger that is out of sight back as the popup opens.
+ */
 export const SelectPositioner = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<SelectParts, "positioner" | "open" | "openMethod">,
+  select: Pick<SelectParts, "positioner"> & Pick<SelectParts, "open" | "openMethod">,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: select.positioner }).children(
-    OpenInSight(h, { props: { open: isOpenedUnseen(select) } }),
+    OpenInSight(h, {
+      props: { open: select.open, scroll: isOpenedUnseen(select.openMethod) },
+    }),
   );
 
 /**
@@ -114,10 +119,8 @@ export const SelectPopup = <Msg>(
 /** The popup in its positioner: chain the items on it. */
 export const SelectContent = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<
-    SelectParts,
-    "positioner" | "popup" | "transitionStatus" | "side" | "open" | "openMethod"
-  >,
+  select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side"> &
+    Pick<SelectParts, "open" | "openMethod">,
   options: SelectPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {
