@@ -19,6 +19,7 @@ const own = [
   "UnexpectedBodySize",
   "UnexpectedRange",
   "UnexpectedUrl",
+  "UnsupportedBodySize",
   "UploadNotStarted",
 ];
 

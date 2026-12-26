@@ -175,7 +175,9 @@ These services are taken when the layer is built and nothing else is, so calls r
 
 ### Large bodies
 
-The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: on Node, storing 256 MiB and 1 GiB both took between 110 and 300 MiB of memory, more with `fetch` than with undici. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, and sends four at a time. On Node, storing 256 MiB and 1 GiB both took between 110 and 300 MiB of memory, more with `fetch` than with undici. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+
+S3 takes 10,000 parts at most, so those of a body over 48.8 GiB are larger: a ten-thousandth of its length. The layer holds four parts while they are sent and the one it reads next, besides what the `HttpClient` copies. The largest body it takes is 5 TiB, in parts of 525 MiB. A longer `contentLength`, or one with parts the runtime has no memory for, fails with the reason `UnsupportedBodySize` before the body is read or a request is sent. A storage can have a lower limit, such as 4.995 TiB for R2.
 
 - The object is there in one step, once every part is. A body that fails and a call that is interrupted before its last request leave the object as it was, and the layer drops the parts they sent. The last request, which joins the parts, can still store the object after an interruption. It waits at most 10 seconds for the storage to do so. Parts stay, and cost money, where the storage does not answer or the process ends: add a lifecycle rule that aborts incomplete multipart uploads.
 - The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.

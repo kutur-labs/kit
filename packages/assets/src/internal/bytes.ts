@@ -88,15 +88,18 @@ export const slice =
     );
 
 /**
- * Cuts a body into parts of `size` bytes, the last of which can be shorter.
- * What a body has of a part when it fails is not passed on. Each part is a
- * copy, so what is held of the body is one part, however many chunks its
- * source has ready.
+ * Cuts a body into parts of the size of `first`, the last of which can be
+ * shorter. What a body has of a part when it fails is not passed on. Each part
+ * is a copy, so what is held of the body is one part, however many chunks its
+ * source has ready. `first` is the first of them, and `allocate` makes room
+ * for each that follows.
  */
 export const inPartsOf =
-  (size: number) =>
-  <E>(body: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E> =>
-    body.pipe(
+  <E2>(first: Uint8Array<ArrayBuffer>, allocate: Effect.Effect<Uint8Array<ArrayBuffer>, E2>) =>
+  <E>(body: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E | E2> => {
+    const size = first.length;
+
+    return body.pipe(
       Stream.map((chunk) =>
         Array.from({ length: Math.ceil(chunk.length / size) }, (_, index) =>
           chunk.subarray(index * size, (index + 1) * size),
@@ -108,9 +111,9 @@ export const inPartsOf =
       // Read only where the body ended well. The `onHalt` of `mapAccum` runs
       // for a body that failed too, before its failure is passed on.
       Stream.concat(Stream.succeed(Option.none<Uint8Array>())),
-      Stream.mapAccum(
-        () => ({ part: new Uint8Array(size), filled: 0 }),
-        ({ part, filled }, next) => {
+      Stream.mapAccumEffect(
+        () => ({ part: first, filled: 0 }),
+        Effect.fnUntraced(function* ({ part, filled }, next) {
           if (Option.isNone(next))
             return [{ part, filled: 0 }, filled === 0 ? [] : [part.subarray(0, filled)]];
 
@@ -121,11 +124,12 @@ export const inPartsOf =
 
           if (filled + fits.length < size) return [{ part, filled: filled + fits.length }, []];
 
-          const following = new Uint8Array(size);
+          const following = yield* allocate;
 
           following.set(chunk.subarray(fits.length));
 
           return [{ part: following, filled: chunk.length - fits.length }, [part]];
-        },
+        }),
       ),
     );
+  };

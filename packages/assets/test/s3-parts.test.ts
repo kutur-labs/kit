@@ -20,7 +20,7 @@ import {
 } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as S3Assets from "../src/s3.ts";
@@ -325,6 +325,79 @@ for (const [answer, { to, response, reason, after }] of Object.entries({
       ).toEqual(after);
     }),
   );
+
+const largest = ByteSize.tebibytes(5);
+
+it.effect("makes the parts of a very large body so large that there are 10,000 at most", () =>
+  Effect.gen(function* () {
+    for (const { contentLength, part } of [
+      { contentLength: ByteSize.bytes(5n * BigInt(mebibyte) * 10_000n), part: 5 * mebibyte },
+      {
+        contentLength: ByteSize.bytes(5n * BigInt(mebibyte) * 10_000n + 1n),
+        part: 5 * mebibyte + 1,
+      },
+    ]) {
+      const { asked, bucket } = storage(usually);
+
+      yield* Effect.flip((yield* bucket).put({ ...inputOf(chunks(6), 6), contentLength }));
+
+      expect(asked).toEqual([
+        { name: "POST uploads", size: 0 },
+        { name: "PUT partNumber 1", size: part },
+        { name: "DELETE uploadId", size: 0 },
+      ]);
+    }
+  }),
+);
+
+it.effect("refuses a body over 5 TiB before it reads it or asks the storage", () =>
+  Effect.gen(function* () {
+    const { asked, bucket } = storage(usually);
+    const store = yield* bucket;
+    const unread = Stream.fromEffect(Effect.die("read"));
+
+    for (const operation of ["put", "create"] as const)
+      for (const contentLength of [ByteSize.bytes(largest + 1n), ByteSize.bytes(10n ** 400n)])
+        expect(
+          yield* Effect.flip(store[operation]({ ...inputOf(unread, 6), contentLength })),
+        ).toEqual(
+          new AssetBucket.AssetBucketError({
+            operation,
+            bucket: "private",
+            reason: "UnsupportedBodySize",
+          }),
+        );
+
+    expect(asked).toEqual([]);
+  }),
+);
+
+it.effect("refuses a body whose parts the runtime has no memory for, before it asks", () =>
+  Effect.gen(function* () {
+    const { asked, bucket } = storage(usually);
+    const store = yield* bucket;
+
+    // As V8 fails where a process has no room left for the buffer.
+    vi.stubGlobal(
+      "Uint8Array",
+      new Proxy(Uint8Array, {
+        construct: (target, args: [size: number]) => {
+          if (args[0] > 500 * mebibyte) throw new RangeError("Array buffer allocation failed");
+
+          return new target(...args);
+        },
+      }),
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+
+    const error = yield* Effect.flip(
+      store.put({ ...inputOf(chunks(6), 6), contentLength: largest }),
+    );
+
+    expect(error).toMatchObject({ operation: "put", reason: "UnsupportedBodySize" });
+    expect(asked).toEqual([]);
+  }).pipe(Effect.scoped),
+);
 
 it.effect("sends a body that fits in one part as one request", () =>
   Effect.gen(function* () {

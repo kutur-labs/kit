@@ -11,9 +11,16 @@ import { inPartsOf } from "./bytes.ts";
 
 // The least S3 takes as a part that is not the last, and the most parts it takes.
 // https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html
-const smallestPart = 5 * 1024 * 1024;
+const smallestPart = ByteSize.mebibytes(5);
 
-const mostParts = 10_000;
+const mostParts = 10_000n;
+
+// AWS takes 48.8 TiB, in parts of 5 GiB, but few processes have the memory for
+// several of them. This makes a part 525 MiB at most. R2 takes 4.995 TiB.
+const largestBody = ByteSize.tebibytes(5);
+
+/** A body is declared larger than can be sent, or than the runtime has memory for a part of. */
+class UnsupportedBodySize extends Data.TaggedError("UnsupportedBodySize") {}
 
 /** The storage answered a request for an upload in parts without the upload's id. */
 class UploadNotStarted extends Data.TaggedError("UploadNotStarted") {}
@@ -36,15 +43,25 @@ const named = <E>(value: string | undefined, missing: () => E): Effect.Effect<st
     ? Effect.fail(missing())
     : Effect.succeed(value);
 
-/** How many parts are sent at a time, which is what an upload holds in memory. */
+/** How many parts are sent at a time. An upload holds these and the one it fills next. */
 const concurrency = 4;
 
 /** How long an upload that ended waits for the storage to drop its parts. */
 const abortLimit = Duration.seconds(10);
 
-/** The size of the parts of a body of this length. */
-const partSizeOf = (length: ByteSize.ByteSize) =>
-  Math.max(smallestPart, Math.ceil(Number(length) / mostParts));
+/** Room for a part of a body of this length. */
+const roomForPart = (length: ByteSize.ByteSize) => {
+  const atMostParts = ByteSize.bytes((length + mostParts - 1n) / mostParts);
+  const size = ByteSize.max(smallestPart, atMostParts);
+
+  return length > largestBody
+    ? Effect.fail(new UnsupportedBodySize())
+    : Effect.try({
+        try: () => new Uint8Array(ByteSize.toNumberUnsafe(size)),
+        // The runtime has no memory for it.
+        catch: () => new UnsupportedBodySize(),
+      });
+};
 
 /** Whether a body of this length is sent in parts. One that fits in a part is not. */
 export const isInParts = (length: ByteSize.ByteSize | undefined): length is ByteSize.ByteSize =>
@@ -55,6 +72,8 @@ export const isInParts = (length: ByteSize.ByteSize | undefined): length is Byte
  * would need its length as a header, which S3 requires and Effect's fetch
  * client cannot send, and could not be sent again. A part is sent again by
  * itself, by the S3 client.
+ *
+ * A body that is too large for that fails before the storage is asked.
  *
  * The object is there once every part is, in one step. An upload that fails or
  * is interrupted before leaves the object as it was, and its parts are
@@ -73,12 +92,16 @@ export const putInParts = <E>(
   | S3.CompleteMultipartUploadError
   | S3.CreateMultipartUploadError
   | S3.UploadPartError
+  | UnsupportedBodySize
   | UploadNotStarted
   | PartNotConfirmed
   | CompletionNotConfirmed
 > =>
   Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
+      const allocate = roomForPart(length);
+      const first = yield* allocate;
+
       const UploadId = yield* restore(
         send(S3.createMultipartUpload({ Bucket, Key, ContentType, CacheControl })),
       ).pipe(
@@ -90,7 +113,7 @@ export const putInParts = <E>(
 
       const store = Effect.gen(function* () {
         const sent = yield* body.pipe(
-          inPartsOf(partSizeOf(length)),
+          inPartsOf(first, allocate),
           Stream.zipWithIndex,
           Stream.mapEffect(
             ([part, index]) => {
