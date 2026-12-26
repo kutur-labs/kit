@@ -68,7 +68,7 @@ const parametersOf = (request: string) =>
   Object.fromEntries(new URL(request.split(" ")[1] ?? "").searchParams);
 
 /** Lists what comes after `audio/b` under `audio/` from a storage that answers with the document. */
-const list = (document: Document, options: AssetBucket.ListOptions = page) =>
+const list = (document: Document | Response, options: AssetBucket.ListOptions = page) =>
   Effect.flatMap(Files, (files) => files.list(options)).pipe(
     Effect.provide(
       S3Assets.layer(Files, location).pipe(Layer.provide(storage(() => document).services)),
@@ -77,7 +77,7 @@ const list = (document: Document, options: AssetBucket.ListOptions = page) =>
 
 const page: AssetBucket.ListOptions = { prefix: "audio/", after: "audio/b", limit: 2 };
 
-const refusal = (document: Document, options?: AssetBucket.ListOptions) =>
+const refusal = (document: Document | Response, options?: AssetBucket.ListOptions) =>
   Effect.map(Effect.flip(list(document, options)), ({ reason }) => reason);
 
 describe("a listing of S3", () => {
@@ -172,11 +172,31 @@ describe("a listing of S3", () => {
     ["may have no key", "<MaxKeys>0</MaxKeys>"],
     ["may have fewer keys than it has", "<MaxKeys>1</MaxKeys>"],
     ["may have a number of keys that is none", "<MaxKeys>all</MaxKeys>"],
+    ["may have a number of keys and more", "<MaxKeys>2 or 3</MaxKeys>"],
+    ["may have a number of keys after a word", "<MaxKeys>about 2</MaxKeys>"],
   ] as const)("is no answer if it %s", ([, field]) =>
     Effect.gen(function* () {
       const document = listing(field, count(2), ends, contents("audio/c", "audio/d"));
 
       expect(yield* refusal(document)).toBe("UnexpectedListing");
+    }),
+  );
+
+  it.effect("is no first page if it begins after a key", () =>
+    Effect.gen(function* () {
+      const document = listing("<StartAfter>audio/b</StartAfter>", count(0), ends);
+
+      expect(yield* refusal(document, { prefix: "audio/" })).toBe("UnexpectedListing");
+    }),
+  );
+
+  it.effect("fails with what the storage refused it for, also without a body", () =>
+    Effect.gen(function* () {
+      const missing = new Response("<Error><Code>NoSuchBucket</Code></Error>", { status: 404 });
+      const denied = new Response(null, { status: 403 });
+
+      expect(yield* refusal(missing)).toBe("NoSuchBucket");
+      expect(yield* refusal(denied)).toBe("AccessDeniedException");
     }),
   );
 
@@ -188,7 +208,7 @@ describe("a listing of S3", () => {
       const echo =
         "<Name>files</Name><Prefix>audio/</Prefix><StartAfter>audio/b</StartAfter><MaxKeys>2</MaxKeys>";
 
-      for (const fields of ["", empties, echo, "<Region>fra</Region>"]) {
+      for (const fields of ["", empties, echo, "<Region>fra</Region>", "\n  "]) {
         const document = listing(fields, count(2), goesOn, contents("audio/c", "audio/d&amp;e"));
 
         expect(
@@ -276,6 +296,8 @@ it.effect("drops the uploads that began before the limit, on every page, and no 
       return url.searchParams.has("key-marker")
         ? uploads(
             ends,
+            // Some storages say so on the last page too.
+            "<NextKeyMarker>c</NextKeyMarker><NextUploadIdMarker>6</NextUploadIdMarker>",
             upload("b", "4", "2026-12-25T11:59:59.999Z"),
             upload("b", "5", "2026-12-26T11:00:00Z"),
             upload("c", "6", "2026-12-24T11:00:00Z"),
@@ -312,6 +334,16 @@ it.effect.each([
   ],
   ["does not say whether it goes on", uploads(), "IncompleteListing"],
   ["goes on, and does not say where", uploads(flag("true")), "IncompleteListing"],
+  [
+    "goes on, and says only after which key",
+    uploads(flag("true"), "<NextKeyMarker>films/a</NextKeyMarker>"),
+    "IncompleteListing",
+  ],
+  [
+    "goes on, and says only after which upload",
+    uploads(flag("true"), "<NextUploadIdMarker>1</NextUploadIdMarker>"),
+    "IncompleteListing",
+  ],
   // It would never end.
   [
     "goes on where it began",
@@ -327,6 +359,25 @@ it.effect.each([
     "has an upload of no date",
     uploads(ends, upload("films/a", "1", "2026-13-40T00:00:00Z")),
     "IncompleteListing",
+  ],
+  [
+    "has an upload of more than a date",
+    uploads(ends, upload("films/a", "1", "2026-12-01T00:00:00Z or later")),
+    "IncompleteListing",
+  ],
+  [
+    "is of another prefix",
+    uploads("<Prefix>other</Prefix>", ends, upload("films/a", "1", "2026-12-01T00:00:00Z")),
+    "UnexpectedListing",
+  ],
+  [
+    "has its keys in another form",
+    uploads(
+      "<EncodingType>url</EncodingType>",
+      ends,
+      upload("films/a", "1", "2026-12-01T00:00:00Z"),
+    ),
+    "UnexpectedListing",
   ],
   [
     "is of another bucket",

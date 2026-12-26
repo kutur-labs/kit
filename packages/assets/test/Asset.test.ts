@@ -600,9 +600,9 @@ test("gives a reporter the fields of an object the asset does not take, as JSON 
   const attributes = [
     new Asset.UnexpectedContentType({ asset: "a" }),
     new Asset.UnexpectedSize({ asset: "a", maxSize }),
-  ].map((error) => JSON.parse(JSON.stringify(error[ErrorReporter.attributes])));
+  ].map((error) => JSON.stringify(error[ErrorReporter.attributes]));
 
-  expect(attributes).toEqual([{ asset: "a" }, { asset: "a", maxSize: "1152921504606846976" }]);
+  expect(attributes).toEqual(['{"asset":"a"}', '{"asset":"a","maxSize":"1152921504606846976"}']);
 });
 
 test("rejects ids that are not a single key segment, invalid sizes and content types", () => {

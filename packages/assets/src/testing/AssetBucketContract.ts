@@ -358,6 +358,9 @@ export const cases: ReadonlyArray<Case> = [
       );
       yield* expectKeys("keys under a prefix of none", { prefix: "contract/list/b/" }, []);
 
+      yield* expectKeys("as many keys as there are", { ...all, limit: listed.length }, listed);
+      yield* expectKeys("keys under the longest prefix", { prefix: "a".repeat(1024) }, []);
+
       const pages = yield* Stream.runCollect(
         Stream.paginate("", (after) =>
           Effect.map(bucket.list({ ...all, after, limit: 4 }), ({ keys, next }) => [[keys], next]),

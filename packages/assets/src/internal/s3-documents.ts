@@ -116,7 +116,7 @@ const says = (document: Xml.Element, name: string, isAsked: (text: string) => bo
 };
 
 const saysNothing = (document: Xml.Element, names: ReadonlyArray<string>) =>
-  names.every((name) => says(document, name, (text) => text === ""));
+  names.every((name) => says(document, name, () => false));
 
 const isWhole = (whole: boolean) => (whole ? Effect.void : Effect.fail(new IncompleteListing()));
 
