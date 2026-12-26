@@ -22,8 +22,11 @@ import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type {
   EnvironmentModuleNode,
+  HotPayload,
   HtmlTagDescriptor,
+  InferCustomEventPayload,
   Plugin,
+  PrunePayload,
   ResolvedConfig,
   ViteDevServer,
 } from "vite";
@@ -601,8 +604,9 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
   let config: ResolvedConfig | undefined;
   let watcher: ViteDevServer["watcher"] | undefined;
-  // The page's style modules, by id, that a module of the page has imported.
-  const onceImported = new Set<string>();
+  // The page's modules that Vite has told the page nothing imports any more. A module with no
+  // importer that is not among them is one the document asks for itself.
+  const pruned = new WeakSet<EnvironmentModuleNode>();
   let inner = false;
   let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
   let libraries: Promise<ReadonlyArray<Library>> | undefined;
@@ -714,6 +718,21 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         context.addWatchFile(made);
       }
     }
+  };
+
+  // Whether a module of the page is still imported, by a chain that ends at a module the
+  // document asks for.
+  const imported = (
+    module: EnvironmentModuleNode,
+    seen = new Set<EnvironmentModuleNode>(),
+  ): boolean => {
+    if (seen.has(module)) return false;
+
+    seen.add(module);
+
+    return module.importers.size === 0
+      ? !pruned.has(module)
+      : [...module.importers].some((importer) => imported(importer, seen));
   };
 
   // A module `strict-css build` compiled, in a package the build was not told of: its classes
@@ -1363,6 +1382,56 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       watcher = server.watcher;
 
+      // Vite tells the page of the modules whose last importer dropped them, and not of what
+      // those modules import: a style module imported only through one of them would keep its
+      // <style>. No hook reports the message, so it is read where it is sent, and the style
+      // modules that left the page with it are added to it. Each is made stale too, with the
+      // modules that import it, so a module that imports the chain again runs it again.
+      const { hot, moduleGraph } = server.environments.client;
+
+      const send = hot.send.bind(hot);
+
+      const withStyles = (payload: PrunePayload): PrunePayload => {
+        const left = payload.paths.flatMap((url) => moduleGraph.urlToModuleMap.get(url) ?? []);
+
+        for (const module of left) pruned.add(module);
+
+        const met = new Set(left);
+        const styles: Array<EnvironmentModuleNode> = [];
+
+        for (const module of met) {
+          for (const read of module.importedModules) {
+            if (met.has(read) || isWatched(read) || imported(read)) continue;
+
+            met.add(read);
+
+            if (read.id !== null && isStyle(cleaned(read.id))) styles.push(read);
+          }
+        }
+
+        // The time Vite gave the modules of the message, which no address of the page has yet.
+        const now = Math.max(0, ...left.map((module) => module.lastHMRTimestamp));
+
+        for (const style of styles) {
+          moduleGraph.invalidateModule(
+            style,
+            new Set(),
+            Math.max(now, style.lastHMRTimestamp + 1),
+            true,
+          );
+        }
+
+        return { ...payload, paths: [...payload.paths, ...styles.map((style) => style.url)] };
+      };
+
+      hot.send = (first: HotPayload | string, data?: InferCustomEventPayload<string>): void => {
+        if (Predicate.isString(first)) {
+          send(first, data);
+        } else {
+          send(first.type === "prune" ? withStyles(first) : first);
+        }
+      };
+
       // The stylesheet of every module compiled so far, for a page rendered on the server.
       server.middlewares.use((request, response, next) => {
         if (cleaned(request.url ?? "") !== `${resolved().base}${sheetPath}`) {
@@ -1475,20 +1544,17 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       const made = (affected.get(file) ?? []).flatMap((id) => graph.getModuleById(id) ?? []);
       const all = [...new Set([...modules, ...made])];
 
+      if (this.environment.config.consumer !== "client") return made.length === 0 ? undefined : all;
+
       // A style module the page imports no longer accepts its own update still, and Vite would
       // send it one: the page would run the module, and its <style> would be back. It is made
       // stale here instead, under the update's time, so the module that imports it next asks
       // for it by an address the page has not met and runs what the edit made of it.
-      const page = this.environment.config.consumer === "client";
-
       const gone = all.filter(
-        (module) =>
-          page && module.id !== null && module.importers.size === 0 && onceImported.has(module.id),
+        (module) => module.id !== null && isStyle(cleaned(module.id)) && !imported(module),
       );
 
       for (const module of gone) graph.invalidateModule(module, new Set(), timestamp, true);
-
-      if (!page) return made.length === 0 ? undefined : all;
 
       // An address a style module watches a file under is no module of the page: from it Vite
       // would update the watcher whether or not the page imports it, and reload the page for
@@ -1540,16 +1606,6 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       const module = await compiledDev(file);
 
       watching(this, file, module.files);
-
-      // The page's entry has no importer and never had one: only a module that had one has
-      // left the page when it has none.
-      if (
-        this.environment.mode === "dev" &&
-        this.environment.config.consumer === "client" &&
-        (this.environment.moduleGraph.getModuleById(id)?.importers.size ?? 0) > 0
-      ) {
-        onceImported.add(id);
-      }
 
       const stamp = JSON.stringify(
         createHash("sha256").update(module.code).digest("hex").slice(0, 12),

@@ -84,6 +84,14 @@ export const box = Look.make({ paddingInlineStart: space.gap });
 `,
 };
 
+// A page whose style module is imported through a module that imports nothing else of it.
+const wrapped = {
+  ...pageOf("wrapped"),
+  "wrapped/first.ts": `import "./wrapper.ts";\n`,
+  "wrapped/second.ts": `export {};\n`,
+  "wrapped/wrapper.ts": importing,
+};
+
 // A page whose style module is made from a module that is no style module.
 const fromPlain = {
   ...pageOf("plain"),
@@ -169,7 +177,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   };
 
   const opened = async (
-    folder: (typeof pages)[number] | "made" | "plain" | "styled" | "unmade",
+    folder: (typeof pages)[number] | "made" | "wrapped" | "plain" | "styled" | "unmade",
   ): Promise<void> => {
     await tab().goto(`${server?.resolvedUrls?.local[0] ?? ""}${folder}/index.html`);
     await padded("32px");
@@ -182,6 +190,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     root = await copied(`unimported-${name}`, {
       ...Object.fromEntries(pages.flatMap((each) => Object.entries(pageOf(each)))),
       ...madeFrom,
+      ...wrapped,
       ...fromPlain,
       ...fromStyle,
       ...unmade,
@@ -282,6 +291,21 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await settled("made/first.ts");
 
     expect(await held()).toEqual(["made/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away when the module that imports the style module is imported no more", async () => {
+    await opened("wrapped");
+    await settled("wrapped/first.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+
+    // A module that imports the wrapper again draws the rules again.
+    await written("wrapped/first.ts", wrapped["wrapped/first.ts"]);
+    await padded("32px");
+
+    expect(await held()).toEqual(["wrapped/box.css.ts"]);
     expect(await kept()).toBe(true);
   });
 
