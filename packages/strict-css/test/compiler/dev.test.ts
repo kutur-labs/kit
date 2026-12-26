@@ -531,9 +531,15 @@ describe("a second environment that pages are served from, in dev", () => {
     return {
       close: () => started.close(),
       sent: async (url: string) => (await pages.transformRequest(url))?.code,
-      changed: async (file: string, text: string): Promise<void> => {
-        await writeFile(path.join(app, file), text);
-        started.watcher.emit("change", path.join(app, file));
+      // Edits files, and tells the server of all of them at once.
+      changed: async (edits: Readonly<Record<string, string>>): Promise<void> => {
+        const all = Object.entries(edits).map(
+          ([file, text]) => [path.join(app, file), text] as const,
+        );
+
+        await Promise.all(all.map(([file, text]) => writeFile(file, text)));
+
+        for (const [file] of all) started.watcher.emit("change", file);
       },
       // What the environment's pages were told to run again, and to take away.
       told: (): ReadonlyArray<string> =>
@@ -564,20 +570,21 @@ describe("a second environment that pages are served from, in dev", () => {
       await sent("/wears.ts");
       await sent("/gapped.css.ts");
 
-      await changed("gap.ts", `export const gap = "2px";\n`);
+      await changed({ "gap.ts": `export const gap = "2px";\n` });
       await expect.poll(told, { timeout: 10_000 }).toEqual(["update /gapped.css.ts"]);
       expect(await sent("/gapped.css.ts")).toContain("{row-gap:2px}");
 
       // Made from the file no more: the address it was watched under is all Vite prunes.
-      await changed("gapped.css.ts", look(`"3px"`));
+      await changed({ "gapped.css.ts": look(`"3px"`) });
       await expect
         .poll(told, { timeout: 10_000 })
         .toEqual(["update /gapped.css.ts", "update /gapped.css.ts"]);
       expect(await sent("/gapped.css.ts")).toContain("{row-gap:3px}");
+      await changed({ "gap.ts": `export const gap = "4px";\n` });
 
       // Imported no more. The module that imported it has no importer and takes no update, so
       // its pages load again.
-      await changed("wears.ts", `export const worn = "";\n`);
+      await changed({ "wears.ts": `export const worn = "";\n` });
       await expect.poll(told, { timeout: 10_000 }).toContain("full-reload");
       await sent("/wears.ts");
 
@@ -587,6 +594,34 @@ describe("a second environment that pages are served from, in dev", () => {
         "full-reload",
         "prune /gapped.css.ts",
       ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("is sent the update of each style module when a file of each is edited at once", async () => {
+    const { close, sent, changed, told } = await opened({
+      "one.ts": `export const gap = "1px";\n`,
+      "two.ts": `export const gap = "2px";\n`,
+      "one.css.ts": look("gap", `import { gap } from "./one.ts";\n\n`),
+      "two.css.ts": look("gap", `import { gap } from "./two.ts";\n\n`),
+      "wears.ts": `export { gapped as one } from "./one.css.ts";\nexport { gapped as two } from "./two.css.ts";\n`,
+    });
+
+    try {
+      await sent("/wears.ts");
+      await sent("/one.css.ts");
+      await sent("/two.css.ts");
+      await changed({
+        "one.ts": `export const gap = "3px";\n`,
+        "two.ts": `export const gap = "4px";\n`,
+      });
+
+      await expect
+        .poll(() => [...told()].sort(), { timeout: 10_000 })
+        .toEqual(["update /one.css.ts", "update /two.css.ts"]);
+      expect(await sent("/one.css.ts")).toContain("{row-gap:3px}");
+      expect(await sent("/two.css.ts")).toContain("{row-gap:4px}");
     } finally {
       await close();
     }
@@ -631,7 +666,7 @@ describe("a second environment that pages are served from, in dev", () => {
       const later = sent("/later.ts");
 
       await reached.opened;
-      await changed("wears.ts", `export const worn = "";\n`);
+      await changed({ "wears.ts": `export const worn = "";\n` });
       await expect.poll(told, { timeout: 10_000 }).toEqual(["full-reload"]);
       await sent("/wears.ts");
       freed.open();
@@ -639,7 +674,7 @@ describe("a second environment that pages are served from, in dev", () => {
 
       expect(told()).toEqual(["full-reload"]);
 
-      await changed("later.ts", `export const worn = "";\n`);
+      await changed({ "later.ts": `export const worn = "";\n` });
       await expect.poll(told, { timeout: 10_000 }).toEqual(["full-reload", "full-reload"]);
       await sent("/later.ts");
 

@@ -1592,17 +1592,14 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       const { config, moduleGraph, name } = this.environment;
 
-      // Under every address the page imports the style module by.
-      const made = (affected.get(file) ?? []).flatMap((each) =>
-        [...(moduleGraph.getModulesByFile(each) ?? [])].filter(isCompiled),
-      );
+      const made = (affected.get(file) ?? []).flatMap((id) => moduleGraph.getModuleById(id) ?? []);
 
       if (config.consumer !== "client") {
         return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
       }
 
-      // The style modules that watch the file, in place of the address they watch it under. Read
-      // from the graph as well as from `affected`, which has the modules compiled so far.
+      // The style modules that watch the file, under whichever address the page imports them, in
+      // place of the address they watch it under.
       const all = new Set([
         ...modules.flatMap((module) => (isWatched(module) ? [...module.importers] : [module])),
         ...made,
