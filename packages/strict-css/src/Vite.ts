@@ -30,7 +30,7 @@ import type {
   ViteDevServer,
 } from "vite";
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -479,8 +479,9 @@ if (import.meta.hot && typeof document !== "undefined") {
 adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
-// The query of the address under which a page's style module watches another it was made from.
-const watchedQuery = "?strict-css-watched";
+// The query of the address under which a page's style module watches another it was made from. An
+// app cannot write it: a module it imports is never taken for one that is watched.
+const watchedQuery = `?strict-css-watched=${randomUUID()}`;
 
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
