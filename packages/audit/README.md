@@ -141,7 +141,7 @@ const AuditLogLive = AuditPostgres.layer(database, auditEntries, { isolated: "af
 
 `followTransactions` changes `withTransaction` of the client it is given, which Drizzle's `transaction` uses too, so the log knows how a transaction ends. Give it a new client, before anything uses it. The layer dies when it is built for a client that is not followed.
 
-- **A transaction that commits** has the entry in it. No change is ever committed without its entry, and no second write follows.
+- **A transaction that commits** has the entry in it. No change is committed without its entry, as long as all savepoints are those of `withTransaction`, and no second write follows.
 - **A transaction that is rolled back**, by a failure, a defect, an interruption or a refused `COMMIT`, gives its connection back. Then the entry is written over a connection of the pool, and `withTransaction` ends as it would have. This write is not interrupted, and `isolatedTimeout` limits it.
 - **A savepoint that is rolled back** has its entry written in the transaction around it at once.
 - **A transaction that cannot write**, because a statement failed in it or it is read-only and changed nothing, has its entry written once it is over, also if it commits. The log asks PostgreSQL for the state of the transaction and does not go by the error, which a trigger can raise as well. If the transaction can write again by the time it ends, the entry is written before the commit.
