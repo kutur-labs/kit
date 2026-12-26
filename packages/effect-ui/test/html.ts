@@ -14,10 +14,10 @@ export interface Rendered {
   readonly text: string;
   /**
    * The stylesheet as the page's elements read it: written and parsed at the first read, and
-   * kept for the page. Writing it takes as long as drawing a page, and a test of a calendar
-   * asks for a value of each of its 42 days: a read for each took 3 s of that test's 5 s on a
-   * busy runner. A class of the page was made by the time the page was drawn, so its rules
-   * are in.
+   * kept for the page. A test of a calendar asks for a value of each of its 42 days, about 50
+   * reads in all, and 50 writes of the sheet took 65 ms on an idle machine where drawing the
+   * calendar took 17 to 19 ms. A class of the page was made by the time the page was drawn,
+   * so its rules are in.
    */
   readonly sheet: Read;
 }
