@@ -374,17 +374,22 @@ it.effect("refuses a body over 5 TiB before it reads it or asks the storage", ()
   }),
 );
 
-it.effect("refuses a body whose parts the runtime has no memory for, before it asks", () =>
+/**
+ * The sizes of the arrays made with `new Uint8Array(size)` while the scope is
+ * open. Fails for those that `refused` accepts, as V8 does where a process has
+ * no room left for the buffer.
+ */
+const allocations = (refused: (sizes: ReadonlyArray<number>) => boolean = () => false) =>
   Effect.gen(function* () {
-    const { asked, bucket } = storage(usually);
-    const store = yield* bucket;
+    const sizes: Array<number> = [];
 
-    // As V8 fails where a process has no room left for the buffer.
     vi.stubGlobal(
       "Uint8Array",
       new Proxy(Uint8Array, {
         construct: (target, args: [size: number]) => {
-          if (args[0] > 500 * mebibyte) throw new RangeError("Array buffer allocation failed");
+          sizes.push(args[0]);
+
+          if (refused(sizes)) throw new RangeError("Array buffer allocation failed");
 
           return new target(...args);
         },
@@ -392,12 +397,41 @@ it.effect("refuses a body whose parts the runtime has no memory for, before it a
     );
     yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
 
+    return sizes;
+  });
+
+it.effect("refuses a body whose parts the runtime has no memory for, before it asks", () =>
+  Effect.gen(function* () {
+    const { asked, bucket } = storage(usually);
+    const store = yield* bucket;
+
+    yield* allocations((sizes) => Number(sizes.at(-1)) > 500 * mebibyte);
+
     const error = yield* Effect.flip(
       store.put({ ...inputOf(chunks(6), 6), contentLength: largest }),
     );
 
     expect(error).toMatchObject({ operation: "put", reason: "UnsupportedBodySize" });
     expect(asked).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("makes room for a part only once there are bytes for it", () =>
+  Effect.gen(function* () {
+    const store = yield* storage(usually).bucket;
+    const sizes = yield* allocations();
+
+    for (const [mebibytes, parts] of [
+      [10, 2],
+      [11, 3],
+      [15, 3],
+    ] as const) {
+      sizes.length = 0;
+
+      yield* store.put(inputOf(chunks(mebibytes), mebibytes));
+
+      expect(sizes.filter((size) => size === 5 * mebibyte)).toHaveLength(parts);
+    }
   }).pipe(Effect.scoped),
 );
 
