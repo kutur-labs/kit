@@ -654,6 +654,35 @@ it.effect("limits an isolated entry to 10 seconds unless told otherwise", () =>
   }).pipe(Effect.scoped),
 );
 
+it.effect("waits for an isolated entry without a limit if told so", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({}, { isolatedTimeout: "Infinity" });
+    const [first, second] = [numbered(0), numbered(1)];
+
+    // Opens the connection, which has a limit of its own.
+    yield* log.record(first, { isolated: true });
+
+    const write = yield* client.withTransaction(
+      Effect.gen(function* () {
+        yield* client.unsafe(`LOCK TABLE "${name}" IN EXCLUSIVE MODE`);
+
+        const waiting = yield* log
+          .record(second, { isolated: true })
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+
+        yield* TestClock.adjust("1 hour");
+        expect(waiting.pollUnsafe()).toBeUndefined();
+
+        return waiting;
+      }),
+    );
+
+    yield* Fiber.join(write);
+
+    expect(yield* reader.entries).toEqual([first, second]);
+  }).pipe(Effect.scoped),
+);
+
 const trigger = (body: string, when = "BEFORE") => [
   `CREATE FUNCTION intercept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} END $$`,
   `CREATE TRIGGER intercept ${when} INSERT ON "${name}" FOR EACH ROW EXECUTE FUNCTION intercept()`,
