@@ -1,4 +1,3 @@
-import type { Autocomplete } from "../../src/components/autocomplete.ts";
 import type { TooltipParts } from "../../src/components/tooltip.ts";
 // Every compile-time guarantee the package claims, as a mistake that must not compile. Each
 // `@ts-expect-error` fails the typecheck if its line starts compiling. The `ok` lines beside them
@@ -24,13 +23,26 @@ import {
 import * as alertDialog from "../../src/components/alert-dialog.css.ts";
 import { AlertDialogPopup, type AlertDialogParts } from "../../src/components/alert-dialog.ts";
 import * as autocomplete from "../../src/components/autocomplete.css.ts";
+import {
+  AutocompleteContent,
+  AutocompletePositioner,
+  type Autocomplete,
+  type AutocompleteParts,
+} from "../../src/components/autocomplete.ts";
 import { AvatarGroup, AvatarRoot, type AvatarParts } from "../../src/components/avatar.ts";
 import { button } from "../../src/components/button.css.ts";
 import { Button } from "../../src/components/button.ts";
 import * as collapsible from "../../src/components/collapsible.css.ts";
 import { CollapsiblePanel, type Collapsible } from "../../src/components/collapsible.ts";
 import * as combobox from "../../src/components/combobox.css.ts";
-import { ComboboxInputGroup, type Combobox } from "../../src/components/combobox.ts";
+import {
+  ComboboxContent,
+  ComboboxInputGroup,
+  ComboboxPositioner,
+  type Combobox,
+  type ComboboxParts,
+} from "../../src/components/combobox.ts";
+import { DatePickerPositioner, type DatePickerParts } from "../../src/components/date-picker.ts";
 import * as dialogLooks from "../../src/components/dialog.css.ts";
 import {
   Dialog,
@@ -45,14 +57,31 @@ import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/compone
 import * as input from "../../src/components/input.css.ts";
 import { Input, InputClear } from "../../src/components/input.ts";
 import * as menuLooks from "../../src/components/menu.css.ts";
-import { MenuItem, type MenuParts } from "../../src/components/menu.ts";
+import {
+  MenuContent,
+  MenuItem,
+  MenuPositioner,
+  type MenuParts,
+} from "../../src/components/menu.ts";
 import * as numberField from "../../src/components/number-field.css.ts";
 import * as otpField from "../../src/components/otp-field.css.ts";
 import * as popover from "../../src/components/popover.css.ts";
-import { PopoverPopup } from "../../src/components/popover.ts";
+import {
+  PopoverContent,
+  PopoverPopup,
+  PopoverPositioner,
+  type PopoverParts,
+} from "../../src/components/popover.ts";
 import * as scrollArea from "../../src/components/scroll-area.css.ts";
 import * as selectLooks from "../../src/components/select.css.ts";
-import { SelectItem, SelectTrigger, type Select } from "../../src/components/select.ts";
+import {
+  SelectContent,
+  SelectItem,
+  SelectPositioner,
+  SelectTrigger,
+  type Select,
+  type SelectParts,
+} from "../../src/components/select.ts";
 import { Separator } from "../../src/components/separator.ts";
 import * as tabsLooks from "../../src/components/tabs.css.ts";
 import { TabsElements, type Tabs } from "../../src/components/tabs.ts";
@@ -488,3 +517,35 @@ declare const dialogParts: Component.Headless.Parts<typeof Dialog>;
 
 // @ts-expect-error -- this element's class and style are its recipe's
 dialogParts.trigger(Button(h)).class("mine");
+
+// 18. A view that hands a popup's functions nothing but the parts they draw still compiles: whether
+// the popup is open, and what opened it, are optional. Without them its trigger is not scrolled to.
+
+declare const bare: {
+  readonly menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus">;
+  readonly select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side">;
+  readonly combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus">;
+  readonly autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus">;
+  readonly popover: Pick<
+    PopoverParts,
+    "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
+  >;
+  readonly picker: Pick<DatePickerParts, "positioner">;
+};
+
+export const ok63 = [
+  MenuPositioner(h, bare.menu),
+  MenuContent(h, bare.menu),
+  SelectPositioner(h, bare.select),
+  SelectContent(h, bare.select),
+  ComboboxPositioner(h, bare.combobox),
+  ComboboxContent(h, bare.combobox),
+  AutocompletePositioner(h, bare.autocomplete),
+  AutocompleteContent(h, bare.autocomplete),
+  PopoverPositioner(h, bare.popover),
+  PopoverContent(h, bare.popover),
+  DatePickerPositioner(h, bare.picker),
+];
+
+// @ts-expect-error -- a part the function draws is not
+MenuContent(h, { positioner: bare.menu.positioner });

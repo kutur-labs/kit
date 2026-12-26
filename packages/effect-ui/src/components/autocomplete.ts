@@ -135,11 +135,12 @@ export const AutocompleteTrigger = <Msg>(
 
 /**
  * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens.
+ * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
+ * leave out `open`.
  */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner"> & Pick<AutocompleteParts, "open">,
+  autocomplete: Pick<AutocompleteParts, "positioner"> & Partial<Pick<AutocompleteParts, "open">>,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, {
@@ -147,7 +148,7 @@ export const AutocompletePositioner = <Msg>(
     part: autocomplete.positioner,
   }).children(
     // Also for a pointer, as in `ComboboxPositioner`.
-    OpenInSight(h, { props: { open: autocomplete.open, scroll: true } }),
+    OpenInSight(h, { props: { open: autocomplete.open === true, scroll: true } }),
   );
 
 /**
@@ -181,7 +182,7 @@ export const AutocompletePopup = <Msg>(
 export const AutocompleteContent = <Msg>(
   h: Html.H<Msg>,
   autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus"> &
-    Pick<AutocompleteParts, "open">,
+    Partial<Pick<AutocompleteParts, "open">>,
   options: AutocompletePopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

@@ -190,5 +190,5 @@ export const OpenInSight = Html.component({
  * Whether a popup was opened by other than a pointer: a key, or a message of the app's. A pointer
  * is on the trigger, whose visible part must not move from under it.
  */
-export const isOpenedUnseen = (openMethod: string | null) =>
-  openMethod === null || openMethod === "keyboard";
+export const isOpenedUnseen = (openMethod: string | null | undefined) =>
+  openMethod === undefined || openMethod === null || openMethod === "keyboard";

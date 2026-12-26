@@ -8,3 +8,4 @@ A popup that opens brings its trigger into view. `Menu`, `ContextMenu`, `Select`
 - In a box that snaps, the trigger comes to rest in view wherever the box has a place that shows it. A popup whose trigger cannot be brought into the window shows in the middle of it.
 - A popup that takes the focus is no longer hidden while its trigger is out of sight. It lost the focus then, also when it was scrolled away while open, and did not get it back. A `PreviewCard` stays while the focus is in it.
 - The positioner of each holds an empty `<span hidden>` before its other children.
+- The positioner and the `Content` function of each read `open`, and those of `Menu`, `Select` and `Popover` also `openMethod`, where the parts they are given have them. Both are optional: without `open`, the trigger is not scrolled to.

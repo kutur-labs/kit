@@ -51,16 +51,17 @@ export const MenuBackdrop = <Msg>(
 
 /**
  * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens.
+ * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
+ * leave out `open`.
  */
 export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "positioner"> & Pick<MenuParts, "open" | "openMethod">,
+  menu: Pick<MenuParts, "positioner"> & Partial<Pick<MenuParts, "open" | "openMethod">>,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: menu.positioner }).children(
     OpenInSight(h, {
-      props: { open: menu.open, scroll: isOpenedUnseen(menu.openMethod) },
+      props: { open: menu.open === true, scroll: isOpenedUnseen(menu.openMethod) },
     }),
   );
 
@@ -100,7 +101,7 @@ export const MenuPopup = <Msg>(
 export const MenuContent = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus"> &
-    Pick<MenuParts, "open" | "openMethod">,
+    Partial<Pick<MenuParts, "open" | "openMethod">>,
   options: MenuPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {
