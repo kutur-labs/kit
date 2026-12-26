@@ -5,7 +5,7 @@ import * as S3 from "@distilled.cloud/aws/s3";
 import { it } from "@effect/vitest";
 import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
 import { rustfs } from "@kutur-kit/testcontainers/vitest";
-import { Effect, Layer, Redacted } from "effect";
+import { Cause, Effect, Exit, Layer, Redacted } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { expect, it as test } from "vitest";
 
@@ -18,8 +18,8 @@ const endpoint = "https://storage.example.com:8443/s3";
 
 const signer = S3Assets.virtualHostedSigner({ endpoint });
 
-/** What the S3 client itself sends for a request, with its signature checked. */
-const sent = <A, E>(
+/** What the S3 client itself sends for a request, with its signature checked, and how it ends. */
+const sending = <A, E>(
   request: Effect.Effect<A, E, Credentials.Credentials | HttpClient.HttpClient>,
   at = endpoint,
 ) =>
@@ -37,7 +37,7 @@ const sent = <A, E>(
       }),
     );
 
-    yield* request.pipe(
+    const exit = yield* request.pipe(
       Effect.exit,
       Effect.provide([
         signer,
@@ -51,8 +51,11 @@ const sent = <A, E>(
       ]),
     );
 
-    return urls;
+    return { urls, exit };
   });
+
+const sent = (...request: Parameters<typeof sending>) =>
+  Effect.map(sending(...request), ({ urls }) => urls);
 
 const Bucket = "films";
 
@@ -81,7 +84,10 @@ it.effect("leaves requests alone that name no bucket or go to another address", 
 
 it.effect("sends nothing for a bucket whose name no host can have", () =>
   Effect.gen(function* () {
-    expect(yield* sent(S3.getBucketCors({ Bucket: "My_Films" }))).toEqual([]);
+    const { urls, exit } = yield* sending(S3.getBucketCors({ Bucket: "My_Films" }));
+
+    expect(urls).toEqual([]);
+    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("UnaddressableBucket");
   }),
 );
 
