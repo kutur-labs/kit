@@ -74,7 +74,8 @@ export const isInParts = (length: ByteSize.ByteSize | undefined): length is Byte
  * client cannot send, and could not be sent again. A part is sent again by
  * itself, by the S3 client.
  *
- * A body that is too large for that fails before the storage is asked.
+ * A body that is too large, or whose first part there is no memory for, fails
+ * before the storage is asked. No memory for one that follows ends the upload.
  *
  * A body that fails ends the upload at once, with the parts that are on their
  * way, and with what it failed with.

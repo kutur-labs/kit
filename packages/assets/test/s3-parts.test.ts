@@ -586,6 +586,35 @@ it.effect("refuses a body whose parts the runtime has no memory for, before it a
   }).pipe(Effect.scoped),
 );
 
+it.effect("ends an upload that the runtime has no memory for the next part of", () =>
+  Effect.gen(function* () {
+    const arrived = yield* Deferred.make<void>();
+    const { asked, bucket } = storage(saying(arrived));
+    const store = yield* bucket;
+
+    // The first part has room, so the storage has it before the second has none.
+    yield* allocations((sizes) => sizes.filter((size) => size === 5 * mebibyte).length > 1);
+
+    const body = chunks(5).pipe(
+      Stream.concat(Stream.fromEffectDrain(Deferred.await(arrived))),
+      Stream.concat(chunks(1)),
+    );
+
+    expect(yield* Effect.flip(store.put(inputOf(body, 6)))).toEqual(
+      new AssetBucket.AssetBucketError({
+        operation: "put",
+        bucket: "private",
+        reason: "UnsupportedBodySize",
+      }),
+    );
+    expect(asked.map(({ name }) => name)).toEqual([
+      "POST uploads",
+      "PUT partNumber 1",
+      "DELETE uploadId",
+    ]);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("makes room for a part only once there are bytes for it", () =>
   Effect.gen(function* () {
     const store = yield* storage(usually).bucket;
