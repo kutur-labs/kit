@@ -1770,6 +1770,331 @@ const tests = (engine: Engine) => {
       }),
     );
 
+    // A menu button in plain HTML. Its script places the menu, moves the focus and closes the menu
+    // on an Escape that the button or the menu hears. A case replaces one of those steps.
+    const popup = (page: Page, { css = "", markup = "", script = "" }) =>
+      Effect.promise(() =>
+        page.setContent(
+          html(`<style>body{margin:0} #bar{display:flex;gap:8px} button,input{outline:none} #menu{position:fixed;inset:0 auto auto 0;margin:0} ${css}</style>
+          <main><div id="bar"><button id="actions" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Actions</button>${markup}</div></main>
+          <div id="menu" role="menu" popover="manual"><div id="item" role="menuitem" tabindex="-1">Rename</div></div>
+          <script>{
+            const { actions, menu, item } = window;
+            const below = () => actions.getBoundingClientRect().bottom;
+            const at = (top) => { menu.style.top = top + "px"; };
+            let place = () => at(Math.min(Math.max(0, below()), innerHeight - menu.offsetHeight));
+            let opened = () => {};
+            let closed = () => actions.focus({ preventScroll: true });
+            const show = () => {
+              document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+              menu.style.visibility = "visible";
+              menu.showPopover();
+              actions.setAttribute("aria-expanded", "true");
+              place();
+              item.focus({ preventScroll: true });
+              opened();
+            };
+            const hide = () => {
+              menu.hidePopover();
+              actions.setAttribute("aria-expanded", "false");
+              closed();
+            };
+            let escape = hide;
+            actions.onclick = () => (menu.matches(":popover-open") ? hide() : show());
+            for (const node of [actions, menu])
+              node.addEventListener("keydown", (event) => { if (event.key === "Escape" && menu.matches(":popover-open")) escape(); });
+            ${script}
+          }</script>`),
+        ),
+      );
+
+    const actions = { root: "#bar", items: "#actions", axis: "row", report: false } as const;
+
+    const away = ", with the trigger scrolled out";
+
+    // Hides the menu some frames after it was placed, as a component does that observes its trigger.
+    const hidesWithTrigger = `
+      const hides = (frames) => requestAnimationFrame(() => {
+        if (frames > 0) hides(frames - 1);
+        else if (below() < 0) menu.style.visibility = "hidden";
+      });
+      opened = () => hides(4);`;
+
+    // A text field that keeps the focus and names its active option.
+    const combobox = (
+      css: string,
+      list = `<div id="list" role="listbox" hidden><div id="option" role="option" aria-selected="true">Plum</div></div>`,
+    ) => ({
+      items: "#field",
+      css,
+      markup: `<input id="field" role="combobox" aria-expanded="false" aria-controls="list" aria-activedescendant="option" aria-label="Fruit">${list}`,
+      script: `
+        const { field, list } = window;
+        const expand = (open) => {
+          list.hidden = !open;
+          field.setAttribute("aria-expanded", String(open));
+        };
+        field.onkeydown = ({ key }) => {
+          if (key === "ArrowDown") {
+            document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+            expand(true);
+          }
+          if (key === "Escape") expand(false);
+        };`,
+    });
+
+    const cases: ReadonlyArray<{
+      readonly name: string;
+      readonly items?: string;
+      readonly css?: string;
+      readonly markup?: string;
+      readonly script?: string;
+      /** How often the popup opened: a finding ends the visit. */
+      readonly times: number;
+      readonly findings: ReadonlyArray<string>;
+    }> = [
+      { name: "a menu kept in the window", times: 2, findings: [] },
+      {
+        name: "a menu that follows its trigger out of the window",
+        script: "place = () => at(below());",
+        times: 2,
+        findings: [`PopupVisibility: Enter opens div#menu inside the window${away}`],
+      },
+      {
+        name: "a menu hidden with its trigger, and the focus it held",
+        script: hidesWithTrigger,
+        times: 2,
+        findings: [
+          `PopupVisibility: Enter opens div#menu visibly${away}`,
+          `KeyboardNavigation: Enter keeps the focus on a drawn element${away}`,
+        ],
+      },
+      {
+        name: "a menu that opens with the focus on nothing",
+        script: "opened = () => item.blur();",
+        times: 1,
+        findings: ["KeyboardNavigation: Enter keeps the focus on a drawn element"],
+      },
+      {
+        name: "a menu that closes with the focus on nothing",
+        script: "closed = () => document.activeElement.blur();",
+        times: 1,
+        findings: ["KeyboardNavigation: Escape keeps the focus on a drawn element"],
+      },
+      {
+        name: "a list in the window, whose field out of it keeps the focus",
+        ...combobox("#list{position:fixed;top:0}"),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a hidden list, whose field keeps the focus",
+        ...combobox("#list{position:fixed;top:0;visibility:hidden}"),
+        times: 1,
+        findings: ["PopupVisibility: ArrowDown opens div#list visibly"],
+      },
+      {
+        name: "a native popover, placed out of the window, that states no aria-expanded",
+        items: "#native",
+        css: "#tip{inset:auto;top:-400px}",
+        markup: `<button id="native" popovertarget="tip">Tip</button><div id="tip" popover>Tip</div>`,
+        script: `window.tip.onbeforetoggle = ({ newState }) => { if (newState === "open") document.body.dataset.opened = 1; };`,
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#tip inside the window"],
+      },
+      {
+        name: "a menu found by the focus, taller than the window and faded in late",
+        css: "#item{height:300vh}",
+        script: `actions.removeAttribute("aria-controls");
+          opened = () => menu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 50, delay: 250, fill: "backwards" });`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "an empty list beside the text that says so",
+        ...combobox(
+          "#around{position:fixed;top:0}",
+          `<div id="around"><div id="list" role="listbox" hidden></div>No fruit</div>`,
+        ),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a list without a box of its own",
+        ...combobox("#list:not([hidden]){display:contents} #option{position:fixed;top:0}"),
+        times: 2,
+        findings: [],
+      },
+    ];
+
+    it.effect.each(cases)("reads the popup an item opens by its key: $name", (each) =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* popup(page, each);
+
+        const found = yield* Audit.interactions(page, {
+          ...actions,
+          items: each.items ?? "#actions",
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(found.map((issue) => `${issue._tag}: ${issue.property}`)).toEqual(each.findings);
+        expect(yield* Effect.promise(() => page.locator("body").getAttribute("data-opened"))).toBe(
+          String(each.times),
+        );
+      }),
+    );
+
+    it.effect.each([
+      {
+        name: "no key opens the popup",
+        script: "actions.onclick = null;",
+        message: "#actions did not open its popup on Enter",
+      },
+      {
+        name: "Escape does not close the popup",
+        script: "escape = () => {};",
+        message: "#actions did not close its popup on Escape",
+      },
+      {
+        name: "nothing names the open popup",
+        script: `actions.removeAttribute("aria-controls"); opened = () => actions.focus();`,
+        message: "#actions opened a popup it does not name",
+      },
+    ])("fails as an unreachable state where $name", ({ script, message }) =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        const check = Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page)));
+        yield* popup(page, { script });
+        const error = yield* rejected(check, message);
+        expect(error._tag).toBe("AuditError");
+        expect(error.message).toContain(message);
+        yield* popup(page, {});
+        yield* check;
+      }),
+    );
+
+    it.effect("presses keys on the items that declare a popup, and needs a keyboard for them", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* popup(page, {
+          markup: `<button id="plain">Plain</button><button id="more" aria-expanded="false">More</button><input id="field" role="combobox" aria-expanded="false" aria-label="Fruit" value="Plum">`,
+          script: `document.body.dataset.keys = ""; document.addEventListener("keydown", ({ key, target }) => { document.body.dataset.keys += target.id + " " + key + "\\n"; }, true);`,
+        });
+
+        const group = { ...actions, items: "button, input", states: "all" } as const;
+        const audit = yield* Audit.auditGroup(group).pipe(Effect.provide(hosted(page)));
+
+        expect(
+          yield* Effect.promise(() =>
+            page.evaluate(() => [
+              document.body.dataset["keys"]?.trim().split("\n"),
+              document.querySelector("input")?.value,
+            ]),
+          ),
+        ).toEqual([
+          ["actions Enter", "item Escape", "actions Enter", "item Escape", "field ArrowDown"],
+          "Plum",
+        ]);
+        expect(audit.observations.filter(({ input }) => input === "ArrowDown")).toEqual([
+          {
+            target: "#field",
+            input: "ArrowDown",
+            status: "skipped",
+            reason: "The key opened no popup",
+          },
+        ]);
+
+        const driver = { locator: page.locator.bind(page), mouse: page.mouse };
+
+        const drive = (items: string) =>
+          Audit.checkInteractions(driver, { ...actions, items }).pipe(Effect.provide(hosted(page)));
+
+        yield* drive("#plain");
+        expect((yield* Effect.flip(drive("#actions"))).message).toContain("keyboard.press");
+      }),
+    );
+
+    it.effect("records the triggers it could not read, or not scroll out of the window", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        const run = { target: "#actions", input: "Enter" };
+        const checked = { ...run, status: "checked" };
+        const skipped = (reason: string) => ({ ...run, status: "skipped", reason });
+        const held = [checked, skipped("Nothing scrolls the trigger out of the window")];
+
+        for (const [change, expected] of [
+          [{}, [checked, checked]],
+          [{ css: "#bar{position:fixed}" }, held],
+          [{ css: "html{overflow:hidden}" }, held],
+          [
+            {
+              css: "html{overflow:hidden} main{height:100px;overflow:auto} main::after{content:'';display:block;height:300px}",
+            },
+            [checked, checked],
+          ],
+          [{ script: "show();" }, [skipped("The popup is open before the key")]],
+          [
+            { script: `actions.parentElement.setAttribute("role", "menu");` },
+            [skipped("The trigger is inside an open menu")],
+          ],
+        ] as const) {
+          yield* popup(page, change);
+
+          const { observations } = yield* Audit.auditGroup({
+            ...actions,
+            states: "all",
+            containment: false,
+          }).pipe(Effect.provide(hosted(page)));
+
+          expect(
+            observations.filter(({ input }) => input === "Enter"),
+            JSON.stringify(change),
+          ).toEqual(expected);
+        }
+      }),
+    );
+
+    it.effect("restores the scroll, the focus and the popup on every exit", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        const check = Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page)));
+
+        const render = (script: string) =>
+          popup(page, { css: "main{padding:300px 0 200vh}", script: `scrollTo(0, 120);${script}` });
+
+        const left = Effect.promise(() =>
+          page.evaluate(() => ({
+            opened: Number(document.body.dataset["opened"]) > 0,
+            scrolled: scrollY,
+            room: document.querySelectorAll("[data-kutur-audit-room]").length,
+            open: document.querySelectorAll(":popover-open").length,
+            focus: document.activeElement?.localName,
+          })),
+        );
+
+        const restored = { opened: true, scrolled: 120, room: 0, open: 0, focus: "body" };
+
+        yield* render("");
+        yield* check;
+        expect(yield* left).toEqual(restored);
+
+        yield* render(hidesWithTrigger);
+        yield* rejected(check, "a menu hidden with its trigger");
+        expect(yield* left).toEqual(restored);
+
+        // The fade holds the audit at the open menu while the test interrupts it.
+        yield* render("opened = () => menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 2000);");
+        const fiber = yield* Effect.forkChild(check);
+        yield* Effect.promise(() =>
+          page.waitForFunction(() => document.querySelector("#menu:popover-open"), undefined, {
+            timeout: 5000,
+          }),
+        );
+        yield* Fiber.interrupt(fiber);
+        expect(yield* left).toEqual(restored);
+      }),
+    );
+
     it.effect("refuses to credit a touch run that would only measure rest or drive a mouse", () =>
       Effect.gen(function* () {
         const page = yield* opened();

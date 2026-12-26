@@ -1463,6 +1463,7 @@ export class GeometryFailed extends Schema.TaggedError<
               "SelectionIntegrity",
               "IndicatorVisibility",
               "PanelRelationship",
+              "PopupVisibility",
               "LabelContrast",
               "LabelVisibility",
               "PanelContrast",
@@ -1636,6 +1637,129 @@ const restBeforeHover = (page: InteractionPage, options: GeometryOptions) =>
       )
     : Effect.void;
 
+const drive = (action: () => Promise<void>) =>
+  Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(Effect.uninterruptible);
+
+const unreachable = (issue: string) => Effect.fail(hostFailed("playwright")(new Error(issue)));
+
+/**
+ * Opens the popup of an item that declares one by its key and closes it with Escape, with the
+ * trigger where focus puts it or scrolled `away`. Answers nothing where no popup was read. The
+ * exit closes a popup that a finding, an error or an interruption leaves open.
+ */
+const visitPopup = (
+  page: InteractionPage,
+  target: string,
+  away: boolean,
+  reset: Effect.Effect<void, AuditError>,
+  log?: Observation[],
+): Effect.Effect<Findings | undefined, AuditError, Host> =>
+  Effect.suspend(() => {
+    const id = String(++recording);
+    let declared = true;
+    let open = false;
+
+    // One step with its reading, so that an interruption finds `open` known.
+    const press = (key: "Enter" | "ArrowDown" | "Escape") =>
+      drive(async () => {
+        if (!page.keyboard) throw new Error("Popup checks require Playwright keyboard.press");
+        open = true;
+        await page.keyboard.press(key);
+      }).pipe(
+        Effect.andThen(requestGeometry({ op: "popup", target, key, away })),
+        Effect.tap(({ opened }) =>
+          Effect.sync(() => {
+            open = opened?.open === true;
+          }),
+        ),
+        Effect.uninterruptible,
+      );
+
+    // A popup may hear Escape on itself and on its trigger alone. A popup that stays open is not
+    // reported here: the exit follows a failure that says more.
+    const close = Effect.suspend(() =>
+      open
+        ? drive(() => page.locator(target).evaluate(focusVisible)).pipe(
+            Effect.andThen(press("Escape")),
+            Effect.ignore,
+          )
+        : Effect.void,
+    );
+
+    const visit = Effect.gen(function* () {
+      const { opening } = yield* requestGeometry({ op: "place", id, target, away });
+
+      if (!opening) {
+        declared = false;
+
+        return undefined;
+      }
+
+      const { key: input, skipped } = opening;
+
+      if (skipped) {
+        log?.push({ target, input, status: "skipped", reason: skipped });
+
+        return undefined;
+      }
+
+      const { issues, opened } = yield* press(input);
+
+      if (issues.length > 0) return issues;
+
+      // A text field may open its popup on typing alone.
+      if (!opened?.open && input === "ArrowDown") {
+        log?.push({ target, input, status: "skipped", reason: "The key opened no popup" });
+
+        return undefined;
+      }
+
+      yield* opened?.open
+        ? Effect.void
+        : unreachable(`${target} did not open its popup on ${input}`);
+      yield* opened?.named
+        ? Effect.void
+        : unreachable(`${target} opened a popup it does not name. Give it aria-controls`);
+      const closed = yield* press("Escape");
+
+      yield* closed.opened?.open && closed.issues.length === 0
+        ? unreachable(`${target} did not close its popup on Escape`)
+        : Effect.void;
+      log?.push({ target, input, status: "checked" });
+
+      return closed.issues;
+    });
+
+    return visit.pipe(
+      Effect.onExit(() =>
+        declared
+          ? close.pipe(
+              Effect.andThen(requestGeometry({ op: "restore", id })),
+              Effect.andThen(reset),
+            )
+          : Effect.void,
+      ),
+    );
+  });
+
+const visitPopups = (
+  page: InteractionPage,
+  target: string,
+  reset: Effect.Effect<void, AuditError>,
+  log?: Observation[],
+): Effect.Effect<Findings, AuditError, Host> =>
+  Effect.gen(function* () {
+    for (const away of [false, true]) {
+      const issues = yield* visitPopup(page, target, away, reset, log);
+
+      if (!issues) break;
+
+      if (issues.length > 0) return issues;
+    }
+
+    return [];
+  });
+
 /** Drives real pointer and focus states on an isolated Playwright test page. */
 const visitStates = (
   page: InteractionPage,
@@ -1656,11 +1780,6 @@ const visitStates = (
     yield* first.targets.length
       ? Effect.void
       : Effect.fail(invalidGeometry("No enabled interaction targets"));
-
-    const drive = (action: () => Promise<void>) =>
-      Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(
-        Effect.uninterruptible,
-      );
 
     for (const target of first.targets) {
       const item = page.locator(target);
@@ -1690,6 +1809,11 @@ const visitStates = (
           await item.blur();
           await settleGroup(page, options);
         });
+
+      const popup = yield* visitPopups(page, target, reset(false), log);
+
+      // A popup that opens out of sight may not close, and covers the items that follow.
+      if (popup.length > 0) return [...findings, ...popup];
 
       for (const state of ["hover", "focus", "press"] as const) {
         const action = drive(async () => {
@@ -1744,7 +1868,10 @@ const visitStates = (
 export const interactions = (page: InteractionPage, options: GeometryOptions) =>
   visitStates(page, options, () => undefined);
 
-/** Check enabled items on the same Playwright page as the host. Fails if a state is unreachable. */
+/**
+ * Check enabled items on the same Playwright page as the host. Opens the popup of each item that
+ * declares one, by key. Fails if a state is unreachable.
+ */
 export const checkInteractions = (page: InteractionPage, options: GeometryOptions) =>
   Effect.suspend(() => {
     let screenshot: string | undefined;
@@ -2302,11 +2429,6 @@ const checkKeyboard = (
     const read = readMembers(scope, attribute);
     const first = yield* read;
     const { entry } = yield* keyRoute(first, options, disabledFocus);
-
-    const drive = (action: () => Promise<void>) =>
-      Effect.tryPromise({ try: action, catch: hostFailed("playwright") }).pipe(
-        Effect.uninterruptible,
-      );
 
     const step = (target: Member, key: GroupKey, activate: boolean) =>
       Effect.gen(function* () {

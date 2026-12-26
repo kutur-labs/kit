@@ -186,7 +186,7 @@ export const nextFrame: Effect.Effect<void> = Effect.callback<void>((resume) => 
 
 // The panels an element's controls name, which an app may draw elsewhere in the page, as a
 // dialog opened by a detached trigger is.
-const named = (element: Element): ReadonlyArray<Element> =>
+export const named = (element: Element): ReadonlyArray<Element> =>
   ["aria-controls", "aria-owns"]
     .flatMap((attribute) => (element.getAttribute(attribute) ?? "").split(/\s+/))
     .flatMap((id) => {
@@ -254,7 +254,7 @@ const unparsed = (options: Options): AuditError | undefined => {
 
 // An element and every element under it, through open shadow roots: an app may draw all it has
 // in one, out of the flow, so that its host's box has no area.
-const flatTree = (element: Element): ReadonlyArray<Element> => [
+export const flatTree = (element: Element): ReadonlyArray<Element> => [
   element,
   ...[...element.children, ...(element.shadowRoot?.children ?? [])].flatMap(flatTree),
 ];

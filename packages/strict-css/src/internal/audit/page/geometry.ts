@@ -9,6 +9,8 @@ import {
   type GeometryOptions,
   type StabilityOptions,
   type Measurement as Reading,
+  type Place,
+  type Popup,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { discoverControls, checkKeycaps } from "./controls.ts";
@@ -16,6 +18,7 @@ import { ancestry, located, nextFrame, selectorOf, sharesId, unsupportedPalette 
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
+import { place, readPopup, restPopup } from "./popup.ts";
 import { resize } from "./resize.ts";
 import { hoverContrast } from "./state-paint.ts";
 
@@ -640,10 +643,27 @@ const measured = async (command: Measurement, capture: Capture) => {
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
   const containers = new Map<string, ReturnType<typeof resize>>();
+  const placed = new Map<string, () => void>();
 
-  const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
-    const command = yield* Schema.decodeEffect(Command)(input);
+  const popup = Effect.fn("Audit.geometry.popup")(function* (command: Place | Popup) {
+    const rested = command.op === "place" || (yield* restPopup(command));
 
+    return yield* Effect.tryPromise(async () => {
+      if (!rested) throw new Error("The popup of " + command.target + " did not come to rest");
+
+      const result =
+        command.op === "place"
+          ? { issues: [], opening: await place(command, (undo) => placed.set(command.id, undo)) }
+          : await readPopup(command);
+
+      return encode({ ...result, targets: [], error: null });
+    });
+  });
+
+  const answer = Effect.fn("Audit.geometry.answer")(function* (
+    command: Exclude<typeof Command.Type, Place | Popup>,
+    capture: Capture,
+  ) {
     yield* command.op === "finish" && active.get(command.id)?.state === "hydrate"
       ? Effect.promise(() => document.fonts.ready)
       : Effect.void;
@@ -678,6 +698,8 @@ export const geometryTools = () => {
       if (command.op === "restore") {
         containers.get(command.id)?.restore();
         containers.delete(command.id);
+        placed.get(command.id)?.();
+        placed.delete(command.id);
 
         return encode({ issues: [], targets: [], error: null });
       }
@@ -731,6 +753,14 @@ export const geometryTools = () => {
     });
   });
 
+  const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
+    const command = yield* Schema.decodeEffect(Command)(input);
+
+    return yield* command.op === "place" || command.op === "popup"
+      ? popup(command)
+      : answer(command, capture);
+  });
+
   return {
     run: (input: string, capture: Capture) =>
       run(input, capture).pipe(
@@ -750,6 +780,9 @@ export const geometryTools = () => {
 
       for (const container of containers.values()) container.restore();
       containers.clear();
+
+      for (const restore of placed.values()) restore();
+      placed.clear();
     },
   };
 };

@@ -165,6 +165,7 @@ export const Issue = Schema.Struct({
     "SelectionIntegrity",
     "PanelRelationship",
     "PanelContrast",
+    "PopupVisibility",
     "LabelContrast",
     "LabelVisibility",
     "Membership",
@@ -234,6 +235,24 @@ const resize = Schema.Struct({
 
 const restore = Schema.Struct({ op: Schema.Literal("restore"), id: selector });
 
+const place = Schema.Struct({
+  op: Schema.Literal("place"),
+  id: selector,
+  target: selector,
+  away: Schema.Boolean,
+});
+
+const popup = Schema.Struct({
+  op: Schema.Literal("popup"),
+  target: selector,
+  key: Schema.Literals(["Enter", "ArrowDown", "Escape"]),
+  away: Schema.Boolean,
+});
+
+export type Place = typeof place.Type;
+
+export type Popup = typeof popup.Type;
+
 const discovery = Schema.Struct({
   op: Schema.Literal("controls"),
   root: selector,
@@ -259,6 +278,8 @@ type Request =
     }
   | typeof resize.Type
   | typeof restore.Type
+  | Place
+  | Popup
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
   | {
@@ -284,6 +305,8 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     keyboard,
     resize,
     restore,
+    place,
+    popup,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),
     Schema.Struct({
@@ -326,6 +349,17 @@ const measurement = Schema.Struct({
 
 export type Measurement = typeof measurement.Type;
 
+/** The key that opens the popup a target declares, and why this run leaves it unpressed. */
+const opening = Schema.Struct({
+  key: Schema.Literals(["Enter", "ArrowDown"]),
+  skipped: Schema.optional(Schema.NonEmptyString),
+});
+
+export type Opening = typeof opening.Type;
+
+/** Whether a popup is open after a key, and whether the page says which element it is. */
+const opened = Schema.Struct({ open: Schema.Boolean, named: Schema.Boolean });
+
 export const Reply: Schema.Codec<
   {
     readonly issues: ReadonlyArray<GeometryFinding>;
@@ -333,6 +367,8 @@ export const Reply: Schema.Codec<
     readonly controls?: ReadonlyArray<ControlGroup> | undefined;
     readonly measurements?: ReadonlyArray<Measurement> | undefined;
     readonly keys?: typeof keys.Type | undefined;
+    readonly opening?: Opening | undefined;
+    readonly opened?: typeof opened.Type | undefined;
     readonly content?: ReadonlyArray<string> | undefined;
     readonly screenshot?: string | undefined;
     readonly unsupportedPalette?: string | undefined;
@@ -346,6 +382,8 @@ export const Reply: Schema.Codec<
     controls: Schema.optional(Schema.Array(candidate)),
     measurements: Schema.optional(Schema.Array(measurement)),
     keys: Schema.optional(keys),
+    opening: Schema.optional(opening),
+    opened: Schema.optional(opened),
     content: Schema.optional(Schema.Array(Schema.String)),
     screenshot: Schema.optional(Schema.String),
     unsupportedPalette: Schema.optional(Schema.String),
