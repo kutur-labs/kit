@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
-import { createServer, type InlineConfig, type ViteDevServer } from "vite";
+import { createServer, type InlineConfig, type Plugin, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied } from "../compiler/app.ts";
@@ -154,6 +154,14 @@ const made = {
 export default { plugins: [made, strictCss()] };
 `;
 
+// A plugin that takes an import out of a module after every other plugin has read it.
+const stripping: Plugin = {
+  name: "stripping",
+  enforce: "post",
+  transform: (code, id) =>
+    id.endsWith("/second.ts") ? code.replace(/^import .*$/gm, "") : undefined,
+};
+
 const apps = {
   ...pageOf("both", { "second.ts": importing }),
   ...pageOf("wrapped", { "first.ts": `import "./wrapper.ts";\n`, "wrapper.ts": importing }),
@@ -170,6 +178,30 @@ const apps = {
   ...pageOf("left"),
   ...pageOf("right", { "box.css.ts": box.replace("32px", "16px") }),
   ...pageOf("moved"),
+  ...pageOf("raced-box"),
+  ...pageOf("raced-gap", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
+  ...pageOf("raced-tokens", {
+    "tokens.css.ts": tokens("raced"),
+    "box.css.ts": boxOfTokens,
+  }),
+  ...pageOf("fragment", {
+    "second.ts": importing.replace("./box.css.ts", "./box.css.ts#icon"),
+  }),
+  ...pageOf("blank", { "second.ts": importing.replace("./box.css.ts", "./box.css.ts#") }),
+  // The query the plugin once watched a style module under, which an app can write as well.
+  ...pageOf("named", {
+    "first.ts": importing.replace("./box.css.ts", "./box.css.ts?strict-css-watched"),
+    "second.ts": reading.replace("./gap.ts", "./gap.ts?strict-css-watched"),
+    "gap.ts": gap("32px"),
+  }),
+  ...pageOf("sent"),
+  ...pageOf("failing"),
+  ...pageOf("stripped", {
+    "second.ts": `import { box } from "./box.css.ts";
+
+export const drawn = () => box;
+`,
+  }),
   ...pageOf("twice", { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2") }),
   ...pageOf("made", {
     "second.ts": padding,
@@ -457,6 +489,135 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       expect(await kept()).toBe(true);
     } finally {
       tab().off("pageerror", listener);
+    }
+  });
+
+  // The page asks for the update of the first edit once the server has sent the second's. So the
+  // server finds the import gone last, and the page applies the second edit after the module the
+  // import moved to has run. The entry is asked for: Vite makes what it imports ahead.
+  it.each([
+    ["raced-box", "box.css.ts", box.replace("32px", "56px")],
+    ["raced-gap", "gap.ts", gap("56px")],
+    ["raced-tokens", "tokens.css.ts", tokens("raced", "56px")],
+  ] as const)(
+    "keeps the rules when the import moves while what draws them is edited (%s)",
+    async (folder, file, edited) => {
+      const graph = server?.environments.client.moduleGraph ?? expect.fail("No server.");
+
+      const sent = (): number =>
+        graph.getModuleById(path.join(root, folder, "box.css.ts"))?.lastHMRTimestamp ?? 0;
+
+      const updating = new RegExp(`/${folder}/main\\.ts\\?t=`);
+
+      await opened(`${folder}/`);
+      await written(`${folder}/child.ts`, importing);
+      await tab().route(
+        updating,
+        async (route) => {
+          const before = sent();
+
+          await written(`${folder}/${file}`, edited);
+          await expect.poll(sent, { timeout: 20_000 }).toBeGreaterThan(before);
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      try {
+        await written(`${folder}/first.ts`, `import "./child.ts";\n`);
+        await padded("56px");
+        await settled(`${folder}/second.ts`);
+        await padded("56px");
+
+        expect(await held()).toContain(`${folder}/box.css.ts`);
+        expect(await kept()).toBe(true);
+      } finally {
+        await tab().unroute(updating);
+      }
+    },
+  );
+
+  it.each(["fragment", "blank"])(
+    "keeps the rules while a style module is imported under a fragment (%s)",
+    async (folder) => {
+      await opened(`${folder}/`);
+      await settled(`${folder}/first.ts`);
+      await settled(`${folder}/first.ts`);
+
+      expect(await held()).toEqual([`${folder}/box.css.ts`]);
+      await padded("32px");
+      expect(await kept()).toBe(true);
+    },
+  );
+
+  it("draws the edits of modules an app imports under the query of a watched one", async () => {
+    const titled = (value: string) =>
+      tab().waitForFunction((wanted) => document.body.title === wanted, value, {
+        timeout: 20_000,
+      });
+
+    await opened("named/");
+    await titled("32px");
+    await written("named/gap.ts", gap("48px"));
+    await titled("48px");
+    await written("named/box.css.ts", box.replace("32px", "56px"));
+    await padded("56px");
+
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules an edit drew again when another sender than Vite prunes them", async () => {
+    const sent = server?.environments.client.hot ?? expect.fail("No server.");
+
+    await opened("sent/");
+    await settled("sent/first.ts");
+    await padded("0px");
+    // The exports are what they were, so the page takes the edit without a reload.
+    await written("sent/box.css.ts", `${box}// Edited.\n`);
+    await padded("32px");
+    sent.send({ type: "prune", paths: ["/sent/box.css.ts"] });
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  // The broken module's text imports the style module, and Vite never comes to count the import.
+  it("takes the rules away when a broken module is mended without its import of them", async () => {
+    await opened("failing/");
+
+    const broke = failed();
+
+    await written("failing/second.ts", `import "./missing.ts";\n${importing}`);
+    await broke;
+
+    // The entry's update fails with the module that is broken still.
+    const dropped = failed();
+
+    await written("failing/first.ts", nothing);
+    await dropped;
+    await settled("failing/second.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away when a later plugin strips the only import that is left", async () => {
+    const own = await served(path.join(root, "stripped"), path.join(root, "stripped/.vite"), {
+      configFile: false,
+      plugins: [strictCss(), stripping],
+    });
+
+    try {
+      await opened("", own);
+      await settled("stripped/first.ts", nothing, edits(own));
+      await padded("0px");
+
+      expect(await held()).toEqual([]);
+      expect(await kept()).toBe(true);
+    } finally {
+      await own.close();
     }
   });
 
