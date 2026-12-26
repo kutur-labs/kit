@@ -28,6 +28,13 @@
 //
 // The graph may also be ahead of a page: another page's edit can drop the last import of a module
 // before this page has had that edit's update. The rules leave such a page a moment early.
+//
+// And the graph is behind a module Vite is transforming: Vite writes the address of each import
+// into the module's code before it records the import. A module proven unimported in between and
+// made stale would be imported under the address the page has run, and its rules would not come
+// back. So nothing is proven while a browser waits for a script. Vite also transforms what a
+// module imports before a browser asks for it, and goes on with a request the browser gave up:
+// a proof made in that gap is not known to be wrong.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { EnvironmentModuleGraph, EnvironmentModuleNode } from "vite";
@@ -109,10 +116,14 @@ export interface Unimported {
    * imports it: a page that took its rules away has run the module under its address so far, and
    * a module that imports it again must ask for it under one the page has not met, so the page
    * runs it and its rules are back.
+   *
+   * With `during`, the time of a hot update Vite is about to send, the modules are made stale
+   * at that time and nothing waits: where a browser waits for a script, none is proven. Without
+   * it the proof waits until no browser does.
    */
   readonly left: (
     modules: ReadonlyArray<EnvironmentModuleNode>,
-    timestamp?: number,
+    during?: number,
   ) => Promise<ReadonlySet<EnvironmentModuleNode>>;
 }
 
@@ -128,6 +139,22 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
   // The modules whose code, as a page last had it, imports by an address it computes, and those
   // whose code is not known.
   const computing = new Set<EnvironmentModuleNode>();
+
+  // The requests for a script that have no answer yet, and what waits for the last of them.
+  let flying = 0;
+  let landing: Array<() => void> = [];
+
+  const landed = (): void => {
+    flying -= 1;
+
+    if (flying > 0) return;
+
+    const waiting = landing;
+
+    landing = [];
+
+    for (const each of waiting) each();
+  };
 
   // Reads what a request was answered with: the module's code as the page has it.
   const answered = (module: EnvironmentModuleNode, other: boolean): void => {
@@ -155,6 +182,12 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
 
     if (other) asking.set(address, (asking.get(address) ?? 0) + 1);
 
+    // A browser says what it asks for. One that does not is not waited for: a request that
+    // never ends, as a stream of events, would hold every proof.
+    const script = request.headers["sec-fetch-dest"] === "script";
+
+    if (script) flying += 1;
+
     const done = (): void => {
       if (!other) return;
 
@@ -168,6 +201,9 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
       const found = graph.urlToModuleMap.get(address);
 
       if (found !== undefined) answered(found, other);
+
+      // After the module is read: what waits runs at once, on what this request left.
+      if (script) landed();
 
       // An address with no extension is a module's under another: Vite resolves it. Asked only
       // of what was answered as a module, so a request for a picture or for data resolves nothing.
@@ -225,18 +261,27 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
     return proven;
   };
 
-  const left: Unimported["left"] = async (modules, timestamp) => {
+  const left: Unimported["left"] = async (modules, during) => {
     const waiting = await Promise.allSettled(
       [...asking.keys()].map((address) => graph.getModuleByUrl(address)),
     );
 
-    const now = new Set(
-      waiting.flatMap((each) =>
-        each.status === "fulfilled" && each.value !== undefined ? [each.value] : [],
-      ),
-    );
+    if (during !== undefined && flying > 0) return new Set();
+
+    while (flying > 0) {
+      await new Promise<void>((done) => {
+        landing.push(done);
+      });
+    }
 
     // From here on nothing waits: the graph is read and changed as it stands.
+    const now = new Set([
+      ...waiting.flatMap((each) =>
+        each.status === "fulfilled" && each.value !== undefined ? [each.value] : [],
+      ),
+      ...Array.from(asking.keys(), (address) => graph.urlToModuleMap.get(address) ?? []).flat(),
+    ]);
+
     const proven = proved([...modules, ...computing], now);
 
     // A module a page may still run imports by an address it computes: any module may be the
@@ -252,7 +297,7 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
     const seen = new Set<EnvironmentModuleNode>();
 
     // Each by name: Vite stops at an importer that accepts the module's updates.
-    for (const each of stale) graph.invalidateModule(each, seen, timestamp, true);
+    for (const each of stale) graph.invalidateModule(each, seen, during, true);
 
     return gone;
   };
