@@ -139,6 +139,42 @@ const renamed = (files: Readonly<Record<string, string>>, from: string, to: stri
 
 const nothing = `export {};\n`;
 
+// A page whose style module is made from a module that is no style module, and imported under
+// an address with a query alone.
+const queried = {
+  ...renamed(fromPlain, "plain", "queried"),
+  "queried/first.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2"),
+  "queried/second.ts": nothing,
+};
+
+// A page with two style modules, each made from a module of its own.
+const together = {
+  ...pageOf("together"),
+  "together/first.ts": `import * as Drawing from "@kutur-kit/strict-css/Drawing";
+
+import { box } from "./box.css.ts";
+import { pad } from "./pad.css.ts";
+import { wear } from "./probe.ts";
+
+wear(\`\${Drawing.make(box)[0]} \${Drawing.make(pad)[0]}\`);
+`,
+  "together/second.ts": nothing,
+  "together/inline.ts": `export const gap = "32px";\n`,
+  "together/block.ts": `export const gap = "33px";\n`,
+  "together/box.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";
+
+import { gap } from "./inline.ts";
+
+export const box = Look.make({ paddingInlineStart: gap });
+`,
+  "together/pad.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";
+
+import { gap } from "./block.ts";
+
+export const pad = Look.make({ paddingBlockStart: gap });
+`,
+};
+
 // An app whose style module is in a folder beside the app's root.
 const apart = {
   ...renamed(pageOf("app"), "app", "apart/app"),
@@ -231,6 +267,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...fromPlain,
       ...fromStyle,
       ...unmade,
+      ...queried,
+      ...together,
       ...apart,
     });
 
@@ -422,5 +460,29 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     } finally {
       await beside.close();
     }
+  });
+
+  it("draws the edits of two modules written at once, each in its style module", async () => {
+    await opened("together");
+    await Promise.all([
+      written("together/inline.ts", together["together/inline.ts"].replace("32px", "50px")),
+      written("together/block.ts", together["together/block.ts"].replace("33px", "60px")),
+    ]);
+    await tab().waitForFunction(
+      () => {
+        const probe = document.querySelector('[data-probe="box"]');
+        const style = probe === null ? undefined : getComputedStyle(probe);
+
+        return style?.paddingInlineStart === "50px" && style.paddingBlockStart === "60px";
+      },
+      undefined,
+      { timeout: 20_000 },
+    );
+  });
+
+  it("draws an edit of what a style module imported under a query alone was made from", async () => {
+    await opened("queried");
+    await written("queried/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
+    await padded("48px");
   });
 });

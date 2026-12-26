@@ -615,7 +615,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   // module's own entries leave it when a file the module reads changes.
   const devStore = empty();
   let refusedSince = false;
-  // By edited file: the style modules made from it, until the hot update that follows is sent.
+  // By edited file: the style modules made from it, for the hot update that follows. Kept until
+  // the file is edited again: the update of one file may be sent after another file's edit.
   const affected = new Map<string, ReadonlyArray<string>>();
   const dev = new Map<string, Promise<DevModule>>();
   const settled = new Map<string, DevModule>();
@@ -690,14 +691,22 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   const isStyle = (file: string): boolean =>
     include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
 
+  // A style module as a page runs it, under any query but one that asks Vite for something
+  // other than the module.
+  const isCompiled = (module: EnvironmentModuleNode): boolean =>
+    module.id !== null &&
+    !isWatched(module) &&
+    !asset.test(module.id.slice(cleaned(module.id).length)) &&
+    isStyle(cleaned(module.id));
+
   // A dev server's style module watches the files it was made from: an edit of one invalidates
   // it. Vite records a watched file as an import of the module that watches it, and a module
   // nothing imports is one whose rules leave the page. So a page's style module does not watch
   // its own file that way: it would import itself. And it watches each other file under an
-  // address of its own, which no module of the page imports and `hotUpdate` keeps from Vite: a
-  // style module made from another does not import it, and the edit reaches the watcher
-  // through `affected` alone. The address keeps the file in the module graph, where Vitest's
-  // browser mode finds the tests to run again.
+  // address of its own, which no module of the page imports: a style module made from another
+  // does not import it. `hotUpdate` gives Vite the watchers in place of the address. The
+  // address keeps the file in the module graph, where Vitest's browser mode finds the tests to
+  // run again.
   // Vite watches a file outside the root only when it is told of it, and is told here of an
   // address, which is no file: the watcher is given the file.
   const watching = (
@@ -1493,9 +1502,13 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         return;
       }
 
+      const file = cleaned(id);
+
+      // What an earlier edit of the file left is not this edit's.
+      affected.delete(file);
+
       if (runtime === undefined) return;
 
-      const file = cleaned(id);
       const stale = [...settled.entries()].filter(([, module]) => module.files.includes(file));
 
       // After a refusal the runner holds modules that did not finish, of files this plugin was
@@ -1503,7 +1516,6 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       if (stale.length === 0 && !dev.has(file) && !refusedSince) return;
 
       refusedSince = false;
-      affected.clear();
       affected.set(
         file,
         stale.map(([each]) => each),
@@ -1542,25 +1554,35 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       if (inner) return undefined;
 
       const graph = this.environment.moduleGraph;
-      const made = (affected.get(file) ?? []).flatMap((id) => graph.getModuleById(id) ?? []);
-      const all = [...new Set([...modules, ...made])];
 
-      if (this.environment.config.consumer !== "client") return made.length === 0 ? undefined : all;
+      // Under every address the page imports the style module by.
+      const made = (affected.get(file) ?? []).flatMap((each) =>
+        [...(graph.getModulesByFile(each) ?? [])].filter(isCompiled),
+      );
+
+      if (this.environment.config.consumer !== "client") {
+        return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
+      }
+
+      // The style modules that watch the file, in place of the address they watch it under:
+      // from the address Vite would reload the page once nothing watches it. Read from the graph
+      // as well as from `affected`, which has the modules compiled so far.
+      const all = [
+        ...new Set([
+          ...modules.flatMap((module) => (isWatched(module) ? [...module.importers] : [module])),
+          ...made,
+        ]),
+      ];
 
       // A style module the page imports no longer accepts its own update still, and Vite would
       // send it one: the page would run the module, and its <style> would be back. It is made
       // stale here instead, under the update's time, so the module that imports it next asks
       // for it by an address the page has not met and runs what the edit made of it.
-      const gone = all.filter(
-        (module) => module.id !== null && isStyle(cleaned(module.id)) && !imported(module),
-      );
+      const gone = all.filter((module) => isCompiled(module) && !imported(module));
 
       for (const module of gone) graph.invalidateModule(module, new Set(), timestamp, true);
 
-      // An address a style module watches a file under is no module of the page: from it Vite
-      // would update the watcher whether or not the page imports it, and reload the page for
-      // an address nothing watches any more. The watchers are in `made`.
-      return all.filter((module) => !gone.includes(module) && !isWatched(module));
+      return all.filter((module) => !gone.includes(module));
     },
 
     resolveId(source) {
