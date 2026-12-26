@@ -57,6 +57,16 @@ if (import.meta.hot) import.meta.hot.accept();
   [`${name}/box.css.ts`]: box,
 });
 
+// A style module of tokens another is made from. The pages are one app, where two groups
+// written alike under one label are refused, so each page's group has a label of its own.
+const tokens = (label: string): string => `import * as Look from "@kutur-kit/strict-css/Look";
+import * as Token from "@kutur-kit/strict-css/Token";
+
+export const space = Token.vars(${JSON.stringify(label)}, { gap: "32px" });
+
+export const pad = Look.make({ paddingBlockStart: space.gap });
+`;
+
 // A page whose style module is made from another style module, which a module of the page
 // imports too: the token's value is in the rules of both.
 const madeFrom = {
@@ -65,19 +75,45 @@ const madeFrom = {
 
 document.body.setAttribute("data-pad", pad);
 `,
-  "made/tokens.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";
-import * as Token from "@kutur-kit/strict-css/Token";
-
-export const space = Token.vars("space", { gap: "32px" });
-
-export const pad = Look.make({ paddingBlockStart: space.gap });
-`,
+  "made/tokens.css.ts": tokens("space"),
   "made/box.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";
 
 import { space } from "./tokens.css.ts";
 
 export const box = Look.make({ paddingInlineStart: space.gap });
 `,
+};
+
+// A page whose style module is made from a module that is no style module.
+const fromPlain = {
+  ...pageOf("plain"),
+  "plain/values.ts": `export const gap = "32px";\n`,
+  "plain/box.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";
+
+import { gap } from "./values.ts";
+
+export const box = Look.make({ paddingInlineStart: gap });
+`,
+};
+
+// A page whose style module is made from another style module that no module of the page
+// imports.
+const fromStyle = {
+  ...pageOf("styled"),
+  "styled/tokens.css.ts": tokens("styled"),
+  "styled/box.css.ts": madeFrom["made/box.css.ts"],
+};
+
+// A page with two style modules, each imported by a module of the page, one made from the
+// other until an edit: the body wears the class of the one that stays.
+const unmade = {
+  ...pageOf("unmade"),
+  "unmade/first.ts": `import { pad } from "./tokens.css.ts";
+
+document.body.className = pad;
+`,
+  "unmade/tokens.css.ts": tokens("unmade"),
+  "unmade/box.css.ts": madeFrom["made/box.css.ts"],
 };
 
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
@@ -132,7 +168,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await tab().waitForFunction((wanted) => document.title === wanted, mark, { timeout: 20_000 });
   };
 
-  const opened = async (folder: (typeof pages)[number] | "made"): Promise<void> => {
+  const opened = async (
+    folder: (typeof pages)[number] | "made" | "plain" | "styled" | "unmade",
+  ): Promise<void> => {
     await tab().goto(`${server?.resolvedUrls?.local[0] ?? ""}${folder}/index.html`);
     await padded("32px");
     await tab().evaluate(() => {
@@ -144,6 +182,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     root = await copied(`unimported-${name}`, {
       ...Object.fromEntries(pages.flatMap((each) => Object.entries(pageOf(each)))),
       ...madeFrom,
+      ...fromPlain,
+      ...fromStyle,
+      ...unmade,
     });
 
     server = await createServer({
@@ -241,6 +282,61 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await settled("made/first.ts");
 
     expect(await held()).toEqual(["made/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("leaves the rules out when a module the style module was made from is edited", async () => {
+    await opened("plain");
+    await settled("plain/first.ts");
+    await settled("plain/second.ts");
+    await padded("0px");
+    await written("plain/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
+    await settled("plain/first.ts");
+
+    expect(await held()).toEqual([]);
+
+    await written("plain/first.ts", importing);
+    await padded("48px");
+
+    expect(await held()).toEqual(["plain/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("leaves the rules out when a style module the style module was made from is edited", async () => {
+    await opened("styled");
+    await settled("styled/first.ts");
+    await settled("styled/second.ts");
+    await padded("0px");
+    await written(
+      "styled/tokens.css.ts",
+      fromStyle["styled/tokens.css.ts"].replace('gap: "32px"', 'gap: "40px"'),
+    );
+    await settled("styled/first.ts");
+
+    expect(await held()).toEqual([]);
+
+    await written("styled/first.ts", importing);
+    await padded("40px");
+
+    expect(await held()).toEqual(["styled/box.css.ts"]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("draws an edit of a style module that another style module is made from no more", async () => {
+    await opened("unmade");
+    await written("unmade/box.css.ts", box);
+    await settled("unmade/second.ts", importing);
+    await written(
+      "unmade/tokens.css.ts",
+      unmade["unmade/tokens.css.ts"].replace('gap: "32px"', 'gap: "40px"'),
+    );
+    await tab().waitForFunction(
+      () => getComputedStyle(document.body).paddingBlockStart === "40px",
+      undefined,
+      { timeout: 20_000 },
+    );
+
+    expect(await held()).toEqual(["unmade/box.css.ts", "unmade/tokens.css.ts"]);
     expect(await kept()).toBe(true);
   });
 });

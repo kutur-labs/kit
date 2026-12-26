@@ -20,7 +20,13 @@
 
 import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
-import type { HtmlTagDescriptor, Plugin, ResolvedConfig, ViteDevServer } from "vite";
+import type {
+  EnvironmentModuleNode,
+  HtmlTagDescriptor,
+  Plugin,
+  ResolvedConfig,
+  ViteDevServer,
+} from "vite";
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -431,8 +437,11 @@ export const drop = (id) => {
 adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
-// The query of the address under which a page's style module watches another style module.
+// The query of the address under which a page's style module watches a file it was made from.
 const watchedQuery = "strict-css-watched";
+
+const isWatched = (module: EnvironmentModuleNode): boolean =>
+  module.id?.endsWith(`?${watchedQuery}`) === true;
 
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
@@ -678,12 +687,14 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
 
   // A dev server's style module watches the files it was made from: an edit of one invalidates
-  // it. Vite records a watched file as an import of the module that watches it, and takes a
-  // module from the page, which is when its <style> leaves, only once nothing imports it. So a
-  // style module does not watch its own file, which Vite watches unasked: it would import
-  // itself. And in a page it watches another style module under an address of its own, which
-  // no module of the page imports: the watched module is left to the modules that do import
-  // it, and an edit of its file still finds the watcher, by the file.
+  // it. Vite records a watched file as an import of the module that watches it, takes a module
+  // from the page, which is when its <style> leaves, only once nothing imports it, and updates
+  // the importers of an edited module. So a style module does not watch its own file, which
+  // Vite watches unasked: it would import itself. And in a page it watches each file under an
+  // address of its own, which no module of the page imports and `hotUpdate` keeps from Vite:
+  // a watched style module is left to the modules that do import it, and the edit reaches the
+  // watcher through `affected` alone. The address keeps the file in the module graph, where
+  // Vitest's browser mode finds the tests to run again.
   const watching = (
     context: {
       readonly addWatchFile: (id: string) => void;
@@ -695,7 +706,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     for (const made of files) {
       if (made === file) continue;
 
-      if (context.environment.config.consumer === "client" && isStyle(made)) {
+      if (context.environment.config.consumer === "client") {
         context.addWatchFile(`${made}?${watchedQuery}`);
         // Vite's own watch of a file outside the root reads the address, which is no file.
         watcher?.add(made);
@@ -1477,9 +1488,12 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       for (const module of gone) graph.invalidateModule(module, new Set(), timestamp, true);
 
-      if (gone.length === 0) return made.length === 0 ? undefined : all;
+      if (!page) return made.length === 0 ? undefined : all;
 
-      return all.filter((module) => !gone.includes(module));
+      // An address a style module watches a file under is no module of the page: from it Vite
+      // would update the watcher whether or not the page imports it, and reload the page for
+      // an address nothing watches any more. The watchers are in `made`.
+      return all.filter((module) => !gone.includes(module) && !isWatched(module));
     },
 
     resolveId(source) {
