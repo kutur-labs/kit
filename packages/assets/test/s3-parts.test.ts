@@ -1,6 +1,9 @@
+import type { ServerResponse } from "node:http";
+
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as S3 from "@distilled.cloud/aws/s3";
+import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import { it } from "@effect/vitest";
 import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
 import { rustfs } from "@kutur-kit/testcontainers/vitest";
@@ -16,19 +19,26 @@ import {
   Layer,
   Option,
   Predicate,
+  Queue,
   Redacted,
   Schema,
   Stream,
 } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { expect, it as test, vi } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as S3Assets from "../src/s3.ts";
 import { key, leak, leaked, show } from "./hostile.ts";
+import { serve } from "./serve.ts";
 
 class Private extends AssetBucket.Service<Private>()("private") {}
+
+const credentials = Credentials.fromCredentials(
+  { accessKeyId: Redacted.make("key id"), secretAccessKey: Redacted.make("secret") },
+  "eu-central-1",
+);
 
 const mebibyte = 1024 * 1024;
 
@@ -42,6 +52,10 @@ const inputOf = <E>(body: Stream.Stream<Uint8Array, E>, mebibytes: number) => ({
   body,
   contentLength: ByteSize.mebibytes(mebibytes),
 });
+
+/** The end of a body that fails once `sent` is done, such as when a part arrived. */
+const failingAfter = <E>(sent: Deferred.Deferred<void>, failure: Effect.Effect<never, E>) =>
+  Stream.fromEffect(Effect.andThen(Deferred.await(sent), failure));
 
 interface Asked {
   readonly name: string;
@@ -86,10 +100,7 @@ const storage = (answer: (asked: Asked) => Effect.Effect<Response | undefined>) 
     Layer.provide([
       Layer.succeed(HttpClient.HttpClient, client),
       Endpoint.of("https://storage.test"),
-      Credentials.fromCredentials(
-        { accessKeyId: Redacted.make("key id"), secretAccessKey: Redacted.make("secret") },
-        "eu-central-1",
-      ),
+      credentials,
     ]),
   );
 
@@ -98,16 +109,18 @@ const storage = (answer: (asked: Asked) => Effect.Effect<Response | undefined>) 
 
 const usually = () => Effect.undefined;
 
+/** Answers as usual, and says that the first part arrived. */
+const saying = (arrived: Deferred.Deferred<void>) => (asked: Asked) =>
+  asked.name === "PUT partNumber 1"
+    ? Effect.as(Deferred.succeed(arrived, undefined), undefined)
+    : Effect.undefined;
+
 for (const operation of ["put", "create"] as const) {
   it.effect(`sends a body of ${operation} before it has all of it`, () =>
     Effect.gen(function* () {
       const arrived = yield* Deferred.make<void>();
 
-      const { asked, bucket } = storage(({ name }) =>
-        name === "PUT partNumber 1"
-          ? Effect.as(Deferred.succeed(arrived, undefined), undefined)
-          : Effect.undefined,
-      );
+      const { asked, bucket } = storage(saying(arrived));
 
       // The rest of the body waits for the storage to have its start.
       const body = chunks(8).pipe(
@@ -158,11 +171,15 @@ for (const operation of ["put", "create"] as const) {
 
   it.effect(`passes on what a large body of ${operation} fails with, and drops its parts`, () =>
     Effect.gen(function* () {
-      const { asked, bucket } = storage(usually);
+      const arrived = yield* Deferred.make<void>();
+      const { asked, bucket } = storage(saying(arrived));
       const store = yield* bucket;
 
       const run = store[operation](
-        inputOf(Stream.concat(chunks(6), Stream.fromEffect(leak(key, "failure", leaked(key)))), 12),
+        inputOf(
+          Stream.concat(chunks(6), failingAfter(arrived, leak(key, "failure", leaked(key)))),
+          12,
+        ),
       );
 
       expect(yield* Effect.flip(run)).toEqual(leaked(key));
@@ -188,24 +205,34 @@ for (const operation of ["put", "create"] as const) {
 
   it.effect(`stores no large body of ${operation} that has another length than declared`, () =>
     Effect.gen(function* () {
+      const arrived = yield* Queue.unbounded<string>();
+
       // Refuses what is no whole part, whose error must not replace the body's.
       const { asked, bucket } = storage(({ name, size }) =>
-        Effect.succeed(
-          name.startsWith("PUT") && size < 5 * mebibyte
-            ? new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 })
-            : undefined,
-        ),
+        name.startsWith("PUT")
+          ? Effect.as(
+              Queue.offer(arrived, name),
+              size < 5 * mebibyte
+                ? new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 })
+                : undefined,
+            )
+          : Effect.undefined,
       );
 
       const store = yield* bucket;
 
-      for (const [count, parts] of [
-        [0, []],
-        [6, ["PUT partNumber 1"]],
-        [11, ["PUT partNumber 1", "PUT partNumber 2"]],
-        [13, ["PUT partNumber 1", "PUT partNumber 2"]],
-      ] as const) {
-        const error = yield* Effect.flip(store[operation](inputOf(chunks(count), 12)));
+      for (const { start, end, parts } of [
+        { start: 0, end: 0, parts: [] },
+        { start: 6, end: 0, parts: ["PUT partNumber 1"] },
+        { start: 11, end: 0, parts: ["PUT partNumber 1", "PUT partNumber 2"] },
+        { start: 11, end: 2, parts: ["PUT partNumber 1", "PUT partNumber 2"] },
+      ]) {
+        const body = chunks(start).pipe(
+          Stream.concat(Stream.fromEffectDrain(Queue.takeN(arrived, parts.length))),
+          Stream.concat(chunks(end)),
+        );
+
+        const error = yield* Effect.flip(store[operation](inputOf(body, 12)));
 
         expect(error).toMatchObject({ operation, reason: "UnexpectedBodySize" });
         expect(asked.splice(0).map(({ name }) => name)).toEqual([
@@ -239,6 +266,56 @@ for (const operation of ["put", "create"] as const) {
     }),
   );
 
+  it.effect(`ends a ${operation} whose part is refused before its body ends`, () =>
+    Effect.gen(function* () {
+      const { asked, bucket } = storage(({ name }) =>
+        Effect.succeed(
+          name === "PUT partNumber 1"
+            ? new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 })
+            : undefined,
+        ),
+      );
+
+      const body = Stream.concat(chunks(6), Stream.never);
+      const error = yield* Effect.flip((yield* bucket)[operation](inputOf(body, 12)));
+
+      expect(error).toMatchObject({ operation, reason: "AccessDeniedException" });
+      expect(asked.at(-1)?.name).toBe("DELETE uploadId");
+    }),
+  );
+
+  it.effect(`waits 10 seconds at most to drop the parts of a ${operation} whose body fails`, () =>
+    Effect.gen(function* () {
+      const sent = yield* Deferred.make<void>();
+      const dropped = yield* Deferred.make<void>();
+
+      const { asked, bucket } = storage(({ name }) =>
+        name.startsWith("POST")
+          ? Effect.undefined
+          : Effect.andThen(
+              Deferred.succeed(name === "DELETE uploadId" ? dropped : sent, undefined),
+              Effect.never,
+            ),
+      );
+
+      const body = Stream.concat(chunks(6), failingAfter(sent, Effect.fail("body failed")));
+
+      const fiber = yield* Effect.forkChild(
+        Effect.flip((yield* bucket)[operation](inputOf(body, 12))),
+      );
+
+      yield* Deferred.await(dropped);
+      yield* TestClock.adjust(Duration.seconds(10));
+
+      expect(yield* Fiber.join(fiber)).toBe("body failed");
+      expect(asked.map(({ name }) => name)).toEqual([
+        "POST uploads",
+        "PUT partNumber 1",
+        "DELETE uploadId",
+      ]);
+    }),
+  );
+
   it.effect(`ends an interrupted ${operation} soon where the storage no longer answers`, () =>
     Effect.gen(function* () {
       const stuck = yield* Deferred.make<void>();
@@ -265,6 +342,97 @@ for (const operation of ["put", "create"] as const) {
     }),
   );
 }
+
+const clients = {
+  fetch: FetchHttpClient.layer,
+  undici: NodeHttpClient.layerUndici,
+  "node:http": NodeHttpClient.layerNodeHttp,
+};
+
+/**
+ * A storage that answers the parts of an upload as `answer` does, the methods
+ * it was asked with, and a body that goes on with `rest` once a part arrived.
+ */
+const receiving = (answer: (response: ServerResponse) => Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const asked: Array<string> = [];
+    const arrived = yield* Deferred.make<void>();
+    const closed = yield* Deferred.make<void>();
+    const parts = yield* Queue.unbounded<ServerResponse>();
+
+    yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(parts), answer)));
+
+    const origin = yield* serve((request, response) => {
+      const { searchParams } = new URL(request.url ?? "", "http://storage.test");
+      const part = searchParams.get("partNumber");
+
+      asked.push(`${request.method}`);
+      request.resume();
+      request.on("end", () => {
+        if (part === null)
+          response.end(
+            "<InitiateMultipartUploadResult><UploadId>upload</UploadId></InitiateMultipartUploadResult>",
+          );
+        else {
+          Queue.offerUnsafe(parts, response);
+          Deferred.doneUnsafe(arrived, Effect.void);
+        }
+      });
+      response.on("close", () => {
+        if (part !== null && !response.writableEnded) Deferred.doneUnsafe(closed, Effect.void);
+      });
+    });
+
+    const store = Effect.provide(
+      Private.use(Effect.succeed),
+      S3Assets.layer(Private, { bucket: "films", addressing: "path" }).pipe(
+        Layer.provide([credentials, Endpoint.of(origin)]),
+      ),
+    );
+
+    const bodyOf = <E>(rest: Stream.Stream<Uint8Array, E>) =>
+      chunks(6).pipe(
+        Stream.concat(Stream.fromEffectDrain(Deferred.await(arrived))),
+        Stream.concat(rest),
+      );
+
+    return { asked, closed: Deferred.await(closed), store, bodyOf };
+  });
+
+const ofAnotherLength = new AssetBucket.AssetBucketError({
+  operation: "put",
+  bucket: "private",
+  reason: "UnexpectedBodySize",
+});
+
+for (const [name, client] of Object.entries(clients))
+  for (const [state, answer] of Object.entries({
+    "the storage does not answer a part": () => Effect.void,
+    "the storage is about to refuse a part": (response: ServerResponse) =>
+      Effect.delay(
+        Effect.sync(() => {
+          response.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+        }),
+        Duration.millis(300),
+      ),
+  }))
+    for (const { ending, rest, error } of [
+      { ending: "ends too early", rest: Stream.empty, error: ofAnotherLength },
+      { ending: "goes on for too long", rest: chunks(7), error: ofAnotherLength },
+      { ending: "fails", rest: Stream.fail("body failed"), error: "body failed" },
+    ])
+      it.live(`ends an upload whose body ${ending} while ${state}, with ${name}`, () =>
+        Effect.gen(function* () {
+          const { asked, closed, store, bodyOf } = yield* receiving(answer);
+
+          expect(yield* Effect.flip((yield* store).put(inputOf(bodyOf(rest), 12)))).toEqual(error);
+          // Nothing asks the storage to join the parts.
+          expect(asked.filter((method) => method !== "PUT")).toEqual(["POST", "DELETE"]);
+
+          // The request of the part ended without its answer.
+          yield* closed;
+        }).pipe(Effect.scoped, Effect.provide(client)),
+      );
 
 const xml = (body: string) => new Response(body, { headers: { etag: '"etag"' } });
 
@@ -339,9 +507,11 @@ it.effect("makes the parts of a very large body so large that there are 10,000 a
         part: 5 * mebibyte + 1,
       },
     ]) {
-      const { asked, bucket } = storage(usually);
+      const arrived = yield* Deferred.make<void>();
+      const { asked, bucket } = storage(saying(arrived));
+      const body = Stream.concat(chunks(6), failingAfter(arrived, Effect.fail("body failed")));
 
-      yield* Effect.flip((yield* bucket).put({ ...inputOf(chunks(6), 6), contentLength }));
+      yield* Effect.flip((yield* bucket).put({ ...inputOf(body, 6), contentLength }));
 
       expect(asked).toEqual([
         { name: "POST uploads", size: 0 },

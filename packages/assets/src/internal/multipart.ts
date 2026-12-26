@@ -3,6 +3,7 @@ import type { Send, SendError } from "./client.ts";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as ByteSize from "effect/ByteSize";
 import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -75,6 +76,9 @@ export const isInParts = (length: ByteSize.ByteSize | undefined): length is Byte
  *
  * A body that is too large for that fails before the storage is asked.
  *
+ * A body that fails ends the upload at once, with the parts that are on their
+ * way, and with what it failed with.
+ *
  * The object is there once every part is, in one step. An upload that ends
  * before its last request leaves the object as it was. One that ends during it
  * may have stored the object. In both cases the storage is asked to drop the
@@ -113,8 +117,11 @@ export const putInParts = <E>(
       const upload = { Bucket, Key, UploadId };
 
       const store = Effect.gen(function* () {
-        const sent = yield* body.pipe(
+        const failed = yield* Deferred.make<never, E | UnsupportedBodySize>();
+
+        const parts = body.pipe(
           inPartsOf(first, allocate),
+          Stream.tapCause((cause) => Deferred.failCause(failed, cause)),
           Stream.zipWithIndex,
           Stream.mapEffect(
             ([part, index]) => {
@@ -129,6 +136,10 @@ export const putInParts = <E>(
           ),
           Stream.runCollect,
         );
+
+        // `mapEffect` passes on that the body failed once the parts before that
+        // are sent, or what one of them fails with in place of it.
+        const sent = yield* Effect.raceFirst(parts, Deferred.await(failed));
 
         const { ETag } = yield* send(
           S3.completeMultipartUpload({
