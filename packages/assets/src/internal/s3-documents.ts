@@ -283,7 +283,7 @@ const placeAfter = (
 
   if (HashSet.has(visited, uploadId) || !uploads.some(isNew)) return Option.none();
 
-  const ofKey = uploads.filter((upload) => upload.key === key).map((upload) => upload.uploadId);
+  const ofKey = uploads.flatMap((upload) => (upload.key === key ? [upload.uploadId] : []));
 
   return Option.some({
     key,

@@ -7,6 +7,7 @@ import * as ByteSize from "effect/ByteSize";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -353,7 +354,9 @@ export const abortUnfinished = ({
  *
  * The request goes where those of `layer` go and needs the same services. It
  * follows no redirect. It fails with an `AssetBucketError` alone, and one span,
- * `AssetBucket.request`, is all that is recorded of it, so neither has a key.
+ * `AssetBucket.request`, is all that is recorded of it, so neither has a key. A
+ * body in its answer can be read later, and fails without one too: with an
+ * `HttpClientError` that has no address and an `AssetBucketError` as its cause.
  * Handle the errors of the S3 client, and log, before you pass it on, as above.
  * It can be several requests, all for this bucket: one for another fails with
  * `UnexpectedUrl`.
@@ -363,9 +366,13 @@ export const request =
   <A, E>(
     asked: Effect.Effect<A, E, Requirements>,
   ): Effect.Effect<A, AssetBucket.AssetBucketError, Requirements> =>
-    Effect.flatMap(client(options), ({ other: ask }) => ask(asked)).pipe(
-      Redaction.recorded(options.bucket, "request", recordedOf(options.bucket)),
-    );
+    Effect.flatMap(client(options), ({ other: ask }) =>
+      ask(
+        Effect.updateService(asked, HttpClient.HttpClient, (http) =>
+          Redaction.unnamed(options.bucket, "request", http),
+        ),
+      ),
+    ).pipe(Redaction.recorded(options.bucket, "request", recordedOf(options.bucket)));
 
 /**
  * Where the objects of a bucket are, without a slash at its end, for requests

@@ -35,6 +35,11 @@ class StoreError extends Data.TaggedError("PlatformError")<{
 
 class KeyError extends Data.TaggedError("ada")<{ readonly code: string }> {}
 
+/** Has the tag of this package's error, and names of its own. */
+class ForeignError extends Data.TaggedError("AssetBucketError")<{
+  readonly names: ReadonlyArray<string>;
+}> {}
+
 /** What an operation of a bucket fails with when its store fails with the cause. */
 const failedWith = (cause: NonNullable<unknown>) => {
   const failure = Effect.fail(cause);
@@ -88,6 +93,23 @@ it.effect("names what a store failed with by known tags, names, codes and status
       [throwing, { reason: "Unknown" }],
       [new Error("avatar/ada"), { reason: "Unknown" }],
       ["avatar/ada", { reason: "Unknown", names: [] }],
+      // One that was told already has the names of what failed.
+      [
+        new StoreError({
+          cause: new AssetBucket.AssetBucketError({
+            operation: "get",
+            bucket: "other",
+            reason: "ECONNRESET",
+            names: ["TransportError", "ECONNRESET"],
+            status: 502,
+          }),
+        }),
+        { reason: "ECONNRESET", names: ["TransportError", "ECONNRESET"], status: 502 },
+      ],
+      [
+        new StoreError({ cause: new ForeignError({ names: ["avatar/ada"] }) }),
+        { reason: "AssetBucketError", names: ["PlatformError", "AssetBucketError"] },
+      ],
     ] as const;
 
     for (const [cause, described] of reasons) {

@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { type Reason, reasons } from "./reasons.ts";
+import { Reason, reasons } from "./reasons.ts";
 
 const Failure = Schema.Struct({
   _tag: Schema.optional(Schema.Unknown),
@@ -10,6 +10,7 @@ const Failure = Schema.Struct({
   status: Schema.optional(Schema.Unknown),
   response: Schema.optional(Schema.Unknown),
   reason: Schema.optional(Schema.Unknown),
+  names: Schema.optional(Schema.Unknown),
   cause: Schema.optional(Schema.Unknown),
 });
 
@@ -22,6 +23,8 @@ const statusOf = Schema.decodeUnknownOption(
 // Errors wrap errors a few levels deep. The limit also ends cycles.
 const maxDepth = 8;
 
+const namesOf = Schema.decodeUnknownOption(Schema.NonEmptyArray(Reason));
+
 /** What `describe` keeps of an error. */
 export interface Description {
   /** The tags, names and codes it knows of the error and its causes, outermost first. */
@@ -30,22 +33,29 @@ export interface Description {
 }
 
 const read = (cause: unknown): Description => {
-  const found: Array<Reason> = [];
+  let found: Array<Reason> = [];
   let status = Option.none<{ readonly status: number }>();
   let failure = failureOf(cause);
 
   for (let depth = 0; depth < maxDepth && Option.isSome(failure); depth++) {
     const current = failure.value;
-    const { _tag, name, code, response, reason, cause: next } = current;
-
-    // A tagged error has its tag as its name too.
-    for (const label of [reasons.get(_tag) ?? reasons.get(name), reasons.get(code)])
-      if (label !== undefined && found.at(-1) !== label) found.push(label);
-
+    const { _tag, name, code, response, reason, names, cause: next } = current;
     status = status.pipe(
       Option.orElse(() => statusOf(current)),
       Option.orElse(() => statusOf(response)),
     );
+
+    const told = _tag === "AssetBucketError" ? namesOf(names) : Option.none();
+
+    // It was made of what failed, and has all names already.
+    if (Option.isSome(told)) {
+      found = [...told.value];
+      break;
+    }
+
+    // A tagged error has its tag as its name too.
+    for (const label of [reasons.get(_tag) ?? reasons.get(name), reasons.get(code)])
+      if (label !== undefined && found.at(-1) !== label) found.push(label);
 
     // `HttpClientError` and `PlatformError` hold what happened as their
     // `reason`, which holds the cause.

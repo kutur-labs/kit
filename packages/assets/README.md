@@ -156,7 +156,7 @@ Each operation of a bucket is one span, `AssetBucket.<operation>`, and each sign
 Covered are the buckets and signers of this package and those made with `AssetBucket.make` and `AssetSigning.make`:
 
 - Every failure and defect of an operation, those of finalizers and of interrupted operations included. This holds for `S3Assets.request` and `S3Assets.abortUnfinished` too.
-- The same while a body `get` returned is opened, read and closed, however its reader ends.
+- The same while a body `get` returned is opened, read and closed, however its reader ends, and while a body or an answer that `S3Assets.request` returned is read.
 - Everything the storage client, `HttpClient`, `Signer`, credential provider, file system or your own store traces, logs or reports through Effect meanwhile. None of it is recorded, the SDK's `TelemetryDebug` included.
 - What Effect's HTTP logger and tracer record of requests that reach the routes of `delivery/local` and `signing/local`.
 
@@ -215,7 +215,9 @@ const rules = S3.getBucketCors({ Bucket: "avatars" }).pipe(
 );
 ```
 
-It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. What it logs is not recorded. A `getObject` there has none of the checks of `get`.
+It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. What it logs is not recorded.
+
+A `getObject` there has none of the checks of `get`. You can read its body after the request, and what the body fails with then names no key either: it is an `HttpClientError` without the address and the headers, whose cause is an `AssetBucketError` that says why.
 
 Two helpers are for code that sends requests itself:
 
