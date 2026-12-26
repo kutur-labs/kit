@@ -1,7 +1,7 @@
 // Runs in Node and opens Chromium, Firefox and WebKit on `vite dev`. The claim: an edit of a
 // token's default, of a look and of a theme is drawn with no reload of the page.
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
@@ -10,6 +10,7 @@ import { createServer, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied } from "../compiler/app.ts";
+import { connected, edits, type Edits } from "./edits.ts";
 
 const engines = { chromium, firefox, webkit };
 
@@ -20,6 +21,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   let server: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let page: Page | undefined;
+  let files: Edits | undefined;
 
   const tab = (): Page => page ?? expect.fail("No page.");
 
@@ -28,7 +30,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     const text = await readFile(whole, "utf8");
 
     expect(text).toContain(from);
-    await writeFile(whole, text.replace(from, to));
+    await (files ?? expect.fail("No server.")).written(whole, text.replace(from, to));
   };
 
   // Waits until a probe's computed property is a value. A page that never draws it times out.
@@ -55,15 +57,24 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     server = await createServer({
       configFile: false,
       root,
+      // The copy's own: with none named, every copy's server writes the dependencies it bundles
+      // to the package's one folder, and a server that bundles there while a page of another
+      // loads takes that page's dependencies from under it.
+      cacheDir: path.join(root, "node_modules/.vite"),
       logLevel: "silent",
       plugins: [strictCss()],
       server: { port: 0, host: "127.0.0.1" },
     });
 
     await server.listen();
+    files = edits(server);
     browser = await engines[name].launch();
     page = await browser.newPage();
+
+    const ready = connected(page);
+
     await page.goto(server.resolvedUrls?.local[0] ?? "");
+    await ready;
     await computed("card", "padding-inline-start", "32px");
     await page.evaluate(() => {
       document.documentElement.setAttribute("data-kept", "");

@@ -8,7 +8,7 @@ import { setTimeout as later } from "node:timers/promises";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Predicate } from "effect";
-import { createServer, type ViteDevServer } from "vite";
+import { createServer, DevEnvironment, type HotPayload, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
 import { elements } from "../html.ts";
@@ -305,18 +305,6 @@ describe("what the modules of a dev server made, after an edit", () => {
 
     expect(await sent("supported.css.ts")).toContain("@supports (color:oklch(.6 .2 240))");
   });
-
-  it("takes a module's rules out of the page when no module imports it any more", async () => {
-    const code = await sent("page.css.ts");
-
-    expect(code).toMatch(/import\.meta\.hot\.prune\(\(\) => __strictCssDrop\("page\.css\.ts"\)\)/);
-
-    const client = await dev().environments.client.pluginContainer.load("\0virtual:strict-css/dev");
-
-    expect(Predicate.isString(client) ? client : client?.code).toContain(
-      "sheets.get(id)?.remove()",
-    );
-  });
 });
 
 describe("a surface's id in dev", () => {
@@ -479,6 +467,92 @@ describe("a surface's id in dev, with a second copy of the plugin loaded", () =>
     await edited("moved.css.ts", (text) => text.replace('label: "moved"', 'label: "shifted"'));
 
     expect(await sent("moved.css.ts")).toContain("{background-color:#f6f6f6}");
+  });
+});
+
+// A framework can serve pages from an environment of its own beside Vite's `client`, with its
+// own channel to them.
+describe("a second environment that pages are served from, in dev", () => {
+  it("is sent the edits of a file a style module is made from, and none of the addresses the file is watched under", async () => {
+    const app = await copied("dev-environments", {
+      "gap.ts": `export const gap = "1px";\n`,
+      "gapped.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nimport { gap } from "./gap.ts";\n\nexport const gapped = Look.make({ rowGap: gap as "1px" });\n`,
+      "wears.ts": `import { gapped } from "./gapped.css.ts";\n\nexport const worn = gapped;\n`,
+    });
+
+    const sent: Array<HotPayload> = [];
+
+    const started = await createServer({
+      configFile: false,
+      root: app,
+      logLevel: "silent",
+      plugins: [strictCss()],
+      // Told of each change by the test alone, once.
+      server: { port: 0, host: "127.0.0.1", ws: false, watch: null },
+      optimizeDeps: { noDiscovery: true },
+      environments: {
+        pages: {
+          consumer: "client",
+          dev: {
+            createEnvironment: (name, config) =>
+              new DevEnvironment(name, config, {
+                hot: true,
+                transport: { send: (payload) => void sent.push(payload) },
+              }),
+          },
+        },
+      },
+    });
+
+    const pages = started.environments["pages"] ?? expect.fail("No environment.");
+
+    const changed = async (file: string, text: string): Promise<void> => {
+      await writeFile(path.join(app, file), text);
+      started.watcher.emit("change", path.join(app, file));
+    };
+
+    // What the environment's pages were told to run again, and to take away.
+    const told = (): ReadonlyArray<string> =>
+      sent.flatMap((payload) => {
+        if (payload.type === "update") return payload.updates.map((each) => `update ${each.path}`);
+
+        if (payload.type === "prune") return payload.paths.map((each) => `prune ${each}`);
+
+        return [payload.type];
+      });
+
+    try {
+      await started.listen();
+      await pages.transformRequest("/wears.ts");
+      await pages.transformRequest("/gapped.css.ts");
+
+      await changed("gap.ts", `export const gap = "2px";\n`);
+      await expect.poll(told, { timeout: 10_000 }).toEqual(["update /gapped.css.ts"]);
+      expect((await pages.transformRequest("/gapped.css.ts"))?.code).toContain("{row-gap:2px}");
+
+      // Made from the file no more, and then imported no more: the module that imported it has
+      // no importer and takes no update, so its pages load again.
+      await changed(
+        "gapped.css.ts",
+        `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const gapped = Look.make({ rowGap: "3px" });\n`,
+      );
+      await expect
+        .poll(told, { timeout: 10_000 })
+        .toEqual(["update /gapped.css.ts", "update /gapped.css.ts"]);
+      await pages.transformRequest("/gapped.css.ts");
+      await changed("wears.ts", `export const worn = "";\n`);
+      await expect.poll(told, { timeout: 10_000 }).toContain("full-reload");
+      await pages.transformRequest("/wears.ts");
+
+      expect(told()).toEqual([
+        "update /gapped.css.ts",
+        "update /gapped.css.ts",
+        "full-reload",
+        "prune /gapped.css.ts",
+      ]);
+    } finally {
+      await started.close();
+    }
   });
 });
 
