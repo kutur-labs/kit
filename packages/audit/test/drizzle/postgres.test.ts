@@ -1553,6 +1553,38 @@ it.effect("commits an isolated entry with a transaction, without a connection of
   }).pipe(Effect.scoped),
 );
 
+it.effect("writes an entry again only after a rollback, and also where another one failed", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const [first, second] = [numbered(0), numbered(1)];
+    const refused = numbered(0, { ...fields, outcome: "refused" });
+
+    const writes = <E>(transaction: Effect.Effect<void, E>) =>
+      Effect.map(
+        report(Effect.exit(transaction)),
+        ({ spans }) => spans.filter((span) => span === "AuditLog.record").length,
+      );
+
+    const committed = log
+      .record(first, { isolated: true })
+      .pipe(client.withTransaction, client.withTransaction);
+
+    expect(yield* writes(committed)).toBe(1);
+
+    const undone = log
+      .record(second, { isolated: true })
+      .pipe(
+        Effect.andThen(Effect.exit(log.record(refused, { isolated: true }))),
+        Effect.andThen(Effect.fail(new Rollback())),
+        client.withTransaction,
+      );
+
+    // Two in the transaction, and the one that was written after it.
+    expect(yield* writes(undone)).toBe(3);
+    expect(yield* reader.entries).toEqual([first, second]);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("moves an isolated entry of a savepoint that is undone to what is around it", () =>
   Effect.gen(function* () {
     const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
