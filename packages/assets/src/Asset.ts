@@ -414,21 +414,17 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
   const declared = (contentLength: ByteSize.ByteSize | undefined) =>
     contentLength !== undefined && contentLength > maxSize ? Effect.fail(tooLarge()) : Effect.void;
 
-  // Fails a body over maxSize or its declared length as soon as it is, and
-  // one shorter than its declared length at its end, before the bucket commits.
+  // Fails a body that is not of its declared length, which `declared` checked
+  // against maxSize, or else one over maxSize. One limit at a time, or the
+  // chunks a body comes in would decide which of the two it fails with. It is
+  // failed before the bucket commits, and a longer body as soon as it is.
   const measure = <E>(
     body: Stream.Stream<Uint8Array, E>,
     contentLength: ByteSize.ByteSize | undefined,
-  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> => {
-    const limited = limit(maxSize, tooLarge)(body);
-
-    return contentLength === undefined
-      ? limited
-      : exactly(
-          contentLength,
-          () => new ContentLengthMismatch({ asset: id, contentLength }),
-        )(limited);
-  };
+  ): Stream.Stream<Uint8Array, E | TooLarge | ContentLengthMismatch> =>
+    contentLength === undefined
+      ? limit(maxSize, tooLarge)(body)
+      : exactly(contentLength, () => new ContentLengthMismatch({ asset: id, contentLength }))(body);
 
   type Read<E> = Effect.Effect<Option.Option<StoredObject<Type>>, E, B>;
 

@@ -45,7 +45,7 @@ const program = Effect.gen(function* () {
 });
 ```
 
-`put` streams the body and fails with `Asset.TooLarge` as soon as it exceeds `maxSize`, with `Asset.ContentLengthMismatch` when it differs from the declared length and with `Asset.UnsupportedContentType` before reading it. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
+`put` streams the body and fails with `Asset.ContentLengthMismatch` when it differs from the declared length. Without one, it fails with `Asset.TooLarge` as soon as the body exceeds `maxSize`. A declared length over `maxSize` fails with `Asset.TooLarge`, and a content type the asset does not accept with `Asset.UnsupportedContentType`, both before the body is read. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
 
 `get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. `get` closes the body of such an object, and you should read the body of every other one, as it can hold a connection.
 

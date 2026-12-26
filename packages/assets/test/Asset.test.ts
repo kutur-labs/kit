@@ -166,6 +166,32 @@ it.effect(
     }).pipe(Effect.provide(Buckets)),
 );
 
+it.effect("fails a body the same way however it is cut into chunks", () =>
+  Effect.gen(function* () {
+    for (const { declared, error } of [
+      {
+        declared: { contentLength: ByteSize.bytes(2) },
+        error: new Asset.ContentLengthMismatch({
+          asset: "avatar",
+          contentLength: ByteSize.bytes(2),
+        }),
+      },
+      { declared: {}, error: new Asset.TooLarge({ asset: "avatar", maxSize: ByteSize.bytes(4) }) },
+    ])
+      // Longer than what is declared and than maxSize, at once and by and by.
+      for (const body of [
+        bytes("abcdef"),
+        bytes("abc", "def"),
+        bytes("a", "b", "c", "d", "e", "f"),
+      ])
+        expect(
+          yield* Effect.flip(
+            Avatar.put(key("a.png"), body, { contentType: "image/png", ...declared }),
+          ),
+        ).toEqual(error);
+  }).pipe(Effect.provide(Buckets)),
+);
+
 it.effect("passes the declared length to the bucket", () =>
   Effect.gen(function* () {
     const lengths: Array<ByteSize.ByteSize | undefined> = [];
