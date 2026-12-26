@@ -1,5 +1,26 @@
 # @kutur-kit/assets
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- 2bd0007: Refuses redirects of the storage and bodies of another size than it reports, sends large files to S3 as they are read and reads parts of an object.
+
+  - No request of the S3 layer or of alchemy's `ReadWriteBucketHttp` follows a redirect. In alpha.7, the S3 layer sent a file on to the host a 307 named. Such a call now fails with a reason that ends in `RedirectRefused` and with the status, and is not tried again, also with a `Retry` that tries every failure again. So does one for a redirect without a `Location`, as S3 answers for a bucket in another region. The S3 layer takes `FetchHttpClient.RequestInit` when it is built, and a caller's does not reach the bucket. An `HttpClient` that follows redirects in code of its own must not be provided: see the README.
+  - A body that `get` of a bucket or an asset returned fails with an `AssetBucketError` whose reason is `UnexpectedBodySize` if it ends before the size in its `info` or goes on after it. A part of a file passed as the whole. A connection that closes in the middle of a body fails it with the same reason, with `fetch` on Node, undici and `node:http`. The body of an asset no longer fails with `Asset.UnexpectedSize`, which `get` and `head` keep for an object over `maxSize`.
+  - A bucket's `put` and `create` fail with the same reason when a body differs from its `contentLength`. They stored it before.
+  - The S3 layer and `ReadWriteBucketHttp` ask for objects with `accept-encoding: identity`. With `fetch`, a storage that compressed a response reported the compressed size.
+  - `get` and `head` of these fail with the reason `SizeNotReported` where the storage answers with a whole object, or for its info, without a `Content-Length`. They reported a size of 0 before.
+  - `put` and `create` of the S3 layer send a body over 5 MiB as they read it when they are given its `contentLength`: with a multipart upload in parts of 5 MiB, four at a time. With `fetch` on Node, a process that stores a file of 256 MiB takes about 350 MiB of memory in place of 1.3 GiB, and one of 1 GiB about as much. A body over 48.8 GiB has larger parts, as S3 takes 10,000 at most, and one over 5 TiB fails with the reason `UnsupportedBodySize` before anything is sent. The object is there in one step once every part is. A body that fails as it is read ends the call at once, whatever the storage does with the parts on their way, and leaves the object as it was. While four parts are on their way the layer does not read on, so it learns of a failure after them once one is answered. The layer then asks the storage to drop the parts and waits for that for at most 10 seconds. On AWS, the credentials need `s3:AbortMultipartUpload`. Parts can stay where that fails, or where the process or the call ends too early for it, so a lifecycle rule should abort incomplete multipart uploads. Where the answer to the last request is lost, the object may be stored or not. Shorter bodies and those of unknown length are still collected and sent as one request.
+  - `create` can fail with the new `AssetBucket.WriteConflict`, with the status 409: another request changed the key meanwhile, and the storage does not say whether it holds an object. S3 answers so where the key was deleted during the write. Call it again with a new body then. `create` of a `Store` for `AssetBucket.make` can fail with it too.
+  - `put` of an asset with a `contentLength` fails with `Asset.ContentLengthMismatch` for a body that is longer. It failed with `Asset.TooLarge` where one chunk went over `maxSize` too.
+  - The S3 layer reads its credentials, region and endpoint once for each request, and not for each operation, which can take several.
+  - `get` of a bucket and of an asset takes a byte `range` and returns that part, with its `range` and the size of the whole object in `info`. All stores read the part alone, except alchemy's `ReadWriteBucketHttp`, which reads the object up to the end of the part. A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, with the status 416 and the object's size. A bucket that answers with another part than it was asked for, with one that nobody asked for or without naming the part fails with the reason `UnexpectedRange`, and an asset checks this for every bucket. `AssetBucket.parseRange` reads a `Range` header. The routes of `delivery/local` and `signing/local` answer one with 206 or 416.
+  - `get` of a `Store` for `AssetBucket.make` is given the range as its second argument. One that ignores it works as before: `make` cuts the part from the whole.
+  - `S3Assets.bucketUrl` gives the address of a bucket, and `S3Assets.virtualHostedSigner` puts the bucket in the host of requests an app makes with the S3 client of `@distilled.cloud/aws` itself, such as those for CORS rules.
+  - `head` of a bucket over alchemy's `ReadWriteBucketHttp` closes the answer of the storage. That client asks for the whole object and left it open, which held a connection.
+  - `AssetBucketContract` checks a body of a known length over 5 MiB and byte ranges.
+
 ## 0.1.0-alpha.7
 
 ### Minor Changes
