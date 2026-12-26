@@ -326,6 +326,20 @@ it.effect("drops the uploads that began before the limit, on every page, and no 
   }),
 );
 
+it.effect("drops an upload of a day that only a leap year has", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+
+    const { services } = storage((_, method) =>
+      method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : uploads(ends, upload("a", "1", "2024-02-29T23:59:59.123456Z")),
+    );
+
+    expect(yield* abort.pipe(Effect.provide(services))).toBe(1);
+  }),
+);
+
 it.effect.each([
   [
     "is cut",
@@ -355,11 +369,25 @@ it.effect.each([
   ],
   // Read as a date, each would be long ago.
   ["has an upload of a year", uploads(ends, upload("films/a", "1", "2026")), "IncompleteListing"],
-  [
-    "has an upload of no date",
-    uploads(ends, upload("films/a", "1", "2026-13-40T00:00:00Z")),
-    "IncompleteListing",
-  ],
+  // JavaScript reads some of these as another day.
+  ...[
+    "2026-13-40T00:00:00Z",
+    "2026-02-29T00:00:00Z",
+    "2026-04-31T12:00:00Z",
+    "2026-02-30T00:00:00.123Z",
+    "2026-00-01T00:00:00Z",
+    "2026-01-00T00:00:00Z",
+    "2026-01-01T24:00:00Z",
+    "2026-01-01T00:60:00Z",
+    "1900-02-29T00:00:00Z",
+  ].map(
+    (date) =>
+      [
+        `has an upload of ${date}, which is no date`,
+        uploads(ends, upload("films/a", "1", "2026-12-01T00:00:00Z"), upload("films/b", "2", date)),
+        "IncompleteListing",
+      ] as const,
+  ),
   [
     "has an upload of more than a date",
     uploads(ends, upload("films/a", "1", "2026-12-01T00:00:00Z or later")),

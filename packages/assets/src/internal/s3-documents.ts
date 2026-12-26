@@ -1,6 +1,6 @@
 import type { Requirements } from "./client.ts";
-import type * as DateTime from "effect/DateTime";
 
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Xml from "effect/encoding/Xml";
 import * as Equal from "effect/Equal";
@@ -211,9 +211,18 @@ export interface ListedUploads {
   readonly next: Option.Option<UploadMarker>;
 }
 
-// A date without a time, or a year alone, would be read too, and make an upload old.
+/** Whether a day and a time are read as they are written, down to the second. */
+const isInCalendar = (text: string) =>
+  Option.exists(
+    DateTime.make(text),
+    (read) => DateTime.formatIso(read).slice(0, 19) === text.slice(0, 19),
+  );
+
+// A date without a time, or a year alone, would be read too, and make an upload old. So
+// would a day that its month does not have, as one of the month after it.
 const Timestamp = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/u),
+  Schema.makeFilter(isInCalendar),
 ).pipe(Schema.decodeTo(Schema.DateTimeUtcFromString));
 
 const decodeUploads = Schema.decodeUnknownEffect(
