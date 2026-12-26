@@ -8,6 +8,7 @@ import type * as UiDatePicker from "effect/ui/kit/DatePicker";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { CalendarIcon } from "../design/icons.ts";
+import { OpenInSight } from "../design/open-in-sight.ts";
 import { button } from "./button.css.ts";
 import { CalendarContent, type CalendarContentOptions } from "./calendar.ts";
 import { PatternInput, type DateInputOptions } from "./date-field.ts";
@@ -56,9 +57,13 @@ export const DatePickerTrigger = <Msg>(
 /** The popover effect/ui/kit places under the input. Its place is not an override's to set. */
 export const DatePickerPositioner = <Msg>(
   h: Html.H<Msg>,
-  picker: Pick<DatePickerParts, "positioner">,
+  picker: Pick<DatePickerParts, "positioner" | "open">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: picker.positioner });
+) =>
+  Style.on(h, "div", positioner, { override: options.style, part: picker.positioner }).children(
+    // Also for a pointer: effect/ui/kit does not say what opened a date picker.
+    OpenInSight(h, { props: { open: picker.open } }),
+  );
 
 /**
  * The raised `<div role="dialog">` around the calendar. effect/ui/kit gives a date picker no

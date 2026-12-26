@@ -9,6 +9,7 @@ import type * as UiSelect from "effect/ui/kit/Select";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron } from "../design/icons.ts";
+import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
 import {
   group,
   groupLabel,
@@ -70,9 +71,12 @@ export const SelectTrigger = <Msg>(
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
 export const SelectPositioner = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<SelectParts, "positioner">,
+  select: Pick<SelectParts, "positioner" | "open" | "openMethod">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: select.positioner });
+) =>
+  Style.on(h, "div", positioner, { override: options.style, part: select.positioner }).children(
+    OpenInSight(h, { props: { open: isOpenedUnseen(select) } }),
+  );
 
 /**
  * What `SelectPopup` and `SelectContent` take: the trigger's `size`, where the trigger was given
@@ -110,7 +114,10 @@ export const SelectPopup = <Msg>(
 /** The popup in its positioner: chain the items on it. */
 export const SelectContent = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side">,
+  select: Pick<
+    SelectParts,
+    "positioner" | "popup" | "transitionStatus" | "side" | "open" | "openMethod"
+  >,
   options: SelectPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

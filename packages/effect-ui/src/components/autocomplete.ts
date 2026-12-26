@@ -11,6 +11,7 @@ import type * as UiAutocomplete from "effect/ui/kit/Autocomplete";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Chevron, Cross } from "../design/icons.ts";
+import { OpenInSight } from "../design/open-in-sight.ts";
 import {
   clear,
   empty,
@@ -135,9 +136,16 @@ export const AutocompleteTrigger = <Msg>(
 /** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner">,
+  autocomplete: Pick<AutocompleteParts, "positioner" | "open">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: autocomplete.positioner });
+) =>
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: autocomplete.positioner,
+  }).children(
+    // Also for a pointer, as in `ComboboxPositioner`.
+    OpenInSight(h, { props: { open: autocomplete.open } }),
+  );
 
 /**
  * What `AutocompletePopup` and `AutocompleteContent` take: the field's `size`, where the field was
@@ -169,7 +177,7 @@ export const AutocompletePopup = <Msg>(
 /** The popup in its positioner: chain `AutocompleteEmpty`, `AutocompleteList` and `AutocompleteStatus` on it. */
 export const AutocompleteContent = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus">,
+  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus" | "open">,
   options: AutocompletePopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

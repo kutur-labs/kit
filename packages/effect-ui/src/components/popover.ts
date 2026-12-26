@@ -7,6 +7,7 @@ import type * as UiPopover from "effect/ui/kit/Popover";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
+import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
 import {
   arrowBlock,
   arrowInline,
@@ -38,9 +39,15 @@ export const PopoverBackdrop = <Msg>(
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
-  popover: Pick<PopoverParts, "positioner">,
+  popover: Pick<PopoverParts, "positioner" | "open" | "openMethod" | "openReason">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: popover.positioner });
+) =>
+  Style.on(h, "div", positioner, { override: options.style, part: popover.positioner }).children(
+    // effect/ui/kit gives a popover that hovering opened no method.
+    OpenInSight(h, {
+      props: { open: isOpenedUnseen(popover) && popover.openReason !== "trigger-hover" },
+    }),
+  );
 
 /** What `PopoverPopup` and `PopoverContent` take: an override of the panel. */
 export type PopoverPopupOptions = Recipe.Options<typeof panel, "away" | "instant">;
@@ -112,7 +119,17 @@ export const PopoverDescription = <Msg>(
  */
 export const PopoverContent = <Msg>(
   h: Html.H<Msg>,
-  popover: Pick<PopoverParts, "portal" | "positioner" | "popup" | "transitionStatus" | "instant">,
+  popover: Pick<
+    PopoverParts,
+    | "portal"
+    | "positioner"
+    | "popup"
+    | "transitionStatus"
+    | "instant"
+    | "open"
+    | "openMethod"
+    | "openReason"
+  >,
   options: PopoverPopupOptions = {},
 ) => {
   const portal = popover.portal(h.div);

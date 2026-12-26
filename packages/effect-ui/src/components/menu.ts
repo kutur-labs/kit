@@ -9,6 +9,7 @@ import type * as UiMenu from "effect/ui/kit/Menu";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, ChevronRight, Cross, Dot } from "../design/icons.ts";
+import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
 import {
   backdrop,
   chevron,
@@ -51,9 +52,12 @@ export const MenuBackdrop = <Msg>(
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
 export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "positioner">,
+  menu: Pick<MenuParts, "positioner" | "open" | "openMethod">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: menu.positioner });
+) =>
+  Style.on(h, "div", positioner, { override: options.style, part: menu.positioner }).children(
+    OpenInSight(h, { props: { open: isOpenedUnseen(menu) } }),
+  );
 
 /**
  * What `MenuPopup` and `MenuContent` take: the `size` of the items and an override. The popup
@@ -90,7 +94,7 @@ export const MenuPopup = <Msg>(
  */
 export const MenuContent = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus">,
+  menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus" | "open" | "openMethod">,
   options: MenuPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {
