@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
-import { createServer, type ViteDevServer } from "vite";
+import { createServer, type InlineConfig, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied } from "../compiler/app.ts";
@@ -75,13 +75,13 @@ if (import.meta.hot) import.meta.hot.accept();
 
 // A style module of tokens another is made from. The pages are one app, where two groups
 // written alike under one label are refused, so each page's group has a label of its own.
-const tokens = (label: string, value = "32px"): string =>
+const tokens = (label: string, value = "32px", pad = "space.gap"): string =>
   `import * as Look from "@kutur-kit/strict-css/Look";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 export const space = Token.vars(${JSON.stringify(label)}, { gap: ${JSON.stringify(value)} });
 
-export const pad = Look.make({ paddingBlockStart: space.gap });
+export const pad = Look.make({ paddingBlockStart: ${pad} });
 `;
 
 const boxOfTokens = `import * as Look from "@kutur-kit/strict-css/Look";
@@ -118,10 +118,57 @@ if (import.meta.hot) {
 }
 `;
 
+// A module that uses the file a style module is made from for itself.
+const reading = `import { gap } from "./gap.ts";
+
+document.body.title = gap;
+`;
+
+// An import by an address Vite cannot read.
+const computing = `import * as Drawing from "@kutur-kit/strict-css/Drawing";
+
+import { wear } from "./probe.ts";
+
+const address = "./box.css.ts";
+
+void import(/* @vite-ignore */ address).then(({ box }) => wear(Drawing.make(box)[0]));
+`;
+
+// The plugin runs style modules in a server of its own, which has the plugins of the config file.
+const plugged = `import { strictCss } from "@kutur-kit/strict-css/vite";
+
+const made = {
+  name: "made",
+  resolveId(id) {
+    if (id === "virtual:gap") return "\\0virtual:gap";
+
+    return id === "/made.tokens" || id === "/made.css.ts" ? id : undefined;
+  },
+  load(id) {
+    if (id === "\\0virtual:gap") return 'export const gap = "32px";';
+    if (id === "/made.tokens") return 'export const gap = "40px";';
+    if (id === "/made.css.ts") return ${JSON.stringify(tokens("plugged"))};
+  },
+};
+
+export default { plugins: [made, strictCss()] };
+`;
+
 const apps = {
   ...pageOf("both", { "second.ts": importing }),
   ...pageOf("wrapped", { "first.ts": `import "./wrapper.ts";\n`, "wrapper.ts": importing }),
-  ...pageOf("again", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
+  ...pageOf("shared", {
+    "first.ts": reading,
+    "second.ts": importing,
+    "box.css.ts": boxFrom("./gap.ts"),
+    "gap.ts": gap("32px"),
+  }),
+  ...pageOf("computed", { "second.ts": computing }),
+  ...pageOf("edited"),
+  ...pageOf("broken"),
+  ...pageOf("unmade", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
+  ...pageOf("left"),
+  ...pageOf("right", { "box.css.ts": box.replace("32px", "16px") }),
   ...pageOf("moved"),
   ...pageOf("twice", { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2") }),
   ...pageOf("made", {
@@ -158,13 +205,14 @@ wear(\`\${Drawing.make(box)[0]} \${Drawing.make(pad)[0]}\`);
   }),
   ...pageOf("mended", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
   ...pageOf("refused", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
-  ...pageOf("gone", {
-    "second.ts": `${importing}\nif (import.meta.hot) import.meta.hot.accept();\n`,
-  }),
   // An app whose style module, and a module it is made from, are in a folder beside its root.
   ...pageOf("apart/app", { "first.ts": importing.replace("./box.css.ts", "../beside/box.css.ts") }),
   "apart/beside/box.css.ts": boxFrom("./gap.ts"),
   "apart/beside/gap.ts": gap("32px"),
+  ...pageOf("plugged", {
+    "vite.config.ts": plugged,
+    "box.css.ts": boxFrom("virtual:gap"),
+  }),
 };
 
 afterAll(cleared);
@@ -211,10 +259,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   // An edit of a module, and the wait until the page has run it. Vite's client takes its
   // messages in turn, so the page has had every message sent before this update. Each edit leaves
   // a mark of its own: the update of a module runs its importers again too.
-  const settled = async (file: string, text = nothing): Promise<void> => {
+  const settled = async (file: string, text = nothing, by = files): Promise<void> => {
     const mark = `data-settled-${drawn++}`;
 
-    await written(file, `${text}document.body.setAttribute(${JSON.stringify(mark)}, "");\n`);
+    await written(file, `${text}document.body.setAttribute(${JSON.stringify(mark)}, "");\n`, by);
     await tab().waitForFunction((wanted) => document.body.hasAttribute(wanted), mark, {
       timeout: 20_000,
     });
@@ -226,26 +274,29 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       timeout: 20_000,
     });
 
-  const opened = async (folder: string, from = server): Promise<void> => {
+  const opened = async (folder: string, from = server, value = "32px"): Promise<void> => {
     const ready = connected(tab());
 
     await tab().goto(`${from?.resolvedUrls?.local[0] ?? ""}${folder}`);
     await ready;
-    await padded("32px");
+    await padded(value);
     await tab().evaluate(() => {
       document.documentElement.setAttribute("data-kept", "");
     });
   };
 
-  const served = async (at: string, cacheDir: string): Promise<ViteDevServer> => {
+  const served = async (
+    at: string,
+    cacheDir: string,
+    config: InlineConfig = { configFile: false, plugins: [strictCss()] },
+  ): Promise<ViteDevServer> => {
     const made = await createServer({
-      configFile: false,
       root: at,
       // The copy's own, as in hmr.test.ts.
       cacheDir,
       logLevel: "silent",
-      plugins: [strictCss()],
       server: { port: 0, host: "127.0.0.1" },
+      ...config,
     });
 
     return made.listen();
@@ -291,20 +342,87 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     expect(await kept()).toBe(true);
   });
 
-  it("leaves the rules out through an edit until the style module is imported again", async () => {
-    await opened("again/");
-    await settled("again/first.ts");
-    await padded("0px");
-    await written("again/gap.ts", gap("48px"));
-    await settled("again/second.ts");
-
-    expect(await held()).toEqual([]);
-
-    await written("again/first.ts", importing);
+  it("updates a style module and its page when a file that a module dropped is edited", async () => {
+    await opened("shared/");
+    await settled("shared/first.ts");
+    await written("shared/gap.ts", gap("48px"));
     await padded("48px");
 
-    expect(await held()).toEqual(["again/box.css.ts"]);
     expect(await kept()).toBe(true);
+  });
+
+  it("draws the edit of a style module that a page opened after its prune imports by a computed address", async () => {
+    await opened("computed/");
+    await settled("computed/first.ts");
+    await opened("computed/");
+    await written("computed/box.css.ts", box.replace("32px", "48px"));
+    await padded("48px");
+  });
+
+  it("draws a style module imported again with the edit made while nothing imported it", async () => {
+    await opened("edited/");
+    await settled("edited/first.ts");
+    await padded("0px");
+
+    // The edit changes what the module exports. No module is left to take that, so the page
+    // loads again.
+    const ready = connected(tab());
+
+    await written("edited/box.css.ts", box.replace("32px", "48px"));
+    await ready;
+    await written("edited/first.ts", importing);
+    await padded("48px");
+
+    expect(await held()).toEqual(["edited/box.css.ts"]);
+  });
+
+  it.each([
+    ["broken", "box.css.ts", "export const box = ;\n", box.replace("32px", "48px")],
+    ["unmade", "gap.ts", gap("6fathom"), gap("48px")],
+  ] as const)(
+    "draws the fix of a style module that broke while nothing imported it (%s)",
+    async (folder, file, broken, mended) => {
+      await opened(`${folder}/`);
+      await settled(`${folder}/first.ts`);
+      await padded("0px");
+      await written(`${folder}/${file}`, broken);
+      await settled(`${folder}/second.ts`);
+
+      const failure = failed();
+
+      await written(`${folder}/first.ts`, importing);
+      await failure;
+      await written(`${folder}/${file}`, mended);
+      await padded("48px");
+    },
+  );
+
+  it("takes the rules from a page that did not hold the style module when another page dropped it", async () => {
+    const sent = server?.environments.client.hot ?? expect.fail("No server.");
+    const other = await (browser ?? expect.fail("No browser.")).newPage();
+
+    try {
+      await opened("right/", server, "16px");
+      await other.goto(`${server?.resolvedUrls?.local[0] ?? ""}left/`);
+      await other.waitForSelector('style[data-strict-css="left/box.css.ts"]', {
+        state: "attached",
+      });
+      await settled("right/second.ts");
+      await written("left/first.ts", nothing);
+      await other.waitForSelector('style[data-strict-css="left/box.css.ts"]', {
+        state: "detached",
+      });
+
+      await written("right/first.ts", importing.replace("./box.css.ts", "../left/box.css.ts"));
+      await padded("32px");
+      // As a plugin sends it, with no new time of the module's.
+      sent.send({ type: "prune", paths: ["/left/box.css.ts"] });
+      await padded("0px");
+
+      expect(await kept()).toBe(true);
+    } finally {
+      await other.close();
+    }
   });
 
   it("keeps the rules when an edit moves the import to another module", async () => {
@@ -367,11 +485,12 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     // The style module still made from it follows an edit of it, twice.
     await written("made/tokens.css.ts", tokens("made", "40px"));
     await padded("40px");
-    await written("made/tokens.css.ts", tokens("made", "48px"));
+    // The second changes what the module exports, and no module is left to take that.
+    await written("made/tokens.css.ts", tokens("made", "48px", '"4px"'));
     await padded("48px");
     await settled("made/second.ts");
+    await padded("48px");
 
-    expect(await held()).toEqual(["made/box.css.ts"]);
     expect(await kept()).toBe(true);
   });
 
@@ -445,34 +564,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     },
   );
 
-  // The page runs a deleted module for as long as its importer does, whose update fails.
-  it("keeps the rules a deleted module uses until the module that imports it drops it", async () => {
-    await opened("gone/");
-
-    const failure = failed();
-
-    await (files ?? expect.fail("No server.")).removed(path.join(root, "gone/first.ts"));
-    await failure;
-    await written("gone/second.ts", `if (import.meta.hot) import.meta.hot.accept();\n`);
-    await settled("gone/second.ts", `if (import.meta.hot) import.meta.hot.accept();\n`);
-
-    expect(await held()).toEqual(["gone/box.css.ts"]);
-    await padded("32px");
-
-    // Another module takes the style module up, and drops it once nothing imports the deleted one.
-    await written("gone/second.ts", importing);
-    await settled(
-      "gone/main.ts",
-      `import "./second.ts";\n\nif (import.meta.hot) import.meta.hot.accept();\n`,
-    );
-    await settled("gone/second.ts");
-    await padded("0px");
-
-    expect(await held()).toEqual([]);
-    expect(await kept()).toBe(true);
-  });
-
-  it("draws the edits of a style module and of what it is made from beside the app's root", async () => {
+  it("draws the edits of a style module beside the app's root, and takes its rules away", async () => {
     const beside = await served(path.join(root, "apart/app"), path.join(root, "apart/.vite"));
 
     try {
@@ -483,10 +575,37 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       await padded("48px");
       await written("apart/beside/box.css.ts", box.replace("32px", "56px"), by);
       await padded("56px");
+      await settled("apart/app/first.ts", nothing, by);
+      await padded("0px");
 
+      expect(await held()).toEqual([]);
       expect(await kept()).toBe(true);
     } finally {
       await beside.close();
+    }
+  });
+
+  it("draws a style module made from modules that are no files, and its edits", async () => {
+    const app = path.join(root, "plugged");
+
+    const own = await served(app, path.join(app, ".vite"), {
+      configFile: path.join(app, "vite.config.ts"),
+    });
+
+    try {
+      const by = edits(own);
+
+      await opened("", own);
+      await written("plugged/box.css.ts", boxFrom("/made.tokens"), by);
+      await padded("40px");
+      await written("plugged/box.css.ts", boxOfTokens.replace("./tokens", "/made"), by);
+      await padded("32px");
+      await written("plugged/box.css.ts", box.replace("32px", "56px"), by);
+      await padded("56px");
+
+      expect(await kept()).toBe(true);
+    } finally {
+      await own.close();
     }
   });
 });
