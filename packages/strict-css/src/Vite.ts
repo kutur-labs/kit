@@ -426,6 +426,8 @@ const prunedEvent = "strict-css:pruned";
 // Where an edit moves an import from one module to another, the style module has by then run
 // again for the second, under an address of the prune's time or a later one, and it stays. The
 // update of an earlier edit can run after that one, so the latest time is kept.
+// Vite's time of a `prune` is later than that of each update it sent before. An update's own time
+// is that of a `prune` another sender made, which the page takes whenever the module ran.
 const devClientCode = (root: string): string => `const sheets = new Map();
 const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
 const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
@@ -433,6 +435,7 @@ const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
 // this page does not hold is gone with the next.
 let told = [];
 let pruned = new Map();
+let updated = 0;
 const ran = new Set();
 export const adopt = (id, css, classes, module, address) => {
   // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css()
@@ -461,7 +464,8 @@ export const adopt = (id, css, classes, module, address) => {
 // A style module that no module imports any more takes its rules with it.
 export const drop = (id, module) => {
   const sheet = sheets.get(id);
-  if (!sheet || sheet.modules.get(module) >= pruned.get(module)) return;
+  const since = pruned.get(module);
+  if (!sheet || (since > updated && sheet.modules.get(module) >= since)) return;
   sheet.modules.delete(module);
   if (sheet.modules.size > 0) return;
   sheet.style.remove();
@@ -470,6 +474,9 @@ export const drop = (id, module) => {
 if (import.meta.hot && typeof document !== "undefined") {
   import.meta.hot.on(${JSON.stringify(prunedEvent)}, (modules) => {
     told = modules;
+  });
+  import.meta.hot.on("vite:beforeUpdate", ({ updates }) => {
+    updated = Math.max(updated, ...updates.map(({ timestamp }) => timestamp));
   });
   import.meta.hot.on("vite:beforePrune", () => {
     pruned = new Map(told);
