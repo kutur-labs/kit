@@ -272,14 +272,13 @@ const started = (
               // was not told of, has no token and no helper to give: it is refused by name here,
               // before a style module fails on what the package no longer exports.
               async transform(code, id) {
-                if (id.includes("\0")) return undefined;
-
-                // Vite reads the patterns after this hook. One character is added to a line,
-                // so the module's map stands but for the columns after it on that line.
+                // Vite reads the patterns after this hook, those of a module a plugin makes
+                // too. One character is added to a line, so the module's map stands but for
+                // the columns after it on that line.
                 const read = rooted(id.replace(/[?#].*$/, ""), code);
                 const again = read === undefined ? undefined : { code: read, map: null };
 
-                if (id.includes("/node_modules/")) return again;
+                if (id.includes("\0") || id.includes("/node_modules/")) return again;
 
                 if (exportsThen(id.replace(/[?#].*$/, ""), code)) {
                   throw new NotKept({
