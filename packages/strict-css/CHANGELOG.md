@@ -1,5 +1,11 @@
 # @kutur-kit/strict-css
 
+## 0.4.2
+
+### Patch Changes
+
+- 6d08491: A build ends when a module has an `import.meta.glob` pattern that starts with `**`, such as `**/*.md`. The plugin's search for style modules read such a pattern from the root of the file system and did not finish. It now reads the pattern from the app's root, as the bundle does.
+
 ## 0.4.1
 
 ### Patch Changes
