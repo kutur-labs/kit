@@ -164,8 +164,12 @@ for (const operation of ["put", "create"] as const) {
       );
 
       expect(yield* Effect.flip(run)).toEqual(leaked(key));
-      expect(asked.at(-1)?.name).toBe("DELETE uploadId");
-      expect(asked.map(({ name }) => name)).not.toContain("POST uploadId");
+      // The start of the next part, which was read before the failure, is not sent.
+      expect(asked).toEqual([
+        { name: "POST uploads", size: 0 },
+        { name: "PUT partNumber 1", size: 5 * mebibyte },
+        { name: "DELETE uploadId", size: 0 },
+      ]);
 
       const { spans, logs } = yield* show(run);
 
@@ -182,17 +186,32 @@ for (const operation of ["put", "create"] as const) {
 
   it.effect(`stores no large body of ${operation} that has another length than declared`, () =>
     Effect.gen(function* () {
-      const { asked, bucket } = storage(usually);
+      // Refuses what is no whole part, whose error must not replace the body's.
+      const { asked, bucket } = storage(({ name, size }) =>
+        Effect.succeed(
+          name.startsWith("PUT") && size < 5 * mebibyte
+            ? new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 })
+            : undefined,
+        ),
+      );
+
       const store = yield* bucket;
 
-      for (const count of [0, 11, 13]) {
+      for (const [count, parts] of [
+        [0, []],
+        [6, ["PUT partNumber 1"]],
+        [11, ["PUT partNumber 1", "PUT partNumber 2"]],
+        [13, ["PUT partNumber 1", "PUT partNumber 2"]],
+      ] as const) {
         const error = yield* Effect.flip(store[operation](inputOf(chunks(count), 12)));
 
         expect(error).toMatchObject({ operation, reason: "UnexpectedBodySize" });
-        expect(asked.at(-1)?.name).toBe("DELETE uploadId");
+        expect(asked.splice(0).map(({ name }) => name)).toEqual([
+          "POST uploads",
+          ...parts,
+          "DELETE uploadId",
+        ]);
       }
-
-      expect(asked.map(({ name }) => name)).not.toContain("POST uploadId");
     }),
   );
 

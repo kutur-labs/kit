@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 /** Joins chunks into one array. */
@@ -88,8 +89,9 @@ export const slice =
 
 /**
  * Cuts a body into parts of `size` bytes, the last of which can be shorter.
- * Each part is a copy, so what is held of the body is one part, however many
- * chunks its source has ready.
+ * What a body has of a part when it fails is not passed on. Each part is a
+ * copy, so what is held of the body is one part, however many chunks its
+ * source has ready.
  */
 export const inPartsOf =
   (size: number) =>
@@ -102,21 +104,28 @@ export const inPartsOf =
       ),
       Stream.flattenIterable,
       Stream.rechunk(1),
+      Stream.map(Option.some),
+      // Read only where the body ended well. The `onHalt` of `mapAccum` runs
+      // for a body that failed too, before its failure is passed on.
+      Stream.concat(Stream.succeed(Option.none<Uint8Array>())),
       Stream.mapAccum(
         () => ({ part: new Uint8Array(size), filled: 0 }),
-        ({ part, filled }, chunk) => {
+        ({ part, filled }, next) => {
+          if (Option.isNone(next))
+            return [{ part, filled: 0 }, filled === 0 ? [] : [part.subarray(0, filled)]];
+
+          const chunk = next.value;
           const fits = chunk.subarray(0, size - filled);
 
           part.set(fits, filled);
 
           if (filled + fits.length < size) return [{ part, filled: filled + fits.length }, []];
 
-          const next = new Uint8Array(size);
+          const following = new Uint8Array(size);
 
-          next.set(chunk.subarray(fits.length));
+          following.set(chunk.subarray(fits.length));
 
-          return [{ part: next, filled: chunk.length - fits.length }, [part]];
+          return [{ part: following, filled: chunk.length - fits.length }, [part]];
         },
-        { onHalt: ({ part, filled }) => (filled === 0 ? [] : [part.subarray(0, filled)]) },
       ),
     );
