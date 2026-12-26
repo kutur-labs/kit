@@ -418,6 +418,10 @@ const prunedEvent = "strict-css:pruned";
 //
 // A file's rules stay for as long as the page holds one of the file's modules: Vite has a module
 // for each address a file is imported under, `./box.css.ts` and `./box.css.ts?v=2`.
+// A browser runs `./box.css.ts#icon` as one more module, of the code the server gave for the
+// address without the fragment, and Chromium can give both the address of one. No `prune` tells
+// of the second. It is known by its fragment or by an address that ran before, which no other
+// module has, and the file's rules then stay until a reload.
 // Vite's client applies a `prune` after the update whose modules it loads when the message comes.
 // Where an edit moves an import from one module to another, the style module has by then run
 // again for the second, under an address of the prune's time or a later one, and it stays. The
@@ -429,6 +433,7 @@ const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
 // this page does not hold is gone with the next.
 let told = [];
 let pruned = new Map();
+const ran = new Set();
 export const adopt = (id, css, classes, module, address) => {
   // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css()
   // and what each class declares for Sheet.classes().
@@ -446,8 +451,10 @@ export const adopt = (id, css, classes, module, address) => {
     sheets.set(id, sheet);
   }
   if (module !== undefined) {
+    const held = address.includes("#") || ran.has(address) ? address : module;
     const time = Number(new URL(address).searchParams.get("t") ?? 0);
-    sheet.modules.set(module, Math.max(sheet.modules.get(module) ?? 0, time));
+    ran.add(address);
+    sheet.modules.set(held, Math.max(sheet.modules.get(held) ?? 0, time));
   }
   if (sheet.style.textContent !== css) sheet.style.textContent = css;
 };
