@@ -100,9 +100,16 @@ const program = Effect.gen(function* () {
 - `limit` is 1000 by default, which is the most it can be. A page can have fewer keys and still be followed by others, so only `next` tells.
 - Keys come in the order of their bytes in UTF-8, `AssetBucket.keyOrder`. `<` and PostgreSQL's default collations have another. `COLLATE "C"` has the same.
 - The keys are the stored ones, with the name of the asset first. Keys of other code are there too, also those that this package [does not take](#keys-and-addresses) and that `delete` refuses.
-- The pages are not of one moment. A key can be of an object that is deleted by now, and one that was stored behind the place the listing had reached is not there.
 
-A key that is missing from a page was not in the bucket. Where the storage does not show that, the call fails, with one of these reasons:
+A page tells of the keys after `after` up to its last one, or of all after `after` where `next` is None. An object under one of those keys that was there before the call, and is not deleted during it, is in the page. This needs a storage that lists what it has stored, as S3 and R2 do. So a key that a page lacks proves little by itself:
+
+- A page with a `next` says nothing of the keys past its last one. They can be in the pages that follow.
+- An object that is stored or deleted during a call can be in the page or not.
+- Pages are of different moments. An object that is stored behind the place the listing has reached is in none of them, and a key of an earlier page can be of an object that is deleted by now.
+
+Before you act on a missing key, such as by deleting its row, ask `head` for it, and make sure that nothing stores the object in the meantime.
+
+Where the answer of the storage does not show as much as this, the call fails, with one of these reasons:
 
 | Reason              | The answer                                                                                                                                                                                                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

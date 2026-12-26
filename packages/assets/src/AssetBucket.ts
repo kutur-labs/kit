@@ -181,8 +181,10 @@ export interface Bucket {
    * objects that other code stored under a key this package does not take. An
    * answer that does not show that it is whole fails with the reason
    * `IncompleteListing`, one about something else with `UnexpectedListing` and
-   * one in another order with `UnorderedListing`, so a key that is not in a page
-   * was not in the bucket. `keys` goes through all pages.
+   * one in another order with `UnorderedListing`. So a page has every key past
+   * `after` and up to its last one, or to the end without a `next`, whose object
+   * was there for all of the call. It tells nothing of keys past its last one, or
+   * of objects stored or deleted since the call began. `keys` goes through all pages.
    */
   readonly list: (options?: ListOptions) => Effect.Effect<KeyPage, AssetBucketError>;
 }
@@ -417,8 +419,8 @@ export const make = <Self, Id extends string, E>(
 
 /**
  * The keys of a bucket in the order of `keyOrder`, a page of `list` at a time.
- * They are not of one moment: an object stored or deleted meanwhile is there or
- * not.
+ * They are not of one moment: the key of an object that is stored or deleted
+ * meanwhile is there or not.
  *
  * ```ts
  * AssetBucket.keys(Uploads, { prefix: "invoices/" }).pipe(Stream.runForEach(check))
