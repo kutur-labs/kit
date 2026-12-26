@@ -73,7 +73,9 @@ export const named = (output: Output, pattern: RegExp): readonly [string, string
 export const sheet = (output: Output): readonly [string, string] =>
   named(output, /^assets\/strict-\w+\.css$/);
 
-const outputOf = (result: Rollup.RolldownOutput | ReadonlyArray<Rollup.RolldownOutput>): Output =>
+export const outputOf = (
+  result: Rollup.RolldownOutput | ReadonlyArray<Rollup.RolldownOutput>,
+): Output =>
   new Map(
     [result]
       .flat()

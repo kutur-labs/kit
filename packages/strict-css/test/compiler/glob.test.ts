@@ -25,7 +25,7 @@ vi.setConfig({ testTimeout: bound + 15_000 });
 afterAll(cleared);
 
 /** The text of a build's files, or what ended it. */
-const built = (mode: "page" | "server" | "both", root: string): Promise<string> =>
+const built = (mode: "page" | "server" | "both" | "config", root: string): Promise<string> =>
   new Promise((done) => {
     execFile(
       process.execPath,
@@ -93,6 +93,37 @@ describe("a build of an app that reads files with import.meta.glob", () => {
     const output = await built("page", root);
 
     expect(output).toContain("glob-taken-deep");
+    expect(output).not.toContain("glob-left");
+  });
+
+  // A module a plugin of the app makes has no folder: its pattern is read from the app's root
+  // too, and the plugin's own server runs the app's plugins from its config file.
+  it("ends where a module a plugin makes has a pattern that starts with **/", async () => {
+    const root = await copied("glob-virtual", {
+      ...data,
+      "main.ts": main("virtual:files"),
+      "vite.config.ts": [
+        'import { strictCss } from "@kutur-kit/strict-css/vite";',
+        'import { defineConfig } from "vite";',
+        "",
+        "const files = {",
+        '  name: "files",',
+        '  resolveId: (id: string) => (id === "virtual:files" ? "\\0virtual:files" : undefined),',
+        "  load: (id: string) =>",
+        '    id === "\\0virtual:files"',
+        `      ? ${JSON.stringify(reading("**/*.data.ts", ", { eager: true }"))}`,
+        "      : undefined,",
+        "};",
+        "",
+        'export default defineConfig({ plugins: [strictCss({ names: "hash" }), files] });',
+        "",
+      ].join("\n"),
+    });
+
+    const output = await built("config", root);
+
+    expect(output).toContain("glob-taken-deep");
+    expect(output).toContain("glob-taken-root");
     expect(output).not.toContain("glob-left");
   });
 
