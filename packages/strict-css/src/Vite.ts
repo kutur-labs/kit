@@ -20,7 +20,7 @@
 
 import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
-import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
+import type { HtmlTagDescriptor, Plugin, ResolvedConfig, ViteDevServer } from "vite";
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -431,6 +431,9 @@ export const drop = (id) => {
 adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
+// The query of the address under which a page's style module watches another style module.
+const watchedQuery = "strict-css-watched";
+
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
 const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part|Recipe|Geometry)\b/;
@@ -588,6 +591,9 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   let known: ReadonlyArray<Library> = [];
 
   let config: ResolvedConfig | undefined;
+  let watcher: ViteDevServer["watcher"] | undefined;
+  // The page's style modules, by id, that a module of the page has imported.
+  const onceImported = new Set<string>();
   let inner = false;
   let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
   let libraries: Promise<ReadonlyArray<Library>> | undefined;
@@ -670,6 +676,34 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   // *.css.js is its own business.
   const isStyle = (file: string): boolean =>
     include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
+
+  // A dev server's style module watches the files it was made from: an edit of one invalidates
+  // it. Vite records a watched file as an import of the module that watches it, and takes a
+  // module from the page, which is when its <style> leaves, only once nothing imports it. So a
+  // style module does not watch its own file, which Vite watches unasked: it would import
+  // itself. And in a page it watches another style module under an address of its own, which
+  // no module of the page imports: the watched module is left to the modules that do import
+  // it, and an edit of its file still finds the watcher, by the file.
+  const watching = (
+    context: {
+      readonly addWatchFile: (id: string) => void;
+      readonly environment: { readonly config: { readonly consumer: "client" | "server" } };
+    },
+    file: string,
+    files: ReadonlyArray<string>,
+  ): void => {
+    for (const made of files) {
+      if (made === file) continue;
+
+      if (context.environment.config.consumer === "client" && isStyle(made)) {
+        context.addWatchFile(`${made}?${watchedQuery}`);
+        // Vite's own watch of a file outside the root reads the address, which is no file.
+        watcher?.add(made);
+      } else {
+        context.addWatchFile(made);
+      }
+    }
+  };
 
   // A module `strict-css build` compiled, in a package the build was not told of: its classes
   // have that build's names and no rule in this one's stylesheet.
@@ -1316,6 +1350,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     configureServer(server) {
       if (inner) return;
 
+      watcher = server.watcher;
+
       // The stylesheet of every module compiled so far, for a page rendered on the server.
       server.middlewares.use((request, response, next) => {
         if (cleaned(request.url ?? "") !== `${resolved().base}${sheetPath}`) {
@@ -1421,14 +1457,29 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
     // An edit of a file a style module imports updates that style module in the page: its rules
     // change, and its importers too if its exports did.
-    hotUpdate({ file, modules }) {
+    hotUpdate({ file, modules, timestamp }) {
       if (inner) return undefined;
 
-      const made = (affected.get(file) ?? []).flatMap(
-        (id) => this.environment.moduleGraph.getModuleById(id) ?? [],
+      const graph = this.environment.moduleGraph;
+      const made = (affected.get(file) ?? []).flatMap((id) => graph.getModuleById(id) ?? []);
+      const all = [...new Set([...modules, ...made])];
+
+      // A style module the page imports no longer accepts its own update still, and Vite would
+      // send it one: the page would run the module, and its <style> would be back. It is made
+      // stale here instead, under the update's time, so the module that imports it next asks
+      // for it by an address the page has not met and runs what the edit made of it.
+      const page = this.environment.config.consumer === "client";
+
+      const gone = all.filter(
+        (module) =>
+          page && module.id !== null && module.importers.size === 0 && onceImported.has(module.id),
       );
 
-      return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
+      for (const module of gone) graph.invalidateModule(module, new Set(), timestamp, true);
+
+      if (gone.length === 0) return made.length === 0 ? undefined : all;
+
+      return all.filter((module) => !gone.includes(module));
     },
 
     resolveId(source) {
@@ -1474,7 +1525,17 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       const module = await compiledDev(file);
 
-      for (const made of module.files) this.addWatchFile(made);
+      watching(this, file, module.files);
+
+      // The page's entry has no importer and never had one: only a module that had one has
+      // left the page when it has none.
+      if (
+        this.environment.mode === "dev" &&
+        this.environment.config.consumer === "client" &&
+        (this.environment.moduleGraph.getModuleById(id)?.importers.size ?? 0) > 0
+      ) {
+        onceImported.add(id);
+      }
 
       const stamp = JSON.stringify(
         createHash("sha256").update(module.code).digest("hex").slice(0, 12),
@@ -1523,7 +1584,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       if (isStyle(file)) {
         // Vite drops what `load` watches for a module it had not met before; said again here,
         // every file the module was made from invalidates it.
-        for (const made of settled.get(file)?.files ?? []) this.addWatchFile(made);
+        watching(this, file, settled.get(file)?.files ?? []);
 
         return undefined;
       }
