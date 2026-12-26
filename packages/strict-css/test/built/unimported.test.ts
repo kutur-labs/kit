@@ -335,6 +335,13 @@ if (import.meta.hot) import.meta.hot.accept();
 `,
 };
 
+// A page whose document asks for the module that imports the style module, which a module of
+// another page of the app imports until an edit.
+const entered = {
+  ...renamed(wrapped, "wrapped", "entered"),
+  "entered/entry.html": documentOf("entered", ["./wrapper.ts"]),
+};
+
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
 
 // What the page says to the server after each hot update.
@@ -487,6 +494,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...accepting,
       ...itself,
       ...renamed(computed, "computed", "restarted"),
+      ...renamed(fromPlain, "plain", "mended"),
+      ...renamed(fromPlain, "plain", "refused"),
+      ...entered,
     });
 
     server = await createServer({
@@ -749,6 +759,37 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
     expect(await held()).toEqual(["unmade/box.css.ts", "unmade/tokens.css.ts"]);
     expect(await kept()).toBe(true);
+  });
+
+  it.each([
+    ["mended", "export const gap = ;\n"],
+    ["refused", fromPlain["plain/values.ts"].replace("32px", "6fathom")],
+  ] as const)(
+    "draws the fix of a module a style module is made from that an edit broke (%s)",
+    async (folder, broken) => {
+      await opened(folder);
+
+      const failed = tab().waitForEvent("console", {
+        predicate: (message) => message.text().includes("Failed to reload"),
+        timeout: 20_000,
+      });
+
+      await written(`${folder}/values.ts`, broken);
+      await failed;
+      await written(`${folder}/values.ts`, fromPlain["plain/values.ts"].replace("32px", "48px"));
+      await padded("48px");
+
+      expect(await kept()).toBe(true);
+    },
+  );
+
+  it("draws an edit in a page whose document asks for a module another page dropped", async () => {
+    await opened("entered");
+    await settled("entered/first.ts");
+    await padded("0px");
+    await opened("entered", tab(), server, "entry.html");
+    await written("entered/box.css.ts", box.replace("32px", "48px"));
+    await padded("48px");
   });
 
   it("draws an edit of a style module in a folder beside the app's root", async () => {
