@@ -165,6 +165,14 @@ it.effect("cuts the part from the whole where a storage ignores the range", () =
   ),
 );
 
+it.effect("reads a part whose numbers a storage pads with zeros", () => {
+  const zeros = "0".repeat(20);
+
+  return Effect.gen(function* () {
+    expect(yield* reading).toBe("234");
+  }).pipe(Effect.provide(s3(() => partial("234", `bytes ${zeros}2-${zeros}4/${zeros}10`))));
+});
+
 const unnamed = (status: number, headers: Record<string, string> = {}) =>
   new Response("234", {
     status,

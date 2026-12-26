@@ -159,7 +159,7 @@ export const parseContentRange = (
   header: string | undefined,
 ): Option.Option<{ readonly part: Part; readonly size: ByteSize.ByteSize }> => {
   const [, first, last, total] =
-    /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/iu.exec(header ?? "") ?? [];
+    /^bytes 0*(\d{1,16})-0*(\d{1,16})\/0*(\d{1,16})$/iu.exec(header ?? "") ?? [];
 
   if (first === undefined || last === undefined || total === undefined) return Option.none();
 
