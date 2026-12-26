@@ -51,17 +51,21 @@ runs:
     # apt for, and `apt-get update` still reads the lists from the mirror, 7 MB that took 27 and
     # 54 seconds in those two runs.
     #
-    # The image's version ends the key, since a new image has other packages installed and other
-    # versions on its mirror. The first job on a new image restores the archives of the image
-    # before it, downloads what changed and saves the set under the new key. The version follows
-    # an `@`, as the commit does in the setup action's key: after a `-`, Chromium's restore key
-    # would match the archives of the three engines too.
+    # The key ends in the image's version and in a digest of the archives' names. A new image has
+    # other packages installed and other versions on its mirror, and the mirror replaces packages
+    # under one image too. A key is written once, so a set that changed is saved under a key of
+    # its own, and a job restores the newest set of its image, or else of the image before it.
+    # The two follow an `@`, as the commit does in the setup action's key: after a `-`, Chromium's
+    # restore key would match the archives of the three engines too.
     - id: libraries
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/playwright-libraries
+        # No set is saved under this key, which only names the prefixes below.
         key: playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}
-        restore-keys: playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@
+        restore-keys: |
+          playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}-
+          playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@
     - shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
@@ -72,23 +76,30 @@ runs:
         pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install-deps "${browsers[@]}"
     # Saved here and not when the job ends, so a job whose tests fail or that is stopped at its
     # limit has still saved them. `autoclean` deletes the archives of versions the lists no longer
-    # have, which a restored set would otherwise carry from image to image. apt-get keeps what it
-    # downloads; were that to change, the warning says why nothing is saved.
+    # have, which a restored set would otherwise carry from image to image. The set is saved when
+    # its names differ from those restored: after a download, or after `autoclean` dropped one.
+    #
+    # This runs in every job, so that a runner whose apt deletes its archives is noticed. apt-get
+    # keeps them unless a hook removes them, as /etc/apt/apt.conf.d/docker-clean does in Ubuntu's
+    # container image, after each `apt-get update` too: there the archives restored are gone
+    # before apt looks, every job downloads them all, and the warning says so.
     - id: archives
-      if: steps.libraries.outputs.cache-hit != 'true'
       shell: bash
       run: |
+        names() { find "$1" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort; }
         sudo apt-get autoclean
-        rm -rf ~/.cache/playwright-libraries
-        mkdir -p ~/.cache/playwright-libraries
-        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-libraries {} +
-        if compgen -G "$HOME/.cache/playwright-libraries/*.deb" > /dev/null; then
-          echo "found=true" >> "$GITHUB_OUTPUT"
-        else
+        restored=$(names ~/.cache/playwright-libraries)
+        kept=$(names /var/cache/apt/archives)
+        if [ -z "$kept" ]; then
           echo "::warning::apt left no archive in /var/cache/apt/archives, so the browsers' libraries are not cached"
+        elif [ "$kept" != "$restored" ]; then
+          rm -rf ~/.cache/playwright-libraries
+          mkdir -p ~/.cache/playwright-libraries
+          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-libraries {} +
+          echo "names=$(sha256sum <<< "$kept" | cut -c 1-16)" >> "$GITHUB_OUTPUT"
         fi
-    - if: steps.archives.outputs.found == 'true'
+    - if: steps.archives.outputs.names != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/playwright-libraries
-        key: ${{ steps.libraries.outputs.cache-primary-key }}
+        key: ${{ steps.libraries.outputs.cache-primary-key }}-${{ steps.archives.outputs.names }}
