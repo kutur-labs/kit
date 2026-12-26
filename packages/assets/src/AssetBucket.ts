@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { cancel, slice } from "./internal/bytes.ts";
+import { cancel, exactly, slice } from "./internal/bytes.ts";
 import {
   type ByteRange,
   isEmptyRange,
@@ -19,7 +19,7 @@ import {
   UnexpectedRange,
 } from "./internal/range.ts";
 import * as Redaction from "./internal/redaction.ts";
-import { AssetBucketError, complete } from "./internal/storage-error.ts";
+import { AssetBucketError, complete, UnexpectedBodySize } from "./internal/storage-error.ts";
 
 export { AssetBucketError, parseRange };
 
@@ -68,7 +68,9 @@ export interface PutInput<E> {
   readonly body: Stream.Stream<Uint8Array, E>;
   /**
    * The body's exact length, when the caller knows it. Stores that need a
-   * length to send a body as it is read, such as S3, collect it otherwise.
+   * length to send a body as it is read, such as S3, collect it otherwise. A
+   * body of another length fails with the reason `UnexpectedBodySize`, and
+   * leaves the object as it was.
    */
   readonly contentLength?: ByteSize.ByteSize | undefined;
 }
@@ -188,8 +190,11 @@ export interface Store<E> {
   readonly delete: (key: string) => Effect.Effect<void, E>;
 }
 
-/** What a `Store` sees of a caller's body that failed. The caller gets the body's own error. */
-export type BodyFailed = Redaction.BodyFailed;
+/**
+ * What a `Store` sees of a caller's body that failed, or has another length
+ * than was declared. The caller gets the body's own error.
+ */
+export type BodyFailed = Redaction.BodyFailed | UnexpectedBodySize;
 
 /** The span of each operation, besides its name and the bucket's id. */
 export interface Recorded {
@@ -209,10 +214,10 @@ export interface Recorded {
  * does is traced, logged or reported, and its failures and defects are
  * replaced by an `AssetBucketError` that keeps their known tags, their codes
  * and the HTTP status, also when they come from a finalizer or an interrupted
- * operation. A body it returns fails unless it has the size it should. Bodies
- * run in the context of the caller that gave them. A key that
- * is not one fails with the reason `UnaddressableKey` before the store is
- * called.
+ * operation. A body it returns fails unless it has the size it should, and so
+ * does one it is given with a `contentLength`. Bodies run in the context of the
+ * caller that gave them. A key that is not one fails with the reason
+ * `UnaddressableKey` before the store is called.
  */
 export const make = <Self, Id extends string, E>(
   bucket: Tag<Self, Id>,
@@ -223,6 +228,24 @@ export const make = <Self, Id extends string, E>(
     Redaction.operation(bucket.id, operation, { kind, attributes: attributes?.(operation) })(
       key,
       ask,
+    );
+
+  /** Runs a store with a body that ends only at the length declared for it. */
+  const storing = <A, E2>(
+    operation: "put" | "create",
+    { body, ...input }: PutInput<E2>,
+    ask: (input: PutInput<BodyFailed>) => Effect.Effect<A, E>,
+  ) =>
+    Redaction.withBody(body, (given) =>
+      run(operation, input.key, () =>
+        ask({
+          ...input,
+          body:
+            input.contentLength === undefined
+              ? given
+              : exactly(input.contentLength, () => new UnexpectedBodySize())(given),
+        }),
+      ),
     );
 
   const whole = ({ info, body }: ReadObject<E>): StoredObject => ({
@@ -295,14 +318,9 @@ export const make = <Self, Id extends string, E>(
   }
 
   return bucket.of({
-    put: ({ body, ...input }) =>
-      Redaction.withBody(body, (given) =>
-        run("put", input.key, () => store.put({ ...input, body: given })),
-      ),
-    create: ({ body, ...input }) =>
-      Redaction.withBody(body, (given) =>
-        run("create", input.key, () => store.create({ ...input, body: given })),
-      ).pipe(
+    put: (input) => storing("put", input, (given) => store.put(given)),
+    create: (input) =>
+      storing("create", input, (given) => store.create(given)).pipe(
         Effect.flatMap(
           Option.match({
             onNone: () => Effect.fail(new ObjectExists({ bucket: bucket.id })),

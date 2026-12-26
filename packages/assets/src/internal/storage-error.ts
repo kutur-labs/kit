@@ -40,7 +40,10 @@ export const failure =
   (cause: unknown): AssetBucketError =>
     new AssetBucketError({ operation, bucket, ...describe(cause) });
 
-/** A stored body ended before the size the storage reported, or went on after it. */
+/**
+ * A body ended before the size it should have, or went on after it: a stored
+ * one, the size the storage reported, and one to store, its `contentLength`.
+ */
 export class UnexpectedBodySize extends Data.TaggedError("UnexpectedBodySize") {}
 
 /** The body of a stored object, which fails unless it has exactly this many bytes. */

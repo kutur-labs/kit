@@ -172,6 +172,50 @@ for (const [store, layerOf, reading] of [
       }),
     );
 
+const files = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return Filesystem.layer(Private, { directory: yield* fs.makeTempDirectoryScoped() });
+  }),
+).pipe(Layer.provide([NodeFileSystem.layer, NodePath.layer]));
+
+for (const [store, layer] of [
+  ["memory", Memory.layer(Private)],
+  ["the file system", files],
+] as const)
+  it.effect(`stores a body in ${store} only if it has the length declared for it`, () =>
+    Effect.gen(function* () {
+      const bucket = yield* Private;
+      const input = { key: stored, contentType, contentLength: ByteSize.bytes(size) };
+
+      yield* bucket.put({ ...input, body: Stream.make(encode("abcd")) });
+
+      for (const operation of ["put", "create"] as const)
+        for (const body of ["abc", "abcde"])
+          expect(
+            yield* Effect.flip(
+              bucket[operation]({
+                ...input,
+                key: operation === "put" ? stored : "scan/other",
+                body: Stream.make(encode(body)),
+              }),
+            ),
+          ).toEqual(
+            new AssetBucket.AssetBucketError({
+              operation,
+              bucket: "private",
+              reason: "UnexpectedBodySize",
+            }),
+          );
+
+      const kept = Option.getOrThrow(yield* bucket.get(stored));
+
+      expect(yield* Stream.mkString(Stream.decodeText(kept.body))).toBe("abcd");
+      expect(yield* bucket.head("scan/other")).toEqual(Option.none());
+    }).pipe(Effect.provide(layer)),
+  );
+
 it.effect("closes the body of an object that an asset refuses, through a store", () =>
   Effect.gen(function* () {
     const closed: Array<string> = [];

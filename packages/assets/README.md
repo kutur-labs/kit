@@ -51,6 +51,8 @@ const program = Effect.gen(function* () {
 
 The body of an object has the size in its `info`, or reading it fails: one that ends early, or goes on, fails with an `AssetBucketError` whose reason is `UnexpectedBodySize`. This holds for any bucket read through an asset, and for the buckets of this package and those made with `AssetBucket.make` read by themselves. The bytes before the failure have been passed on by then, so act on a file only once its body has ended.
 
+`put` and `create` of these buckets fail with the same reason when the body differs from its `contentLength`, and leave the object as it was. `put` of an asset fails with `Asset.ContentLengthMismatch` first.
+
 ### Parts of an object
 
 `get` of an asset and of a bucket takes a byte range. Every store reads that part alone, except `ReadWriteBucketHttp` of alchemy, which has no ranges and reads the object up to the end of the part:
@@ -173,9 +175,9 @@ These services are taken when the layer is built and nothing else is, so calls r
 
 ### Large bodies
 
-The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: storing 256 MiB on Node took less than 300 MiB of memory with `fetch` and 140 MiB with undici, and 1 GiB took about the same. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, or larger ones for a length over 48 GiB, and sends four at a time. What it holds does not grow with the file: on Node, storing 256 MiB and 1 GiB both took between 110 and 300 MiB of memory, more with `fetch` than with undici. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
 
-- The object is there in one step, once every part is. A body that fails and an interrupted call leave the object as it was, and the layer drops the parts they sent. It waits at most 10 seconds for the storage to do so. Parts stay, and cost money, where the storage does not answer or the process ends: add a lifecycle rule that aborts incomplete multipart uploads.
+- The object is there in one step, once every part is. A body that fails and a call that is interrupted before its last request leave the object as it was, and the layer drops the parts they sent. The last request, which joins the parts, can still store the object after an interruption. It waits at most 10 seconds for the storage to do so. Parts stay, and cost money, where the storage does not answer or the process ends: add a lifecycle rule that aborts incomplete multipart uploads.
 - The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.
 - `create` needs a storage that honors `If-None-Match` when a multipart upload completes, as AWS, R2 and RustFS do. One that ignores it replaces the object.
 

@@ -180,6 +180,22 @@ for (const operation of ["put", "create"] as const) {
     }),
   );
 
+  it.effect(`stores no large body of ${operation} that has another length than declared`, () =>
+    Effect.gen(function* () {
+      const { asked, bucket } = storage(usually);
+      const store = yield* bucket;
+
+      for (const count of [0, 11, 13]) {
+        const error = yield* Effect.flip(store[operation](inputOf(chunks(count), 12)));
+
+        expect(error).toMatchObject({ operation, reason: "UnexpectedBodySize" });
+        expect(asked.at(-1)?.name).toBe("DELETE uploadId");
+      }
+
+      expect(asked.map(({ name }) => name)).not.toContain("POST uploadId");
+    }),
+  );
+
   it.effect(`names what a storage refuses a part of ${operation} with, without the key`, () =>
     Effect.gen(function* () {
       const { asked, bucket } = storage(({ name }) =>
