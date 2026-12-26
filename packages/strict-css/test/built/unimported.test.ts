@@ -276,7 +276,34 @@ const apart = {
   "apart/beside/box.css.ts": box,
 };
 
+// A page with a module nothing imports yet. It imports the style module, and a module the server
+// takes its time to find.
+const early = {
+  ...pageOf("early"),
+  "early/second.ts": nothing,
+  "early/later.ts": `import "./slow.ts";
+${importing}
+document.body.setAttribute("data-later", "");
+`,
+  "early/slow.ts": nothing,
+};
+
+// A page that asks for a module when a test says so, outside any hot update. The module imports
+// by an address it computes the one that imports the style module, which the page has run.
+const lazy = (name: string) => ({
+  ...renamed(wrapped, "wrapped", name),
+  [`${name}/second.ts`]: `Object.assign(globalThis, { late: () => import("./late.ts") });\n`,
+  [`${name}/late.ts`]: `const name = "wrapper";
+
+await import(/* @vite-ignore */ \`./\${name}.ts\`);
+document.body.setAttribute("data-late", "");
+`,
+});
+
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
+
+// What the page says to the server after each hot update.
+const question = "strict-css:held";
 
 // A promise settled from outside it.
 const gate = () => {
@@ -303,6 +330,19 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   // asked for it, and the server holds it back until the test lets it go.
   const asked = gate();
   const freed = gate();
+  // Opened once the browser has given that request up.
+  const given = gate();
+
+  // The server's answer for the module a `lazy` page asks for later, held back before Vite has
+  // made the module, as a middleware that asks another server first holds it.
+  const late = {
+    lazy: { asked: gate(), freed: gate() },
+    bare: { asked: gate(), freed: gate() },
+  };
+
+  // Vite's second search for the module `early/later.ts` imports, held back. The plugin reads a
+  // module's imports first; Vite reads them next, as it writes their addresses into the module.
+  const slow = { searches: 0, asked: gate(), freed: gate() };
 
   const tab = (): Page => page ?? expect.fail("No page.");
 
@@ -352,6 +392,21 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       timeout: 20_000,
     });
 
+  // The page's next question, as the server hears it.
+  const questioned = (): Promise<void> => {
+    const heard = gate();
+    const hot = server?.environments.client.hot;
+
+    const listener = (): void => {
+      hot?.off(question, listener);
+      heard.open();
+    };
+
+    hot?.on(question, listener);
+
+    return heard.opened;
+  };
+
   const opened = async (
     folder: string,
     on = tab(),
@@ -387,6 +442,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...waiting,
       ...pictured,
       ...apart,
+      ...early,
+      ...lazy("lazy"),
+      ...lazy("bare"),
     });
 
     server = await createServer({
@@ -396,9 +454,52 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       cacheDir: path.join(root, "node_modules/.vite"),
       logLevel: "silent",
       plugins: [
+        {
+          name: "before",
+          // Before Vite's own search, which finds a module of the app.
+          enforce: "pre",
+          async resolveId(source, importer) {
+            if (source !== "./slow.ts" || importer?.endsWith("/early/later.ts") !== true) return;
+
+            slow.searches += 1;
+
+            if (slow.searches !== 2) return;
+
+            slow.asked.open();
+            await slow.freed.opened;
+          },
+          // A browser names what a request is for only to an origin it trusts: this machine, or
+          // one served over TLS. A dev server opened by an address of the network is told
+          // nothing, and neither is this one of the `bare` page's requests.
+          configureServer(dev) {
+            dev.middlewares.use((request, _, next) => {
+              if (request.url?.startsWith("/bare/") === true) {
+                request.headers["sec-fetch-dest"] = undefined;
+              }
+
+              next();
+            });
+          },
+        },
         strictCss(),
         {
           name: "held",
+          configureServer(dev) {
+            dev.middlewares.use((request, response, next) => {
+              const [, folder, file] = /^\/(\w+)\/(\w+)\.ts/.exec(request.url ?? "") ?? [];
+
+              if (folder === "waiting" && file === "held") response.once("close", given.open);
+
+              if ((folder !== "lazy" && folder !== "bare") || file !== "late") {
+                next();
+
+                return;
+              }
+
+              late[folder].asked.open();
+              void late[folder].freed.opened.then(next);
+            });
+          },
           async transform(_, id) {
             if (!id.endsWith("/waiting/held.ts")) return;
 
@@ -678,6 +779,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       await asked.opened;
       // The browser gives the request up: the answer the server ends with is no module's code.
       await opened("after");
+      await given.opened;
+      // The server goes on with the module, and proves nothing until it has made it.
+      freed.open();
       await settled("after/first.ts");
       await settled("after/second.ts");
       await padded("0px");
@@ -685,6 +789,35 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       expect(await held()).toEqual([]);
     } finally {
       freed.open();
+    }
+  });
+
+  it("keeps the rules a module brings that the server was making when the last import went", async () => {
+    try {
+      await opened("early");
+      // Vite makes a module before a browser asks for it, where a module that imports it is
+      // made.
+      void server?.environments.client.warmupRequest("/early/later.ts");
+      await slow.asked.opened;
+
+      const heard = questioned();
+
+      await settled("early/first.ts");
+      await heard;
+      await written("early/second.ts", `import "./later.ts";\n`);
+      slow.freed.open();
+      await tab().waitForFunction(() => document.body.hasAttribute("data-later"), undefined, {
+        timeout: 20_000,
+      });
+      // The update of a second edit follows the server's answer to the page after the first.
+      await settled("early/first.ts");
+      await settled("early/first.ts");
+
+      expect(await held()).toEqual(["early/box.css.ts"]);
+      await padded("32px");
+      expect(await kept()).toBe(true);
+    } finally {
+      slow.freed.open();
     }
   });
 
@@ -721,4 +854,44 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await written("cycled/values.ts", fromPlain["plain/values.ts"].replace("32px", "48px"));
     await padded("48px");
   });
+
+  // The last: where one fails, a module that computes an address is imported still, and the
+  // server proves nothing to the tests after it.
+  it.each(["lazy", "bare"] as const)(
+    "keeps the rules while the server has yet to answer a module that computes an address (%s)",
+    async (folder) => {
+      const { asked: reached, freed: answered } = late[folder];
+
+      try {
+        await opened(folder);
+        await tab().evaluate("void globalThis.late()");
+        await reached.opened;
+
+        const heard = questioned();
+
+        await settled(`${folder}/first.ts`);
+        await heard;
+        // A server that does not wait for the module has answered the page by the next update.
+        await settled(`${folder}/first.ts`);
+        answered.open();
+        await tab().waitForFunction(() => document.body.hasAttribute("data-late"), undefined, {
+          timeout: 20_000,
+        });
+        await settled(`${folder}/first.ts`);
+        await settled(`${folder}/first.ts`);
+
+        expect(await held()).toEqual([`${folder}/box.css.ts`]);
+        await padded("32px");
+
+        // No module computes an address any more, and none imports the module.
+        await settled(`${folder}/second.ts`);
+        await padded("0px");
+
+        expect(await held()).toEqual([]);
+        expect(await kept()).toBe(true);
+      } finally {
+        answered.open();
+      }
+    },
+  );
 });

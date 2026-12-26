@@ -1412,7 +1412,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       watcher = server.watcher;
 
       const { hot, moduleGraph } = server.environments.client;
-      const reach = Unimported.make(moduleGraph, resolved().base);
+      const reach = Unimported.make(server.environments.client, resolved().base);
 
       unimported = reach;
 
