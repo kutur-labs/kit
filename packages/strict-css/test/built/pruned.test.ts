@@ -194,6 +194,7 @@ const apps = {
     "second.ts": reading.replace("./gap.ts", "./gap.ts?strict-css-watched"),
     "gap.ts": gap("32px"),
   }),
+  ...pageOf("beside", { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?x=1") }),
   ...pageOf("sent"),
   ...pageOf("failing"),
   ...pageOf("stripped", {
@@ -561,6 +562,18 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await written("named/gap.ts", gap("48px"));
     await titled("48px");
     await written("named/box.css.ts", box.replace("32px", "56px"));
+    await padded("56px");
+
+    expect(await kept()).toBe(true);
+  });
+
+  it("draws the edit of a style module whose import under a query is left without a reload", async () => {
+    await opened("beside/");
+    await settled("beside/first.ts");
+    await written("beside/box.css.ts", box.replace("32px", "56px"));
+    await padded("56px");
+    // A reload the edit asked for would come with the messages before this update.
+    await settled("beside/first.ts");
     await padded("56px");
 
     expect(await kept()).toBe(true);

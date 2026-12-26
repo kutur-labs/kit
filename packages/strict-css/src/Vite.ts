@@ -1657,12 +1657,20 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
 
       const { environment } = this;
 
-      // Nothing imports the module, and style modules made from it are updated for themselves.
-      // Were it to invalidate itself, Vite would find no importer to update and reload the page.
+      // Nothing imports the module, and what still uses its file is updated for itself: style
+      // modules made from it, and its importers under another query. Were the module to invalidate
+      // itself, Vite would find no importer to update and reload the page. It is to do so beside
+      // an import under a fragment, which has no update of its own, and beside one under `?v=`,
+      // where a page that imports the module by an address Vite cannot read has the edit by it.
       const alone =
         environment.mode === "dev" &&
         environment.moduleGraph.getModuleById(id)?.importers.size === 0 &&
-        (environment.moduleGraph.getModuleById(`${file}${watchedQuery}`)?.importers.size ?? 0) > 0;
+        [...(environment.moduleGraph.getModulesByFile(file) ?? [])].some(
+          ({ id: other, importers }) =>
+            other !== null &&
+            importers.size > 0 &&
+            (other.endsWith(watchedQuery) || (id === file && !/#|[?&]v=/.test(other))),
+        );
 
       const adopted = adopting(`, undefined, ${JSON.stringify(id)}, import.meta.url`);
 
