@@ -7,6 +7,7 @@ import * as S3 from "@distilled.cloud/aws/s3";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -17,6 +18,7 @@ import * as AssetSigningModule from "./AssetSigning.ts";
 import { access, awsEndpoint, servicesOf } from "./internal/access.ts";
 import { type Addressing, addressOf, readdress } from "./internal/addressing.ts";
 import { concat } from "./internal/bytes.ts";
+import { refuseRedirects } from "./internal/redirects.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
@@ -54,7 +56,12 @@ type Requirements = Credentials.Credentials | HttpClient.HttpClient;
 const client = ({ bucket, addressing }: Options) =>
   Effect.gen(function* () {
     const resolve = yield* access;
-    const http = yield* HttpClient.HttpClient;
+
+    const http = refuseRedirects(
+      yield* HttpClient.HttpClient,
+      Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit)),
+    );
+
     const retry = yield* Effect.serviceOption(Retry.Retry);
 
     const configured = Option.getOrElse(
@@ -108,7 +115,8 @@ const infoOf = (object: S3.GetObjectOutput | S3.HeadObjectOutput): AssetBucket.I
  * Backs a bucket with S3 or a store with its API, such as R2 or RustFS,
  * through `@distilled.cloud/aws`. Provide its `Credentials` and an
  * `HttpClient`, and an `Endpoint` for stores other than AWS. The layer also
- * takes its `Region`, `Retry` and `Signer` where they are provided.
+ * takes its `Region`, `Retry` and `Signer`, and the `RequestInit` of
+ * `FetchHttpClient`, where they are provided. It follows no redirect.
  *
  * Bodies are collected before they are sent, so a failing body sends nothing.
  * Uploads through the app are small by `maxSize`; larger files go to storage

@@ -10,6 +10,7 @@ const own = [
   "ConditionalWriteUnsupported",
   "InvalidEndpoint",
   "InvalidRegion",
+  "RedirectRefused",
   "SigningFailed",
   "UnaddressableBucket",
   "UnaddressableKey",

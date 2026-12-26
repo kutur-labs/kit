@@ -130,6 +130,14 @@ The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` 
 
 These services are taken when the layer is built and nothing else is, so calls run with their caller's other services, and a caller's credentials or endpoint for another store do not reach the bucket.
 
+### Redirects
+
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+
+The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
+
+An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. The clients of `effect` and `@effect/platform-node` follow none by default.
+
 A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others fail with `AssetBucket.ObjectExists`.
 
 ## Signed uploads and downloads
@@ -190,7 +198,7 @@ Give an object a new key when its content changes, such as a new id per upload, 
 
 ## Keys and addresses
 
-The buckets, signers and `Delivery` of this package make a request or URL for a key with the origin of the endpoint or `baseUrl` it is under, with the bucket in front of the host for `virtual-hosted`, and with a path that ends with the whole key, percent-encoded. Keys and addresses that could not keep this are refused. Your `HttpClient` sends the request: one that changes it, or follows a redirect the storage answers with as `fetch` does, can reach another address.
+The buckets, signers and `Delivery` of this package make a request or URL for a key with the origin of the endpoint or `baseUrl` it is under, with the bucket in front of the host for `virtual-hosted`, and with a path that ends with the whole key, percent-encoded. Keys and addresses that could not keep this are refused. Your `HttpClient` sends the request: one that changes it, or [follows a redirect itself](#redirects), can reach another address.
 
 They take the same stored keys, and so do those made with `AssetBucket.make` and `AssetSigning.make`:
 
