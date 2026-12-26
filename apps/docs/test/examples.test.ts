@@ -221,22 +221,20 @@ for (const engine of [chromium, firefox, webkit]) {
         (current) => Effect.promise(() => current.close()),
       );
 
-      const { page, host } = yield* open(
-        Audit.variation("narrow"),
-        "/examples/?page=tabs",
-        "normal",
-        instance,
-      );
-
       const root = "#demo [role=tablist]";
-      const tabs = page.locator(root).getByRole("tab");
+      const narrow = open(Audit.variation("narrow"), "/examples/?page=tabs", "normal", instance);
+
+      // Right-to-left has a page of its own, which stays so. The kit reads a new direction in
+      // a task of its own: on one page turned back to left-to-right, an arrow key pressed next
+      // still moved the other way in 3 of 300 runs, from the first tab to the last.
+      const { page: mirrored } = yield* narrow;
       yield* Effect.promise(async () => {
-        await tabs.first().waitFor();
-        await page.evaluate(() => document.fonts.ready);
-        await page.evaluate(() => {
+        await mirrored.locator(root).getByRole("tab").first().waitFor();
+        await mirrored.evaluate(() => document.fonts.ready);
+        await mirrored.evaluate(() => {
           document.documentElement.dir = "rtl";
         });
-        await page.waitForFunction(
+        await mirrored.waitForFunction(
           () => {
             const tab = document.querySelector("#demo [role=tab][aria-selected=true]");
             const marker = document.querySelector("#demo [role=tablist] > span");
@@ -251,9 +249,13 @@ for (const engine of [chromium, firefox, webkit]) {
           undefined,
           { timeout: 2000 },
         );
-        await page.evaluate(() => {
-          document.documentElement.dir = "ltr";
-        });
+      });
+
+      const { page, host } = yield* narrow;
+      const tabs = page.locator(root).getByRole("tab");
+      yield* Effect.promise(async () => {
+        await tabs.first().waitFor();
+        await page.evaluate(() => document.fonts.ready);
         await tabs.evaluateAll((nodes) => {
           nodes.forEach((node, index) => {
             node.textContent =
