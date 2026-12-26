@@ -482,6 +482,8 @@ interface Served {
   readonly imports: Map<string, ReadonlySet<string>>;
   /** The ids of the style modules pages were told to drop, until a module imports one again. */
   readonly pruned: Set<string>;
+  /** The time of the last hot update or `prune`. */
+  latest: number;
 }
 
 // A module's text that may import a style module or an authoring module: all others are left
@@ -785,7 +787,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   // - So is a style module that a module Vite is still making imports.
   // - The page is told first since when each other style module is stale.
   const pruning = ({ name, hot, moduleGraph }: DevEnvironment): void => {
-    const served: Served = { imports: new Map(), pruned: new Set() };
+    const served: Served = { imports: new Map(), pruned: new Set(), latest: 0 };
     const send = hot.send.bind(hot);
 
     serving.set(name, served);
@@ -814,6 +816,10 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
         if (!isCompiled(module)) return true;
 
+        // Vite gives a module it prunes a new time first, later than every one before. Without
+        // one the message is another sender's, whatever imports the module, and goes as it is.
+        if (module.lastHMRTimestamp <= served.latest) return true;
+
         if (isTaken(served, moduleGraph, module.id)) return false;
 
         served.pruned.add(module.id);
@@ -821,6 +827,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
         return true;
       });
+
+      served.latest = Math.max(served.latest, ...since.map(([, time]) => time));
 
       if (since.length > 0) send(prunedEvent, since);
 
@@ -1587,7 +1595,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
     // An edit of a file a style module imports updates that style module in the page: its rules
     // change, and its importers too if its exports did.
-    hotUpdate({ file, modules }) {
+    hotUpdate({ file, modules, timestamp }) {
       if (inner) return undefined;
 
       const { config, moduleGraph, name } = this.environment;
@@ -1597,6 +1605,10 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       if (config.consumer !== "client") {
         return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
       }
+
+      const served = serving.get(name);
+
+      if (served !== undefined) served.latest = Math.max(served.latest, timestamp);
 
       // The style modules that watch the file, under whichever address the page imports them, in
       // place of the address they watch it under.
@@ -1608,10 +1620,12 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       // Pages dropped a pruned style module, and one that ran it again would have its rules
       // back. Its exports would be other than they were, and with no importer to update Vite
       // would reload the page. The module that imports it next asks for it under a new address.
-      const pruned = serving.get(name)?.pruned;
-
       return [...all].filter((module) => {
-        if (module.id === null || module.importers.size > 0 || pruned?.has(module.id) !== true) {
+        if (
+          module.id === null ||
+          module.importers.size > 0 ||
+          served?.pruned.has(module.id) !== true
+        ) {
           return true;
         }
 
