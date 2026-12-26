@@ -45,6 +45,19 @@ export interface SigningOptions extends Options {
   readonly endpoint: string;
 }
 
+/**
+ * What S3 answers a conditional write with, and 409, where another request
+ * changed the key meanwhile, such as a deletion. Whether the key holds an object
+ * is open then, and the body has to be sent again to find out. The S3 client
+ * does so itself for one request, and not for the last of an upload in parts,
+ * whose errors it has as codes. `Conflict` is its name for a 409 without one.
+ * https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html#conditional-error-response
+ */
+const conflicts: ReadonlySet<string | undefined> = new Set([
+  "ConditionalRequestConflict",
+  "Conflict",
+]);
+
 const methods = {
   put: "PutObject",
   create: "PutObject",
@@ -99,6 +112,7 @@ export const layer = <Self, Id extends string>(
     Effect.gen(function* () {
       const send = yield* client(options);
       const Bucket = options.bucket;
+      const conflict = new AssetBucket.WriteConflict({ bucket: bucket.id });
 
       type Body = Stream.Stream<Uint8Array, AssetBucket.BodyFailed>;
 
@@ -154,9 +168,13 @@ export const layer = <Self, Id extends string>(
               Effect.asSome,
               Effect.catchTags({
                 PreconditionFailed: () => Effect.succeedNone,
-                // How the S3 client names it for the last request of an upload in parts.
-                UnknownAwsError: (error) =>
-                  error.code === "PreconditionFailed" ? Effect.succeedNone : Effect.fail(error),
+                ConditionalRequestConflict: () => Effect.fail(conflict),
+                OperationAborted: () => Effect.fail(conflict),
+                UnknownAwsError: (error) => {
+                  if (error.code === "PreconditionFailed") return Effect.succeedNone;
+
+                  return Effect.fail(conflicts.has(error.code) ? conflict : error);
+                },
               }),
             ),
           get: (key, range) =>

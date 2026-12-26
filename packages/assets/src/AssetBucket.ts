@@ -83,6 +83,19 @@ export class ObjectExists extends Schema.TaggedError<
   override readonly [ErrorReporter.ignore] = true;
 }
 
+/**
+ * Another request changed the key while `create` stored its object, and the
+ * storage took neither side: S3 answers so where the key was deleted meanwhile.
+ * Nothing is stored, and the key holds an object or none. Create it again to
+ * find out, with a body that can be read again: this one has been read.
+ */
+export class WriteConflict extends Schema.TaggedError<
+  WriteConflict,
+  { readonly brand: unique symbol }
+>()("AssetWriteConflict", { bucket: Schema.String }, { httpApiStatus: 409 }) {
+  override readonly [ErrorReporter.ignore] = true;
+}
+
 /** An object has no byte of the range it was to be read with, such as one that starts at its end. */
 export class RangeNotSatisfiable extends Schema.TaggedError<
   RangeNotSatisfiable,
@@ -116,11 +129,12 @@ export interface Bucket {
   /**
    * Stores an object only when its key holds none. The check and the write
    * are one step: of several writers racing to a key one succeeds, and the
-   * others fail with `ObjectExists` and leave nothing behind.
+   * others leave nothing behind. They fail with `ObjectExists`, or with
+   * `WriteConflict` where the storage does not say that the key holds an object.
    */
   readonly create: <E>(
     input: PutInput<E>,
-  ) => Effect.Effect<Info, AssetBucketError | ObjectExists | E>;
+  ) => Effect.Effect<Info, AssetBucketError | ObjectExists | WriteConflict | E>;
   readonly get: {
     (
       key: string,
@@ -176,12 +190,17 @@ export interface ReadObject<E> {
 
 /**
  * What an implementation of a `Bucket` does itself. It can fail with
- * anything: `make` turns that into an `AssetBucketError`.
+ * anything: `make` turns that into an `AssetBucketError`, except where noted.
  */
 export interface Store<E> {
   readonly put: (input: PutInput<BodyFailed>) => Effect.Effect<Info, E>;
-  /** None when the key holds an object already. */
-  readonly create: (input: PutInput<BodyFailed>) => Effect.Effect<Option.Option<Info>, E>;
+  /**
+   * None when the key holds an object already. Fails with `WriteConflict` where
+   * the storage did not find out, and the caller should try again.
+   */
+  readonly create: (
+    input: PutInput<BodyFailed>,
+  ) => Effect.Effect<Option.Option<Info>, E | WriteConflict>;
   /**
    * Given a range, answers with that part and says so with `range`. A store
    * that cannot read a part answers with the whole and no `range`, and `make`
@@ -236,10 +255,10 @@ export const make = <Self, Id extends string, E>(
     );
 
   /** Runs a store with a body that ends only at the length declared for it. */
-  const storing = <A, E2>(
+  const storing = <A, E2, E3>(
     operation: "put" | "create",
     { body, ...input }: PutInput<E2>,
-    ask: (input: PutInput<BodyFailed>) => Effect.Effect<A, E>,
+    ask: (input: PutInput<BodyFailed>) => Effect.Effect<A, E3>,
   ) =>
     Redaction.withBody(body, (given) =>
       run(operation, input.key, () =>
@@ -250,6 +269,23 @@ export const make = <Self, Id extends string, E>(
               ? given
               : exactly(input.contentLength, () => new UnexpectedBodySize())(given),
         }),
+      ),
+    );
+
+  /** Why a store created nothing, as a value: its failures are replaced. */
+  const created = (
+    creating: Effect.Effect<Option.Option<Info>, E | WriteConflict>,
+  ): Effect.Effect<Result.Result<Info, ObjectExists | WriteConflict>, E | WriteConflict> =>
+    creating.pipe(
+      Effect.map(
+        Option.match({
+          onNone: () => Result.fail(new ObjectExists({ bucket: bucket.id })),
+          onSome: (info) => Result.succeed(info),
+        }),
+      ),
+      Effect.catchIf(
+        (error) => error instanceof WriteConflict,
+        () => Effect.succeed(Result.fail(new WriteConflict({ bucket: bucket.id }))),
       ),
     );
 
@@ -311,13 +347,8 @@ export const make = <Self, Id extends string, E>(
   return bucket.of({
     put: (input) => storing("put", input, (given) => store.put(given)),
     create: (input) =>
-      storing("create", input, (given) => store.create(given)).pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.fail(new ObjectExists({ bucket: bucket.id })),
-            onSome: Effect.succeed,
-          }),
-        ),
+      storing("create", input, (given) => created(store.create(given))).pipe(
+        Effect.flatMap((result) => Effect.fromResult(result)),
       ),
     get,
     head: (key) => run("head", key, () => store.head(key)),

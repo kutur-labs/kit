@@ -85,6 +85,7 @@ const program = Effect.gen(function* () {
 | `Asset.TooLarge`                  | 413    | No       |
 | `Asset.UnsupportedContentType`    | 415    | No       |
 | `AssetSigning.UploadNotConfirmed` | 409    | No       |
+| `AssetBucket.WriteConflict`       | 409    | No       |
 | `AssetBucket.ObjectExists`        | 412    | No       |
 | `AssetBucket.RangeNotSatisfiable` | 416    | No       |
 | `Asset.UnexpectedContentType`     | None   | Yes      |
@@ -196,7 +197,12 @@ The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your 
 
 An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. The clients of `effect` and `@effect/platform-node` follow none by default.
 
-A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others fail with `AssetBucket.ObjectExists`.
+### Creating objects
+
+A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others store nothing. They fail with one of two errors:
+
+- `AssetBucket.ObjectExists`: the key holds an object.
+- `AssetBucket.WriteConflict`: another request changed the key meanwhile, and the storage does not say whether it holds an object. AWS answers so with 409 where the key was deleted during the write. Call `create` again to find out, with a body that can be read again, as the first one has been read. The S3 client has sent a small body again itself by then, twice by default.
 
 ## Signed uploads and downloads
 
@@ -220,7 +226,7 @@ const complete = (upload: typeof NewFile.Type) =>
   });
 ```
 
-A signed upload is bound to its key, content type, length and the asset's cache control, and creates an object only: storage refuses a different request, and refuses the URL once the object exists. Confirm before recording an upload as complete, since the client may never send it.
+A signed upload is bound to its key, content type, length and the asset's cache control, and creates an object only: storage refuses a different request, and refuses the URL with 412 once the object exists. A client can send an upload again that S3 refused with 409, as [another request](#creating-objects) changed the key meanwhile. Confirm before recording an upload as complete, since the client may never send it.
 
 `presignGet` signs a download URL. Signing is a service per bucket:
 
@@ -242,7 +248,7 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 
 A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call, with `UnexpectedUrl` at the end of the reason. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
-The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`, and it serves the part a `Range` header asks for.
+The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412, or with 409 for a `WriteConflict` of the bucket. As with S3, a URL signed for `GET` does not serve `HEAD`, and it serves the part a `Range` header asks for.
 
 Browsers send a CORS preflight before a signed upload. Allow `AssetSigning.uploadHeaders` for `PUT` from your app's origin in the bucket's CORS rules; `AssetsR2.corsRule(origins)` builds that rule for alchemy.
 
@@ -306,7 +312,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part:
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part:
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";

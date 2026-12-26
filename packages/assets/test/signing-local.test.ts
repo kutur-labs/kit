@@ -23,6 +23,7 @@ import {
 import { TestClock } from "effect/testing";
 import { expect, it as test } from "vitest";
 
+import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
 import * as Memory from "../src/memory.ts";
 import * as SigningLocal from "../src/signing/local.ts";
@@ -91,6 +92,31 @@ it.effect("signs URLs that expire when they say", () =>
     expect(Option.isNone(yield* stored)).toBe(true);
   }).pipe(Effect.provide(local)),
 );
+
+it.effect("answers an upload with 409 where the bucket could not tell who came first", () => {
+  const conflicting = Layer.effect(
+    ContractBucket,
+    Effect.map(ContractBucket, (bucket) =>
+      ContractBucket.of({
+        ...bucket,
+        create: () => Effect.fail(new AssetBucket.WriteConflict({ bucket: ContractBucket.id })),
+      }),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    expect((yield* send(yield* signedPut)).status).toBe(409);
+  }).pipe(
+    Effect.provide(
+      HttpRouter.serve(SigningLocal.routes(ContractBucket, options), { disableLogger: true }).pipe(
+        Layer.provideMerge(SigningLocal.layer(ContractBucket, options)),
+        Layer.provideMerge(conflicting),
+        Layer.provideMerge(Memory.layer(ContractBucket)),
+        Layer.provideMerge(NodeHttpServer.layerTest),
+      ),
+    ),
+  );
+});
 
 // Bases with slashes at the end, at the root and with an origin.
 for (const baseUrl of [

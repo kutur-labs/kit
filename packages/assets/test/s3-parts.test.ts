@@ -10,17 +10,19 @@ import {
   Deferred,
   Duration,
   Effect,
+  ErrorReporter,
   Exit,
   Fiber,
   Layer,
   Option,
   Predicate,
   Redacted,
+  Schema,
   Stream,
 } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { expect, vi } from "vitest";
+import { expect, it as test, vi } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as S3Assets from "../src/s3.ts";
@@ -424,6 +426,62 @@ it.effect("collects a body of unknown length, so one that fails sends nothing", 
   }),
 );
 
+const refusal = (status: number, code?: string) => () =>
+  new Response(code === undefined ? "" : `<Error><Code>${code}</Code></Error>`, { status });
+
+const exists = new AssetBucket.ObjectExists({ bucket: "private" });
+
+// The key may hold no object: S3 answers so where a deletion came in between.
+const conflict = new AssetBucket.WriteConflict({ bucket: "private" });
+
+for (const { answer, response, sent, error } of [
+  { answer: "412", response: refusal(412, "PreconditionFailed"), sent: 1, error: exists },
+  {
+    answer: "409",
+    response: refusal(409, "ConditionalRequestConflict"),
+    // The S3 client sends a body again that it has.
+    sent: 3,
+    error: conflict,
+  },
+  { answer: "409 without a code", response: refusal(409), sent: 1, error: conflict },
+  {
+    answer: "409 for a request in progress",
+    response: refusal(409, "OperationAborted"),
+    sent: 1,
+    error: conflict,
+  },
+])
+  it.live(`says whether to create again after ${answer}, for bodies of any size`, () =>
+    Effect.gen(function* () {
+      const { asked, bucket } = storage(({ name }) =>
+        Effect.sync(() => (name === "PUT" || name === "POST uploadId" ? response() : undefined)),
+      );
+
+      const store = yield* bucket;
+
+      expect(yield* Effect.flip(store.create(inputOf(chunks(1), 1)))).toEqual(error);
+      expect(asked.splice(0).map(({ name }) => name)).toEqual(Array(sent).fill("PUT"));
+
+      expect(yield* Effect.flip(store.create(inputOf(chunks(6), 6)))).toEqual(error);
+      expect(asked.map(({ name }) => name)).toEqual([
+        "POST uploads",
+        "PUT partNumber 1",
+        "PUT partNumber 2",
+        "POST uploadId",
+        "DELETE uploadId",
+      ]);
+    }),
+  );
+
+test("answers a conflict of writes with 409, and does not report it", () => {
+  const encoded = Schema.encodeSync(Schema.toCodecJson(AssetBucket.WriteConflict))(conflict);
+
+  expect(encoded).toHaveProperty("_tag", "AssetWriteConflict");
+  expect(encoded).toMatchObject({ bucket: "private" });
+  expect(Schema.resolveAnnotations(AssetBucket.WriteConflict)?.["httpApiStatus"]).toBe(409);
+  expect(conflict[ErrorReporter.ignore]).toBe(true);
+});
+
 const server = Layer.provideMerge(RustfsContainer.aws, rustfs);
 
 it.live("creates a large object only where there is none, and leaves no parts behind", () =>
@@ -444,10 +502,9 @@ it.live("creates a large object only where there is none, and leaves no parts be
     );
 
     expect(outcomes.filter(Exit.isSuccess)).toHaveLength(1);
-
-    const refused = yield* Effect.flip(store.create(inputOf(chunks(6, 9), 6)));
-
-    expect(refused).toEqual(new AssetBucket.ObjectExists({ bucket: "private" }));
+    // Every other writer is told why, and one that comes later is told the same.
+    expect(outcomes.filter(Exit.isFailure)).toEqual([Exit.fail(exists), Exit.fail(exists)]);
+    expect(yield* Effect.flip(store.create(inputOf(chunks(6, 9), 6)))).toEqual(exists);
 
     yield* Effect.flip(
       store.put(inputOf(Stream.concat(chunks(6, 9), Stream.fail("body failed")), 7)),

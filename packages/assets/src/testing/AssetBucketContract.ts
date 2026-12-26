@@ -61,13 +61,17 @@ const head = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.
 
 const remove = (key: string) => Effect.flatMap(ContractBucket, (bucket) => bucket.delete(key));
 
-// How a create ended: with the object stored, or refused as one existed.
+// How a create ended: with the object stored, or refused as one existed or as
+// another writer came in between.
 const create = (key: string, body: Stream.Stream<Uint8Array, "body failed">) =>
   Effect.flatMap(ContractBucket, (bucket) =>
     bucket.create({ key, contentType: "text/plain", cacheControl: "no-cache", body }),
   ).pipe(
     Effect.as("created" as const),
-    Effect.catchTag("AssetObjectExists", () => Effect.succeed("exists" as const)),
+    Effect.catchTags({
+      AssetObjectExists: () => Effect.succeed("exists" as const),
+      AssetWriteConflict: () => Effect.succeed("conflict" as const),
+    }),
   );
 
 const expectEqual = <A>(label: string, expected: A, received: A) => {

@@ -147,6 +147,8 @@ const refused = HttpServerResponse.text("Forbidden", { status: 403 });
 
 const exists = HttpServerResponse.text("Precondition Failed", { status: 412 });
 
+const conflicted = HttpServerResponse.text("Conflict", { status: 409 });
+
 const mismatched = HttpServerResponse.text("Content-Length does not match the body", {
   status: 400,
 });
@@ -158,7 +160,8 @@ class LengthMismatch extends Data.TaggedError("LengthMismatch") {}
  * `baseUrl`. Refuses a request that differs from what was signed: another
  * method, key, content type, length or cache control, or one sent after it
  * expires. An upload to a key that already holds an object is refused with
- * 412, also when another upload to it finishes first. The HTTP logger and
+ * 412, also when another upload to it finishes first, and with 409 where the
+ * bucket fails with `WriteConflict`. The HTTP logger and
  * tracer record these requests without their key.
  */
 export const routes = <Self, Id extends string>(
@@ -224,6 +227,7 @@ export const routes = <Self, Id extends string>(
         Effect.as(HttpServerResponse.empty({ status: 200 })),
         Effect.catchTags({
           AssetObjectExists: () => Effect.succeed(exists),
+          AssetWriteConflict: () => Effect.succeed(conflicted),
           LengthMismatch: () => Effect.succeed(mismatched),
           // The body could not be read. The error holds the request, and so
           // the key, so it is answered here instead of failing the route.
