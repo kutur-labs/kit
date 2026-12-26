@@ -66,6 +66,7 @@ const methods = {
   delete: "DeleteObject",
 };
 
+// `send` fails with `SizeNotReported` for a whole object without its length.
 const infoOf = (
   object: S3.GetObjectOutput | S3.HeadObjectOutput,
   size = ByteSize.bytes(object.ContentLength ?? 0),

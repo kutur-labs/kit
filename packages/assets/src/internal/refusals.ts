@@ -27,21 +27,34 @@ export class RedirectRefused extends Data.TaggedError("RedirectRefused")<{
   readonly status: number;
 }> {}
 
-type Refusal = RedirectRefused | UnexpectedRange;
+/** The storage answered with a whole object, or for its info, without a `Content-Length`. */
+export class SizeNotReported extends Data.TaggedError("SizeNotReported") {}
 
-/** What decides whether an answer is handed on. */
+/** Why the answer to a read is not one of an object. */
+export type ObjectRefusal = UnexpectedRange | SizeNotReported;
+
+type Refusal = RedirectRefused | ObjectRefusal;
+
+/** What decides whether an answer is handed on. `method` is that of the request. */
 interface Answer {
+  readonly method: string;
   readonly status: number;
+  readonly contentLength: string | undefined;
   readonly contentRange: string | undefined;
 }
 
 /**
  * Why an answer is not handed on, if it is not: it is a redirect, which has no
  * `Location` where S3 names the region of a bucket, or not one of a whole
- * object, with 200 and no range, and the part that was asked for, with 206 and
- * the range it has. https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7
+ * object, with 200, its size and no range, and the part that was asked for, with
+ * 206 and the range it has. The clients take a missing size for one of 0.
+ *
+ * https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7
  */
-const refusalOf = ({ status, contentRange }: Answer, askedPart: boolean): Refusal | undefined => {
+const refusalOf = (
+  { method, status, contentLength, contentRange }: Answer,
+  askedPart: boolean,
+): Refusal | undefined => {
   if (status >= 300)
     // 304 answers a conditional read, and sends the client nowhere.
     return status < 400 && status !== 304 ? new RedirectRefused({ status }) : undefined;
@@ -51,7 +64,15 @@ const refusalOf = ({ status, contentRange }: Answer, askedPart: boolean): Refusa
       ? askedPart && Option.isSome(parseContentRange(contentRange))
       : contentRange === undefined;
 
-  return expected ? undefined : new UnexpectedRange();
+  if (!expected) return new UnexpectedRange();
+
+  // The clients send no `GET` or `HEAD` request but for an object.
+  const isObject = method === "GET" || method === "HEAD";
+
+  // The `Content-Range` of a part has the size of the object.
+  return isObject && status !== 206 && contentLength === undefined
+    ? new SizeNotReported()
+    : undefined;
 };
 
 /** Fails with the refusal of an answer as a client fails for a status, if there is one. */
@@ -61,7 +82,12 @@ const accept = (
   const { request, status, headers } = response;
 
   const refusal = refusalOf(
-    { status, contentRange: headers["content-range"] },
+    {
+      method: request.method,
+      status,
+      contentLength: headers["content-length"],
+      contentRange: headers["content-range"],
+    },
     request.headers["range"] !== undefined,
   );
 
@@ -95,11 +121,14 @@ export const refusing = (
     ),
   );
 
-/** The refusal of a part in what a request of such a client failed with, or the failure itself. */
-export const partRefused = <E>(error: E): E | UnexpectedRange =>
-  HttpClientError.isHttpClientError(error) && error.reason.cause instanceof UnexpectedRange
-    ? error.reason.cause
-    : error;
+/** The refusal of an object in what a request of such a client failed with, or the failure itself. */
+export const objectRefused = <E>(error: E): E | ObjectRefusal => {
+  if (!HttpClientError.isHttpClientError(error)) return error;
+
+  const { cause } = error.reason;
+
+  return cause instanceof UnexpectedRange || cause instanceof SizeNotReported ? cause : error;
+};
 
 const isRedirectRefused = <E>(error: E) =>
   HttpClientError.isHttpClientError(error) && error.reason.cause instanceof RedirectRefused;
@@ -121,7 +150,8 @@ export const endingAtRedirects = (policy: Policy): Policy => {
 /**
  * The same for an effect that makes a `FetchHttpClient` of its own: it ends with
  * the refusal as soon as there is one, before it can ask again or make
- * something of the answer.
+ * something of the answer. It asks for objects as they are stored too: a
+ * compressed answer does not say the size of the object.
  */
 export const refusingFetch = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
@@ -133,14 +163,20 @@ export const refusingFetch = <A, E, R>(
       const fetch = Context.get(context, FetchHttpClient.Fetch);
 
       return Context.add(context, FetchHttpClient.Fetch, async (input, init) => {
-        const response = await fetch(input, { ...init, redirect: "manual" });
+        const headers = new Headers(init?.headers);
+
+        headers.set("accept-encoding", "identity");
+
+        const response = await fetch(input, { ...init, headers, redirect: "manual" });
 
         const refusal = refusalOf(
           {
+            method: init?.method ?? "GET",
             status: response.status,
+            contentLength: response.headers.get("content-length") ?? undefined,
             contentRange: response.headers.get("content-range") ?? undefined,
           },
-          new Headers(init?.headers).has("range"),
+          headers.has("range"),
         );
 
         if (refusal === undefined) return response;

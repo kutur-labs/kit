@@ -198,6 +198,7 @@ const dropped = () =>
         controller.error(leaked(`${endpoint}/${key}`));
       },
     }),
+    { headers: { "content-length": "5" } },
   );
 
 const bodies = [
@@ -488,7 +489,10 @@ const reasonsOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     }),
   );
 
-const stored = () => new Response("bytes", { headers: { "content-type": "application/pdf" } });
+const stored = () =>
+  new Response("bytes", {
+    headers: { "content-type": "application/pdf", "content-length": "5" },
+  });
 
 const working = [
   { store: "memory", layer: Memory.layer(Private) },

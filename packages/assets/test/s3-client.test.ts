@@ -47,7 +47,10 @@ interface Sent {
 }
 
 /** An HTTP client that answers from `respond` and keeps what it was sent. */
-const stub = (respond: (method: string) => Response = () => new Response("")) => {
+const stub = (
+  respond: (method: string) => Response = () =>
+    new Response("", { headers: { "content-length": "0" } }),
+) => {
   const sent: Array<Sent> = [];
 
   const layer = Layer.succeed(
@@ -794,6 +797,7 @@ it.live("names a failure while a body is read without the key or URL", () =>
                   controller.error(new TypeError(`terminated ${request.url}`));
                 },
               }),
+              { headers: { "content-length": "5" } },
             ),
           ),
         ),

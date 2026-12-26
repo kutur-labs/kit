@@ -14,6 +14,7 @@ const own = [
   "PartNotConfirmed",
   "RedirectRefused",
   "SigningFailed",
+  "SizeNotReported",
   "UnaddressableBucket",
   "UnaddressableKey",
   "UnexpectedBodySize",

@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+
 import Undici from "@effect/platform-node/Undici";
 import { it } from "@effect/vitest";
 import { ByteSize, Effect, Option, Stream } from "effect";
@@ -114,3 +116,47 @@ for (const [reading, read] of Object.entries({
       }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
     }).pipe(Effect.scoped),
   );
+
+it.live("asks the API of R2 for the bytes as they are stored, and fails without their size", () =>
+  Effect.gen(function* () {
+    const text = "0123456789".repeat(100);
+    let sized = true;
+
+    const origin = yield* serve(({ headers }, response) => {
+      const compressed = /gzip/u.test(String(headers["accept-encoding"]));
+
+      response.setHeader("content-type", "text/plain");
+
+      if (compressed) response.setHeader("content-encoding", "gzip");
+      else if (sized) response.setHeader("content-length", text.length);
+
+      response.writeHead(200).end(compressed ? gzipSync(text) : text);
+    });
+
+    const send = yield* FetchHttpClient.Fetch;
+    const fetch: typeof send = (_, init) => send(origin, init);
+
+    yield* Effect.gen(function* () {
+      const bucket = yield* r2;
+      const { info, body } = Option.getOrThrow(yield* bucket.get("a"));
+
+      expect(info.size).toBe(ByteSize.bytes(1000));
+      expect(yield* Stream.mkString(Stream.decodeText(body))).toBe(text);
+      expect(Option.getOrThrow(yield* bucket.head("a")).size).toBe(ByteSize.bytes(1000));
+
+      sized = false;
+
+      for (const [operation, ask] of [
+        ["get", Effect.asVoid(bucket.get("a"))],
+        ["head", Effect.asVoid(bucket.head("a"))],
+      ] as const)
+        expect(yield* Effect.flip(ask)).toEqual(
+          new AssetBucket.AssetBucketError({
+            operation,
+            bucket: "private",
+            reason: "SizeNotReported",
+          }),
+        );
+    }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+  }).pipe(Effect.scoped),
+);

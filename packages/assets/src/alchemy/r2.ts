@@ -24,7 +24,7 @@ import * as AssetSigningModule from "../AssetSigning.ts";
 import { cancel, concat } from "../internal/bytes.ts";
 import { headersOnly } from "../internal/headers-only.ts";
 import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
-import { type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
+import { type ObjectRefusal, type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
 
@@ -38,7 +38,7 @@ export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
 // `ReadWriteBucketHttp` sends requests with a `FetchHttpClient` of its own.
 const handling = <A, E>(
   effect: Effect.Effect<A, E, RuntimeContext>,
-): Effect.Effect<A, E | RedirectRefused | UnexpectedRange> =>
+): Effect.Effect<A, E | RedirectRefused | ObjectRefusal> =>
   refusingFetch(Effect.provide(effect, RuntimeContext.phantom));
 
 /** `create` was called on a client that cannot make a write conditional. */

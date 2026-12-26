@@ -340,6 +340,73 @@ for (const [name, client] of Object.entries(clients)) {
       }).pipe(Effect.scoped),
     );
 
+  it.live(`refuses an object whose size the storage does not say, with ${name}`, () =>
+    Effect.gen(function* () {
+      const closing: Array<Deferred.Deferred<void>> = [];
+
+      // The answers stay open: they say no length, and their end never comes.
+      const origin = yield* serve(({ method }, response) => {
+        const closed = Deferred.makeUnsafe<void>();
+
+        closing.push(closed);
+        response.on("close", () => {
+          Deferred.doneUnsafe(closed, Effect.void);
+        });
+        response.writeHead(200, { "content-type": contentType });
+
+        if (method === "HEAD") response.end();
+        else response.write("0123456789");
+      });
+
+      yield* Effect.gen(function* () {
+        const bucket = yield* Private;
+        const range = { offset: ByteSize.bytes(2), length: ByteSize.bytes(3) };
+
+        for (const [operation, ask] of [
+          ["get", Effect.asVoid(bucket.get(stored))],
+          ["get", Effect.asVoid(bucket.get(stored, { range }))],
+          ["head", Effect.asVoid(bucket.head(stored))],
+        ] as const)
+          expect(yield* Effect.flip(ask)).toEqual(
+            new AssetBucket.AssetBucketError({
+              operation,
+              bucket: "private",
+              reason: "SizeNotReported",
+            }),
+          );
+
+        yield* Effect.forEach(closing, Deferred.await);
+      }).pipe(Effect.provide(s3.pipe(Layer.provide([client, Endpoint.of(origin)]))));
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(`takes the size of an object from what the storage says of it, with ${name}`, () =>
+    Effect.gen(function* () {
+      const range = { offset: ByteSize.bytes(2), length: ByteSize.bytes(3) };
+
+      // A part names the size of the object, and needs no length of its own.
+      const origin = yield* serve(({ headers }, response) => {
+        if (headers.range === undefined)
+          response.writeHead(200, { "content-type": contentType, "content-length": 0 }).end();
+        else
+          response
+            .writeHead(206, { "content-type": contentType, "content-range": "bytes 2-4/10" })
+            .end("234");
+      });
+
+      yield* Effect.gen(function* () {
+        const bucket = yield* Private;
+        const empty = Option.getOrThrow(yield* bucket.get(stored));
+        const part = Option.getOrThrow(yield* bucket.get(stored, { range }));
+
+        expect(empty.info.size).toBe(ByteSize.zero);
+        expect(yield* Stream.runCollect(empty.body)).toEqual([]);
+        expect(part.info.size).toBe(ByteSize.bytes(10));
+        expect(yield* Stream.mkString(Stream.decodeText(part.body))).toBe("234");
+      }).pipe(Effect.provide(s3.pipe(Layer.provide([client, Endpoint.of(origin)]))));
+    }).pipe(Effect.scoped),
+  );
+
   it.live(`passes on that a read was interrupted, with ${name}`, () =>
     Effect.gen(function* () {
       const { origin } = yield* starting();

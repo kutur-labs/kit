@@ -71,7 +71,7 @@ const program = Effect.gen(function* () {
 - A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
 - A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, whose `size` is that of the object. Only a call that is given a range can fail with it.
 - The body fails with the reason `UnexpectedBodySize` unless it has the length of the part.
-- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part, and one of an object that was replaced while the storage refused its range. A storage may ignore the range and answer with the whole: the part is cut from it then. An asset checks this for a bucket your app provides too, and gives no more bytes than its `maxSize`.
+- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part, and one of an object that was replaced while the storage refused its range. A storage may ignore the range and answer with the whole and its [size](#sizes): the part is cut from it then. An asset checks this for a bucket your app provides too, and gives no more bytes than its `maxSize`.
 - A part is not checked against a version of the object. Two parts of a key that was replaced in between are of two objects, so give an object a new key when its content changes.
 
 `AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. It reads a number over `Number.MAX_SAFE_INTEGER` as that one, as no object is so large: an offset fails with `RangeNotSatisfiable`, and a part ends with the object. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.
@@ -176,6 +176,10 @@ The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`
 The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each request, so one that changes never gives a request two of them.
 
 These services are taken when the layer is built and nothing else is, so calls run with their caller's other services, and a caller's credentials or endpoint for another store do not reach the bucket.
+
+### Sizes
+
+The size in the `info` of an object is the one the storage reports. The S3 layer needs a `Content-Length` with every whole object and every answer to `HEAD`, with `0` for an empty object, and a part with a `Content-Range` that names the size of the object. S3 and RustFS send them, but a proxy in front of a storage can leave them out, such as where it sends objects chunked or compressed. A whole object without a length fails the call with the reason `SizeNotReported`. The same holds for alchemy's `ReadWriteBucketHttp`. Both ask for objects as they are stored, and not compressed on the way.
 
 ### Large bodies
 
@@ -350,7 +354,7 @@ const layer = Layer.effect(
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.
 - Signed URLs work until they expire, whoever holds them. Removing a user's access does not revoke URLs already handed out.
-- An object that other code stored with a `Content-Encoding` cannot be read through an `HttpClient` that decodes it, as `fetch` does: its body has another size than the storage reports. The S3 layer asks for objects as they are stored, so storages and proxies do not compress them on the way.
+- An object that other code stored with a `Content-Encoding` cannot be read through an `HttpClient` that decodes it, as `fetch` does: its body has another size than the storage reports.
 - `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. For the same reason, storing a [large body](#large-bodies) can fail with `NoSuchUpload` once the object is stored. Compare the object, or turn retries off with a `Retry`, where that matters.
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
