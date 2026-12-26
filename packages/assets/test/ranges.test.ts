@@ -136,7 +136,38 @@ it.effect("cuts the part from the whole where a storage ignores the range", () =
   ),
 );
 
+const unnamed = (status: number, headers: Record<string, string> = {}) =>
+  new Response("234", {
+    status,
+    headers: { "content-type": "video/mp4", "content-length": "3", ...headers },
+  });
+
 for (const { answer, response, reason } of [
+  {
+    answer: "a part it does not name",
+    response: () => unnamed(206),
+    reason: "UnexpectedRange",
+  },
+  {
+    answer: "a part of an object it names no size of, as several parts are",
+    response: () => unnamed(206, { "content-type": "multipart/byteranges; boundary=a" }),
+    reason: "UnexpectedRange",
+  },
+  {
+    answer: "a whole object that it names a part of",
+    response: () => unnamed(200, { "content-range": "bytes 2-4/10" }),
+    reason: "UnexpectedRange",
+  },
+  {
+    answer: "a part past the end of the object",
+    response: () => partial("234", "bytes 2-4/4"),
+    reason: "UnexpectedRange",
+  },
+  {
+    answer: "a part that ends before it starts",
+    response: () => partial("", "bytes 2-1/10"),
+    reason: "UnexpectedRange",
+  },
   {
     answer: "another part",
     response: () => partial("345", "bytes 3-5/10"),
@@ -159,6 +190,56 @@ for (const { answer, response, reason } of [
         new AssetBucket.AssetBucketError({ operation: "get", bucket: "private", reason }),
       );
     }).pipe(Effect.provide(s3(response))),
+  );
+
+for (const [answer, contentRange] of [
+  ["that it names", "bytes 0-2/10"],
+  ["that it does not name", undefined],
+  ["that is the whole", "bytes 0-2/3"],
+] as const)
+  it.effect(`refuses a part ${answer} from a storage asked for the whole, and closes it`, () =>
+    Effect.gen(function* () {
+      const closed: Array<string> = [];
+
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull: () => {
+            closed.push("pulled");
+          },
+          cancel: () => {
+            closed.push("cancelled");
+          },
+        },
+        { highWaterMark: 0 },
+      );
+
+      const answered = new Response(body, {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-length": "3",
+          ...(contentRange !== undefined && { "content-range": contentRange }),
+        },
+      });
+
+      const get = Effect.flatMap(Private, (bucket) => bucket.get(stored));
+
+      expect(
+        yield* Effect.flip(
+          Effect.provide(
+            get,
+            s3(() => answered),
+          ),
+        ),
+      ).toEqual(
+        new AssetBucket.AssetBucketError({
+          operation: "get",
+          bucket: "private",
+          reason: "UnexpectedRange",
+        }),
+      );
+      expect(closed).toEqual(["cancelled"]);
+    }),
   );
 
 it.effect("reads no more of a body than the part it cuts from it", () =>

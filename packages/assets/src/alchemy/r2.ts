@@ -22,8 +22,8 @@ import * as Stream from "effect/Stream";
 import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { concat } from "../internal/bytes.ts";
-import { readablePart } from "../internal/range.ts";
-import { refuseFetchRedirects } from "../internal/redirects.ts";
+import { readablePart, type UnexpectedRange } from "../internal/range.ts";
+import { type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
 
@@ -35,8 +35,10 @@ export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
 // as alchemy does where it implements other interfaces. The methods read
 // nothing from it, but they fail if called while a Worker is constructed.
 // `ReadWriteBucketHttp` sends requests with a `FetchHttpClient` of its own.
-const handling = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>): Effect.Effect<A, E> =>
-  refuseFetchRedirects(Effect.provide(effect, RuntimeContext.phantom));
+const handling = <A, E>(
+  effect: Effect.Effect<A, E, RuntimeContext>,
+): Effect.Effect<A, E | RedirectRefused | UnexpectedRange> =>
+  refusingFetch(Effect.provide(effect, RuntimeContext.phantom));
 
 /** `create` was called on a client that cannot make a write conditional. */
 class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsupported") {}

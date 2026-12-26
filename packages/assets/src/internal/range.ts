@@ -62,19 +62,25 @@ export const rangeHeader = (range: ByteRange) => {
 export const contentRange = ({ offset, length }: Part, size: ByteSize.ByteSize) =>
   `bytes ${offset}-${offset + length - 1n}/${size}`;
 
-/** The part a `Content-Range` header names, and the size of the object. None for one without either. */
-export const parseContentRange = (header: string) =>
-  Option.gen(function* () {
-    const [, first = "", last = "", total = ""] = yield* Option.fromNullOr(
-      /^bytes (\d+)-(\d+)\/(\d+)$/iu.exec(header),
-    );
+/**
+ * The part a `Content-Range` header names, and the size of the object. None for
+ * one that names neither, or a part the object cannot have.
+ */
+export const parseContentRange = (
+  header: string | undefined,
+): Option.Option<{ readonly part: Part; readonly size: ByteSize.ByteSize }> => {
+  const [, first, last, total] = /^bytes (\d+)-(\d+)\/(\d+)$/iu.exec(header ?? "") ?? [];
 
-    const offset = ByteSize.bytes(BigInt(first));
-    const size = ByteSize.bytes(BigInt(total));
-    const length = yield* ByteSize.subtract(ByteSize.bytes(BigInt(last) + 1n), offset);
+  if (first === undefined || last === undefined || total === undefined) return Option.none();
 
-    return { part: { offset, length }, size };
-  });
+  const offset = ByteSize.bytes(BigInt(first));
+  const end = ByteSize.bytes(BigInt(last) + 1n);
+  const size = ByteSize.bytes(BigInt(total));
+
+  return offset < end && end <= size
+    ? Option.some({ part: { offset, length: ByteSize.subtractUnsafe(end, offset) }, size })
+    : Option.none();
+};
 
 /**
  * Reads a `Range` header, for a server that answers with the part of an object

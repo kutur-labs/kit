@@ -1,3 +1,5 @@
+import type { IncomingMessage } from "node:http";
+
 import { authorizeWith } from "@alchemy.run/cloudflare/HttpClientUtils";
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import * as Credentials from "@distilled.cloud/aws/Credentials";
@@ -6,7 +8,7 @@ import * as S3 from "@distilled.cloud/aws/s3";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import { it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
-import { ByteSize, Effect, Layer, Redacted, Stream } from "effect";
+import { ByteSize, Effect, Layer, Option, Redacted, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -24,27 +26,59 @@ const credentials = Credentials.fromCredentials(
   "eu-central-1",
 );
 
-/** A storage that sends every request to another host, and what arrived at each of the two. */
-const redirecting = Effect.gen(function* () {
-  const asked: Array<string | undefined> = [];
-  const elsewhere: Array<string | undefined> = [];
+/** What a request asks for: `POST uploads`, `PUT partNumber`, `POST uploadId` and so on. */
+const nameOf = ({ method, url }: IncomingMessage) => {
+  const query = new URL(url ?? "", "http://storage.test").searchParams;
+  const asked = ["uploads", "partNumber", "uploadId"].find((name) => query.has(name));
 
-  const other = yield* serve((request, response) => {
-    elsewhere.push(request.method);
-    request.resume();
-    response.end();
-  });
+  return asked === undefined ? `${method}` : `${method} ${asked}`;
+};
 
-  const origin = yield* serve((request, response) => {
-    asked.push(request.method);
-    request.resume();
-    request.on("end", () => {
-      response.writeHead(307, { location: `${other}${request.url}` }).end("moved");
+const uploaded = new Map([
+  [
+    "POST uploads",
+    "<InitiateMultipartUploadResult><UploadId>upload</UploadId></InitiateMultipartUploadResult>",
+  ],
+  [
+    "POST uploadId",
+    "<CompleteMultipartUploadResult><ETag>etag</ETag></CompleteMultipartUploadResult>",
+  ],
+]);
+
+/**
+ * A storage that sends the requests `moved` accepts to another host, and what
+ * arrived at each of the two. It refuses those that `refused` accepts.
+ */
+const redirecting = (
+  moved: (name: string) => boolean = () => true,
+  refused: (name: string) => boolean = () => false,
+) =>
+  Effect.gen(function* () {
+    const asked: Array<string> = [];
+    const elsewhere: Array<string | undefined> = [];
+
+    const other = yield* serve((request, response) => {
+      elsewhere.push(request.method);
+      request.resume();
+      response.end();
     });
-  });
 
-  return { origin, asked, elsewhere };
-});
+    const origin = yield* serve((request, response) => {
+      const name = nameOf(request);
+
+      asked.push(name);
+      request.resume();
+      request.on("end", () => {
+        if (moved(name))
+          response.writeHead(307, { location: `${other}${request.url}` }).end("moved");
+        else if (refused(name))
+          response.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+        else response.writeHead(200, { etag: '"etag"' }).end(uploaded.get(name));
+      });
+    });
+
+    return { origin, asked, elsewhere };
+  });
 
 const clients = {
   fetch: FetchHttpClient.layer,
@@ -52,25 +86,72 @@ const clients = {
   "node:http": NodeHttpClient.layerNodeHttp,
 };
 
+/** Stores a body that is sent in parts, with other requests than a small one. */
+const storeLarge = (bucket: AssetBucket.Bucket) =>
+  bucket.put({
+    key: "a",
+    contentType: "video/mp4",
+    body: Stream.make(new Uint8Array(6 * 1024 * 1024)),
+    contentLength: ByteSize.mebibytes(6),
+  });
+
 for (const [name, client] of Object.entries(clients)) {
+  for (const { stage, refused, reason, status, asked: expected } of [
+    {
+      stage: "PUT partNumber",
+      reason: "HttpClientError: StatusCodeError: RedirectRefused",
+      status: 307,
+      asked: ["POST uploads", "PUT partNumber", "DELETE uploadId"],
+    },
+    {
+      stage: "POST uploadId",
+      reason: "HttpClientError: StatusCodeError: RedirectRefused",
+      status: 307,
+      asked: ["POST uploads", "PUT partNumber", "POST uploadId", "DELETE uploadId"],
+    },
+    {
+      // What ended the upload is what it fails with, and not the redirect.
+      stage: "DELETE uploadId",
+      refused: "POST uploadId",
+      reason: "AccessDeniedException",
+      status: undefined,
+      asked: ["POST uploads", "PUT partNumber", "POST uploadId", "DELETE uploadId"],
+    },
+  ])
+    it.live(`sends no ${stage} of a large body where it is redirected, with ${name}`, () =>
+      Effect.gen(function* () {
+        const { origin, asked, elsewhere } = yield* redirecting(
+          (request) => request === stage,
+          (request) => request === refused,
+        );
+
+        const error = yield* Effect.flatMap(Private, storeLarge).pipe(
+          Effect.flip,
+          Effect.provide(
+            S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
+              Layer.provide([client, credentials, Endpoint.of(origin)]),
+            ),
+          ),
+        );
+
+        expect(error).toMatchObject({ operation: "put", reason });
+        expect(error.status).toBe(status);
+        // Both parts are on their way at once, and one that failed can end the other.
+        expect([...new Set(asked)]).toEqual(expected);
+        expect(elsewhere).toEqual([]);
+      }).pipe(Effect.scoped),
+    );
+
   it.live(`sends nothing where the storage redirects to, with the client of ${name}`, () =>
     Effect.gen(function* () {
-      const { origin, asked, elsewhere } = yield* redirecting;
+      const { origin, asked, elsewhere } = yield* redirecting();
 
       yield* Effect.gen(function* () {
         const bucket = yield* Private;
 
-        // Sent in parts, with other requests than a small one.
-        const large = bucket.put({
-          key: "a",
-          contentType: "video/mp4",
-          body: Stream.make(new Uint8Array(6 * 1024 * 1024)),
-          contentLength: ByteSize.mebibytes(6),
-        });
-
         for (const [operation, run] of [
           ...Object.entries(operations(bucket)),
-          ["put", large] as const,
+          ["put", storeLarge(bucket)] as const,
         ]) {
           const error = yield* Effect.flip(Effect.asVoid(run));
 
@@ -91,14 +172,14 @@ for (const [name, client] of Object.entries(clients)) {
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "follow" }),
       );
 
-      expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST"]);
+      expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST uploads"]);
       expect(elsewhere).toEqual([]);
     }).pipe(Effect.scoped),
   );
 
   it.live(`is needed with the client of ${name}, as the S3 client follows a redirect`, () =>
     Effect.gen(function* () {
-      const { origin, elsewhere } = yield* redirecting;
+      const { origin, elsewhere } = yield* redirecting();
 
       yield* S3.putObject({ Bucket: "avatars", Key: "a", Body: new Uint8Array([1]) }).pipe(
         Effect.provide([client, credentials, Endpoint.of(origin)]),
@@ -138,8 +219,25 @@ it.live("sends requests with the fetch options given beside the client, not its 
   }).pipe(Effect.scoped),
 );
 
-// `ReadWriteBucketHttp` asks the API of Cloudflare with a fetch client of its
-// own. `create` is left out: it asks nothing there, as it needs the binding.
+/** The client `ReadWriteBucketHttp` makes, which has a fetch client of its own. */
+const r2Client = R2.makeReadWriteR2HttpClient(
+  {
+    authorize: authorizeWith({ value: Effect.succeed(Redacted.make("token")) }),
+    accountId: Effect.succeed("account"),
+  },
+  Effect.succeed("avatars"),
+  Effect.succeed("default"),
+);
+
+const r2 = Effect.provide(
+  Private.use(Effect.succeed),
+  // SAFETY: `ReadWriteBucket` is given its client, so nothing reads the resource.
+  AssetsR2.layer(Private, {} as R2.Bucket).pipe(
+    Layer.provide(Layer.succeed(R2.ReadWriteBucket, () => Effect.succeed(r2Client))),
+  ),
+);
+
+// `create` is left out: it asks nothing there, as it needs the binding.
 it.live("sends nothing where the API of R2 redirects to", () =>
   Effect.gen(function* () {
     const hosts: Array<string> = [];
@@ -158,41 +256,49 @@ it.live("sends nothing where the API of R2 redirects to", () =>
         : fetch(location, init);
     };
 
-    const client = R2.makeReadWriteR2HttpClient(
-      {
-        authorize: authorizeWith({ value: Effect.succeed(Redacted.make("token")) }),
-        accountId: Effect.succeed("account"),
-      },
-      Effect.succeed("avatars"),
-      Effect.succeed("default"),
-    );
-
     const run = Effect.provideService(FetchHttpClient.Fetch, fetch);
 
     // Without Kit, the client follows.
-    yield* Effect.exit(run(Effect.provide(client.put("a", "a"), RuntimeContext.phantom)));
+    yield* Effect.exit(run(Effect.provide(r2Client.put("a", "a"), RuntimeContext.phantom)));
     expect(hosts).toContain("elsewhere.test");
     hosts.length = 0;
 
-    // SAFETY: `ReadWriteBucket` is given its client, so nothing reads the resource.
-    const resource = {} as R2.Bucket;
-
-    const bucket = yield* Effect.provide(
-      Private.use(Effect.succeed),
-      AssetsR2.layer(Private, resource).pipe(
-        Layer.provide(Layer.succeed(R2.ReadWriteBucket, () => Effect.succeed(client))),
-      ),
-    );
-
-    const { create: _, ...asked } = operations(bucket);
+    const { create: _, ...asked } = operations(yield* r2);
 
     for (const [operation, ask] of Object.entries(asked)) {
       const error = yield* Effect.flip(run(ask));
 
-      expect(error).toMatchObject({ operation });
-      expect(error.reason).toMatch(/: RedirectRefused$/u);
+      expect(error).toMatchObject({ operation, reason: "RedirectRefused", status: 307 });
     }
 
-    expect(new Set(hosts)).toEqual(new Set(["api.cloudflare.com"]));
+    // One request for each of them: a redirect is no failure to try again after.
+    expect(hosts).toEqual(Object.keys(asked).map(() => "api.cloudflare.com"));
+  }),
+);
+
+it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
+  Effect.gen(function* () {
+    const bucket = yield* r2;
+
+    const reading = (response: () => Response) =>
+      bucket.get("a").pipe(
+        Effect.flatMap((object) =>
+          Stream.mkString(Stream.decodeText(Option.getOrThrow(object).body)),
+        ),
+        Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(response())),
+      );
+
+    const headers = { "content-type": "video/mp4", "content-length": "3" };
+
+    expect(yield* reading(() => new Response("012", { headers }))).toBe("012");
+    expect(
+      yield* Effect.flip(reading(() => new Response("012", { status: 206, headers }))),
+    ).toEqual(
+      new AssetBucket.AssetBucketError({
+        operation: "get",
+        bucket: "private",
+        reason: "UnexpectedRange",
+      }),
+    );
   }),
 );

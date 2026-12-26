@@ -1,5 +1,6 @@
 import type { InvalidRegion } from "./access.ts";
 import type { InvalidEndpoint, UnaddressableBucket } from "./addressing.ts";
+import type { UnexpectedRange } from "./range.ts";
 import type * as Credentials from "@distilled.cloud/aws/Credentials";
 import type { CommonErrors } from "@distilled.cloud/aws/Errors";
 
@@ -14,7 +15,7 @@ import * as Option from "effect/Option";
 
 import { access, awsEndpoint, servicesOf } from "./access.ts";
 import { type Addressing, addressOf, readdress } from "./addressing.ts";
-import { refuseRedirects } from "./redirects.ts";
+import { partRefused, refusing } from "./refusals.ts";
 
 /** A bucket and where requests name it. */
 export interface Location {
@@ -26,16 +27,23 @@ export interface Location {
 export type Requirements = Credentials.Credentials | HttpClient.HttpClient;
 
 /** Why it is not known where a request goes or whom it is signed for. */
-export type AccessError =
+type AccessError =
   | CommonErrors
   | Effect.Error<(typeof Credentials.Credentials)["Service"]>
   | InvalidEndpoint
   | InvalidRegion
   | UnaddressableBucket;
 
-/** Runs a request of the S3 client, once that is known. */
+/**
+ * What a request fails with besides its own errors: `UnexpectedRange` where the
+ * storage answers with a part of an object that it does not name, or that was
+ * not asked for.
+ */
+export type SendError = AccessError | UnexpectedRange;
+
+/** Runs a request of the S3 client, once it is known where it goes. */
 export interface Send {
-  <A, E>(request: Effect.Effect<A, E, Requirements>): Effect.Effect<A, E | AccessError>;
+  <A, E>(request: Effect.Effect<A, E, Requirements>): Effect.Effect<A, E | SendError>;
 }
 
 /**
@@ -51,7 +59,7 @@ export const client = ({
   Effect.gen(function* () {
     const resolve = yield* access;
 
-    const http = refuseRedirects(
+    const http = refusing(
       yield* HttpClient.HttpClient,
       Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit)),
     ).pipe(
@@ -91,6 +99,6 @@ export const client = ({
       return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
         // Left out where the layer had none, or the caller's would be used.
         caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
-      );
+      ).pipe(Effect.mapError(partRefused));
     });
   });

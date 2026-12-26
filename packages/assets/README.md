@@ -68,7 +68,8 @@ const program = Effect.gen(function* () {
 
 - A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
 - A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, whose `size` is that of the object. Only a call that is given a range can fail with it.
-- The body fails with the reason `UnexpectedBodySize` unless it has the length of the part, and a storage that answers with another part fails the call with the reason `UnexpectedRange`.
+- The body fails with the reason `UnexpectedBodySize` unless it has the length of the part.
+- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part. A storage may ignore the range and answer with the whole: the part is cut from it then.
 - A part is not checked against a version of the object. Two parts of a key that was replaced in between are of two objects, so give an object a new key when its content changes.
 
 `AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.
@@ -187,7 +188,7 @@ Other bodies are collected first and sent as one request: those of at most 5 MiB
 
 ### Redirects
 
-No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, without trying again, and nothing is sent to the new address. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
 
 The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
 

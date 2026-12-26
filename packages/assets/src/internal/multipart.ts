@@ -1,4 +1,4 @@
-import type { AccessError, Send } from "./client.ts";
+import type { Send, SendError } from "./client.ts";
 
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as ByteSize from "effect/ByteSize";
@@ -88,7 +88,7 @@ export const putInParts = <E>(
 ): Effect.Effect<
   ByteSize.ByteSize,
   | E
-  | AccessError
+  | SendError
   | S3.CompleteMultipartUploadError
   | S3.CreateMultipartUploadError
   | S3.UploadPartError
