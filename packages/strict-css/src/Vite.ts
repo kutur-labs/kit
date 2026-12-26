@@ -22,7 +22,6 @@ import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type {
   DevEnvironment,
-  EnvironmentModuleNode,
   HotPayload,
   HtmlTagDescriptor,
   InferCustomEventPayload,
@@ -410,7 +409,7 @@ const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
 // A query that asks Vite for something other than the module: its text, its address, a worker.
 const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
 
-// What the server says before each `prune` of style modules: their ids, each with the time of the
+// What the server says before a `prune` of style modules: their ids, each with the time of the
 // address a module that imports it again asks for it under.
 const prunedEvent = "strict-css:pruned";
 
@@ -425,7 +424,10 @@ const prunedEvent = "strict-css:pruned";
 const devClientCode = (root: string): string => `const sheets = new Map();
 const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
 const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
-const pruned = new Map();
+// The style modules of the \`prune\` being applied. Every page is told, so what one says of a module
+// this page does not hold is gone with the next.
+let told = [];
+let pruned = new Map();
 export const adopt = (id, css, classes, module, address) => {
   // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css()
   // and what each class declares for Sheet.classes().
@@ -449,10 +451,8 @@ export const adopt = (id, css, classes, module, address) => {
 };
 // A style module that no module imports any more takes its rules with it.
 export const drop = (id, module) => {
-  const since = pruned.get(module);
-  pruned.delete(module);
   const sheet = sheets.get(id);
-  if (!sheet || sheet.modules.get(module) >= since) return;
+  if (!sheet || sheet.modules.get(module) >= pruned.get(module)) return;
   sheet.modules.delete(module);
   if (sheet.modules.size > 0) return;
   sheet.style.remove();
@@ -460,31 +460,18 @@ export const drop = (id, module) => {
 };
 if (import.meta.hot && typeof document !== "undefined") {
   import.meta.hot.on(${JSON.stringify(prunedEvent)}, (modules) => {
-    for (const [module, since] of modules) pruned.set(module, since);
+    told = modules;
+  });
+  import.meta.hot.on("vite:beforePrune", () => {
+    pruned = new Map(told);
+    told = [];
   });
 }
 adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
-// The query of the address under which a page's style module watches a file it was made from.
-const watchedQuery = "strict-css-watched";
-
-const isWatched = (module: EnvironmentModuleNode): boolean =>
-  module.id?.endsWith(`?${watchedQuery}`) === true;
-
-// What the plugin keeps of one environment that serves pages.
-interface Served {
-  /**
-   * By module, the ids of the style modules its text imports, read before Vite reads them. A
-   * module Vite is still making is no importer in its graph yet, so Vite prunes a style module
-   * that another module drops in the meantime.
-   */
-  readonly imports: Map<string, ReadonlySet<string>>;
-  /** The ids of the style modules pages were told to drop, until a module imports one again. */
-  readonly pruned: Set<string>;
-  /** The time of the last hot update or `prune`. */
-  latest: number;
-}
+// The query of the address under which a page's style module watches another it was made from.
+const watchedQuery = "?strict-css-watched";
 
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
@@ -644,8 +631,6 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
   let config: ResolvedConfig | undefined;
   let watcher: ViteDevServer["watcher"] | undefined;
-  // By the environment's name.
-  const serving = new Map<string, Served>();
   let inner = false;
   let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
   let libraries: Promise<ReadonlyArray<Library>> | undefined;
@@ -730,23 +715,15 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   const isStyle = (file: string): boolean =>
     include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
 
-  // A style module as a page runs it, under any query but one that asks Vite for something
-  // other than the module.
-  const isCompiled = (module: EnvironmentModuleNode): boolean =>
-    module.id !== null &&
-    !isWatched(module) &&
-    !asset.test(module.id.slice(cleaned(module.id).length)) &&
-    isStyle(cleaned(module.id));
-
   // A dev server's style module watches the files it was made from: an edit of one invalidates
   // it. Vite records a watched file as an import of the module that watches it, and prunes a
   // module once nothing imports it. So a page's style module does not watch its own file that
-  // way: it would import itself. And it watches each other file under an address of its own,
-  // which no module of the page imports: a style module made from another does not import it.
-  // `hotUpdate` gives Vite the watchers in place of the address. The address keeps the file in
-  // the module graph, where Vitest's browser mode finds the tests to run again.
-  // Vite watches a file outside the root only when it is told of it, and is told here of an
-  // address, which is no file: the watcher is given the file.
+  // way: it would import itself. And it watches another style module's under an address no module
+  // of the page imports: a style module made from another does not import it. `hotUpdate` gives
+  // Vite the watchers in place of the address. The address keeps the file in the module graph,
+  // where Vitest's browser mode finds the tests to run again.
+  // Vite watches a file outside the root only when it is told of it, and an address is no file:
+  // the watcher is given the file.
   const watching = (
     context: {
       readonly addWatchFile: (id: string) => void;
@@ -756,41 +733,24 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     files: ReadonlyArray<string>,
   ): void => {
     for (const made of files) {
-      if (context.environment.config.consumer !== "client") {
+      if (context.environment.config.consumer !== "client" || !isStyle(made)) {
         context.addWatchFile(made);
 
         continue;
       }
 
-      if (made !== file) context.addWatchFile(`${made}?${watchedQuery}`);
+      if (made !== file) context.addWatchFile(`${made}${watchedQuery}`);
 
       if (!made.startsWith(`${resolved().root}/`) && existsSync(made)) watcher?.add(made);
     }
   };
 
-  // Whether the text of a module of the page imports a style module, by its id. A module whose
-  // file is deleted counts for as long as another module imports it: the page runs it still.
-  const isTaken = (
-    { imports }: Served,
-    graph: DevEnvironment["moduleGraph"],
-    id: string,
-  ): boolean =>
-    [...imports].some(
-      ([importer, taken]) =>
-        taken.has(id) &&
-        (existsSync(cleaned(importer)) || (graph.getModuleById(importer)?.importers.size ?? 0) > 0),
-    );
-
-  // Vite tells a page the address of each module whose last importer dropped it. Three things
-  // are done to the message where it is sent, since no hook reports it:
-  // - An address a style module watched a file under is taken out: it is no module of the page.
-  // - So is a style module that a module Vite is still making imports.
-  // - The page is told first since when each other style module is stale.
-  const pruning = ({ name, hot, moduleGraph }: DevEnvironment): void => {
-    const served: Served = { imports: new Map(), pruned: new Set(), latest: 0 };
+  // Vite tells a page the address of each module whose last importer dropped it. No hook reports
+  // the message, so it is read where it is sent. The page is told first since when each style
+  // module is stale. An address a style module is watched under is no module of the page, and is
+  // taken out.
+  const pruning = ({ hot, moduleGraph }: DevEnvironment): void => {
     const send = hot.send.bind(hot);
-
-    serving.set(name, served);
 
     hot.send = (first: HotPayload | string, data?: InferCustomEventPayload<string>): void => {
       if (Predicate.isString(first)) {
@@ -805,30 +765,17 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         return;
       }
 
-      const since: Array<readonly [id: string, time: number]> = [];
+      const paths = first.paths.filter((each) => !each.endsWith(watchedQuery));
 
-      const paths = first.paths.filter((each) => {
+      // A module that is imported still was pruned by another sender than Vite, which gives a
+      // module it prunes a new time: the page drops it whenever it ran.
+      const since = paths.flatMap((each) => {
         const module = moduleGraph.urlToModuleMap.get(each);
 
-        if (module === undefined || module.id === null) return true;
-
-        if (isWatched(module)) return false;
-
-        if (!isCompiled(module)) return true;
-
-        // Vite gives a module it prunes a new time first, later than every one before. Without
-        // one the message is another sender's, whatever imports the module, and goes as it is.
-        if (module.lastHMRTimestamp <= served.latest) return true;
-
-        if (isTaken(served, moduleGraph, module.id)) return false;
-
-        served.pruned.add(module.id);
-        since.push([module.id, module.lastHMRTimestamp]);
-
-        return true;
+        return module?.id && module.importers.size === 0 && isStyle(cleaned(module.id))
+          ? [[module.id, module.lastHMRTimestamp] as const]
+          : [];
       });
-
-      served.latest = Math.max(served.latest, ...since.map(([, time]) => time));
 
       if (since.length > 0) send(prunedEvent, since);
 
@@ -1595,49 +1542,42 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
     // An edit of a file a style module imports updates that style module in the page: its rules
     // change, and its importers too if its exports did.
-    hotUpdate({ file, modules, timestamp }) {
+    hotUpdate({ file, modules }) {
       if (inner) return undefined;
 
-      const { config, moduleGraph, name } = this.environment;
+      const { moduleGraph } = this.environment;
 
       const made = (affected.get(file) ?? []).flatMap((id) => moduleGraph.getModuleById(id) ?? []);
 
-      if (config.consumer !== "client") {
-        return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
-      }
+      const watched = modules.filter((module) => module.id?.endsWith(watchedQuery) === true);
 
-      const served = serving.get(name);
-
-      if (served !== undefined) served.latest = Math.max(served.latest, timestamp);
+      if (made.length === 0 && watched.length === 0) return undefined;
 
       // The style modules that watch the file, under whichever address the page imports them, in
       // place of the address they watch it under.
-      const all = new Set([
-        ...modules.flatMap((module) => (isWatched(module) ? [...module.importers] : [module])),
-        ...made,
-      ]);
-
-      // Pages dropped a pruned style module, and one that ran it again would have its rules
-      // back. Its exports would be other than they were, and with no importer to update Vite
-      // would reload the page. The module that imports it next asks for it under a new address.
-      return [...all].filter((module) => {
-        if (
-          module.id === null ||
-          module.importers.size > 0 ||
-          served?.pruned.has(module.id) !== true
-        ) {
-          return true;
-        }
-
-        moduleGraph.invalidateModule(module);
-
-        return false;
-      });
+      return [
+        ...new Set([
+          ...modules.filter((module) => !watched.includes(module)),
+          ...watched.flatMap((module) => [...module.importers]),
+          ...made,
+        ]),
+      ];
     },
 
-    resolveId(source) {
-      return !inner &&
-        (source === virtual || source === devClient || source.startsWith(sharedPrefix))
+    resolveId(source, importer) {
+      if (inner) return undefined;
+
+      // What a style module watches, which Vite resolves as an import of its. A plugin can have
+      // made it, with no file there: such a plugin knows a virtual module by the name an import
+      // has, and need not know the `\0` one.
+      if (
+        source.endsWith(watchedQuery) ||
+        (source.startsWith("\0") && importer !== undefined && isStyle(cleaned(importer)))
+      ) {
+        return source;
+      }
+
+      return source === virtual || source === devClient || source.startsWith(sharedPrefix)
         ? `\0${source}`
         : undefined;
     },
@@ -1698,14 +1638,23 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         };
       }
 
+      const { environment } = this;
+
+      // Nothing imports the module, and style modules made from it are updated for themselves.
+      // Were it to invalidate itself, Vite would find no importer to update and reload the page.
+      const alone =
+        environment.mode === "dev" &&
+        environment.moduleGraph.getModuleById(id)?.importers.size === 0 &&
+        (environment.moduleGraph.getModuleById(`${file}${watchedQuery}`)?.importers.size ?? 0) > 0;
+
       const adopted = adopting(`, undefined, ${JSON.stringify(id)}, import.meta.url`);
 
       // The module brings its rules with it. It accepts its own update when its exports are
       // what they were, as after an edit of a token's default; otherwise its importers update.
-      // Vite empties a module's data with each `prune` of it, one that leaves its rules too.
+      // Vite deletes a module's data with each `prune` of it, one that leaves its rules too.
       return {
         code: `${module.code}${adopted}if (import.meta.hot) {
-  import.meta.hot.data.strictCss = ${stamp};
+  import.meta.hot.data.strictCss = ${alone ? "undefined" : stamp};
   import.meta.hot.accept(() => {
     if ((import.meta.hot.data?.strictCss ?? ${stamp}) !== ${stamp}) import.meta.hot.invalidate();
   });
@@ -1733,29 +1682,14 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         return undefined;
       }
 
-      const taken = new Set<string>();
-
       const refusal = await refusedIn(
         code,
         id,
         this.environment.config.consumer === "server",
-        async (source) => {
-          const target = (await this.resolve(source, id, { skipSelf: true }))?.id;
-
-          if (target !== undefined && isStyle(cleaned(target))) taken.add(target);
-
-          return target;
-        },
+        async (source) => (await this.resolve(source, id, { skipSelf: true }))?.id,
       );
 
       if (refusal !== undefined) throw raised(refusal);
-
-      const served = serving.get(this.environment.name);
-
-      if (taken.size > 0) served?.imports.set(id, taken);
-      else served?.imports.delete(id);
-
-      for (const each of taken) served?.pruned.delete(each);
 
       return undefined;
     },
