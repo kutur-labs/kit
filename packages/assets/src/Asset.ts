@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
 import { cancel, exactly, limit } from "./internal/bytes.ts";
+import { complete } from "./internal/storage-error.ts";
 import { maxKeyBytes } from "./internal/url.ts";
 
 /**
@@ -230,11 +231,11 @@ export interface Info<Type extends MediaType> extends AssetBucket.Info {
 export interface StoredObject<Type extends MediaType> {
   readonly info: Info<Type>;
   /**
-   * Fails with `UnexpectedSize` if the storage sends more than `maxSize`,
-   * whatever length it reported. May stream from storage, so read it at most
-   * once.
+   * Fails with the reason `UnexpectedBodySize` if it ends before the size in
+   * `info`, which is at most `maxSize`, or goes on after it. May stream from
+   * storage, so read it at most once.
    */
-  readonly body: Stream.Stream<Uint8Array, UnexpectedSize | AssetBucket.AssetBucketError>;
+  readonly body: Stream.Stream<Uint8Array, AssetBucket.AssetBucketError>;
 }
 
 export type ReadError =
@@ -376,8 +377,6 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
       ? Effect.void
       : Effect.fail(new UnsupportedContentType({ asset: id, contentType }));
 
-  const oversized = () => new UnexpectedSize({ asset: id, maxSize });
-
   const expect = (
     info: AssetBucket.Info,
   ): Effect.Effect<Info<Type>, UnexpectedContentType | UnexpectedSize> => {
@@ -386,7 +385,7 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
     if (!isAccepted(contentType)) return Effect.fail(new UnexpectedContentType({ asset: id }));
 
     return info.size > maxSize
-      ? Effect.fail(oversized())
+      ? Effect.fail(new UnexpectedSize({ asset: id, maxSize }))
       : Effect.succeed({ ...info, contentType });
   };
 
@@ -449,7 +448,8 @@ export const make = <const Id extends string, const D extends Definition<MediaTy
         const { body } = object.value;
         const info = yield* Effect.onError(expect(object.value.info), () => cancel(body));
 
-        return Option.some({ info, body: limit(maxSize, oversized)(body) });
+        // `AssetBucket.make` does this too, but a bucket can be made without it.
+        return Option.some({ info, body: complete(definition.bucket.id, info.size)(body) });
       }),
     head: (key) =>
       Effect.gen(function* () {

@@ -1,7 +1,3 @@
-import type { AddressInfo } from "node:net";
-
-import { createServer, type RequestListener } from "node:http";
-
 import { authorizeWith } from "@alchemy.run/cloudflare/HttpClientUtils";
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import * as Credentials from "@distilled.cloud/aws/Credentials";
@@ -19,6 +15,7 @@ import * as AssetBucket from "../src/AssetBucket.ts";
 import * as S3Assets from "../src/s3.ts";
 import { operations } from "./hostile.ts";
 import { printed } from "./observe.ts";
+import { serve } from "./serve.ts";
 
 class Private extends AssetBucket.Service<Private>()("private") {}
 
@@ -26,25 +23,6 @@ const credentials = Credentials.fromCredentials(
   { accessKeyId: Redacted.make("key id"), secretAccessKey: Redacted.make("secret") },
   "eu-central-1",
 );
-
-/** A server on an origin of its own, for as long as the scope is open. */
-const serve = (listener: RequestListener) =>
-  Effect.acquireRelease(
-    Effect.callback<{ readonly origin: string; readonly close: () => void }>((resume) => {
-      const server = createServer(listener).listen(0, "127.0.0.1", () => {
-        // SAFETY: a server that listens on a port has an address with one.
-        const { port } = server.address() as AddressInfo;
-
-        const close = () => {
-          server.close();
-          server.closeAllConnections();
-        };
-
-        resume(Effect.succeed({ origin: `http://127.0.0.1:${port}`, close }));
-      });
-    }),
-    ({ close }) => Effect.sync(close),
-  );
 
 /** A storage that sends every request to another host, and what arrived at each of the two. */
 const redirecting = Effect.gen(function* () {
@@ -57,11 +35,11 @@ const redirecting = Effect.gen(function* () {
     response.end();
   });
 
-  const { origin } = yield* serve((request, response) => {
+  const origin = yield* serve((request, response) => {
     asked.push(request.method);
     request.resume();
     request.on("end", () => {
-      response.writeHead(307, { location: `${other.origin}${request.url}` }).end("moved");
+      response.writeHead(307, { location: `${other}${request.url}` }).end("moved");
     });
   });
 
@@ -124,7 +102,7 @@ it.live("sends requests with the fetch options given beside the client, not its 
   Effect.gen(function* () {
     const seen: Array<unknown> = [];
 
-    const { origin } = yield* serve((request, response) => {
+    const origin = yield* serve((request, response) => {
       seen.push([request.headers["x-layer"], request.headers["x-caller"]]);
       response.end();
     });

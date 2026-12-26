@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Redaction from "./internal/redaction.ts";
-import { AssetBucketError } from "./internal/storage-error.ts";
+import { AssetBucketError, complete } from "./internal/storage-error.ts";
 
 export { AssetBucketError };
 
@@ -25,7 +25,11 @@ export interface Info {
 
 export interface StoredObject {
   readonly info: Info;
-  /** Implementations may stream from storage, so read it at most once. */
+  /**
+   * Fails with the reason `UnexpectedBodySize` if it ends before the size in
+   * `info` or goes on after it, so a part never passes as the whole.
+   * Implementations may stream from storage, so read it at most once.
+   */
   readonly body: Stream.Stream<Uint8Array, AssetBucketError>;
 }
 
@@ -149,7 +153,8 @@ export interface Recorded {
  * does is traced, logged or reported, and its failures and defects are
  * replaced by an `AssetBucketError` that keeps their known tags, their codes
  * and the HTTP status, also when they come from a finalizer or an interrupted
- * operation. Bodies run in the context of the caller that gave them. A key that
+ * operation. A body it returns fails unless it has the size in its info. Bodies
+ * run in the context of the caller that gave them. A key that
  * is not one fails with the reason `UnaddressableKey` before the store is
  * called.
  */
@@ -183,7 +188,10 @@ export const make = <Self, Id extends string, E>(
     get: (key) =>
       Effect.map(
         run("get", key, () => store.get(key)),
-        Option.map(({ info, body }) => ({ info, body: Redaction.body(bucket.id)(body) })),
+        Option.map(({ info, body }) => ({
+          info,
+          body: complete(bucket.id, info.size)(Redaction.body(bucket.id)(body)),
+        })),
       ),
     head: (key) => run("head", key, () => store.head(key)),
     delete: (key) => run("delete", key, () => store.delete(key)),

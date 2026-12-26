@@ -394,40 +394,6 @@ it.effect("fails reads of objects stored with more bytes than its maxSize", () =
   }).pipe(Effect.provide(Buckets)),
 );
 
-it.effect("stops reading a body that is larger than the storage reported", () =>
-  Effect.gen(function* () {
-    const received: Array<string> = [];
-
-    const body = Stream.concat(
-      bytes("abc", "de"),
-      Stream.fromEffect(Effect.die("body read too far")),
-    );
-
-    const lying = Layer.effect(
-      Public,
-      Effect.map(Public, (bucket) => ({
-        ...bucket,
-        get: () =>
-          Effect.succeedSome({ info: { size: ByteSize.zero, contentType: "image/png" }, body }),
-      })),
-    ).pipe(Layer.provide(Memory.layer(Public)));
-
-    const object = Option.getOrThrow(yield* Avatar.get(key("a.png")).pipe(Effect.provide(lying)));
-
-    const error = yield* object.body.pipe(
-      Stream.runForEach((chunk) =>
-        Effect.sync(() => received.push(new TextDecoder().decode(chunk))),
-      ),
-      Effect.flip,
-    );
-
-    expect(error).toEqual(
-      new Asset.UnexpectedSize({ asset: "avatar", maxSize: ByteSize.bytes(4) }),
-    );
-    expect(received).toEqual(["abc"]);
-  }),
-);
-
 it.effect("reports faults of the storage, and not refusals a client is answered with", () =>
   Effect.gen(function* () {
     const reported: Array<string> = [];

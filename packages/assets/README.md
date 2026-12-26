@@ -47,7 +47,9 @@ const program = Effect.gen(function* () {
 
 `put` streams the body and fails with `Asset.TooLarge` as soon as it exceeds `maxSize`, with `Asset.ContentLengthMismatch` when it differs from the declared length and with `Asset.UnsupportedContentType` before reading it. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
 
-`get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. `get` closes the body of such an object, and you should read the body of every other one, as it can hold a connection. The body `get` returns also fails with `Asset.UnexpectedSize` once more than `maxSize` arrives, whatever size the storage reported.
+`get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. `get` closes the body of such an object, and you should read the body of every other one, as it can hold a connection.
+
+The body of an object has the size in its `info`, or reading it fails: one that ends early, or goes on, fails with an `AssetBucketError` whose reason is `UnexpectedBodySize`. This holds for any bucket read through an asset, and for the buckets of this package and those made with `AssetBucket.make` read by themselves. The bytes before the failure have been passed on by then, so act on a file only once its body has ended.
 
 ## Errors
 
@@ -281,6 +283,7 @@ const layer = Layer.effect(
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.
 - Signed URLs work until they expire, whoever holds them. Removing a user's access does not revoke URLs already handed out.
+- An object that other code stored with a `Content-Encoding` cannot be read through an `HttpClient` that decodes it, as `fetch` does: its body has another size than the storage reports. The S3 layer asks for objects as they are stored, so storages and proxies do not compress them on the way.
 - `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. Compare the object, or turn retries off with a `Retry`, where that matters.
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.

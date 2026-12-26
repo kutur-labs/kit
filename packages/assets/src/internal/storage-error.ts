@@ -1,5 +1,7 @@
+import * as Data from "effect/Data";
 import * as Schema from "effect/Schema";
 
+import { exactly } from "./bytes.ts";
 import { describe } from "./describe.ts";
 
 /**
@@ -37,3 +39,10 @@ export const failure =
   (bucket: string, operation: Operation) =>
   (cause: unknown): AssetBucketError =>
     new AssetBucketError({ operation, bucket, ...describe(cause) });
+
+/** A stored body ended before the size the storage reported, or went on after it. */
+export class UnexpectedBodySize extends Data.TaggedError("UnexpectedBodySize") {}
+
+/** The body of a stored object, which fails unless it has exactly this many bytes. */
+export const complete = (bucket: string, size: bigint) =>
+  exactly(size, () => failure(bucket, "get")(new UnexpectedBodySize()));

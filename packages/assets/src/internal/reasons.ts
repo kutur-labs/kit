@@ -14,6 +14,7 @@ const own = [
   "SigningFailed",
   "UnaddressableBucket",
   "UnaddressableKey",
+  "UnexpectedBodySize",
   "UnexpectedUrl",
 ];
 

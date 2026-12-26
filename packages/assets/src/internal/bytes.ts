@@ -40,7 +40,10 @@ export const limit =
       });
     });
 
-/** Passes on a body of exactly `length` bytes, and fails a longer or shorter one with `other`. */
+/**
+ * Passes on a body of exactly `length` bytes, and fails a longer or shorter
+ * one with `other`. Opening it opens the body, so `cancel` closes both.
+ */
 export const exactly =
   <E2>(length: bigint, other: () => E2) =>
   <E>(body: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E | E2> =>
@@ -56,6 +59,6 @@ export const exactly =
           }),
         ),
         limit(length, other),
-        Stream.concat(Stream.fromEffectDrain(complete)),
+        Stream.onEnd(complete),
       );
     });
