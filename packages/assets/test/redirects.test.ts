@@ -1,14 +1,26 @@
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { authorizeWith } from "@alchemy.run/cloudflare/HttpClientUtils";
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
+import * as Retry from "@distilled.cloud/aws/Retry";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import { it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
-import { ByteSize, Effect, Layer, Option, Redacted, Stream } from "effect";
+import {
+  ByteSize,
+  Context,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Record,
+  Redacted,
+  Schedule,
+  Stream,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -26,12 +38,12 @@ const credentials = Credentials.fromCredentials(
   "eu-central-1",
 );
 
-/** What a request asks for: `POST uploads`, `PUT partNumber`, `POST uploadId` and so on. */
+/** What a request asks for: `POST uploads`, `PUT partNumber 1`, `POST uploadId` and so on. */
 const nameOf = ({ method, url }: IncomingMessage) => {
   const query = new URL(url ?? "", "http://storage.test").searchParams;
   const asked = ["uploads", "partNumber", "uploadId"].find((name) => query.has(name));
 
-  return asked === undefined ? `${method}` : `${method} ${asked}`;
+  return [method, asked, query.get("partNumber")].filter(Boolean).join(" ");
 };
 
 const uploaded = new Map([
@@ -45,17 +57,25 @@ const uploaded = new Map([
   ],
 ]);
 
+const accessDenied = (response: ServerResponse) => {
+  response.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+};
+
 /**
- * A storage that sends the requests `moved` accepts to another host, and what
- * arrived at each of the two. It refuses those that `refused` accepts.
+ * A storage that does `answer` with a request where it returns something to do,
+ * and else answers as one that stores the object. `asked` is what it was asked
+ * for, and `elsewhere` what arrived at the host it can redirect to.
  */
-const redirecting = (
-  moved: (name: string) => boolean = () => true,
-  refused: (name: string) => boolean = () => false,
+const answering = (
+  answer: (
+    name: string,
+    times: number,
+  ) => ((response: ServerResponse, location: string) => void) | undefined,
 ) =>
   Effect.gen(function* () {
     const asked: Array<string> = [];
     const elsewhere: Array<string | undefined> = [];
+    const first = yield* Deferred.make<void>();
 
     const other = yield* serve((request, response) => {
       elsewhere.push(request.method);
@@ -67,18 +87,41 @@ const redirecting = (
       const name = nameOf(request);
 
       asked.push(name);
+
+      const act = answer(name, asked.filter((earlier) => earlier === name).length);
+
       request.resume();
       request.on("end", () => {
-        if (moved(name))
-          response.writeHead(307, { location: `${other}${request.url}` }).end("moved");
-        else if (refused(name))
-          response.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
-        else response.writeHead(200, { etag: '"etag"' }).end(uploaded.get(name));
+        if (act !== undefined) {
+          act(response, `${other}${request.url}`);
+
+          return;
+        }
+
+        response.writeHead(200, { etag: '"etag"' }).end(uploaded.get(name));
+
+        if (name === "PUT partNumber 1") Deferred.doneUnsafe(first, Effect.void);
       });
     });
 
-    return { origin, asked, elsewhere };
+    // The second part follows once the storage has the first.
+    const storeLarge = (bucket: AssetBucket.Bucket) =>
+      bucket.put({
+        key: "a",
+        contentType: "video/mp4",
+        body: Stream.make(new Uint8Array(5 * 1024 * 1024)).pipe(
+          Stream.concat(Stream.fromEffectDrain(Deferred.await(first))),
+          Stream.concat(Stream.make(new Uint8Array(1024 * 1024))),
+        ),
+        contentLength: ByteSize.mebibytes(6),
+      });
+
+    return { origin, asked, elsewhere, storeLarge };
   });
+
+const redirect = (response: ServerResponse, location: string) => {
+  response.writeHead(307, { location }).end("moved");
+};
 
 const clients = {
   fetch: FetchHttpClient.layer,
@@ -86,65 +129,74 @@ const clients = {
   "node:http": NodeHttpClient.layerNodeHttp,
 };
 
-/** Stores a body that is sent in parts, with other requests than a small one. */
-const storeLarge = (bucket: AssetBucket.Bucket) =>
-  bucket.put({
-    key: "a",
-    contentType: "video/mp4",
-    body: Stream.make(new Uint8Array(6 * 1024 * 1024)),
-    contentLength: ByteSize.mebibytes(6),
-  });
+const policy: Retry.Policy = { while: () => true, schedule: Schedule.recurs(1) };
+
+/** Policies of an app that try again after every failure. */
+const policies = { "a policy": policy, "a policy made for each request": () => policy };
+
+const stages = [
+  "POST uploads",
+  "PUT partNumber 1",
+  "PUT partNumber 2",
+  "POST uploadId",
+  "DELETE uploadId",
+];
+
+const refusedRedirect = {
+  reason: "HttpClientError: StatusCodeError: RedirectRefused",
+  status: 307,
+};
 
 for (const [name, client] of Object.entries(clients)) {
-  for (const { stage, refused, reason, status, asked: expected } of [
-    {
-      stage: "PUT partNumber",
-      reason: "HttpClientError: StatusCodeError: RedirectRefused",
-      status: 307,
-      asked: ["POST uploads", "PUT partNumber", "DELETE uploadId"],
-    },
-    {
-      stage: "POST uploadId",
-      reason: "HttpClientError: StatusCodeError: RedirectRefused",
-      status: 307,
-      asked: ["POST uploads", "PUT partNumber", "POST uploadId", "DELETE uploadId"],
-    },
-    {
-      // What ended the upload is what it fails with, and not the redirect.
-      stage: "DELETE uploadId",
-      refused: "POST uploadId",
-      reason: "AccessDeniedException",
-      status: undefined,
-      asked: ["POST uploads", "PUT partNumber", "POST uploadId", "DELETE uploadId"],
-    },
-  ])
-    it.live(`sends no ${stage} of a large body where it is redirected, with ${name}`, () =>
-      Effect.gen(function* () {
-        const { origin, asked, elsewhere } = yield* redirecting(
-          (request) => request === stage,
-          (request) => request === refused,
-        );
+  for (const [retrying, retry] of Object.entries({
+    "the default policy": Layer.empty,
+    ...Record.map(policies, (value) => Layer.succeed(Retry.Retry, value)),
+  }))
+    for (const stage of stages)
+      it.live(`asks once for ${stage} where it is redirected, with ${name} and ${retrying}`, () =>
+        Effect.gen(function* () {
+          const isAbort = stage === "DELETE uploadId";
 
-        const error = yield* Effect.flatMap(Private, storeLarge).pipe(
-          Effect.flip,
-          Effect.provide(
-            S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
-              Layer.provide([client, credentials, Endpoint.of(origin)]),
+          // A second request would be answered as usual.
+          const { origin, asked, elsewhere, storeLarge } = yield* answering((request, times) => {
+            if (request === stage && times === 1) return redirect;
+
+            return isAbort && request === "PUT partNumber 1" ? accessDenied : undefined;
+          });
+
+          const error = yield* Effect.flatMap(Private, storeLarge).pipe(
+            Effect.flip,
+            Effect.provide(
+              S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
+                Layer.provide([client, credentials, Endpoint.of(origin), retry]),
+              ),
             ),
-          ),
-        );
+          );
 
-        expect(error).toMatchObject({ operation: "put", reason });
-        expect(error.status).toBe(status);
-        // Both parts are on their way at once, and one that failed can end the other.
-        expect([...new Set(asked)]).toEqual(expected);
-        expect(elsewhere).toEqual([]);
-      }).pipe(Effect.scoped),
-    );
+          // What ended the upload is what it fails with, and not a redirect after that.
+          expect(error).toMatchObject({
+            operation: "put",
+            ...(isAbort ? { reason: "AccessDeniedException" } : refusedRedirect),
+          });
+
+          // Other failures are tried again as the policy says.
+          const denied = retrying === "the default policy" ? [] : ["PUT partNumber 1"];
+
+          expect(asked).toEqual(
+            isAbort
+              ? ["POST uploads", "PUT partNumber 1", ...denied, stage]
+              : [
+                  ...stages.slice(0, stages.indexOf(stage) + 1),
+                  ...(stage === "POST uploads" ? [] : ["DELETE uploadId"]),
+                ],
+          );
+          expect(elsewhere).toEqual([]);
+        }).pipe(Effect.scoped),
+      );
 
   it.live(`sends nothing where the storage redirects to, with the client of ${name}`, () =>
     Effect.gen(function* () {
-      const { origin, asked, elsewhere } = yield* redirecting();
+      const { origin, asked, elsewhere, storeLarge } = yield* answering(() => redirect);
 
       yield* Effect.gen(function* () {
         const bucket = yield* Private;
@@ -155,11 +207,7 @@ for (const [name, client] of Object.entries(clients)) {
         ]) {
           const error = yield* Effect.flip(Effect.asVoid(run));
 
-          expect(error).toMatchObject({
-            operation,
-            reason: "HttpClientError: StatusCodeError: RedirectRefused",
-            status: 307,
-          });
+          expect(error).toMatchObject({ operation, ...refusedRedirect });
           expect(printed(error)).not.toMatch(/Confidential|127\.0\.0\.1/u);
         }
       }).pipe(
@@ -179,7 +227,7 @@ for (const [name, client] of Object.entries(clients)) {
 
   it.live(`is needed with the client of ${name}, as the S3 client follows a redirect`, () =>
     Effect.gen(function* () {
-      const { origin, elsewhere } = yield* redirecting();
+      const { origin, elsewhere } = yield* answering(() => redirect);
 
       yield* S3.putObject({ Bucket: "avatars", Key: "a", Body: new Uint8Array([1]) }).pipe(
         Effect.provide([client, credentials, Endpoint.of(origin)]),
@@ -275,6 +323,41 @@ it.live("sends nothing where the API of R2 redirects to", () =>
     expect(hosts).toEqual(Object.keys(asked).map(() => "api.cloudflare.com"));
   }),
 );
+
+// The policy the client of the API of R2 reads, whose package only alchemy has.
+class R2Retry extends Context.Service<R2Retry, Retry.Policy>()("CloudflareRetry") {}
+
+for (const [retrying, retry] of Object.entries(policies))
+  it.live(`asks the API of R2 once where it redirects, with ${retrying}`, () =>
+    Effect.gen(function* () {
+      const { create: _, ...asked } = operations(yield* r2);
+
+      for (const [operation, ask] of Object.entries(asked)) {
+        const answers = [
+          new Response(null, { status: 307, headers: { location: "https://elsewhere.test" } }),
+        ];
+
+        let requests = 0;
+
+        const fetch: typeof globalThis.fetch = () => {
+          requests += 1;
+
+          return Promise.resolve(
+            answers.pop() ?? Response.json({ success: true, errors: [], messages: [], result: {} }),
+          );
+        };
+
+        const error = yield* ask.pipe(
+          Effect.flip,
+          Effect.provideService(FetchHttpClient.Fetch, fetch),
+          Effect.provideService(R2Retry, retry),
+        );
+
+        expect(error).toMatchObject({ operation, reason: "RedirectRefused", status: 307 });
+        expect(requests).toBe(1);
+      }
+    }),
+  );
 
 it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
   Effect.gen(function* () {

@@ -1,10 +1,14 @@
+import type { Options, Policy } from "@distilled.cloud/aws/Retry";
+
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
 import { cancel } from "./bytes.ts";
 import { parseContentRange, UnexpectedRange } from "./range.ts";
@@ -94,16 +98,33 @@ export const partRefused = <E>(error: E): E | UnexpectedRange =>
     ? error.reason.cause
     : error;
 
+const isRedirectRefused = <E>(error: E) =>
+  HttpClientError.isHttpClientError(error) && error.reason.cause instanceof RedirectRefused;
+
 /**
- * The same for an effect that makes a `FetchHttpClient` of its own: it fails
- * with the refusal, whatever it makes of the answer it gets instead. That is a
- * 400, as a `fetch` that throws is a failure to try again after.
+ * The retry policy of an app for requests of such a client. A redirect ends
+ * them whatever the policy says: the storage can take the same request the next
+ * time, and the call would succeed after it was refused.
+ */
+export const endingAtRedirects = (policy: Policy): Policy => {
+  const ending = (options: Options): Options => ({
+    ...options,
+    while: (error) => !isRedirectRefused(error) && options.while?.(error) === true,
+  });
+
+  return Predicate.isFunction(policy) ? (lastError) => ending(policy(lastError)) : ending(policy);
+};
+
+/**
+ * The same for an effect that makes a `FetchHttpClient` of its own: it ends with
+ * the refusal as soon as there is one, before it can ask again or make
+ * something of the answer.
  */
 export const refusingFetch = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | Refusal, R> =>
-  Effect.suspend(() => {
-    let refusal: Refusal | undefined;
+  Effect.gen(function* () {
+    const refused = yield* Deferred.make<never, Refusal>();
 
     const guarded = Effect.updateContext(effect, (context: Context.Context<R>) => {
       const fetch = Context.get(context, FetchHttpClient.Fetch);
@@ -111,7 +132,7 @@ export const refusingFetch = <A, E, R>(
       return Context.add(context, FetchHttpClient.Fetch, async (input, init) => {
         const response = await fetch(input, { ...init, redirect: "manual" });
 
-        refusal ??= refusalOf(
+        const refusal = refusalOf(
           {
             status: response.status,
             location: response.headers.get("location") ?? undefined,
@@ -123,12 +144,11 @@ export const refusingFetch = <A, E, R>(
         if (refusal === undefined) return response;
 
         await response.body?.cancel().catch(() => undefined);
+        Deferred.doneUnsafe(refused, Effect.fail(refusal));
 
         return new Response(null, { status: 400 });
       });
     });
 
-    return Effect.flatMap(Effect.exit(guarded), (exit): Effect.Effect<A, E | Refusal> =>
-      refusal === undefined ? exit : Effect.fail(refusal),
-    );
+    return yield* Effect.raceFirst(guarded, Deferred.await(refused));
   });

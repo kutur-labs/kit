@@ -15,7 +15,7 @@ import * as Option from "effect/Option";
 
 import { access, awsEndpoint, servicesOf } from "./access.ts";
 import { type Addressing, addressOf, readdress } from "./addressing.ts";
-import { partRefused, refusing } from "./refusals.ts";
+import { endingAtRedirects, partRefused, refusing } from "./refusals.ts";
 
 /** A bucket and where requests name it. */
 export interface Location {
@@ -68,7 +68,7 @@ export const client = ({
       HttpClient.mapRequest(HttpClientRequest.setHeader("accept-encoding", "identity")),
     );
 
-    const retry = yield* Effect.serviceOption(Retry.Retry);
+    const retry = Option.map(yield* Effect.serviceOption(Retry.Retry), endingAtRedirects);
 
     const configured = Option.getOrElse(
       yield* Effect.serviceOption(Endpoint.Endpoint),

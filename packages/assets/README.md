@@ -194,11 +194,11 @@ Other bodies are collected first and sent as one request: those of at most 5 MiB
 
 ### Redirects
 
-No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, without trying again, and nothing is sent to the new address. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
 
 The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
 
-An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. The clients of `effect` and `@effect/platform-node` follow none by default.
+An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. Nor can one that sends a redirected request again itself, such as with `HttpClient.retry` after `HttpClient.filterStatusOk`. The clients of `effect` and `@effect/platform-node` follow none by default.
 
 ### Creating objects
 
