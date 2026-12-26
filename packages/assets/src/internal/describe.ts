@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { reasons } from "./reasons.ts";
+import { type Reason, reasons } from "./reasons.ts";
 
 const Failure = Schema.Struct({
   _tag: Schema.optional(Schema.Unknown),
@@ -25,12 +25,12 @@ const maxDepth = 8;
 /** What `describe` keeps of an error. */
 export interface Description {
   /** The tags, names and codes it knows of the error and its causes, outermost first. */
-  readonly names: ReadonlyArray<string>;
+  readonly names: ReadonlyArray<Reason>;
   readonly status?: number;
 }
 
 const read = (cause: unknown): Description => {
-  const found: Array<string> = [];
+  const found: Array<Reason> = [];
   let status = Option.none<{ readonly status: number }>();
   let failure = failureOf(cause);
 
@@ -39,8 +39,8 @@ const read = (cause: unknown): Description => {
     const { _tag, name, code, response, reason, cause: next } = current;
 
     // A tagged error has its tag as its name too.
-    for (const label of [reasons.has(_tag) ? _tag : name, code])
-      if (reasons.has(label) && found.at(-1) !== String(label)) found.push(String(label));
+    for (const label of [reasons.get(_tag) ?? reasons.get(name), reasons.get(code)])
+      if (label !== undefined && found.at(-1) !== label) found.push(label);
 
     status = status.pipe(
       Option.orElse(() => statusOf(current)),
@@ -64,7 +64,7 @@ const attempt = Option.liftThrowable(read);
 /**
  * What an unknown error can tell without its messages and other fields, which
  * can hold keys, URLs and paths: the tags, names and codes of it and its
- * causes that are listed in `reasons`, and the HTTP status one of them
+ * causes that are listed as a `Reason`, and the HTTP status one of them
  * carries.
  */
 export const describe = (cause: unknown): Description =>

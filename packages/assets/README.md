@@ -76,6 +76,42 @@ const program = Effect.gen(function* () {
 
 `AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. It reads a number over `Number.MAX_SAFE_INTEGER` as that one, as no object is so large: an offset fails with `RangeNotSatisfiable`, and a part ends with the object. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.
 
+## Listing keys
+
+`AssetBucket.keys` is a stream of the keys of a bucket, such as to compare them with a table of files:
+
+```ts
+const program = AssetBucket.keys(Uploads, { prefix: "invoice/" }).pipe(
+  Stream.runForEach((key) => check(key)),
+);
+```
+
+It asks for a page at a time. `list` of a bucket gives one page, for a job that goes on later or in another process:
+
+```ts
+const program = Effect.gen(function* () {
+  const uploads = yield* Uploads;
+  // `next` is an Option of the key to go on after, and None at the end.
+  const { keys, next } = yield* uploads.list({ prefix: "invoice/", after, limit: 100 });
+});
+```
+
+- `prefix` is any start of a key. `after` is any text, and need not be a key that is there. Both have at most 1024 bytes in UTF-8.
+- `limit` is 1000 by default, which is the most it can be. A page can have fewer keys and still be followed by others, so only `next` tells.
+- Keys come in the order of their bytes in UTF-8, `AssetBucket.keyOrder`. `<` and PostgreSQL's default collations have another. `COLLATE "C"` has the same.
+- The keys are the stored ones, with the name of the asset first. Keys of other code are there too, also those that this package [does not take](#keys-and-addresses) and that `delete` refuses.
+- The pages are not of one moment. A key can be of an object that is deleted by now, and one that was stored behind the place the listing had reached is not there.
+
+A key that is missing from a page was not in the bucket. Where the storage does not show that, the call fails, with one of these reasons:
+
+| Reason              | The answer                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncompleteListing` | Was cut, has no count or another than of its keys, does not say whether or where it goes on, or has something this package does not know. The S3 client reads such an answer as a shorter list. |
+| `UnexpectedListing` | Is about another bucket, prefix or place, or has keys that were not asked for.                                                                                                                  |
+| `UnorderedListing`  | Has its keys in no order or in another, so the next page could leave some out. Directory buckets of AWS do that.                                                                                |
+
+The memory layer sorts its keys for each page. The filesystem layer also reads the record of every object, which is enough for development.
+
 ## Errors
 
 | Error                             | Status | Reported |
@@ -96,19 +132,30 @@ The status is the error's `httpApiStatus`. Errors with one answer a client, so t
 
 Keys can identify private objects, so an operation of a bucket or signer keeps its key, URLs and file paths out of its errors, spans, logs and error reports. [Private keys](#private-keys) says what that covers and what it cannot. `AssetBucketError` has:
 
-- `operation` and `bucket`, the bucket's id.
-- `reason`, made of the names of what failed, such as `HttpClientError: TransportError: TypeError: ECONNREFUSED`. It keeps error tags, error names and codes that Effect, the platform, the clients, S3 or R2 document, and nothing a storage or signer wrote itself. A code it does not know is left out, and an error with no known name has the reason `Unknown`.
+- `operation` and `bucket`: the bucket's id, or its name in the storage for `S3Assets.request` and `S3Assets.abortUnfinished`.
+- `reason`, the one name that tells most of what failed, such as `NoSuchBucket`, `RedirectRefused` or `ECONNREFUSED`. It is an `AssetBucket.Reason`, a closed list, and `Unknown` for an error with no known name.
+- `names`, every name of what failed, outermost first, such as `["HttpClientError", "TransportError", "TypeError", "ECONNREFUSED"]`. The reason is the last of them, except that `TypeError` and the other errors of JavaScript itself are passed over where there is another. Look here for what was around the cause, such as `TransportError` for any lost connection.
 - `status`, the HTTP status, when the client reports it.
+
+The names are error tags, error names and codes that Effect, the platform, the clients, S3 or R2 document, and nothing a storage or signer wrote itself. A code that is not listed is left out.
+
+```ts
+Effect.catchTag("AssetBucketError", (error) =>
+  error.reason === "NoSuchBucket" ? createBucket : Effect.fail(error),
+);
+```
+
+`AssetBucketError` gives an `ErrorReporter` its `operation`, `bucket`, `reason` and `status` as attributes, and `Asset.UnexpectedContentType` and `Asset.UnexpectedSize` their fields.
 
 The original error is dropped, since its message and fields can hold the key. A defect is replaced the same way and stays a defect. The S3 client turns exceptions in its `HttpClient` and `Signer` into failures itself, with the reason `SdkError`. Log the id your app knows the object by where you handle a failure.
 
-Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. The body you pass to `put` or `create` runs with your tracer and loggers, and what it and its finalizers fail or die with reaches you unchanged. As in Effect, a failure is a defect where a finalizer dies too.
+Each operation of a bucket is one span, `AssetBucket.<operation>`, and each signature is an `AssetBucket.sign` span, with the bucket's id and without the key. So are `S3Assets.request` and `S3Assets.abortUnfinished`, however many requests they send. The body you pass to `put` or `create` runs with your tracer and loggers, and what it and its finalizers fail or die with reaches you unchanged. As in Effect, a failure is a defect where a finalizer dies too.
 
 ### Private keys
 
 Covered are the buckets and signers of this package and those made with `AssetBucket.make` and `AssetSigning.make`:
 
-- Every failure and defect of an operation, those of finalizers and of interrupted operations included.
+- Every failure and defect of an operation, those of finalizers and of interrupted operations included. This holds for `S3Assets.request` and `S3Assets.abortUnfinished` too.
 - The same while a body `get` returned is opened, read and closed, however its reader ends.
 - Everything the storage client, `HttpClient`, `Signer`, credential provider, file system or your own store traces, logs or reports through Effect meanwhile. None of it is recorded, the SDK's `TelemetryDebug` included.
 - What Effect's HTTP logger and tracer record of requests that reach the routes of `delivery/local` and `signing/local`.
@@ -153,23 +200,27 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
-For requests this package does not make, such as those for a bucket's CORS and lifecycle rules, there are two helpers:
-
-- `S3Assets.bucketUrl({ endpoint, bucket, addressing })` is the address of a bucket, without a slash at its end. It throws where a call would fail with `InvalidEndpoint` or `UnaddressableBucket`.
-- `S3Assets.virtualHostedSigner({ endpoint })` is a `Signer` for `@distilled.cloud/aws`, whose S3 client names the bucket in the path under an `Endpoint` and has no option for the host. It puts the bucket of each request to the endpoint in the host and signs the request with the client's own `Credentials`. Requests to other addresses, and those that name no bucket, are signed as they are.
+For what this package has no operation for, such as the CORS and lifecycle rules of a bucket, `S3Assets.request` runs a request of the S3 client of `@distilled.cloud/aws` as the layer runs its own:
 
 ```ts
-S3.putBucketCors({ Bucket: "avatars", CORSConfiguration }).pipe(
-  Effect.provide([
-    S3Assets.virtualHostedSigner({ endpoint }),
-    Endpoint.of(endpoint),
-    credentials,
-    FetchHttpClient.layer,
-  ]),
+import * as S3 from "@distilled.cloud/aws/s3";
+
+const ask = S3Assets.request({ bucket: "avatars", addressing: "virtual-hosted" });
+
+const rules = S3.getBucketCors({ Bucket: "avatars" }).pipe(
+  Effect.map(({ CORSRules = [] }) => CORSRules),
+  // Before `ask`, which leaves an `AssetBucketError` alone.
+  Effect.catchTag("NoSuchCORSConfiguration", () => Effect.succeed([])),
+  ask,
 );
 ```
 
-These requests are the client's: what this page says of [redirects](#redirects) and [private keys](#private-keys) does not hold for them. The S3 layer and `S3Assets.signing` need neither helper.
+It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. What it logs is not recorded. A `getObject` there has none of the checks of `get`.
+
+Two helpers are for code that sends requests itself:
+
+- `S3Assets.bucketUrl({ endpoint, bucket, addressing })` is the address of a bucket, without a slash at its end. It throws where a call would fail with `InvalidEndpoint` or `UnaddressableBucket`.
+- `S3Assets.virtualHostedSigner({ endpoint })` is a `Signer` for `@distilled.cloud/aws`, whose S3 client names the bucket in the path under an `Endpoint` and has no option for the host. Provide it to a library that calls that client, such as alchemy. It puts the bucket of each request to the endpoint in the host and signs the request with the client's own `Credentials`. Requests to other addresses, and those that name no bucket, are signed as they are. A signer sees no answer, so what this page says of redirects and private keys does not hold for these requests. Use `S3Assets.request` for your own.
 
 The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. It throws for an account id that is empty or has other characters than letters and digits.
 
@@ -190,15 +241,35 @@ S3 takes 10,000 parts at most, so those of a body over 48.8 GiB are larger: a te
 - The object is there in one step, once every part is. A body that fails, and a call that fails or is interrupted before its last request, leave the object as it was.
 - A body that fails as it is read ends the call at once, and the call fails with that. The parts on their way are interrupted, whatever the storage would have answered. While four parts are on their way the layer does not read on, so it learns of a failure after them once one is answered.
 - The last request joins the parts. Where the call is interrupted during it or its answer is lost, the storage may have stored the object or not. The same is true of the reason `CompletionNotConfirmed`, for an answer that does not say so. Read the object to find out.
-- After a failure or an interruption, the layer asks the storage to drop the parts and waits for that for at most 10 seconds. A failure of that is not reported. Parts stay, and cost money, where the storage refuses or does not answer in time, where it still stores one that was on its way, where the process ends, and where the upload was started but its id did not arrive, such as for a call interrupted during its first request. Add a lifecycle rule that aborts incomplete multipart uploads.
+- After a failure or an interruption, the layer asks the storage to drop the parts and waits for that for at most 10 seconds. A failure of that is not reported. Parts stay, and cost money, where the storage refuses or does not answer in time, where it still stores one that was on its way, where the process ends, and where the upload was started but its id did not arrive, such as for a call interrupted during its first request. See [Unfinished uploads](#unfinished-uploads).
 - The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.
 - `create` needs a storage that honors `If-None-Match` when a multipart upload completes, as AWS, R2 and RustFS do. One that ignores it replaces the object.
 
 Other bodies are collected first and sent as one request: those of at most 5 MiB, so a failing one sends nothing, and those of unknown length, which are limited by memory.
 
+### Unfinished uploads
+
+The parts of an upload that never ended have no key and cost money until they are dropped. AWS and R2 drop them with a lifecycle rule, `AbortIncompleteMultipartUpload`, which R2 has by default. Tigris has no such rule, and asks its users to [list and abort](https://www.tigrisdata.com/docs/objects/multipart-uploads/) them. Run this from time to time there, such as once a day:
+
+```ts
+// How many uploads it dropped.
+const dropped = S3Assets.abortUnfinished({
+  bucket: "avatars",
+  addressing: "virtual-hosted",
+  olderThan: "1 day",
+});
+```
+
+It needs the services of the S3 layer. It goes through the uploads of the bucket a page at a time, or through those under a `prefix`, and drops each that began longer ago than `olderThan`. Choose a time that is longer than any upload takes: one that is still on its way fails with `NoSuchUpload` then. The age is compared with the clock of the process, and `olderThan` has no default.
+
+- It ends with an `AssetBucketError` at the first upload that the storage does not drop. Those before it are dropped.
+- A list that does not show that it is whole, or an upload without its date, ends it with the reason `IncompleteListing`.
+- Uploads to keys this package [does not take](#keys-and-addresses) stay, as other code made them.
+- The credentials need `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload` on AWS.
+
 ### Redirects
 
-No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. A redirect is any status from 300 to 399 except 304, also one without a `Location`: S3 answers 301 without one where the bucket is in another region than the request is for. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with the reason `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. A redirect is any status from 300 to 399 except 304, also one without a `Location`: S3 answers 301 without one where the bucket is in another region than the request is for. This covers the S3 layer, `S3Assets.request`, `S3Assets.abortUnfinished` and the requests of alchemy's `ReadWriteBucketHttp`.
 
 The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
 
@@ -255,7 +326,7 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 });
 ```
 
-A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call, with `UnexpectedUrl` at the end of the reason. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
+A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call with the reason `UnexpectedUrl`. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
 The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412, or with 409 for a `WriteConflict` of the bucket. As with S3, a URL signed for `GET` does not serve `HEAD`, and it serves the part a `Range` header asks for.
 
@@ -321,7 +392,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part:
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part. Its `list` returns `{ keys, goesOn }`: at most `limit` keys in the order of `AssetBucket.keyOrder`, and whether more follow. `make` refuses another answer with the reasons in [Listing keys](#listing-keys):
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";
@@ -335,6 +406,7 @@ const layer = Layer.effect(
       get: (key) => client.read(key),
       head: (key) => client.stat(key),
       delete: (key) => client.remove(key),
+      list: ({ prefix, after, limit }) => client.names({ prefix, after, limit }),
     }),
   ),
 );
@@ -342,13 +414,13 @@ const layer = Layer.effect(
 
 ## Requirements
 
-- `effect` 4.2.2 or later 4.x.
+- `effect` 4.2.2 or later 4.x. The S3 module reads listings with `effect/encoding/Xml`, which Effect marks as experimental.
 - `@kutur-kit/assets/s3` needs `@distilled.cloud/aws` 1.0.0-rc.25.
 - `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.88 and `@distilled.cloud/aws` 1.0.0-rc.25. That alchemy release installs rc.23 of the `@distilled.cloud` clients for itself, whose `effect` peer stops at 4.1. With pnpm's `strictPeerDependencies`, add `"@distilled.cloud/*@1.0.0-rc.23>effect:peer": ~4.2.0` to `overrides`. Effect's language service reports the two versions: allow `@distilled.cloud/aws4signer`, `@distilled.cloud/core` and `@distilled.cloud/s3` in its `allowedDuplicatedPackages`.
 
 ## Limitations
 
-- Objects that other code stored under keys this package [does not take](#keys-and-addresses), such as `folder/`, cannot be read or deleted.
+- Objects that other code stored under keys this package [does not take](#keys-and-addresses), such as `folder/`, are listed and cannot be read or deleted.
 - `AssetSigning.make` returns the URL a signer of your own made. Only the signers of this package keep it at the address of the key.
 - The R2 layer collects a body before sending it, and the S3 layer one [of unknown length](#large-bodies), so these uploads are limited by memory. Larger files belong in signed uploads.
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
@@ -358,5 +430,6 @@ const layer = Layer.effect(
 - `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. For the same reason, storing a [large body](#large-bodies) can fail with `NoSuchUpload` once the object is stored. Compare the object, or turn retries off with a `Retry`, where that matters.
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
+- `list` of the S3 layer needs a storage that answers with a `KeyCount` and names keys XML can hold. A page with a key that has a control character fails.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.

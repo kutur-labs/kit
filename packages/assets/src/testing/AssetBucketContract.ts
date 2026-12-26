@@ -142,6 +142,25 @@ const putLarge = <E>(body: Stream.Stream<Uint8Array, E>) =>
     }),
   );
 
+// In the order of a listing. A store that sorts by path segments, by the units of
+// UTF-16 or without regard to case has another, and one that writes a key into a
+// document or a URL can change some of them.
+const listed = [
+  "A",
+  "a",
+  "a b",
+  "a%2Fb+c",
+  "a&b<c>",
+  "a-b",
+  "a.b",
+  "a/b",
+  "\u00fc",
+  "\ue000",
+  "\u{10000}",
+].map((name) => `contract/list/${name}`);
+
+const others = ["contract/lisp", "contract/list", "contract/listed"];
+
 /** The bytes of the stored object as runs of one value, such as `1x1048576`. */
 const readRuns = Effect.flatMap(ContractBucket, (bucket) => bucket.get(stored)).pipe(
   Effect.flatMap((object) =>
@@ -303,6 +322,79 @@ export const cases: ReadonlyArray<Case> = [
       yield* expectHead(stored, null);
       yield* expectBody(stored, null);
       yield* remove(stored);
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "lists its keys in the order of their bytes, a page at a time",
+    run: Effect.gen(function* () {
+      const bucket = yield* ContractBucket;
+      const all = { prefix: "contract/list/" };
+
+      const expectKeys = (
+        label: string,
+        options: AssetBucket.ListOptions,
+        expected: ReadonlyArray<string>,
+      ) =>
+        Effect.flatMap(bucket.list(options), ({ keys, next }) =>
+          expectEqual<unknown>(label, [expected, null], [keys, Option.getOrNull(next)]),
+        );
+
+      yield* Effect.forEach([...listed, ...others].reverse(), (key) => put(key, ["a"]));
+      yield* expectKeys("keys under a prefix", all, listed);
+      yield* expectKeys(
+        "keys under a prefix that ends inside a name",
+        { prefix: "contract/list/a" },
+        listed.slice(1, 8),
+      );
+      yield* expectKeys(
+        "keys after one that is there",
+        { ...all, after: "contract/list/a-b" },
+        listed.slice(6),
+      );
+      yield* expectKeys(
+        "keys after one that is not there",
+        { ...all, after: "contract/list/a.c" },
+        listed.slice(7),
+      );
+      yield* expectKeys("keys under a prefix of none", { prefix: "contract/list/b/" }, []);
+
+      const pages = yield* Stream.runCollect(
+        Stream.paginate("", (after) =>
+          Effect.map(bucket.list({ ...all, after, limit: 4 }), ({ keys, next }) => [[keys], next]),
+        ),
+      );
+
+      yield* expectEqual("keys of all pages", listed, pages.flat());
+      yield* expectEqual(
+        "pages of more than 4 keys",
+        [],
+        pages.filter((keys) => keys.length > 4),
+      );
+      yield* expectEqual(
+        "keys as a stream",
+        listed,
+        yield* Stream.runCollect(AssetBucket.keys(ContractBucket, { ...all, limit: 3 })),
+      );
+
+      yield* Effect.forEach([...listed, ...others], remove);
+      yield* expectKeys("keys once their objects are deleted", all, []);
+    }).pipe(Effect.orDie),
+  },
+  {
+    name: "refuses to list what no key starts with or comes after",
+    run: Effect.gen(function* () {
+      const bucket = yield* ContractBucket;
+
+      for (const text of ["\ud800", "a".repeat(1025)])
+        for (const options of [{ prefix: text }, { after: text }])
+          yield* expectEqual(
+            `result for ${JSON.stringify(options).slice(0, 40)}`,
+            "UnaddressableKey",
+            yield* Effect.match(bucket.list(options), {
+              onFailure: ({ reason }) => reason,
+              onSuccess: () => "success",
+            }),
+          );
     }).pipe(Effect.orDie),
   },
   {

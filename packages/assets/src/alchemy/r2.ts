@@ -38,8 +38,9 @@ export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
 // `ReadWriteBucketHttp` sends requests with a `FetchHttpClient` of its own.
 const handling = <A, E>(
   effect: Effect.Effect<A, E, RuntimeContext>,
+  isOfObject?: boolean,
 ): Effect.Effect<A, E | RedirectRefused | ObjectRefusal> =>
-  refusingFetch(Effect.provide(effect, RuntimeContext.phantom));
+  refusingFetch(Effect.provide(effect, RuntimeContext.phantom), isOfObject);
 
 /** `create` was called on a client that cannot make a write conditional. */
 class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsupported") {}
@@ -209,6 +210,21 @@ export const layer = <Self, Id extends string, R = never>(
             ),
           head,
           delete: (key) => handling(client.delete(key)),
+          list: ({ prefix, after, limit }) =>
+            Effect.map(
+              handling(
+                client.list({
+                  limit,
+                  ...(prefix !== "" && { prefix }),
+                  ...(after !== undefined && { startAfter: after }),
+                }),
+                false,
+              ),
+              ({ objects, truncated }) => ({
+                keys: objects.map(({ key }) => key),
+                goesOn: truncated,
+              }),
+            ),
         },
         { kind: "client" },
       );

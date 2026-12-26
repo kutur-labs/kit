@@ -137,7 +137,8 @@ const defects = [
                 new AssetBucket.AssetBucketError({
                   operation: "delete",
                   bucket: ContractBucket.id,
-                  reason: "Missing",
+                  reason: "NoSuchKey",
+                  names: ["NoSuchKey"],
                 }),
               ),
         ),

@@ -38,6 +38,8 @@ type Refusal = RedirectRefused | ObjectRefusal;
 /** What decides whether an answer is handed on. `method` is that of the request. */
 interface Answer {
   readonly method: string;
+  /** Whether the request was for an object, whose size the answer has to say. */
+  readonly isOfObject: boolean;
   readonly status: number;
   readonly contentLength: string | undefined;
   readonly contentRange: string | undefined;
@@ -52,7 +54,7 @@ interface Answer {
  * https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7
  */
 const refusalOf = (
-  { method, status, contentLength, contentRange }: Answer,
+  { method, isOfObject, status, contentLength, contentRange }: Answer,
   askedPart: boolean,
 ): Refusal | undefined => {
   if (status >= 300)
@@ -66,11 +68,10 @@ const refusalOf = (
 
   if (!expected) return new UnexpectedRange();
 
-  // The clients send no `GET` or `HEAD` request but for an object.
-  const isObject = method === "GET" || method === "HEAD";
+  const isRead = isOfObject && (method === "GET" || method === "HEAD");
 
   // The `Content-Range` of a part has the size of the object.
-  return isObject && status !== 206 && contentLength === undefined
+  return isRead && status !== 206 && contentLength === undefined
     ? new SizeNotReported()
     : undefined;
 };
@@ -78,12 +79,14 @@ const refusalOf = (
 /** Fails with the refusal of an answer as a client fails for a status, if there is one. */
 const accept = (
   response: HttpClientResponse.HttpClientResponse,
+  isOfObject: boolean,
 ): Effect.Effect<void, HttpClientError.HttpClientError> => {
   const { request, status, headers } = response;
 
   const refusal = refusalOf(
     {
       method: request.method,
+      isOfObject,
       status,
       contentLength: headers["content-length"],
       contentRange: headers["content-range"],
@@ -107,6 +110,7 @@ const accept = (
 export const refusing = (
   client: HttpClient.HttpClient,
   init: RequestInit | undefined,
+  isOfObject: boolean,
 ): HttpClient.HttpClient =>
   HttpClient.transformResponse(client, (sent) =>
     sent.pipe(
@@ -114,10 +118,12 @@ export const refusing = (
       // One with `filterStatusOk` fails with the answer, which no one reads then.
       Effect.tapError(({ reason }) =>
         Predicate.isTagged(reason, "StatusCodeError")
-          ? Effect.andThen(cancel(reason.response.stream), accept(reason.response))
+          ? Effect.andThen(cancel(reason.response.stream), accept(reason.response, isOfObject))
           : Effect.void,
       ),
-      Effect.tap((response) => Effect.onError(accept(response), () => cancel(response.stream))),
+      Effect.tap((response) =>
+        Effect.onError(accept(response, isOfObject), () => cancel(response.stream)),
+      ),
     ),
   );
 
@@ -155,6 +161,7 @@ export const endingAtRedirects = (policy: Policy): Policy => {
  */
 export const refusingFetch = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
+  isOfObject = true,
 ): Effect.Effect<A, E | Refusal, R> =>
   Effect.gen(function* () {
     const refused = yield* Deferred.make<never, Refusal>();
@@ -172,6 +179,7 @@ export const refusingFetch = <A, E, R>(
         const refusal = refusalOf(
           {
             method: init?.method ?? "GET",
+            isOfObject,
             status: response.status,
             contentLength: response.headers.get("content-length") ?? undefined,
             contentRange: response.headers.get("content-range") ?? undefined,

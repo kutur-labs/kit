@@ -1,7 +1,18 @@
 import { inspect } from "node:util";
 
 import { it } from "@effect/vitest";
-import { ByteSize, Cause, Context, Data, Effect, References, Schema, Stream } from "effect";
+import {
+  ByteSize,
+  Cause,
+  Context,
+  Data,
+  Effect,
+  ErrorReporter,
+  Option,
+  References,
+  Schema,
+  Stream,
+} from "effect";
 import { expect, it as test } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
@@ -34,6 +45,7 @@ const failedWith = (cause: NonNullable<unknown>) => {
     get: () => failure,
     head: () => failure,
     delete: () => failure,
+    list: () => failure,
   });
 
   return Effect.flip(bucket.delete("avatar/ada"));
@@ -57,7 +69,12 @@ it.effect("names what a store failed with by known tags, names, codes and status
     };
 
     const reasons = [
-      [wrapped, { reason: "PlatformError: RangeError: 10001" }],
+      [wrapped, { reason: "10001", names: ["PlatformError", "RangeError", "10001"] }],
+      // That code threw says less than what it did.
+      [
+        new StoreError({ cause: new RangeError("avatar/ada") }),
+        { reason: "PlatformError", names: ["PlatformError", "RangeError"] },
+      ],
       [new StoreError({ response: { status: 503 } }), { reason: "PlatformError", status: 503 }],
       [new StoreError({ cause: { status: 404 } }), { reason: "PlatformError", status: 404 }],
       // Text and numbers of the storage's own, which can be the key.
@@ -70,7 +87,7 @@ it.effect("names what a store failed with by known tags, names, codes and status
       [cyclic, { reason: "TypeError" }],
       [throwing, { reason: "Unknown" }],
       [new Error("avatar/ada"), { reason: "Unknown" }],
-      ["avatar/ada", { reason: "Unknown" }],
+      ["avatar/ada", { reason: "Unknown", names: [] }],
     ] as const;
 
     for (const [cause, described] of reasons) {
@@ -91,6 +108,7 @@ it.effect("stays interrupted when a store is, without the names of its spans", (
       get: () => Effect.never,
       head: () => Effect.withSpan(Effect.interrupt, "avatar/ada"),
       delete: () => Effect.never,
+      list: () => Effect.never,
     });
 
     const cause = yield* Effect.flip(Effect.sandbox(bucket.head("avatar/ada")));
@@ -141,6 +159,7 @@ it.effect("fails with the body's error, also where a store stored what came befo
       get: () => Effect.succeedNone,
       head: () => Effect.succeedNone,
       delete: () => Effect.void,
+      list: () => Effect.succeed({ keys: [], goesOn: false }),
     });
 
     const body = Stream.fail("body failed");
@@ -159,6 +178,7 @@ test("encodes store failures with the operation, bucket and reason", () => {
       operation,
       bucket: "public",
       reason: "AccessDenied",
+      names: ["AccessDenied"],
       status: 403,
     });
 
@@ -173,13 +193,125 @@ test("encodes store failures with the operation, bucket and reason", () => {
   });
   expect(failure("head").message).toBe("head failed in bucket public: AccessDenied (403)");
 
-  for (const operation of ["put", "create", "get", "head", "delete", "sign"] as const)
+  for (const operation of AssetBucket.AssetBucketError.fields.operation.literals)
     expect(Schema.decodeSync(codec)(Schema.encodeSync(codec)(failure(operation)))).toHaveProperty(
       "operation",
       operation,
     );
 
   expect(() =>
-    Schema.decodeSync(codec)(Object.assign({}, encoded, { operation: "list" })),
+    Schema.decodeSync(codec)(Object.assign({}, encoded, { operation: "copy" })),
   ).toThrow();
 });
+
+const listing = (listed: AssetBucket.ListedKeys) => {
+  const asked: Array<AssetBucket.ListRequest> = [];
+
+  const bucket = AssetBucket.make(Public, {
+    put: () => Effect.die("unused"),
+    create: () => Effect.die("unused"),
+    get: () => Effect.die("unused"),
+    head: () => Effect.die("unused"),
+    delete: () => Effect.die("unused"),
+    list: (request) =>
+      Effect.sync(() => {
+        asked.push(request);
+
+        return listed;
+      }),
+  });
+
+  return { asked, bucket };
+};
+
+it.effect.each([
+  { answer: "keys in no order", keys: ["a/c", "a/b"], reason: "UnorderedListing" },
+  { answer: "a key twice", keys: ["a/b", "a/b"], reason: "UnorderedListing" },
+  { answer: "a key under another prefix", keys: ["a/b", "b"], reason: "UnexpectedListing" },
+  { answer: "the key it was to begin after", keys: ["a/a", "a/b"], reason: "UnexpectedListing" },
+  { answer: "more keys than asked for", keys: ["a/b", "a/c", "a/d"], reason: "UnexpectedListing" },
+  { answer: "no key and that more follow", keys: [], reason: "IncompleteListing" },
+  // The other way around in the units of UTF-16.
+  {
+    answer: "a character past the others first",
+    keys: ["a/\u{10000}", "a/\ue000"],
+    reason: "UnorderedListing",
+  },
+])("takes no page from a store that answers with $answer", ({ keys, reason }) =>
+  Effect.gen(function* () {
+    const { bucket } = listing({ keys, goesOn: true });
+    const error = yield* Effect.flip(bucket.list({ prefix: "a/", after: "a/a", limit: 2 }));
+
+    expect(error).toMatchObject({ operation: "list", bucket: "public", reason });
+  }),
+);
+
+it.effect("asks a store for 1000 keys unless told otherwise, and says where the next are", () =>
+  Effect.gen(function* () {
+    const { asked, bucket } = listing({ keys: ["a", "b"], goesOn: true });
+
+    expect(yield* bucket.list()).toEqual({ keys: ["a", "b"], next: Option.some("b") });
+    yield* bucket.list({ after: "", limit: 2 });
+
+    expect(asked).toEqual([
+      { prefix: "", after: undefined, limit: 1000 },
+      { prefix: "", after: undefined, limit: 2 },
+    ]);
+
+    for (const limit of [0, 1.5, 1001, Number.NaN]) {
+      const cause = yield* Effect.flip(Effect.sandbox(bucket.list({ limit })));
+
+      expect(Cause.pretty(cause)).toContain("limit must be an integer from 1 to 1000");
+    }
+
+    expect(asked).toHaveLength(2);
+  }),
+);
+
+test("orders keys as their bytes are, and not as JavaScript does", () => {
+  const keys = [
+    "a",
+    "a/",
+    "a/b",
+    "ab",
+    "\u00fc",
+    "\ud7ff",
+    "\ue000",
+    "\uffff",
+    "\u{10000}",
+    "\u{1f600}",
+  ];
+
+  const bytes = (key: string) => Buffer.from(key).toString("hex");
+
+  expect([...keys].reverse().sort(AssetBucket.keyOrder)).toEqual(keys);
+  expect(keys.map(bytes).sort()).toEqual(keys.map(bytes));
+  expect([...keys].sort()).not.toEqual(keys);
+});
+
+it.effect("tells a reporter what failed, where and why", () =>
+  Effect.gen(function* () {
+    const told: Array<unknown> = [];
+
+    const reporter = ErrorReporter.make(({ attributes }) => {
+      told.push(attributes);
+    });
+
+    const failures = [
+      failedWith(new StoreError({ cause: { code: "ECONNREFUSED" } })),
+      failedWith(new StoreError({ status: 503 })),
+    ];
+
+    for (const failure of failures)
+      yield* Effect.flatMap(failure, (error) => Effect.fail(error)).pipe(
+        Effect.withErrorReporting,
+        Effect.ignore,
+        Effect.provide(ErrorReporter.layer([reporter])),
+      );
+
+    expect(told).toEqual([
+      { operation: "delete", bucket: "public", reason: "ECONNREFUSED" },
+      { operation: "delete", bucket: "public", reason: "PlatformError", status: 503 },
+    ]);
+  }),
+);

@@ -11,6 +11,16 @@ import * as Stream from "effect/Stream";
 
 import { exactly } from "./internal/bytes.ts";
 import {
+  isPartOfKey,
+  keyOrder,
+  type KeyPage,
+  largestPage,
+  type ListedKeys,
+  type ListingRefusal,
+  type ListRequest,
+  pageOf,
+} from "./internal/listing.ts";
+import {
   askableRange,
   type ByteRange,
   type Part,
@@ -18,12 +28,14 @@ import {
   select,
   type UnexpectedRange,
 } from "./internal/range.ts";
+import { Reason } from "./internal/reasons.ts";
 import * as Redaction from "./internal/redaction.ts";
 import { AssetBucketError, complete, UnexpectedBodySize } from "./internal/storage-error.ts";
+import { UnaddressableKey } from "./internal/url.ts";
 
-export { AssetBucketError, parseRange };
+export { AssetBucketError, keyOrder, parseRange, Reason };
 
-export type { ByteRange, Part };
+export type { ByteRange, KeyPage, ListedKeys, ListRequest, Part };
 
 export interface Info {
   readonly size: ByteSize.ByteSize;
@@ -117,6 +129,23 @@ export interface GetOptions {
   readonly range?: ByteRange | undefined;
 }
 
+export interface ListOptions {
+  /** Only keys that start with it. It need not end at a slash. */
+  readonly prefix?: string | undefined;
+  /**
+   * Only keys that come after this one, such as `next` of the page before. It
+   * need not be the key of an object.
+   */
+  readonly after?: string | undefined;
+  /**
+   * How many keys a page has at most, from 1 to 1000. It can have fewer, also
+   * where more follow.
+   *
+   * @default 1000
+   */
+  readonly limit?: number | undefined;
+}
+
 /**
  * Object storage for one bucket. Implementations must keep keys apart,
  * including a key and the keys nested under it, replace an object on `put`,
@@ -147,6 +176,15 @@ export interface Bucket {
   };
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, AssetBucketError>;
   readonly delete: (key: string) => Effect.Effect<void, AssetBucketError>;
+  /**
+   * A page of the keys the bucket has, in the order of `keyOrder`, also of
+   * objects that other code stored under a key this package does not take. An
+   * answer that does not show that it is whole fails with the reason
+   * `IncompleteListing`, one about something else with `UnexpectedListing` and
+   * one in another order with `UnorderedListing`, so a key that is not in a page
+   * was not in the bucket. `keys` goes through all pages.
+   */
+  readonly list: (options?: ListOptions) => Effect.Effect<KeyPage, AssetBucketError>;
 }
 
 /** A logical bucket: assets name it, and a layer per environment backs it. */
@@ -212,6 +250,11 @@ export interface Store<E> {
   readonly get: (key: string, range?: ByteRange) => Effect.Effect<Option.Option<ReadObject<E>>, E>;
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, E>;
   readonly delete: (key: string) => Effect.Effect<void, E>;
+  /**
+   * The first keys of those that are asked for, in the order of `keyOrder`, and
+   * whether there are more. `make` checks both, and that no other key is there.
+   */
+  readonly list: (request: ListRequest) => Effect.Effect<ListedKeys, E>;
 }
 
 /**
@@ -344,6 +387,21 @@ export const make = <Self, Id extends string, E>(
     );
   }
 
+  const list = ({ prefix = "", after, limit = largestPage }: ListOptions = {}) => {
+    if (!Number.isInteger(limit) || limit < 1 || limit > largestPage)
+      return Effect.die(
+        new Error(`limit must be an integer from 1 to ${largestPage}, not ${limit}`),
+      );
+
+    const request: ListRequest = { prefix, after: after === "" ? undefined : after, limit };
+
+    return Effect.suspend((): Effect.Effect<KeyPage, E | ListingRefusal | UnaddressableKey> =>
+      isPartOfKey(prefix) && isPartOfKey(after ?? "")
+        ? Effect.flatMap(store.list(request), (listed) => pageOf(listed, request))
+        : Effect.fail(new UnaddressableKey()),
+    ).pipe(Redaction.recorded(bucket.id, "list", { kind, attributes: attributes?.("list") }));
+  };
+
   return bucket.of({
     put: (input) => storing("put", input, (given) => store.put(given)),
     create: (input) =>
@@ -353,5 +411,27 @@ export const make = <Self, Id extends string, E>(
     get,
     head: (key) => run("head", key, () => store.head(key)),
     delete: (key) => run("delete", key, () => store.delete(key)),
+    list,
   });
 };
+
+/**
+ * The keys of a bucket in the order of `keyOrder`, a page of `list` at a time.
+ * They are not of one moment: an object stored or deleted meanwhile is there or
+ * not.
+ *
+ * ```ts
+ * AssetBucket.keys(Uploads, { prefix: "invoices/" }).pipe(Stream.runForEach(check))
+ * ```
+ */
+export const keys = <Self, Id extends string>(
+  bucket: Tag<Self, Id>,
+  { after, ...options }: ListOptions = {},
+): Stream.Stream<string, AssetBucketError, Self> =>
+  Stream.unwrap(
+    Effect.map(bucket, ({ list }) =>
+      Stream.paginate(after, (from) =>
+        Effect.map(list({ ...options, after: from }), (page) => [page.keys, page.next] as const),
+      ),
+    ),
+  );

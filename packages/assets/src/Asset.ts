@@ -211,7 +211,9 @@ export class TooLarge extends Schema.TaggedError<TooLarge, { readonly brand: uni
 export class UnexpectedContentType extends Schema.TaggedError<
   UnexpectedContentType,
   { readonly brand: unique symbol }
->()("AssetUnexpectedContentType", { asset: Schema.String }) {}
+>()("AssetUnexpectedContentType", { asset: Schema.String }) {
+  override readonly [ErrorReporter.attributes] = { asset: this.asset };
+}
 
 /**
  * A stored object is larger than the asset's `maxSize`, such as one written
@@ -223,7 +225,13 @@ export class UnexpectedSize extends Schema.TaggedError<
 >()("AssetUnexpectedSize", {
   asset: Schema.String,
   maxSize: Schema.ByteSize,
-}) {}
+}) {
+  override readonly [ErrorReporter.attributes] = {
+    asset: this.asset,
+    // Reporters write JSON, which has no bigint.
+    maxSize: String(this.maxSize),
+  };
+}
 
 export interface Info<Type extends MediaType> extends AssetBucket.Info {
   readonly contentType: Type;

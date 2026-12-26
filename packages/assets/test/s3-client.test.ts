@@ -547,7 +547,7 @@ it.effect("sends and returns no URL of a signer that differs in more than its qu
           bucket.delete(key),
           Effect.asVoid(signing.signGet({ key, expiresIn: Duration.minutes(1) })),
         ])
-          expect((yield* Effect.flip(run)).reason).toMatch(/: UnexpectedUrl$/u);
+          expect((yield* Effect.flip(run)).reason).toBe("UnexpectedUrl");
       }).pipe(
         Effect.provide(
           Layer.merge(
@@ -731,7 +731,7 @@ const failures = [
   {
     failure: "an unreachable endpoint",
     layer: FetchHttpClient.layer.pipe(Layer.provide(refusing)),
-    reason: "HttpClientError: TransportError: TypeError: ECONNREFUSED",
+    reason: "ECONNREFUSED",
     answered: {},
   },
 ];
@@ -820,7 +820,7 @@ it.live("names a failure while a body is read without the key or URL", () =>
 
     expect(error).toMatchObject({
       operation: "get",
-      reason: "HttpClientError: DecodeError: TypeError",
+      reason: "DecodeError",
     });
     expect(printed(error) + text()).not.toMatch(/ada|storage\.test/u);
   }),

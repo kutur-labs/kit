@@ -1,6 +1,7 @@
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as Retry from "@distilled.cloud/aws/Retry";
+import * as S3 from "@distilled.cloud/aws/s3";
 import * as Signer from "@distilled.cloud/aws/Signer";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
@@ -79,6 +80,21 @@ const refused = (path: string) =>
     cause: leaked(path),
   });
 
+/** An HTTP client that knows the key by the URL it is asked for. */
+const leakingClient = (ending: Ending) =>
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request, { href }) =>
+      leak(
+        href,
+        ending,
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({ request, cause: leaked(href) }),
+        }),
+      ),
+    ),
+  );
+
 // What each store calls that knows the key or a path, and what its error may
 // still say of a failure and a defect there. The S3 client fails with an
 // `SdkError` for a defect.
@@ -88,23 +104,7 @@ const stores = [
     failure: { ended: "failure", reason: "HttpClientError: TransportError" } as const,
     defect: { ended: "failure", reason: "SdkError" } as const,
     layer: (ending: Ending) =>
-      S3Assets.layer(Private, options).pipe(
-        Layer.provide([
-          aws,
-          Layer.succeed(
-            HttpClient.HttpClient,
-            HttpClient.make((request, { href }) =>
-              leak(
-                href,
-                ending,
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.TransportError({ request, cause: leaked(href) }),
-                }),
-              ),
-            ),
-          ),
-        ]),
-      ),
+      S3Assets.layer(Private, options).pipe(Layer.provide([aws, leakingClient(ending)])),
   },
   {
     store: "the S3 client's signer",
@@ -126,6 +126,7 @@ const stores = [
           FileSystem.layerNoop({
             readFileString: (path) => leak(path, ending, refused(path)),
             makeDirectory: (path) => leak(path, ending, refused(path)),
+            readDirectory: (path) => leak(path, ending, refused(path)),
           }),
         ]),
       ),
@@ -137,11 +138,12 @@ const expectRedacted = (
   shown: Shown,
   operation: string,
   { ended, reason }: { readonly ended: Shown["ended"]; readonly reason: string },
+  bucket = "private",
 ) => {
   expect(shown.ended).toBe(ended);
-  expect(shown.text).toContain(`${operation} failed in bucket private: ${reason}\n`);
+  expect(shown.text).toContain(`${operation} failed in bucket ${bucket}: ${reason}\n`);
   expect(shown.spans.map(({ name }) => name)).toEqual(["caller", `AssetBucket.${operation}`]);
-  expect(shown.spans[1]?.text).toContain(`${operation} failed in bucket private: ${reason}\n`);
+  expect(shown.spans[1]?.text).toContain(`${operation} failed in bucket ${bucket}: ${reason}\n`);
   expect([...shown.logs, ...shown.reports]).toEqual([]);
   expect(JSON.stringify(shown)).not.toMatch(/Confidential|storage\.test|http/u);
 };
@@ -234,6 +236,63 @@ for (const { body, ending, reason, layer } of bodies)
     }).pipe(Effect.provide(layer)),
   );
 
+/** What knows a key in a request that Kit does not make itself, or not for one object. */
+const s3Requests = {
+  request: Effect.asVoid(
+    S3Assets.request(options)(
+      S3.headObject({ Bucket: "avatars", Key: key }).pipe(Effect.withSpan(key)),
+    ),
+  ),
+  abortUnfinished: Effect.asVoid(
+    S3Assets.abortUnfinished({ ...options, olderThan: "1 day", prefix: key }),
+  ),
+};
+
+for (const { store, ...outcomes } of [
+  {
+    store: "the HTTP client",
+    failure: { ended: "failure", reason: "HttpClientError: TransportError" } as const,
+    defect: { ended: "failure", reason: "SdkError" } as const,
+    services: leakingClient,
+  },
+  {
+    store: "the signer",
+    failure: { ended: "failure", reason: "AWS::SigV4::CryptoError: SigningFailed" } as const,
+    defect: { ended: "failure", reason: "SdkError" } as const,
+    services: (ending: Ending) =>
+      Layer.merge(
+        signer(ending),
+        answering(() => new Response("")),
+      ),
+  },
+])
+  for (const ending of ["failure", "defect"] as const)
+    it.effect(`shows nothing of the key when ${store} of an S3 request ends with a ${ending}`, () =>
+      Effect.gen(function* () {
+        for (const [operation, run] of Object.entries(s3Requests)) {
+          const shown = yield* show(run);
+
+          expectRedacted(shown, operation, outcomes[ending], "avatars");
+        }
+      }).pipe(Effect.provide([aws, outcomes.services(ending)])),
+    );
+
+it.effect("gives the answer of an S3 request to the caller and to no span", () =>
+  Effect.gen(function* () {
+    let answer: unknown;
+
+    const shown = yield* show(
+      Effect.map(S3Assets.request(options)(Effect.succeed({ key })), (given) => {
+        answer = given;
+      }),
+    );
+
+    expect(answer).toEqual({ key });
+    expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.request"]);
+    expect(JSON.stringify(shown)).not.toContain("Confidential");
+  }).pipe(Effect.provide([aws, answering(() => new Response(""))])),
+);
+
 type Body = Stream.Stream<Uint8Array>;
 
 const byte = new Uint8Array([5]);
@@ -292,6 +351,7 @@ const quiet: AssetBucket.Store<never> = {
   get: () => Effect.succeedNone,
   head: () => Effect.succeedNone,
   delete: () => Effect.void,
+  list: () => Effect.succeed({ keys: [], goesOn: false }),
 };
 
 for (const { scope, releasing } of releases)
@@ -375,6 +435,7 @@ it.effect("shows nothing of the key when an interrupted store fails to clean up"
         get: run,
         head: run,
         delete: run,
+        list: run,
       });
     };
 
@@ -385,7 +446,7 @@ it.effect("shows nothing of the key when an interrupted store fails to clean up"
       });
 
     const runs = [
-      ...(["put", "create", "get", "head", "delete"] as const).map(
+      ...(["put", "create", "get", "head", "delete", "list"] as const).map(
         (operation) =>
           [operation, interrupted((started) => operations(bucket(started))[operation])] as const,
       ),

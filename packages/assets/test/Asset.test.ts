@@ -382,6 +382,7 @@ it.effect("closes the body of an object it refuses, without reading it", () =>
             operation: "get",
             bucket: "public",
             reason: "Unknown",
+            names: [],
           }),
       });
 
@@ -473,6 +474,7 @@ it.effect("reports faults of the storage, and not refusals a client is answered 
             operation: "get",
             bucket: "public",
             reason: "Unknown",
+            names: [],
           }),
         ),
       );
@@ -590,6 +592,17 @@ test("encodes errors for clients with their tag, fields and HTTP status", () => 
   ].map((error) => Schema.resolveAnnotations(error)?.["httpApiStatus"]);
 
   expect(statuses).toEqual([400, 415, 413, 400, undefined, undefined]);
+});
+
+test("gives a reporter the fields of an object the asset does not take, as JSON can hold them", () => {
+  const maxSize = ByteSize.bytes(2n ** 60n);
+
+  const attributes = [
+    new Asset.UnexpectedContentType({ asset: "a" }),
+    new Asset.UnexpectedSize({ asset: "a", maxSize }),
+  ].map((error) => JSON.parse(JSON.stringify(error[ErrorReporter.attributes])));
+
+  expect(attributes).toEqual([{ asset: "a" }, { asset: "a", maxSize: "1152921504606846976" }]);
 });
 
 test("rejects ids that are not a single key segment, invalid sizes and content types", () => {

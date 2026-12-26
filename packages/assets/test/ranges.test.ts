@@ -145,6 +145,7 @@ it.effect("fails where an object grew after its storage refused the range", () =
         operation: "get",
         bucket: "private",
         reason: "UnexpectedRange",
+        names: ["UnexpectedRange"],
       }),
     );
   }),
@@ -220,11 +221,16 @@ for (const { answer, response, reason } of [
     response: () => partial("23", "bytes 2-4/10"),
     reason: "UnexpectedBodySize",
   },
-])
+] as const)
   it.effect(`fails where a storage answers with ${answer}`, () =>
     Effect.gen(function* () {
       expect(yield* Effect.flip(reading)).toEqual(
-        new AssetBucket.AssetBucketError({ operation: "get", bucket: "private", reason }),
+        new AssetBucket.AssetBucketError({
+          operation: "get",
+          bucket: "private",
+          reason,
+          names: [reason],
+        }),
       );
     }).pipe(Effect.provide(s3(response))),
   );
@@ -273,6 +279,7 @@ for (const [answer, contentRange] of [
           operation: "get",
           bucket: "private",
           reason: "UnexpectedRange",
+          names: ["UnexpectedRange"],
         }),
       );
       expect(closed).toEqual(["cancelled"]);
@@ -301,6 +308,7 @@ it.effect("reads no more of a body than the part it cuts from it", () =>
         }),
       head: () => Effect.succeedNone,
       delete: () => Effect.void,
+      list: () => Effect.die("unused"),
     });
 
     expect(yield* Effect.provideService(reading, Private, bucket)).toBe("234");
@@ -313,6 +321,7 @@ const unused = {
   create: () => Effect.die("unused"),
   head: () => Effect.die("unused"),
   delete: () => Effect.die("unused"),
+  list: () => Effect.die("unused"),
 };
 
 const part = (offset: number, length: number) => ({

@@ -201,6 +201,7 @@ for (const { answer, object } of [
           operation: "get",
           bucket: "private",
           reason: "UnexpectedRange",
+          names: ["UnexpectedRange"],
         }),
         closed: 1,
       });

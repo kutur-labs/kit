@@ -7,7 +7,7 @@ import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
-import { r2 } from "./r2-http.ts";
+import { Private, r2 } from "./r2-http.ts";
 import { serve } from "./serve.ts";
 
 it.live("takes no part of an object that the API of R2 answers with as the whole", () =>
@@ -32,6 +32,7 @@ it.live("takes no part of an object that the API of R2 answers with as the whole
         operation: "get",
         bucket: "private",
         reason: "UnexpectedRange",
+        names: ["UnexpectedRange"],
       }),
     );
   }),
@@ -155,8 +156,44 @@ it.live("asks the API of R2 for the bytes as they are stored, and fails without 
             operation,
             bucket: "private",
             reason: "SizeNotReported",
+            names: ["SizeNotReported"],
           }),
         );
     }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
   }).pipe(Effect.scoped),
+);
+
+it.live("lists the keys that the API of R2 answers with, without the size of its answer", () =>
+  Effect.gen(function* () {
+    const asked: Array<string> = [];
+
+    const page = (keys: ReadonlyArray<string>, cursor?: string) =>
+      Response.json({
+        success: true,
+        errors: [],
+        messages: [],
+        result: keys.map((key) => ({ key })),
+        result_info: { cursor, is_truncated: cursor !== undefined },
+      });
+
+    const listed = yield* Stream.runCollect(
+      AssetBucket.keys(Private, { prefix: "a/", limit: 2 }),
+    ).pipe(
+      Effect.provideService(Private, yield* r2),
+      Effect.provideService(FetchHttpClient.Fetch, (input) => {
+        const { searchParams } = new URL(input instanceof Request ? input.url : input);
+
+        asked.push(
+          ["prefix", "start_after", "per_page"].map((name) => searchParams.get(name)).join(),
+        );
+
+        return Promise.resolve(
+          searchParams.has("start_after") ? page(["a/3"]) : page(["a/1", "a/2"], "more"),
+        );
+      }),
+    );
+
+    expect(listed).toEqual(["a/1", "a/2", "a/3"]);
+    expect(asked).toEqual(["a/,,2", "a/,a/2,2"]);
+  }),
 );

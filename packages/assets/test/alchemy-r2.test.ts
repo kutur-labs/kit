@@ -111,7 +111,7 @@ for (const { ending, reason, refusal } of [
       const response = yield* send(`/${ending}`);
       const shown = yield* Effect.flatMap(response.json, decodeShown);
 
-      expect(Object.keys(shown)).toEqual(["put", "create", "get", "head", "delete"]);
+      expect(Object.keys(shown)).toEqual(["put", "create", "get", "head", "delete", "list"]);
 
       for (const [operation, { spans, logs, reports, text, ended }] of Object.entries(shown)) {
         // `create` asks for the native bucket first, which this client refuses.

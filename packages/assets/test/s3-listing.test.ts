@@ -1,0 +1,440 @@
+import * as Credentials from "@distilled.cloud/aws/Credentials";
+import * as Endpoint from "@distilled.cloud/aws/Endpoint";
+import * as S3 from "@distilled.cloud/aws/s3";
+import { it } from "@effect/vitest";
+import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
+import { rustfs } from "@kutur-kit/testcontainers/vitest";
+import { Effect, Layer, Option, Redacted, Stream } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import { describe, expect, it as test } from "vitest";
+
+import * as AssetBucket from "../src/AssetBucket.ts";
+import * as S3Assets from "../src/s3.ts";
+
+class Files extends AssetBucket.Service<Files>()("files") {}
+
+const location = { bucket: "files", addressing: "virtual-hosted" } as const;
+
+const credentials = Credentials.fromCredentials(
+  { accessKeyId: Redacted.make("key id"), secretAccessKey: Redacted.make("secret") },
+  "auto",
+);
+
+type Document = string | Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array<ArrayBuffer>>;
+
+/** A storage that answers each request with status 200 and what `answer` gives, and keeps the requests. */
+const storage = (answer: (url: URL, method: string) => Document | Response) => {
+  const asked: Array<string> = [];
+
+  const services = Layer.mergeAll(
+    credentials,
+    Endpoint.of("https://storage.test"),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request, url) =>
+        Effect.sync(() => {
+          asked.push(`${request.method} ${url.href}`);
+
+          const answered = answer(url, request.method);
+
+          return HttpClientResponse.fromWeb(
+            request,
+            answered instanceof Response ? answered : new Response(answered),
+          );
+        }),
+      ),
+    ),
+  );
+
+  return { asked, services };
+};
+
+const contents = (...keys: ReadonlyArray<string>) =>
+  keys.map((key) => `<Contents><Key>${key}</Key></Contents>`).join("");
+
+const xmlns = ' xmlns="http://s3.amazonaws.com/doc/2006-03-01/"';
+
+const listing = (...fields: ReadonlyArray<string>) =>
+  `<?xml version="1.0"?><ListBucketResult>${fields.join("")}</ListBucketResult>`;
+
+const count = (keys: number) => `<KeyCount>${keys}</KeyCount>`;
+const flag = (word: string) => `<IsTruncated>${word}</IsTruncated>`;
+const ends = flag("false");
+const next = "<NextContinuationToken>YXVkaW8vYw==</NextContinuationToken>";
+const goesOn = `${flag("true")}${next}`;
+
+const parametersOf = (request: string) =>
+  Object.fromEntries(new URL(request.split(" ")[1] ?? "").searchParams);
+
+/** Lists what comes after `audio/b` under `audio/` from a storage that answers with the document. */
+const list = (document: Document, options: AssetBucket.ListOptions = page) =>
+  Effect.flatMap(Files, (files) => files.list(options)).pipe(
+    Effect.provide(
+      S3Assets.layer(Files, location).pipe(Layer.provide(storage(() => document).services)),
+    ),
+  );
+
+const page: AssetBucket.ListOptions = { prefix: "audio/", after: "audio/b", limit: 2 };
+
+const refusal = (document: Document, options?: AssetBucket.ListOptions) =>
+  Effect.map(Effect.flip(list(document, options)), ({ reason }) => reason);
+
+describe("a listing of S3", () => {
+  it.effect.each([
+    ["is empty", ""],
+    ["is no document", "Welcome"],
+    ["is another document", "<html><body>Welcome</body></html>"],
+    ["is of something else", `<ListVersionsResult>${count(0)}${ends}</ListVersionsResult>`],
+    ["is inside another document", `<Result><ListBucketResult/></Result>`],
+    ["says nothing", listing()],
+    ["does not say whether it goes on", listing(count(0))],
+    ["does not count", listing(ends)],
+    ["counts more than it has", listing(count(1), ends)],
+    ["counts less than it has", listing(count(0), ends, contents("audio/c"))],
+    ["counts twice", listing(count(0), count(0), ends)],
+    ["says twice whether it goes on", listing(count(0), ends, ends)],
+    ["goes on after nothing", listing(count(0), goesOn)],
+    ["does not say where it goes on", listing(count(1), flag("true"), contents("audio/c"))],
+    [
+      "has nothing for where it goes on",
+      listing(count(1), flag("true"), "<NextContinuationToken/>", contents("audio/c")),
+    ],
+    ["ends and says where it goes on", listing(count(1), ends, next, contents("audio/c"))],
+    ["has an object without a key", listing(count(1), ends, "<Contents><Size>1</Size></Contents>")],
+    ["has an object with an empty key", listing(count(1), ends, contents(""))],
+    [
+      "has an object with two keys",
+      listing(count(1), ends, "<Contents><Key>audio/c</Key><Key>audio/d</Key></Contents>"),
+    ],
+    // Each has objects that a reader of known names alone does not see.
+    ["has objects under another name", listing(count(0), ends, "<Object><Key>a</Key></Object>")],
+    ["has objects in another list", listing(count(0), ends, `<Files>${contents("a")}</Files>`)],
+    [
+      "has objects of another namespace",
+      listing(count(0), ends, '<x:Contents xmlns:x="urn:x"><x:Key>a</x:Key></x:Contents>'),
+    ],
+    [
+      "has a key of another namespace",
+      listing(count(1), ends, '<Contents><Key xmlns="urn:x">audio/c</Key></Contents>'),
+    ],
+    ["has a text among its fields", listing(count(0), ends, "audio/c")],
+    [
+      "has the start of some keys in place of the keys",
+      listing(count(0), ends, "<CommonPrefixes><Prefix>audio/c/</Prefix></CommonPrefixes>"),
+    ],
+    // The S3 client takes any word but `true` for a list that ends, and spaces for the number 0.
+    ...["", "1", "True", "FALSE", "yes", " true", "false\n"].map(
+      (word) =>
+        [
+          `has ${JSON.stringify(word)} for whether it goes on`,
+          listing(count(0), flag(word)),
+        ] as const,
+    ),
+    ...["", " ", "all", "0x0", "0.0", "-0", "00", " 0", "0e0"].map(
+      (number) =>
+        [
+          `counts ${JSON.stringify(number)}`,
+          listing(`<KeyCount>${number}</KeyCount>`, ends),
+        ] as const,
+    ),
+  ] as const)("proves nothing if it %s", ([, document]) =>
+    Effect.gen(function* () {
+      expect(yield* refusal(document)).toBe("IncompleteListing");
+    }),
+  );
+
+  it.effect("proves nothing wherever it was cut, or if a byte of it is no text", () =>
+    Effect.gen(function* () {
+      const whole = listing(count(1), ends, contents("audio/c"));
+
+      expect(yield* list(whole)).toEqual({ keys: ["audio/c"], next: Option.none() });
+
+      for (let length = 0; length < whole.length; length += 1)
+        expect(yield* refusal(whole.slice(0, length))).toBe("IncompleteListing");
+
+      const broken = new TextEncoder().encode(listing(count(1), ends, contents("audio/*")));
+
+      broken[broken.indexOf(42)] = 255;
+      expect(yield* refusal(broken)).toBe("IncompleteListing");
+    }),
+  );
+
+  it.effect.each([
+    ["is of another bucket", "<Name>others</Name>"],
+    ["names two buckets", "<Name>files</Name><Name>files</Name>"],
+    ["is of another prefix", "<Prefix>video/</Prefix>"],
+    ["begins after another key", "<StartAfter>audio/</StartAfter>"],
+    ["goes on with another one", "<ContinuationToken>YQ==</ContinuationToken>"],
+    ["leaves out what has a delimiter", "<Delimiter>/</Delimiter>"],
+    ["has its keys in another form", "<EncodingType>url</EncodingType>"],
+    ["is of the older kind", "<Marker>audio/b</Marker>"],
+    ["may have no key", "<MaxKeys>0</MaxKeys>"],
+    ["may have fewer keys than it has", "<MaxKeys>1</MaxKeys>"],
+    ["may have a number of keys that is none", "<MaxKeys>all</MaxKeys>"],
+  ] as const)("is no answer if it %s", ([, field]) =>
+    Effect.gen(function* () {
+      const document = listing(field, count(2), ends, contents("audio/c", "audio/d"));
+
+      expect(yield* refusal(document)).toBe("UnexpectedListing");
+    }),
+  );
+
+  it.effect("is the one that was asked for if it says so, or says nothing of it", () =>
+    Effect.gen(function* () {
+      const empties =
+        "<Name/><Prefix/><StartAfter/><ContinuationToken/><Delimiter/><EncodingType/><MaxKeys/>";
+
+      const echo =
+        "<Name>files</Name><Prefix>audio/</Prefix><StartAfter>audio/b</StartAfter><MaxKeys>2</MaxKeys>";
+
+      for (const fields of ["", empties, echo, "<Region>fra</Region>"]) {
+        const document = listing(fields, count(2), goesOn, contents("audio/c", "audio/d&amp;e"));
+
+        expect(
+          yield* list(document.replace("<ListBucketResult>", `<ListBucketResult${xmlns}>`)),
+        ).toEqual({
+          keys: ["audio/c", "audio/d&e"],
+          next: Option.some("audio/d&e"),
+        });
+      }
+    }),
+  );
+
+  it.effect(
+    "is as long as 1000 of the longest keys, and is not read to the end if it has none",
+    () =>
+      Effect.gen(function* () {
+        const long = Array.from({ length: 1000 }, (_, index) =>
+          `${index + 1000}`.padEnd(1024, '"'),
+        );
+
+        const { keys } = yield* list(
+          listing(count(1000), ends, contents(...long.map((key) => key.replaceAll('"', "&quot;")))),
+          {},
+        );
+
+        expect(keys).toEqual(long);
+
+        let read = 0;
+
+        const endless = new ReadableStream<Uint8Array<ArrayBuffer>>({
+          pull: (controller) => {
+            read += 1;
+            controller.enqueue(new Uint8Array(1024 * 1024).fill(32));
+          },
+        });
+
+        expect(yield* refusal(endless)).toBe("DecodeError");
+        expect(read).toBeLessThan(20);
+      }),
+  );
+
+  it.effect("is asked for with the bucket in the host and the key it goes on after", () =>
+    Effect.gen(function* () {
+      const { asked, services } = storage((url) =>
+        url.searchParams.has("start-after")
+          ? listing(count(1), ends, contents("audio/c+d"))
+          : listing(count(2), goesOn, contents("audio/a", "audio/b c")),
+      );
+
+      const keys = yield* Stream.runCollect(
+        AssetBucket.keys(Files, { prefix: "audio/", limit: 2 }),
+      ).pipe(Effect.provide(S3Assets.layer(Files, location).pipe(Layer.provide(services))));
+
+      expect(keys).toEqual(["audio/a", "audio/b c", "audio/c+d"]);
+      expect(asked.map(parametersOf)).toEqual([
+        { "list-type": "2", "max-keys": "2", prefix: "audio/" },
+        { "list-type": "2", "max-keys": "2", prefix: "audio/", "start-after": "audio/b c" },
+      ]);
+      expect(asked[0]).toMatch(/^GET https:\/\/files\.storage\.test\/\?/u);
+    }),
+  );
+});
+
+const upload = (key: string, uploadId: string, initiated: string) =>
+  `<Upload><Key>${key}</Key><UploadId>${uploadId}</UploadId><Initiated>${initiated}</Initiated><Owner><ID>1</ID></Owner></Upload>`;
+
+const uploads = (...fields: ReadonlyArray<string>) =>
+  `<ListMultipartUploadsResult${xmlns}>${fields.join("")}</ListMultipartUploadsResult>`;
+
+const now = Date.parse("2026-12-26T12:00:00Z");
+
+const abort = S3Assets.abortUnfinished({ ...location, olderThan: "1 day" });
+
+it.effect("drops the uploads that began before the limit, on every page, and no others", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+
+    const { asked, services } = storage((url, method) => {
+      // It ended by itself meanwhile.
+      if (method === "DELETE" && url.searchParams.get("uploadId") === "6")
+        return new Response("<Error><Code>NoSuchUpload</Code></Error>", { status: 404 });
+
+      if (method === "DELETE") return new Response(null, { status: 204 });
+
+      return url.searchParams.has("key-marker")
+        ? uploads(
+            ends,
+            upload("b", "4", "2026-12-25T11:59:59.999Z"),
+            upload("b", "5", "2026-12-26T11:00:00Z"),
+            upload("c", "6", "2026-12-24T11:00:00Z"),
+          )
+        : uploads(
+            flag("true"),
+            "<NextKeyMarker>a b</NextKeyMarker><NextUploadIdMarker>3</NextUploadIdMarker>",
+            upload("a b", "1", "2026-12-01T00:00:00.000Z"),
+            upload("a b", "2", "2026-12-25T12:00:00Z"),
+            // Of other code: no address could hold it.
+            upload("folder/", "3", "2026-12-01T00:00:00Z"),
+          );
+    });
+
+    expect(yield* abort.pipe(Effect.provide(services))).toBe(2);
+
+    expect(asked).toEqual([
+      "GET https://files.storage.test/?uploads",
+      expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/a%20b\?.*uploadId=1&/u),
+      expect.stringMatching(
+        /^GET https:\/\/files\.storage\.test\/\?.*key-marker=a%20b.*upload-id-marker=3/u,
+      ),
+      expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/b\?.*uploadId=4&/u),
+      expect.stringMatching(/^DELETE https:\/\/files\.storage\.test\/c\?.*uploadId=6&/u),
+    ]);
+  }),
+);
+
+it.effect.each([
+  [
+    "is cut",
+    uploads(ends, upload("films/a", "1", "2026-12-01T00:00:00Z")).slice(0, -30),
+    "IncompleteListing",
+  ],
+  ["does not say whether it goes on", uploads(), "IncompleteListing"],
+  ["goes on, and does not say where", uploads(flag("true")), "IncompleteListing"],
+  // It would never end.
+  [
+    "goes on where it began",
+    uploads(
+      flag("true"),
+      "<NextKeyMarker>films/a</NextKeyMarker><NextUploadIdMarker>1</NextUploadIdMarker>",
+    ),
+    "IncompleteListing",
+  ],
+  // Read as a date, each would be long ago.
+  ["has an upload of a year", uploads(ends, upload("films/a", "1", "2026")), "IncompleteListing"],
+  [
+    "has an upload of no date",
+    uploads(ends, upload("films/a", "1", "2026-13-40T00:00:00Z")),
+    "IncompleteListing",
+  ],
+  [
+    "is of another bucket",
+    uploads("<Bucket>others</Bucket>", ends, upload("films/a", "1", "2026-12-01T00:00:00Z")),
+    "UnexpectedListing",
+  ],
+  [
+    "has one under another prefix",
+    uploads(
+      ends,
+      upload("films/a", "1", "2026-12-01T00:00:00Z"),
+      upload("other", "2", "2026-12-01T00:00:00Z"),
+    ),
+    "UnexpectedListing",
+  ],
+] as const)("drops nothing where the list of uploads %s", ([, document, reason]) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+
+    const { asked, services } = storage(() => document);
+
+    const error = yield* S3Assets.abortUnfinished({
+      ...location,
+      olderThan: "1 day",
+      prefix: "films/",
+    }).pipe(Effect.flip, Effect.provide(services));
+
+    expect(error).toMatchObject({ operation: "abortUnfinished", bucket: "files", reason });
+    expect(asked.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  }),
+);
+
+test("refuses to drop uploads of any age", () => {
+  for (const olderThan of [0, "-1 day"] as const)
+    expect(() => S3Assets.abortUnfinished({ ...location, olderThan })).toThrow(
+      "olderThan must be longer than zero",
+    );
+});
+
+const server = Layer.provideMerge(RustfsContainer.aws, rustfs);
+
+for (const addressing of ["path", "virtual-hosted"] as const) {
+  it.live(`drops the parts of old uploads from a server addressed by ${addressing}`, () =>
+    Effect.gen(function* () {
+      const Bucket = yield* RustfsContainer.bucket;
+      const bucket = { bucket: Bucket, addressing } as const;
+
+      const begin = Effect.fnUntraced(function* (Key: string) {
+        const { UploadId = "" } = yield* S3.createMultipartUpload({ Bucket, Key });
+
+        yield* S3.uploadPart({ Bucket, Key, UploadId, PartNumber: 1, Body: "part" });
+      });
+
+      const left = Effect.map(S3.listMultipartUploads({ Bucket }), ({ Uploads = [] }) =>
+        Uploads.map(({ Key }) => Key),
+      );
+
+      yield* Effect.forEach(["films/a b+c&d.mp4", "films/ü.mp4", "films/ü.mp4", "other"], begin);
+
+      expect(yield* S3Assets.abortUnfinished({ ...bucket, olderThan: "1 day" })).toBe(0);
+      expect(yield* left).toHaveLength(4);
+
+      // The server has a clock of its own.
+      yield* Effect.sleep("1 second");
+
+      const films = { ...bucket, olderThan: "1 milli", prefix: "films/" } as const;
+
+      expect(yield* S3Assets.abortUnfinished(films)).toBe(3);
+      expect(yield* left).toEqual(["other"]);
+      expect(yield* S3Assets.abortUnfinished(films)).toBe(0);
+    }).pipe(Effect.scoped, Effect.provide(server)),
+  );
+
+  it.live(`asks a server addressed by ${addressing} for what Kit has no operation for`, () =>
+    Effect.gen(function* () {
+      const Bucket = yield* RustfsContainer.bucket;
+      const ask = S3Assets.request({ bucket: Bucket, addressing });
+
+      const origins = S3.getBucketCors({ Bucket }).pipe(
+        Effect.map(({ CORSRules = [] }) => CORSRules.flatMap((rule) => rule.AllowedOrigins)),
+        Effect.catchTag("NoSuchCORSConfiguration", () => Effect.succeed([])),
+        ask,
+      );
+
+      expect(yield* origins).toEqual([]);
+
+      yield* ask(
+        S3.putBucketCors({
+          Bucket,
+          CORSConfiguration: {
+            CORSRules: [{ AllowedOrigins: ["https://app.example.com"], AllowedMethods: ["PUT"] }],
+          },
+        }),
+      );
+
+      expect(yield* origins).toEqual(["https://app.example.com"]);
+
+      // One runner asks for one bucket, so it cannot be told another by mistake.
+      expect(
+        yield* Effect.flip(ask(S3.getBucketCors({ Bucket: `${Bucket}-other` }))),
+      ).toMatchObject({ operation: "request", bucket: Bucket, reason: "UnexpectedUrl" });
+
+      yield* S3.deleteBucketCors({ Bucket });
+
+      expect(yield* Effect.flip(ask(S3.getBucketCors({ Bucket })))).toMatchObject({
+        operation: "request",
+        reason: "NoSuchCORSConfiguration",
+      });
+    }).pipe(Effect.scoped, Effect.provide(server)),
+  );
+}

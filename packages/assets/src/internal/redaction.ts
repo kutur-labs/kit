@@ -17,7 +17,7 @@ import { isStoredKey, UnaddressableKey } from "./url.ts";
 
 // What a store runs, such as an HTTP client, a signer or a file system, knows
 // the object's key, and records it in its own spans, logs and errors. Every
-// operation of every store goes through `operation`, and every body it returns
+// operation of every store goes through `recorded`, and every body it returns
 // through `body`, so that none of it leaves the package.
 
 /** An operation's span, besides its name and the bucket's id. */
@@ -85,21 +85,15 @@ const ending = <A, E, R, E2>(
   );
 
 /**
- * Runs an operation of a store on a key as one span, `AssetBucket.<operation>`,
- * which is all that is recorded of it. It fails, and dies, with an
- * `AssetBucketError` alone, and does not ask the store for a key that is not
- * one. A span ends with what its effect returned, such as a signed URL, so this
- * one returns the result only through a function.
+ * Runs an operation of a store as one span, `AssetBucket.<operation>`, which is
+ * all that is recorded of it. It fails, and dies, with an `AssetBucketError`
+ * alone. A span ends with what its effect returned, such as a signed URL, so
+ * this one returns the result only through a function.
  */
-export const operation =
+export const recorded =
   (bucket: string, name: Operation, { kind, attributes }: Recorded = {}) =>
-  <A, E, R>(
-    key: string,
-    run: () => Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, AssetBucketError, R> =>
-    Effect.suspend((): Effect.Effect<A, E | UnaddressableKey, R> =>
-      isStoredKey(key) ? run() : Effect.fail(new UnaddressableKey()),
-    ).pipe(
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, AssetBucketError, R> =>
+    effect.pipe(
       Effect.updateContext(silent<R>),
       (asked) => ending(asked, redact(failure(bucket, name))),
       Effect.map((result) => () => result),
@@ -109,6 +103,17 @@ export const operation =
       }),
       Effect.map((result) => result()),
     );
+
+/** The same for one on a key. It does not ask the store for a key that is not one. */
+export const operation =
+  (bucket: string, name: Operation, options?: Recorded) =>
+  <A, E, R>(
+    key: string,
+    run: () => Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, AssetBucketError, R> =>
+    Effect.suspend((): Effect.Effect<A, E | UnaddressableKey, R> =>
+      isStoredKey(key) ? run() : Effect.fail(new UnaddressableKey()),
+    ).pipe(recorded(bucket, name, options));
 
 /**
  * A stream that is opened, read and closed in the context `within` gives, and
