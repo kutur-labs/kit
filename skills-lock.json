@@ -9,7 +9,7 @@
     "lint-authoring": {
       "source": "./.agents/skills/lint-authoring",
       "sourceType": "local",
-      "computedHash": "bf7fae769ac693b1abe04c0e755487d71ea7c3f0213162147a3b3620008c0c7a"
+      "computedHash": "e096dc0b559eca5f7c5fdc5ffb70c8fa939af8f8648f7905ebba182270aba8d7"
     },
     "test-quality": {
       "source": "./.agents/skills/test-quality",
