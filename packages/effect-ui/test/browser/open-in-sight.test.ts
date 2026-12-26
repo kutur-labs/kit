@@ -247,7 +247,11 @@ it.live(
       yield* focusByKeyboard(trigger);
 
       const steps: Array<number> = [];
-      const record = () => steps.push(Math.round(scrollY - at));
+
+      // The event of the scroll before may still come: the page is then where that left it.
+      const record = () => {
+        if (scrollY !== at) steps.push(Math.round(scrollY - at));
+      };
 
       yield* Effect.acquireRelease(
         Effect.sync(() => addEventListener("scroll", record)),
