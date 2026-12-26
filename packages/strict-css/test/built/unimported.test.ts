@@ -2,7 +2,6 @@
 // rules are in the page for as long as a module of the page imports it, and no longer where the
 // server can tell that none does. Where it cannot tell, the rules stay.
 
-import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
@@ -11,6 +10,7 @@ import { createServer, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied } from "../compiler/app.ts";
+import { connected, edits, type Edits } from "./edits.ts";
 
 const engines = { chromium, firefox, webkit };
 
@@ -358,8 +358,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   let server: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let page: Page | undefined;
+  let files: Edits | undefined;
 
-  let edits = 0;
+  let drawn = 0;
 
   // The server's answer for one module of the `waiting` page: a test learns when the server was
   // asked for it, and the server holds it back until the test lets it go.
@@ -385,8 +386,13 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
   const tab = (): Page => page ?? expect.fail("No page.");
 
-  const written = (file: string, text: string): Promise<void> =>
-    writeFile(path.join(root, file), text);
+  const watched = (): Edits => files ?? expect.fail("No server.");
+
+  // An edit the server of the tests' app hears of, or one another server of a test does.
+  const written = (file: string, text: string, by = watched()): Promise<void> =>
+    by.written(path.join(root, file), text);
+
+  const removed = (file: string): Promise<void> => watched().removed(path.join(root, file));
 
   // Waits until the probe's padding is a value. A page that never draws it times out.
   const padded = (value: string, on = tab()) =>
@@ -416,20 +422,12 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
   // An edit of a module that reads no style module, and the wait until the page has drawn it:
   // the page has had every update of the edits before it.
-  const settled = async (file: string, more = ""): Promise<void> => {
-    const mark = `settled-${edits++}`;
+  const settled = async (file: string, more = "", by = watched()): Promise<void> => {
+    const mark = `settled-${drawn++}`;
 
-    await written(file, `${more}document.title = ${JSON.stringify(mark)};\n`);
+    await written(file, `${more}document.title = ${JSON.stringify(mark)};\n`, by);
     await tab().waitForFunction((wanted) => document.title === wanted, mark, { timeout: 20_000 });
   };
-
-  // The page that loads next has its socket to the server open: an update the server sends
-  // before that never reaches the page.
-  const connected = (on = tab()) =>
-    on.waitForEvent("console", {
-      predicate: (message) => message.text() === "[vite] connected.",
-      timeout: 20_000,
-    });
 
   // The page's next question, as the server hears it.
   const questioned = (): Promise<void> => {
@@ -567,6 +565,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     });
 
     await server.listen();
+    files = edits(server);
     browser = await engines[name].launch();
     page = await browser.newPage();
   });
@@ -618,7 +617,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await settled("deleted/first.ts");
     await settled("deleted/second.ts");
     await padded("0px");
-    await rm(path.join(root, "deleted/box.css.ts"));
+    await removed("deleted/box.css.ts");
     await settled("deleted/first.ts");
 
     expect(await held()).toEqual([]);
@@ -630,7 +629,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await settled("reloaded/first.ts");
     await settled("reloaded/second.ts");
     await padded("0px");
-    const ready = connected();
+    const ready = connected(tab());
 
     await tab().reload();
     await ready;
@@ -908,7 +907,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       timeout: 20_000,
     });
 
-    await rm(path.join(root, "gone/first.ts"));
+    await removed("gone/first.ts");
     await failed;
     await written("gone/aside.ts", `if (import.meta.hot) import.meta.hot.accept();\n`);
     // The rules another module brought are gone: the server's answer has reached the page.
@@ -1011,7 +1010,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       });
 
     const visited = async (address: string): Promise<void> => {
-      const ready = connected();
+      const ready = connected(tab());
 
       await tab().goto(address);
       await ready;
@@ -1042,19 +1041,22 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
     try {
       await later.listen();
+
+      const by = edits(later);
+
       await visited(address);
 
       // The server said the browser's copy stands, and sent no code.
       expect(marks.map((mark) => mark !== undefined)).toEqual([false, true]);
 
-      await settled("restarted/first.ts");
-      await settled("restarted/first.ts");
+      await settled("restarted/first.ts", "", by);
+      await settled("restarted/first.ts", "", by);
 
       expect(await held()).toEqual(["box.css.ts"]);
       await padded("32px");
 
       // No module computes an address any more, and none imports the module.
-      await settled("restarted/second.ts");
+      await settled("restarted/second.ts", "", by);
       await padded("0px");
 
       expect(await held()).toEqual([]);
