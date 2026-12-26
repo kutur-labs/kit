@@ -124,13 +124,15 @@ for (const [addressing, address] of Object.entries({
     () => {
       const sent: Array<string> = [];
 
+      const empty = { headers: { "content-length": "0" } };
+
       const client = Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((request, { href }) =>
           Effect.sync(() => {
             sent.push(requested(href));
 
-            return HttpClientResponse.fromWeb(request, new Response(""));
+            return HttpClientResponse.fromWeb(request, new Response("", empty));
           }),
         ),
       );

@@ -7,13 +7,21 @@
 const own = [
   "AssetBucketError",
   "BodyFailed",
+  "CompletionNotConfirmed",
   "ConditionalWriteUnsupported",
   "InvalidEndpoint",
   "InvalidRegion",
+  "PartNotConfirmed",
+  "RedirectRefused",
   "SigningFailed",
+  "SizeNotReported",
   "UnaddressableBucket",
   "UnaddressableKey",
+  "UnexpectedBodySize",
+  "UnexpectedRange",
   "UnexpectedUrl",
+  "UnsupportedBodySize",
+  "UploadNotStarted",
 ];
 
 /** Of JavaScript and the web platform. `Error` is every error's name, so it tells nothing. */

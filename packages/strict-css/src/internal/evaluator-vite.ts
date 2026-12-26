@@ -62,7 +62,10 @@ const isNode = (value: unknown): value is ESTree.Node =>
 const isGlob = (node: ESTree.Node): node is ESTree.CallExpression =>
   node.type === "CallExpression" &&
   node.callee.type === "MemberExpression" &&
+  !node.callee.computed &&
   node.callee.object.type === "MetaProperty" &&
+  node.callee.object.meta.name === "import" &&
+  node.callee.object.property.name === "meta" &&
   node.callee.property.type === "Identifier" &&
   node.callee.property.name === "glob";
 

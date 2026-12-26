@@ -126,8 +126,10 @@ jobs:
     # half is the room for a slower runner and for a run that restores nothing from a cache,
     # which builds the suite's dependencies and downloads its browsers. It is not room for a
     # slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
-    # download the browsers' libraries, 140 MB that no cache holds, and a leg was stopped at its
-    # limit of 15 minutes.
+    # download the browsers' libraries, 140 MB, and a leg was stopped at its limit of 15 minutes.
+    # The browsers action has cached those archives since, so a slow mirror costs a leg the
+    # package lists and the archives that changed since the set it restores was saved: all of
+    # them only on a run that restores none.
     strategy:
       fail-fast: false
       matrix:

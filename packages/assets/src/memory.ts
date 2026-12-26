@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
 import { concat } from "./internal/bytes.ts";
+import { readablePart } from "./internal/range.ts";
 
 interface Entry {
   readonly info: AssetBucket.Info;
@@ -46,12 +47,21 @@ export const layer = <Self, Id extends string>(
 
           return Option.some(entry.info);
         }),
-      get: (key) =>
+      get: (key, range) =>
         Effect.sync(() =>
-          Option.map(Option.fromUndefinedOr(objects.get(key)), ({ info, bytes }) => ({
-            info,
-            body: Stream.succeed(bytes.slice()),
-          })),
+          Option.map(Option.fromUndefinedOr(objects.get(key)), ({ info, bytes }) => {
+            const part = readablePart(range, info.size);
+
+            return {
+              info,
+              range: part,
+              body: Stream.sync(() =>
+                part === undefined
+                  ? bytes.slice()
+                  : bytes.slice(Number(part.offset), Number(part.offset + part.length)),
+              ),
+            };
+          }),
         ),
       head: (key) =>
         Effect.sync(() => Option.map(Option.fromUndefinedOr(objects.get(key)), ({ info }) => info)),

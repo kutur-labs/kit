@@ -87,7 +87,7 @@ Without a `view`, an event records only the marked fields of its target, found t
 - store an entry once per `id`, so retried writes do not duplicate it, and refuse a different entry under a stored `id`;
 - return entries ordered by `at`, with every field as recorded;
 - write `isolated` entries outside the caller's transaction, so they survive its rollback, and other entries inside it, so they commit with the action;
-- write `isolated` entries without a connection of the pool that transactions use, so callers in transactions never wait for each other;
+- write `isolated` entries without a connection of the pool that transactions use, and end the wait for one after a time, so callers in transactions never wait for each other without end;
 - die rather than fail, so an action whose entry is not stored as given does not complete, also when a trigger drops or changes the entry without an error;
 - leave what the entry records out of the defect, the spans and the logs.
 
@@ -120,6 +120,25 @@ Each layer therefore uses up to `isolatedConnections` more connections than the 
 ```ts
 AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
 ```
+
+#### The limit of an isolated entry
+
+A second pool does not help behind a pooler such as PgBouncer, which gives all your processes the same few connections. Transactions of all your processes can hold every one of them while each waits for an isolated entry. `isolatedTimeout` ends that wait, after 10 seconds by default:
+
+```ts
+AuditPostgres.layer(database, auditEntries, { isolatedTimeout: "2 seconds" });
+```
+
+It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit.
+
+- **Your transaction**: the isolated entry is not part of it. The defect rolls it back and frees its connection, as any defect does. If you catch the defect, the transaction is as it was before `log` and can go on.
+- **The entry**: the write is cancelled and rolled back. If it was already committing, the entry can be stored although `log` died.
+- **The connection of the write**: `log` does not wait for it. The client asks PostgreSQL to cancel the statement that runs, `COMMIT` and `ROLLBACK` included, and closes the connection if that is not confirmed after 5 seconds or the transaction is still open. A connection that is being opened has the `connectTimeout` of the config. Until then it counts against `isolatedConnections`, so other isolated entries can reach their own limit, and the scope of the layer waits for it when it closes. The finalizers of your own `onAcquire` hook have no such limit.
+- **The session in PostgreSQL**: it ends once the server learns that the connection closed. If the network drops packets, that takes until the server's `tcp_keepalives_idle` or `idle_in_transaction_session_timeout` ends it, and the session counts against `max_connections` until then.
+
+The same holds for a caller that is interrupted while it waits: it ends at once. The limit does not apply to entries that join your transaction or are written without `isolated`. Use PostgreSQL's `statement_timeout` or `lock_timeout` for those.
+
+#### Role and `search_path`
 
 An isolated entry is written with the role and the `search_path` of that config. What your transaction sets, such as `SET LOCAL ROLE` or `SET LOCAL search_path`, applies only to the entries that join it.
 
@@ -174,12 +193,13 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | `operation` | What the client was doing, such as `query` or `connect`.                                                                                                        |
 | `code`      | The SQLSTATE, if PostgreSQL defines it, or the system's code of a failed connection such as `ECONNREFUSED`. A code that only your own trigger uses is left out. |
 
-| Reason without an error | Meaning                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `MissingRow`            | The table does not have the entry, or its policies hide it from the role.                        |
-| `DifferentRow`          | The table has something else under the entry's `id`, or the entry under another `id`.            |
-| `UnsupportedTable`      | The entries table is of a kind the adapter refuses. See [The entries table](#the-entries-table). |
-| `SharedConstraint`      | A deferrable constraint of the entries table shares its name. See the same section.              |
+| Reason without an error | Meaning                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `MissingRow`            | The table does not have the entry, or its policies hide it from the role.                               |
+| `DifferentRow`          | The table has something else under the entry's `id`, or the entry under another `id`.                   |
+| `UnsupportedTable`      | The entries table is of a kind the adapter refuses. See [The entries table](#the-entries-table).        |
+| `SharedConstraint`      | A deferrable constraint of the entries table shares its name. See the same section.                     |
+| `IsolatedTimeout`       | An isolated entry took longer than `isolatedTimeout`. See [its limit](#the-limit-of-an-isolated-entry). |
 
 PostgreSQL can refuse a statement before the adapter reads the catalog's answer or compares the row. `EntryNotStored` then has the reason and the SQLSTATE of that error in place of a reason from the second table. An entries table that is a simple view, which PostgreSQL can insert into, gives `UnsupportedTable`. A view with `UNION` gives `UnknownError` with code `55000`, and a foreign table also gives an error of PostgreSQL.
 

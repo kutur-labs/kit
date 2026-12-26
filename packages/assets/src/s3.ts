@@ -1,22 +1,24 @@
 import type * as AssetSigning from "./AssetSigning.ts";
-import type * as Credentials from "@distilled.cloud/aws/Credentials";
 
-import * as Endpoint from "@distilled.cloud/aws/Endpoint";
-import * as Retry from "@distilled.cloud/aws/Retry";
+import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as S3 from "@distilled.cloud/aws/s3";
+import * as Signer from "@distilled.cloud/aws/Signer";
 import * as ByteSize from "effect/ByteSize";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
 import * as AssetSigningModule from "./AssetSigning.ts";
-import { access, awsEndpoint, servicesOf } from "./internal/access.ts";
-import { type Addressing, addressOf, readdress } from "./internal/addressing.ts";
-import { concat } from "./internal/bytes.ts";
+import { access } from "./internal/access.ts";
+import { type Addressing, addressOf, moveToHost } from "./internal/addressing.ts";
+import { cancel, concat } from "./internal/bytes.ts";
+import { client, type Requirements } from "./internal/client.ts";
+import { isInParts, putInParts } from "./internal/multipart.ts";
+import { parseContentRange, rangeHeader, UnexpectedRange, unsatisfied } from "./internal/range.ts";
+import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
@@ -43,52 +45,18 @@ export interface SigningOptions extends Options {
   readonly endpoint: string;
 }
 
-type Requirements = Credentials.Credentials | HttpClient.HttpClient;
-
 /**
- * Runs requests of the S3 client. What it reads from the context is taken
- * when the layer is built, so a caller's credentials or endpoint for another
- * store never reach this bucket, and nothing else is, so a call keeps its
- * caller's other services.
+ * What S3 answers a conditional write with, and 409, where another request
+ * changed the key meanwhile, such as a deletion. Whether the key holds an object
+ * is open then, and the body has to be sent again to find out. The S3 client
+ * does so itself for one request, and not for the last of an upload in parts,
+ * whose errors it has as codes. `Conflict` is its name for a 409 without one.
+ * https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html#conditional-error-response
  */
-const client = ({ bucket, addressing }: Options) =>
-  Effect.gen(function* () {
-    const resolve = yield* access;
-    const http = yield* HttpClient.HttpClient;
-    const retry = yield* Effect.serviceOption(Retry.Retry);
-
-    const configured = Option.getOrElse(
-      yield* Effect.serviceOption(Endpoint.Endpoint),
-      () => Effect.undefined,
-    );
-
-    return Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
-      const resolved = yield* resolve;
-      // Only an endpoint that is not set is AWS's. An empty one is refused.
-      const endpoint = (yield* configured) ?? (yield* awsEndpoint(resolved));
-      const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
-
-      // The client puts the bucket in the path under an `Endpoint`, and has
-      // no option for the host, so the URL is changed at its last step
-      // before the request: signing it.
-      const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
-        Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
-          resolved.signer.sign({ ...unsigned, url }),
-        );
-
-      const access = yield* Effect.fromResult(servicesOf({ ...resolved, signer: { sign } }));
-
-      const services = access.pipe(
-        Context.add(HttpClient.HttpClient, http),
-        Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
-      );
-
-      return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
-        // Left out where the layer had none, or the caller's would be used.
-        caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
-      );
-    });
-  });
+const conflicts: ReadonlySet<string | undefined> = new Set([
+  "ConditionalRequestConflict",
+  "Conflict",
+]);
 
 const methods = {
   put: "PutObject",
@@ -98,21 +66,43 @@ const methods = {
   delete: "DeleteObject",
 };
 
-const infoOf = (object: S3.GetObjectOutput | S3.HeadObjectOutput): AssetBucket.Info => ({
-  size: ByteSize.bytes(object.ContentLength ?? 0),
+// `send` fails with `SizeNotReported` for a whole object without its length.
+const infoOf = (
+  object: S3.GetObjectOutput | S3.HeadObjectOutput,
+  size = ByteSize.bytes(object.ContentLength ?? 0),
+): AssetBucket.Info => ({
+  size,
   contentType: object.ContentType ?? "application/octet-stream",
   cacheControl: object.CacheControl,
 });
+
+/** An object as S3 answered with it: a part of it where it says so, or else the whole. */
+const readObject = (
+  object: S3.GetObjectOutput,
+): Effect.Effect<
+  AssetBucket.ReadObject<Stream.Error<S3.GetObjectOutput["Body"]>>,
+  UnexpectedRange
+> => {
+  const { Body: body = Stream.empty, ContentRange } = object;
+
+  if (ContentRange === undefined) return Effect.succeed({ info: infoOf(object), body });
+
+  return Option.match(parseContentRange(ContentRange), {
+    onNone: () => Effect.andThen(cancel(body), Effect.fail(new UnexpectedRange())),
+    onSome: ({ part, size }) => Effect.succeed({ info: infoOf(object, size), range: part, body }),
+  });
+};
 
 /**
  * Backs a bucket with S3 or a store with its API, such as R2 or RustFS,
  * through `@distilled.cloud/aws`. Provide its `Credentials` and an
  * `HttpClient`, and an `Endpoint` for stores other than AWS. The layer also
- * takes its `Region`, `Retry` and `Signer` where they are provided.
+ * takes its `Region`, `Retry` and `Signer`, and the `RequestInit` of
+ * `FetchHttpClient`, where they are provided. It follows no redirect.
  *
- * Bodies are collected before they are sent, so a failing body sends nothing.
- * Uploads through the app are small by `maxSize`; larger files go to storage
- * directly, through `signing`.
+ * A body of a known `contentLength` over 5 MiB is sent as it is read, as an
+ * upload in parts. A shorter one and one of unknown length are collected
+ * first, so a failing one sends nothing.
  */
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
@@ -123,67 +113,88 @@ export const layer = <Self, Id extends string>(
     Effect.gen(function* () {
       const send = yield* client(options);
       const Bucket = options.bucket;
+      const conflict = new AssetBucket.WriteConflict({ bucket: bucket.id });
 
-      const requestOf = (
-        { key, contentType, cacheControl }: Omit<AssetBucket.PutInput<never>, "body">,
-        bytes: Uint8Array,
-      ) => {
-        const request: S3.PutObjectRequest = {
-          Bucket,
-          Key: key,
-          Body: bytes,
-          ContentType: contentType,
-        };
+      type Body = Stream.Stream<Uint8Array, AssetBucket.BodyFailed>;
 
-        if (cacheControl !== undefined) request.CacheControl = cacheControl;
+      type Condition = Pick<S3.PutObjectRequest, "IfNoneMatch">;
 
-        return request;
-      };
+      /** Stores a body in one request, which the S3 client can send again. */
+      const putWhole = (object: S3.PutObjectRequest, body: Body, condition: Condition) =>
+        Effect.flatMap(Stream.runCollect(body), (chunks) => {
+          const bytes = concat(chunks);
 
-      const stored = (
-        { contentType, cacheControl }: Omit<AssetBucket.PutInput<never>, "body">,
-        bytes: Uint8Array,
-      ): AssetBucket.Info => ({ size: ByteSize.bytes(bytes.length), contentType, cacheControl });
+          return Effect.as(
+            send(S3.putObject({ ...object, ...condition, Body: bytes })),
+            ByteSize.bytes(bytes.length),
+          );
+        });
+
+      const store = Effect.fnUntraced(function* (
+        {
+          key,
+          contentType,
+          cacheControl,
+          body,
+          contentLength,
+        }: AssetBucket.PutInput<AssetBucket.BodyFailed>,
+        condition: Condition,
+      ) {
+        const object: S3.PutObjectRequest = { Bucket, Key: key, ContentType: contentType };
+
+        if (cacheControl !== undefined) object.CacheControl = cacheControl;
+
+        const size = yield* isInParts(contentLength)
+          ? putInParts(object, body, contentLength, condition, send)
+          : putWhole(object, body, condition);
+
+        return { size, contentType, cacheControl };
+      });
+
+      const head = (key: string) =>
+        send(S3.headObject({ Bucket, Key: key })).pipe(
+          Effect.map((object) => Option.some(infoOf(object))),
+          Effect.catchTag("NotFound", () => Effect.succeed(Option.none<AssetBucket.Info>())),
+        );
 
       return AssetBucket.make(
         bucket,
         {
-          put: ({ body, ...input }) =>
-            Effect.gen(function* () {
-              const bytes = concat(yield* Stream.runCollect(body));
+          put: (input) => store(input, {}),
+          // `fetch` adds `no-cache` to conditional requests without a cache
+          // control, and S3 stores it. Sent and returned as the default, it is
+          // the same with every HTTP client.
+          create: ({ cacheControl = "no-cache", ...input }) =>
+            store({ ...input, cacheControl }, { IfNoneMatch: "*" }).pipe(
+              Effect.asSome,
+              Effect.catchTags({
+                PreconditionFailed: () => Effect.succeedNone,
+                ConditionalRequestConflict: () => Effect.fail(conflict),
+                OperationAborted: () => Effect.fail(conflict),
+                UnknownAwsError: (error) => {
+                  if (error.code === "PreconditionFailed") return Effect.succeedNone;
 
-              yield* send(S3.putObject(requestOf(input, bytes)));
-
-              return stored(input, bytes);
-            }),
-          create: ({ body, cacheControl = "no-cache", ...rest }) =>
-            Effect.gen(function* () {
-              // `fetch` adds `no-cache` to conditional requests without a cache
-              // control, and S3 stores it. Sent and returned as the default, it
-              // is the same with every HTTP client.
-              const input = { ...rest, cacheControl };
-              const bytes = concat(yield* Stream.runCollect(body));
-
-              return yield* S3.putObject({ ...requestOf(input, bytes), IfNoneMatch: "*" }).pipe(
-                Effect.as(Option.some(stored(input, bytes))),
-                Effect.catchTag("PreconditionFailed", () => Effect.succeedNone),
-                send,
-              );
-            }),
-          get: (key) =>
-            S3.getObject({ Bucket, Key: key }).pipe(
-              Effect.map((object) =>
-                Option.some({ info: infoOf(object), body: object.Body ?? Stream.empty }),
-              ),
-              Effect.catchTag("NoSuchKey", () => Effect.succeedNone),
-              send,
+                  return Effect.fail(conflicts.has(error.code) ? conflict : error);
+                },
+              }),
             ),
-          head: (key) =>
-            S3.headObject({ Bucket, Key: key }).pipe(
-              Effect.map((object) => Option.some(infoOf(object))),
-              Effect.catchTag("NotFound", () => Effect.succeedNone),
-              send,
+          get: (key, range) =>
+            send(S3.getObject({ Bucket, Key: key, Range: range && rangeHeader(range) })).pipe(
+              Effect.flatMap((object) => Effect.asSome(readObject(object))),
+              Effect.catchTags({
+                NoSuchKey: () => Effect.succeedNone,
+                // The answer to a range the object has no byte of does not tell its size.
+                UnknownAwsError: (error) =>
+                  error.code === "InvalidRange"
+                    ? Effect.flatMap(head(key), (found) =>
+                        Effect.transposeOption(
+                          Option.map(found, (info) => unsatisfied(range, info)),
+                        ),
+                      )
+                    : Effect.fail(error),
+              }),
             ),
+          head,
           delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send),
         },
         {
@@ -217,6 +228,46 @@ export const signing = <Self, Id extends string>(
       ),
     ),
   );
+
+/**
+ * Where the objects of a bucket are, without a slash at its end, for requests
+ * your app makes itself. Throws for an endpoint or a bucket's name that has no
+ * such address, as `layer` fails for them.
+ */
+export const bucketUrl = ({ endpoint, bucket, addressing }: SigningOptions): string =>
+  Result.getOrThrow(addressOf(endpoint, bucket, addressing)).objects;
+
+/**
+ * Puts the bucket in the host of requests your app makes with the S3 client of
+ * `@distilled.cloud/aws` itself, such as those for the CORS or lifecycle rules
+ * of a bucket. The client names the bucket in the path under an `Endpoint`, and
+ * has no option for the host. `layer` and `signing` do not need this.
+ *
+ * Provide it to the client beside its `Endpoint`, the same as here. It signs
+ * each request with the `Credentials` the client is given. Requests to another
+ * address, and those that name no bucket, are signed as they are.
+ */
+export const virtualHostedSigner = (
+  options: Pick<SigningOptions, "endpoint">,
+): Layer.Layer<Signer.Signer> => {
+  const inHost = Result.getOrThrow(moveToHost(options.endpoint));
+
+  return Layer.succeed(Signer.Signer, {
+    sign: ({ url, ...request }) =>
+      Effect.gen(function* () {
+        // The client reads them before it signs, so its requests have them.
+        const credentials = yield* Effect.flatMap(
+          Effect.serviceOption(Credentials.Credentials),
+          Option.getOrElse(() => Effect.die(new Error("The request to sign has no Credentials"))),
+        );
+
+        return yield* LocalSigner.make(credentials).sign({
+          ...request,
+          url: yield* Effect.fromResult(inHost(url)),
+        });
+      }),
+  });
+};
 
 /**
  * R2's S3 endpoint for an account, for `signing` and an S3 `Endpoint`.

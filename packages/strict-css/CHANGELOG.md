@@ -1,5 +1,17 @@
 # @kutur-kit/strict-css
 
+## 0.4.2
+
+### Patch Changes
+
+- 6d08491: A build ends when a module has an `import.meta.glob` pattern that starts with `**`, such as `**/*.md`. The plugin's search for style modules read such a pattern from the root of the file system and did not finish. It now reads the pattern from the app's root, as the bundle does.
+
+## 0.4.1
+
+### Patch Changes
+
+- b676c43: An audit that read a page's pixels answers once the page has drawn as the run put it back. Chromium drew the first frame after the run scrolled back without what it had to paint again while that was out of view, such as a card's `box-shadow`, so the page screenshot of `Audit.layerArtifactsFile` and `Audit.layerArtifactsMemory`, taken straight after the run, was sometimes one of two images of the same page. A run that reads pixels takes two frames longer.
+
 ## 0.4.0
 
 ### Minor Changes

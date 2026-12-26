@@ -45,9 +45,36 @@ const program = Effect.gen(function* () {
 });
 ```
 
-`put` streams the body and fails with `Asset.TooLarge` as soon as it exceeds `maxSize`, with `Asset.ContentLengthMismatch` when it differs from the declared length and with `Asset.UnsupportedContentType` before reading it. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
+`put` streams the body and fails with `Asset.ContentLengthMismatch` when it differs from the declared length. Without one, it fails with `Asset.TooLarge` as soon as the body exceeds `maxSize`. A declared length over `maxSize` fails with `Asset.TooLarge`, and a content type the asset does not accept with `Asset.UnsupportedContentType`, both before the body is read. A failed body leaves the previous object in place. `Asset.ContentType` and `Asset.Key` decode untrusted request values, such as headers and path parameters, to the types the asset accepts.
 
-`get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. `get` closes the body of such an object, and you should read the body of every other one, as it can hold a connection. The body `get` returns also fails with `Asset.UnexpectedSize` once more than `maxSize` arrives, whatever size the storage reported.
+`get` and `head` fail for an object the asset does not accept, such as one written by other code: with `Asset.UnexpectedContentType` for its type and with `Asset.UnexpectedSize` for one over `maxSize`. `get` closes the body of such an object, and you should read the body of every other one, as it can hold a connection.
+
+The body of an object has the size in its `info`, or reading it fails: one that ends early, or goes on, fails with an `AssetBucketError` whose reason is `UnexpectedBodySize`. This holds for any bucket read through an asset, and for the buckets of this package and those made with `AssetBucket.make` read by themselves. The bytes before the failure have been passed on by then, so act on a file only once its body has ended.
+
+A connection that closes in the middle of a body is the same failure with `fetch` on Node, undici and `node:http`. Another runtime can report it in its own way, which fails the body too, with the names of that failure as the reason. So does everything else that ends a body, such as a timeout.
+
+`put` and `create` of these buckets fail with the same reason when the body differs from its `contentLength`, and leave the object as it was. `put` of an asset fails with `Asset.ContentLengthMismatch` first.
+
+### Parts of an object
+
+`get` of an asset and of a bucket takes a byte range. Every store reads that part alone, except `ReadWriteBucketHttp` of alchemy, which has no ranges and reads the object up to the end of the part:
+
+```ts
+const program = Effect.gen(function* () {
+  const range = AssetBucket.parseRange(request.headers["range"]);
+  // Option of { info, body, range }. `range` is the part as { offset, length } in
+  // bytes, and undefined for the whole film. `info.size` is that of the whole.
+  const film = yield* Film.get(filmId, { range });
+});
+```
+
+- A range is `{ offset }`, `{ offset, length }` or `{ suffix }` for the last bytes. A part that goes past the end of the object ends there.
+- A range that has no byte of the object fails with `AssetBucket.RangeNotSatisfiable`, whose `size` is that of the object. Only a call that is given a range can fail with it.
+- The body fails with the reason `UnexpectedBodySize` unless it has the length of the part.
+- The call fails with the reason `UnexpectedRange` where the storage answers with another part than it was asked for, or with one it does not name, such as a 206 without a `Content-Range`. So does a read without a range that is answered with a part, and one of an object that was replaced while the storage refused its range. A storage may ignore the range and answer with the whole and its [size](#sizes): the part is cut from it then. An asset checks this for a bucket your app provides too, and gives no more bytes than its `maxSize`.
+- A part is not checked against a version of the object. Two parts of a key that was replaced in between are of two objects, so give an object a new key when its content changes.
+
+`AssetBucket.parseRange` reads a `Range` header. It returns undefined without one and for one that a server ignores: malformed, in another unit or for several ranges. It reads a number over `Number.MAX_SAFE_INTEGER` as that one, as no object is so large: an offset fails with `RangeNotSatisfiable`, and a part ends with the object. A server answers a part with 206 and `Content-Range: bytes <offset>-<offset + length - 1>/<info.size>`.
 
 ## Errors
 
@@ -58,7 +85,9 @@ const program = Effect.gen(function* () {
 | `Asset.TooLarge`                  | 413    | No       |
 | `Asset.UnsupportedContentType`    | 415    | No       |
 | `AssetSigning.UploadNotConfirmed` | 409    | No       |
+| `AssetBucket.WriteConflict`       | 409    | No       |
 | `AssetBucket.ObjectExists`        | 412    | No       |
+| `AssetBucket.RangeNotSatisfiable` | 416    | No       |
 | `Asset.UnexpectedContentType`     | None   | Yes      |
 | `Asset.UnexpectedSize`            | None   | Yes      |
 | `AssetBucket.AssetBucketError`    | None   | Yes      |
@@ -124,13 +153,65 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
+For requests this package does not make, such as those for a bucket's CORS and lifecycle rules, there are two helpers:
+
+- `S3Assets.bucketUrl({ endpoint, bucket, addressing })` is the address of a bucket, without a slash at its end. It throws where a call would fail with `InvalidEndpoint` or `UnaddressableBucket`.
+- `S3Assets.virtualHostedSigner({ endpoint })` is a `Signer` for `@distilled.cloud/aws`, whose S3 client names the bucket in the path under an `Endpoint` and has no option for the host. It puts the bucket of each request to the endpoint in the host and signs the request with the client's own `Credentials`. Requests to other addresses, and those that name no bucket, are signed as they are.
+
+```ts
+S3.putBucketCors({ Bucket: "avatars", CORSConfiguration }).pipe(
+  Effect.provide([
+    S3Assets.virtualHostedSigner({ endpoint }),
+    Endpoint.of(endpoint),
+    credentials,
+    FetchHttpClient.layer,
+  ]),
+);
+```
+
+These requests are the client's: what this page says of [redirects](#redirects) and [private keys](#private-keys) does not hold for them. The S3 layer and `S3Assets.signing` need neither helper.
+
 The S3 layer needs `Credentials` from `@distilled.cloud/aws` and an `HttpClient`, and an `Endpoint` for stores other than AWS: its `http` or `https` [address](#keys-and-addresses) without the bucket. Another one fails every call with the reason `InvalidEndpoint`. So does an empty one: only without an `Endpoint`, or with one that resolves to `undefined`, do requests go to AWS. For R2, `S3Assets.r2Endpoint(accountId)` gives the endpoint; sign requests for the region `auto`. It throws for an account id that is empty or has other characters than letters and digits.
 
-The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each operation, so one that changes never gives a request two of them.
+The layer also takes `Region`, `Retry` and `Signer` from `@distilled.cloud/aws` where they are provided, and `S3Assets.signing` takes `Region` and `Signer`. Requests and signed URLs are signed for the `Region`, or for the credentials' region without one. A region that is empty or has other characters than letters, digits, `-` and `_` fails every call with the reason `InvalidRegion`. The endpoint, region and credentials are read once for each request, so one that changes never gives a request two of them.
 
 These services are taken when the layer is built and nothing else is, so calls run with their caller's other services, and a caller's credentials or endpoint for another store do not reach the bucket.
 
-A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others fail with `AssetBucket.ObjectExists`.
+### Sizes
+
+The size in the `info` of an object is the one the storage reports. The S3 layer needs a `Content-Length` with every whole object and every answer to `HEAD`, with `0` for an empty object, and a part with a `Content-Range` that names the size of the object. S3 and RustFS send them, but a proxy in front of a storage can leave them out, such as where it sends objects chunked or compressed. A whole object without a length fails the call with the reason `SizeNotReported`. The same holds for alchemy's `ReadWriteBucketHttp`. Both ask for objects as they are stored, and not compressed on the way.
+
+### Large bodies
+
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, and sends four at a time. On Node, storing 256 MiB and 1 GiB from a file or a response both added between 110 and 250 MiB to the memory of the process, more with `fetch` than with undici. A body that makes its chunks faster than the runtime frees them adds more. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+
+S3 takes 10,000 parts at most, so those of a body over 48.8 GiB are larger: a ten-thousandth of its length. The layer holds four parts while they are sent and the one it reads next, besides what the `HttpClient` copies. The largest body it takes is 5 TiB, in parts of 525 MiB. A longer `contentLength`, or one the runtime has no memory for the first part of, fails with the reason `UnsupportedBodySize` before the body is read or a request is sent. The memory for each further part is taken when the body reaches it. Where there is none, the upload ends with the same reason, as any that fails: the object is left as it was, and the storage is asked to drop the parts. A storage can have a lower limit, such as 4.995 TiB for R2.
+
+- The object is there in one step, once every part is. A body that fails, and a call that fails or is interrupted before its last request, leave the object as it was.
+- A body that fails as it is read ends the call at once, and the call fails with that. The parts on their way are interrupted, whatever the storage would have answered. While four parts are on their way the layer does not read on, so it learns of a failure after them once one is answered.
+- The last request joins the parts. Where the call is interrupted during it or its answer is lost, the storage may have stored the object or not. The same is true of the reason `CompletionNotConfirmed`, for an answer that does not say so. Read the object to find out.
+- After a failure or an interruption, the layer asks the storage to drop the parts and waits for that for at most 10 seconds. A failure of that is not reported. Parts stay, and cost money, where the storage refuses or does not answer in time, where it still stores one that was on its way, where the process ends, and where the upload was started but its id did not arrive, such as for a call interrupted during its first request. Add a lifecycle rule that aborts incomplete multipart uploads.
+- The credentials need `s3:AbortMultipartUpload` on AWS besides `s3:PutObject`.
+- `create` needs a storage that honors `If-None-Match` when a multipart upload completes, as AWS, R2 and RustFS do. One that ignores it replaces the object.
+
+Other bodies are collected first and sent as one request: those of at most 5 MiB, so a failing one sends nothing, and those of unknown length, which are limited by memory.
+
+### Redirects
+
+No layer of this package follows a redirect, since one can take a file to another host. A call the storage answers with one fails with a reason that ends in `RedirectRefused` and the status, and nothing is sent to the new address. The request is not tried again, whatever a `Retry` of your app says. It still decides on other failures. A redirect is any status from 300 to 399 except 304, also one without a `Location`: S3 answers 301 without one where the bucket is in another region than the request is for. This covers the S3 layer and the requests of alchemy's `ReadWriteBucketHttp`.
+
+The S3 layer tells `fetch` not to follow redirects, whatever `RequestInit` your app sets, and hands none on to the S3 client. For other fetch options, provide a `FetchHttpClient.RequestInit` to the layer, beside the `HttpClient`. One that is given only to `FetchHttpClient.layer`, or by a caller, is not used.
+
+An `HttpClient` that follows redirects itself cannot be stopped by the layer. Do not provide one with `HttpClient.followRedirects`, an undici dispatcher with the `redirect` interceptor or a `Fetch` that ignores `redirect: "manual"`. Nor can one that sends a redirected request again itself, such as with `HttpClient.retry` after `HttpClient.filterStatusOk`. The clients of `effect` and `@effect/platform-node` follow none by default.
+
+Provide one that hands on answers of every status. With `HttpClient.filterStatusOk`, a redirect is refused the same, but the layer cannot tell why the storage refused a request: `get` of a missing object fails with the status 404 in place of `Option.none()`.
+
+### Creating objects
+
+A bucket's `create` stores an object only where there is none, in one step: of several writers racing to a key one succeeds, and the others store nothing. They fail with one of two errors:
+
+- `AssetBucket.ObjectExists`: the key holds an object.
+- `AssetBucket.WriteConflict`: another request changed the key meanwhile, and the storage does not say whether it holds an object. AWS answers so with 409 where the key was deleted during the write. Call `create` again to find out, with a body that can be read again, as the first one has been read. The S3 client has sent a small body again itself by then, twice by default.
 
 ## Signed uploads and downloads
 
@@ -154,7 +235,7 @@ const complete = (upload: typeof NewFile.Type) =>
   });
 ```
 
-A signed upload is bound to its key, content type, length and the asset's cache control, and creates an object only: storage refuses a different request, and refuses the URL once the object exists. Confirm before recording an upload as complete, since the client may never send it.
+A signed upload is bound to its key, content type, length and the asset's cache control, and creates an object only: storage refuses a different request, and refuses the URL with 412 once the object exists. A client can send an upload again that S3 refused with 409, as [another request](#creating-objects) changed the key meanwhile. Confirm before recording an upload as complete, since the client may never send it.
 
 `presignGet` signs a download URL. Signing is a service per bucket:
 
@@ -176,13 +257,13 @@ export const AvatarsSigning = S3Assets.signing(Avatars, {
 
 A `Signer` that answers with a URL of another origin or path than it was given, or one with credentials or a fragment, fails the call, with `UnexpectedUrl` at the end of the reason. It can encode the path in another way, but `%2F` is not a slash. The `secret` of `signing/local` must not be empty: its layer and routes throw for one.
 
-The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412. As with S3, a URL signed for `GET` does not serve `HEAD`.
+The routes of `signing/local` store the first of several uploads racing to a key and answer the others with 412, or with 409 for a `WriteConflict` of the bucket. As with S3, a URL signed for `GET` does not serve `HEAD`, and it serves the part a `Range` header asks for.
 
 Browsers send a CORS preflight before a signed upload. Allow `AssetSigning.uploadHeaders` for `PUT` from your app's origin in the bucket's CORS rules; `AssetsR2.corsRule(origins)` builds that rule for alchemy.
 
 ## Public delivery
 
-`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy.
+`AssetDelivery.layer(bucket, { baseUrl })` maps keys to URLs under a CDN or public domain, `<baseUrl>/<key>`, and `AssetDelivery.url(asset, key)` returns one. The service's own `url` takes a stored key. `@kutur-kit/assets/delivery/local` serves a bucket from your app's server, as a public bucket would be served, with the stored cache control, `nosniff` and a sandboxing content security policy. It answers a `Range` header with the part it asks for. Objects have no `ETag` there, so a request with `If-Range` gets the whole object.
 
 The HTTP logger and tracer record requests to the routes of `delivery/local` and `signing/local` with `REDACTED` in place of the key.
 
@@ -190,7 +271,7 @@ Give an object a new key when its content changes, such as a new id per upload, 
 
 ## Keys and addresses
 
-The buckets, signers and `Delivery` of this package make a request or URL for a key with the origin of the endpoint or `baseUrl` it is under, with the bucket in front of the host for `virtual-hosted`, and with a path that ends with the whole key, percent-encoded. Keys and addresses that could not keep this are refused. Your `HttpClient` sends the request: one that changes it, or follows a redirect the storage answers with as `fetch` does, can reach another address.
+The buckets, signers and `Delivery` of this package make a request or URL for a key with the origin of the endpoint or `baseUrl` it is under, with the bucket in front of the host for `virtual-hosted`, and with a path that ends with the whole key, percent-encoded. Keys and addresses that could not keep this are refused. Your `HttpClient` sends the request: one that changes it, or [follows a redirect itself](#redirects), can reach another address.
 
 They take the same stored keys, and so do those made with `AssetBucket.make` and `AssetSigning.make`:
 
@@ -240,7 +321,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`:
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part:
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";
@@ -269,11 +350,12 @@ const layer = Layer.effect(
 
 - Objects that other code stored under keys this package [does not take](#keys-and-addresses), such as `folder/`, cannot be read or deleted.
 - `AssetSigning.make` returns the URL a signer of your own made. Only the signers of this package keep it at the address of the key.
-- The S3 and R2 layers collect a body before sending it, so uploads through the app are limited by memory. Larger files belong in signed uploads.
+- The R2 layer collects a body before sending it, and the S3 layer one [of unknown length](#large-bodies), so these uploads are limited by memory. Larger files belong in signed uploads.
 - `alchemy/r2` works only in code bundled by alchemy: its modules import packages that other bundlers, such as Wrangler's, cannot resolve. Its bucket operations fail if called while a Worker is constructed rather than while it handles a request.
 - `AssetsR2.signing` deploys a bucket-scoped API token for the Worker, which needs a Cloudflare API token with the account permission API Tokens Write. OAuth sessions cannot create one.
 - Signed URLs work until they expire, whoever holds them. Removing a user's access does not revoke URLs already handed out.
-- `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. Compare the object, or turn retries off with a `Retry`, where that matters.
+- An object that other code stored with a `Content-Encoding` cannot be read through an `HttpClient` that decodes it, as `fetch` does: its body has another size than the storage reports.
+- `create` of the S3 layer reports `AssetBucket.ObjectExists` for its own object when the storage stored it but its answer was lost, as the client then sends the request again. For the same reason, storing a [large body](#large-bodies) can fail with `NoSuchUpload` once the object is stored. Compare the object, or turn retries off with a `Retry`, where that matters.
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
