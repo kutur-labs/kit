@@ -245,6 +245,29 @@ const unnamed = {
   ),
 };
 
+// A page that shows a picture a module imports: the browser asks the server for the picture
+// under the address Vite has the import's module by.
+const pictured = {
+  ...pageOf("pictured"),
+  "pictured/second.ts": `${importing}
+import dot from "./dot.svg";
+
+const picture = new Image();
+
+picture.src = dot;
+picture.addEventListener("load", () => document.body.setAttribute("data-pictured", ""));
+document.body.append(picture);
+`,
+  "pictured/dot.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle cx="2" cy="2" r="2" /></svg>\n`,
+};
+
+// A page with a module the server takes its time over, and the page a test opens in its place.
+const waiting = {
+  ...pageOf("waiting"),
+  "waiting/held.ts": nothing,
+  ...pageOf("after"),
+};
+
 // An app whose style module is in a folder beside the app's root.
 const apart = {
   ...renamed(pageOf("app"), "app", "apart/app"),
@@ -255,6 +278,17 @@ const apart = {
 
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
 
+// A promise settled from outside it.
+const gate = () => {
+  let settle = (): void => undefined;
+
+  const opened = new Promise<void>((done) => {
+    settle = done;
+  });
+
+  return { opened, open: () => settle() };
+};
+
 afterAll(cleared);
 
 describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
@@ -264,6 +298,11 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   let page: Page | undefined;
 
   let edits = 0;
+
+  // The server's answer for one module of the `waiting` page: a test learns when the server was
+  // asked for it, and the server holds it back until the test lets it go.
+  const asked = gate();
+  const freed = gate();
 
   const tab = (): Page => page ?? expect.fail("No page.");
 
@@ -345,6 +384,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...tabs,
       ...computed,
       ...unnamed,
+      ...waiting,
+      ...pictured,
       ...apart,
     });
 
@@ -352,7 +393,18 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       configFile: false,
       root,
       logLevel: "silent",
-      plugins: [strictCss()],
+      plugins: [
+        strictCss(),
+        {
+          name: "held",
+          async transform(_, id) {
+            if (!id.endsWith("/waiting/held.ts")) return;
+
+            asked.open();
+            await freed.opened;
+          },
+        },
+      ],
       server: { port: 0, host: "127.0.0.1" },
     });
 
@@ -601,6 +653,36 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     expect(await held()).toEqual(["unnamed/box.css.ts"]);
     await padded("32px");
     expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away in a page that shows a picture a module imports", async () => {
+    await opened("pictured");
+    await tab().waitForFunction(() => document.body.hasAttribute("data-pictured"), undefined, {
+      timeout: 20_000,
+    });
+    await settled("pictured/first.ts");
+    await settled("pictured/second.ts");
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  it("takes the rules away after a page left before the server had answered it", async () => {
+    try {
+      await opened("waiting");
+      await tab().evaluate('void import("/waiting/held.ts").catch(() => undefined)');
+      await asked.opened;
+      // The browser gives the request up: the answer the server ends with is no module's code.
+      await opened("after");
+      await settled("after/first.ts");
+      await settled("after/second.ts");
+      await padded("0px");
+
+      expect(await held()).toEqual([]);
+    } finally {
+      freed.open();
+    }
   });
 
   it("draws an edit of what a style module imported under a query alone was made from", async () => {

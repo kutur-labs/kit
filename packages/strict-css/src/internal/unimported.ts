@@ -39,6 +39,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { EnvironmentModuleGraph, EnvironmentModuleNode } from "vite";
 
+import * as Predicate from "effect/Predicate";
 import { parseSync } from "vite";
 
 // Vite's client, which fetches a hot update: the page ran that module before, under a request
@@ -73,39 +74,39 @@ const refererOf = (base: string, request: IncomingMessage): string | undefined =
   return addressOf(base, `${pathname}${search}`);
 };
 
-// By a module's code as Vite made it: whether it computes an address. A module is asked for with
-// each load of a page, and its code is read once.
-const read = new WeakMap<object, boolean>();
+// Whether a module's code, as Vite serves it, has an `import()` of anything but a literal. Vite
+// writes an import it reads as a literal. One it cannot read it leaves, or sends through a helper
+// that marks the request only where the address is a path: the browser asks the server only if
+// the page has not run that module.
+const computes = (code: string): boolean =>
+  /\bimport\s*\(/.test(code) &&
+  parseSync("module.js", code).module.dynamicImports.some((each) => {
+    const text = code
+      .slice(each.moduleRequest.start, each.moduleRequest.end)
+      .replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
+      .trim();
 
-// Whether a module's code, as Vite serves it, has an `import()` of anything but a literal, or
-// `undefined` for a module with no code to read. Vite writes an import it reads as a literal. One
-// it cannot read it leaves, or sends through a helper that marks the request only where the
-// address is a path: the browser asks the server only if the page has not run that module.
-const computes = (module: EnvironmentModuleNode): boolean | undefined => {
-  const result = module.transformResult;
+    return !/^(?:"[^"\\]*"|'[^'\\]*'|`[^`\\$]*`)$/.test(text);
+  });
 
-  if (result === null) return undefined;
+// Reads the body of an answer as the server ends it: the text the page gets, or `undefined` for
+// a body that is no text. The module's code as the graph has it will not do, since an edit can
+// take it from the graph before the answer is out, and a module whose code is not known holds
+// every proof until it is asked for again.
+const ended = (response: ServerResponse, read: (text: string | undefined) => void): void => {
+  const end = response.end.bind(response);
 
-  const known = read.get(result);
+  Object.defineProperty(response, "end", {
+    configurable: true,
+    writable: true,
+    value: (...sent: Parameters<typeof end>): ServerResponse => {
+      const body: unknown = sent[0];
 
-  if (known !== undefined) return known;
+      read(Predicate.isString(body) ? body : Buffer.isBuffer(body) ? body.toString() : undefined);
 
-  const { code } = result;
-
-  const found =
-    /\bimport\s*\(/.test(code) &&
-    parseSync("module.js", code).module.dynamicImports.some((each) => {
-      const text = code
-        .slice(each.moduleRequest.start, each.moduleRequest.end)
-        .replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
-        .trim();
-
-      return !/^(?:"[^"\\]*"|'[^'\\]*'|`[^`\\$]*`)$/.test(text);
-    });
-
-  read.set(result, found);
-
-  return found;
+      return end(...sent);
+    },
+  });
 };
 
 export interface Unimported {
@@ -156,11 +157,29 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
     for (const each of waiting) each();
   };
 
-  // Reads what a request was answered with: the module's code as the page has it.
-  const answered = (module: EnvironmentModuleNode, other: boolean): void => {
+  // By module, the code a page last got and whether it computes an address: a module is asked
+  // for with each load of a page, and its code is read once.
+  const read = new WeakMap<EnvironmentModuleNode, readonly [code: string, computes: boolean]>();
+
+  // Reads what a request was answered with: who asked, and the module's code as the page has
+  // it. An answer that is no module's code leaves what is known of the module as it is. One
+  // whose code cannot be read counts as code that computes an address.
+  const answered = (
+    module: EnvironmentModuleNode,
+    other: boolean,
+    answer: { readonly code: string | undefined } | undefined,
+  ): void => {
     if (other) asked.add(module);
 
-    if (computes(module) ?? true) computing.add(module);
+    if (answer === undefined) return;
+
+    const { code } = answer;
+    const known = read.get(module);
+    const found = code === undefined || (known?.[0] === code ? known[1] : computes(code));
+
+    if (code !== undefined) read.set(module, [code, found]);
+
+    if (found) computing.add(module);
     else computing.delete(module);
   };
 
@@ -188,6 +207,25 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
 
     if (script) flying += 1;
 
+    // The module's code as the page has it once the answer is out: `undefined` where the answer
+    // is none, as a picture, a refusal or one the browser gave up, and no text where it is code
+    // that cannot be read here, as a body another middleware packed.
+    let answer: { readonly code: string | undefined } | undefined;
+
+    ended(response, (text) => {
+      const type = String(response.getHeader("content-type") ?? "");
+
+      // Where the server answers that nothing changed, the browser holds the code the graph
+      // has, which Vite has just held the browser's against.
+      const held = graph.urlToModuleMap.get(address)?.transformResult;
+
+      if (response.statusCode === 304 && held?.etag === request.headers["if-none-match"]) {
+        answer = { code: held?.code };
+      } else if (response.statusCode === 200 && type.includes("javascript")) {
+        answer = { code: response.hasHeader("content-encoding") ? undefined : text };
+      }
+    });
+
     const done = (): void => {
       if (!other) return;
 
@@ -198,9 +236,11 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
     };
 
     response.once("close", () => {
+      // A page that left for another gave the request up before the answer was out.
+      const got = response.writableFinished ? answer : undefined;
       const found = graph.urlToModuleMap.get(address);
 
-      if (found !== undefined) answered(found, other);
+      if (found !== undefined) answered(found, other, got);
 
       // After the module is read: what waits runs at once, on what this request left.
       if (script) landed();
@@ -217,7 +257,7 @@ export const make = (graph: EnvironmentModuleGraph, base: string): Unimported =>
 
       graph.getModuleByUrl(address).then(
         (resolved) => {
-          if (resolved !== undefined) answered(resolved, other);
+          if (resolved !== undefined) answered(resolved, other, got);
 
           done();
         },
