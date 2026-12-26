@@ -179,7 +179,7 @@ These services are taken when the layer is built and nothing else is, so calls r
 
 ### Large bodies
 
-The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, and sends four at a time. On Node, storing 256 MiB and 1 GiB both took between 110 and 300 MiB of memory, more with `fetch` than with undici. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
+The S3 layer sends a body over 5 MiB as it reads it when `contentLength` is given to `put` or `create`. It stores it with a multipart upload, in parts of 5 MiB, and sends four at a time. On Node, storing 256 MiB and 1 GiB from a file or a response both added between 110 and 250 MiB to the memory of the process, more with `fetch` than with undici. A body that makes its chunks faster than the runtime frees them adds more. Any `HttpClient` can send the parts, and the S3 client sends one again that failed on its way.
 
 S3 takes 10,000 parts at most, so those of a body over 48.8 GiB are larger: a ten-thousandth of its length. The layer holds four parts while they are sent and the one it reads next, besides what the `HttpClient` copies. The largest body it takes is 5 TiB, in parts of 525 MiB. A longer `contentLength`, or one with parts the runtime has no memory for, fails with the reason `UnsupportedBodySize` before the body is read or a request is sent. A storage can have a lower limit, such as 4.995 TiB for R2.
 
