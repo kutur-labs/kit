@@ -40,7 +40,7 @@ const approve = (invoice: Invoice) =>
 | `view`     | What to record of the target: a schema or `false` for nothing. By default, its marked fields. |
 | `details`  | A schema for further data, encoded as JSON. `undefined` details are not recorded.             |
 | `outcomes` | The outcomes `log` accepts, such as `["Allow", "Deny"]`. Without them every event succeeds.   |
-| `isolated` | Write outside the caller's transaction. See [Storage](#storage).                              |
+| `isolated` | Keep the entry when the caller's transaction is rolled back. See [Storage](#storage).         |
 
 `log` takes exactly what the definition declares: the target, the details and an outcome, plus an optional `reason`.
 
@@ -86,8 +86,8 @@ Without a `view`, an event records only the marked fields of its target, found t
 
 - store an entry once per `id`, so retried writes do not duplicate it, and refuse a different entry under a stored `id`;
 - return entries ordered by `at`, with every field as recorded;
-- write `isolated` entries outside the caller's transaction, so they survive its rollback, and other entries inside it, so they commit with the action;
-- write `isolated` entries without a connection of the pool that transactions use, and end the wait for one after a time, so callers in transactions never wait for each other without end;
+- keep `isolated` entries when the caller's transaction is rolled back, by writing them outside of it or again after it, and write other entries inside it, so they commit with the action;
+- not take a second connection of the pool that transactions use for an `isolated` entry while the caller's transaction is open, and end the wait for any connection after a time, so callers in transactions never wait for each other without end;
 - die rather than fail, so an action whose entry is not stored as given does not complete, also when a trigger drops or changes the entry without an error;
 - leave what the entry records out of the defect, the spans and the logs.
 
@@ -111,9 +111,51 @@ export const AuditLogLive = AuditPostgres.layer(database, auditEntries);
 
 The table has a column for each field, with `jsonb` for the target and details. It is indexed by time, by action and by actor. The role that writes entries needs `INSERT` and `SELECT` on the table.
 
+#### Isolated entries
+
+A refusal rolls back the transaction it is logged in and has to stay recorded, so its event is `isolated`. The entry can reach the table in two ways:
+
+|                                      | `isolated: "ownConnection"`, the default                                                                  | `isolated: "afterRollback"`                                                                                   |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Written                              | In a transaction of its own, over a second connection, while yours waits.                                 | In your transaction, and again after it if that is rolled back.                                               |
+| Connections                          | A second pool of `isolatedConnections`.                                                                   | Those of your pool. Nothing waits for a connection while it holds one.                                        |
+| Behind a pooler that processes share | Transactions can hold every connection, until `isolatedTimeout` ends their wait and the entries are lost. | Safe.                                                                                                         |
+| Once `log` returns                   | The entry is committed.                                                                                   | The entry is in your transaction. It is committed once the outermost `withTransaction` ends, however it ends. |
+| If the process ends before that      | The entry is there.                                                                                       | The entry is lost, and so is everything the transaction did.                                                  |
+| Role and settings                    | Those of the config.                                                                                      | Those of your transaction, and those of the config after a rollback.                                          |
+| Client                               | Any.                                                                                                      | One given to `followTransactions`.                                                                            |
+
+#### After a rollback
+
+```ts
+import * as PgClient from "@effect/sql-pg/PgClient";
+import * as AuditPostgres from "@kutur-kit/audit/drizzle/postgres";
+
+const PgLive = PgClient.layerFrom(
+  Effect.map(PgClient.make(config), AuditPostgres.followTransactions),
+);
+
+// `database` is made over the client of `PgLive`.
+const AuditLogLive = AuditPostgres.layer(database, auditEntries, { isolated: "afterRollback" });
+```
+
+`followTransactions` changes `withTransaction` of the client it is given, which Drizzle's `transaction` uses too, so the log knows how a transaction ends. Give it a new client, before anything uses it. The layer dies when it is built for a client that is not followed.
+
+- **A transaction that commits** has the entry in it. No change is ever committed without its entry, and no second write follows.
+- **A transaction that is rolled back**, by a failure, a defect, an interruption or a refused `COMMIT`, gives its connection back. Then the entry is written over a connection of the pool, and `withTransaction` ends as it would have. This write is not interrupted, and `isolatedTimeout` limits it.
+- **A savepoint that is rolled back** has its entry written in the transaction around it at once.
+- **A transaction that cannot write**, because it is read-only or a statement failed in it, has its entry written once it is over, also if it commits.
+- **If the second write fails**, `withTransaction` dies with `EntryNotStored`, and what the transaction failed with follows as a defect. So code that handles the failure does not take the refusal for recorded.
+- **If the write in your transaction fails**, `log` dies with `EntryNotStored`, and nothing is written later. Your role needs `INSERT` and `SELECT` on the table there.
+- **A fiber that outlives its transaction** writes the entry by itself.
+
+PostgreSQL has no transaction within a transaction: an entry that has to outlast one is committed over a second connection, or after it. So an entry that is durable when `log` returns needs `"ownConnection"`, with as many connections as can be held at a time. `"afterRollback"` can lose the entry of a refusal if the process or the database ends between the rollback and the write.
+
+An entry logged in a transaction that `withTransaction` of the followed client did not start, such as one you begin on a connection from `reserve`, dies with the reason `UnfollowedTransaction`. The log does not see transactions of other clients, so use one client for the app and the log.
+
 #### Connections
 
-The layer opens a second pool for isolated entries, with the config of the database's `PgClient`. A transaction that logs an isolated entry already holds a connection. If the entry had to take another one from the same pool, as many such transactions as the pool has connections would wait for each other.
+With `"ownConnection"`, the layer opens a second pool for isolated entries, with the config of the database's `PgClient`. A transaction that logs an isolated entry already holds a connection. If the entry had to take another one from the same pool, as many such transactions as the pool has connections would wait for each other.
 
 Each layer therefore uses up to `isolatedConnections` more connections than the pool of the database, 2 by default. Each is held for one write of 5 round trips, opened when an entry needs it and closed after the `idleTimeout` of the config. Count them against `max_connections` or the limit of your pooler: 4 processes with a pool of 10 use up to 4 × (10 + 2) = 48. Build the layer once per process.
 
@@ -121,15 +163,19 @@ Each layer therefore uses up to `isolatedConnections` more connections than the 
 AuditPostgres.layer(database, auditEntries, { isolatedConnections: 4 });
 ```
 
+With `"afterRollback"` there is no second pool.
+
 #### The limit of an isolated entry
 
-A second pool does not help behind a pooler such as PgBouncer, which gives all your processes the same few connections. Transactions of all your processes can hold every one of them while each waits for an isolated entry. `isolatedTimeout` ends that wait, after 10 seconds by default:
+A second pool does not help behind a pooler such as PgBouncer, which gives all your processes the same few connections. Transactions of all your processes can hold every one of them while each waits for an isolated entry. Use [`"afterRollback"`](#after-a-rollback) there. `isolatedTimeout` ends such a wait, and any other, after 10 seconds by default:
 
 ```ts
 AuditPostgres.layer(database, auditEntries, { isolatedTimeout: "2 seconds" });
 ```
 
-It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit.
+It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit. With `"afterRollback"`, it limits the write in your transaction and the one after it, each by itself.
+
+The rest of this section is about an entry with a connection of its own:
 
 - **Your transaction**: the isolated entry is not part of it. The defect rolls it back and frees its connection, as any defect does. If you catch the defect, the transaction is as it was before `log` and can go on.
 - **The entry**: the write is cancelled and rolled back. If it was already committing, the entry can be stored although `log` died.
@@ -140,7 +186,7 @@ The same holds for a caller that is interrupted while it waits: it ends at once.
 
 #### Role and `search_path`
 
-An isolated entry is written with the role and the `search_path` of that config. What your transaction sets, such as `SET LOCAL ROLE` or `SET LOCAL search_path`, applies only to the entries that join it.
+An isolated entry with a connection of its own is written with the role and the `search_path` of the config. What your transaction sets, such as `SET LOCAL ROLE` or `SET LOCAL search_path`, applies only to the entries that join it.
 
 #### The entries table
 
@@ -173,10 +219,10 @@ The write is a transaction of its own, or a savepoint of the caller's transactio
 
 What holds once `log` returns depends on whose transaction the entry is in:
 
-| Entry                                              | Guarantee                                                                                                                                                                                                                                            |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| In its own transaction: isolated or without yours. | The entry is committed as given. Every deferred constraint and trigger ran before the comparison.                                                                                                                                                    |
-| In your transaction.                               | The transaction sees the entry as given. It commits or rolls back with the transaction, unless an earlier try committed it. The deferred constraints and triggers of the entries table ran before the comparison and stay `IMMEDIATE` until it ends. |
+| Entry                                                                               | Guarantee                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In its own transaction: with its own connection, after a rollback or without yours. | The entry is committed as given. Every deferred constraint and trigger ran before the comparison.                                                                                                                                                    |
+| In your transaction.                                                                | The transaction sees the entry as given. It commits or rolls back with the transaction, unless an earlier try committed it. The deferred constraints and triggers of the entries table ran before the comparison and stay `IMMEDIATE` until it ends. |
 
 The adapter cannot see what your transaction does after `log` returns. Its later statements, and the deferred constraints and triggers of other tables that run as it commits, can still change or delete the entry. An error they raise at the commit is PostgreSQL's own and can quote the entry if they do.
 
@@ -189,7 +235,7 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | Field       | Meaning                                                                                                                                                         |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `table`     | The entries table.                                                                                                                                              |
-| `reason`    | The tag of the `SqlError` reason. When PostgreSQL reported no error, one of the reasons below.                                                                  |
+| `reason`    | An `AuditPostgres.Reason`: the tag of the `SqlError` reason, or one of the reasons below when PostgreSQL reported no error.                                     |
 | `operation` | What the client was doing, such as `query` or `connect`.                                                                                                        |
 | `code`      | The SQLSTATE, if PostgreSQL defines it, or the system's code of a failed connection such as `ECONNREFUSED`. A code that only your own trigger uses is left out. |
 
@@ -200,12 +246,13 @@ EntryNotStored: Could not store an audit entry in audit_entries: ConstraintError
 | `UnsupportedTable`      | The entries table is of a kind the adapter refuses. See [The entries table](#the-entries-table).        |
 | `SharedConstraint`      | A deferrable constraint of the entries table shares its name. See the same section.                     |
 | `IsolatedTimeout`       | An isolated entry took longer than `isolatedTimeout`. See [its limit](#the-limit-of-an-isolated-entry). |
+| `UnfollowedTransaction` | The log cannot see how the transaction of an entry ends. See [After a rollback](#after-a-rollback).     |
 
 PostgreSQL can refuse a statement before the adapter reads the catalog's answer or compares the row. `EntryNotStored` then has the reason and the SQLSTATE of that error in place of a reason from the second table. An entries table that is a simple view, which PostgreSQL can insert into, gives `UnsupportedTable`. A view with `UNION` gives `UnknownError` with code `55000`, and a foreign table also gives an error of PostgreSQL.
 
-PostgreSQL's messages, details and names of columns and constraints are left out, since a constraint or a trigger can quote the entry in each. Look for them in the server's log. The SQL statement is not traced for the same reason. Each write has one span, `AuditLog.record`, with the table and whether the entry is isolated.
+PostgreSQL's messages, details and names of columns and constraints are left out, since a constraint or a trigger can quote the entry in each. Look for them in the server's log. The SQL statement is not traced for the same reason. Each write has one span, `AuditLog.record`, with the table and whether the entry is isolated. One after a rollback has a span of its own.
 
-The defect is reported like any other: it does not set `ErrorReporter.ignore`.
+The defect is reported like any other: it does not set `ErrorReporter.ignore`. Its fields are its `ErrorReporter.attributes`.
 
 ### Testing
 
@@ -239,3 +286,4 @@ The isolation and failure requirements depend on the database, so test them agai
 - The entries table cannot be partitioned. Its primary key is `id`, by which retries find their entry, and PostgreSQL would need the partition key in it. See [The entries table](#the-entries-table) for the other limits.
 - The definition check does not follow `Schema.suspend`. Recursive views are only stopped when a `Redacted` value is logged.
 - Entries are written one at a time while the action waits. There is no batching or outbox.
+- An isolated entry is either durable before its transaction ends or free of a second connection, and not both. See [Isolated entries](#isolated-entries).
