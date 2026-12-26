@@ -1,5 +1,6 @@
 // Runs in Node and opens Chromium, Firefox and WebKit on `vite dev`. The claim: a style module's
-// rules are in the page for as long as a module of the page imports it, and no longer.
+// rules are in the page for as long as a module of the page imports it, and no longer where the
+// server can tell that none does. Where it cannot tell, the rules stay.
 
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -26,21 +27,28 @@ const box = `import * as Look from "@kutur-kit/strict-css/Look";
 export const box = Look.make({ paddingInlineStart: "32px" });
 `;
 
-// One page of the app, in a folder of its own: two modules import one style module, and the
-// probe keeps the class the first of them gave it, so it shows whether the rules are there.
-const pageOf = (name: string) => ({
-  [`${name}/index.html`]: `<!doctype html>
+// A page's document: a probe, and the modules it asks for itself.
+const documentOf = (
+  name: string,
+  scripts: ReadonlyArray<string>,
+  head = "",
+): string => `<!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
+    <meta charset="utf-8" />${head}
     <title>${name}</title>
   </head>
   <body>
     <div data-probe="box">box</div>
-    <script type="module" src="./main.ts"></script>
+${scripts.map((src) => `    <script type="module" src="${src}"></script>`).join("\n")}
   </body>
 </html>
-`,
+`;
+
+// One page of the app, in a folder of its own: two modules import one style module, and the
+// probe keeps the class the first of them gave it, so it shows whether the rules are there.
+const pageOf = (name: string) => ({
+  [`${name}/index.html`]: documentOf(name, ["./main.ts"]),
   [`${name}/main.ts`]: `import "./first.ts";
 import "./second.ts";
 
@@ -124,6 +132,21 @@ document.body.className = pad;
   "unmade/box.css.ts": madeFrom["made/box.css.ts"],
 };
 
+const renamed = (files: Readonly<Record<string, string>>, from: string, to: string) =>
+  Object.fromEntries(
+    Object.entries(files).map(([file, text]) => [file.replace(`${from}/`, `${to}/`), text]),
+  );
+
+const nothing = `export {};\n`;
+
+// An app whose style module is in a folder beside the app's root.
+const apart = {
+  ...renamed(pageOf("app"), "app", "apart/app"),
+  "apart/app/first.ts": importing.replace("./box.css.ts", "../beside/box.css.ts"),
+  "apart/app/second.ts": nothing,
+  "apart/beside/box.css.ts": box,
+};
+
 const pages = ["one", "both", "again", "deleted", "reloaded"] as const;
 
 afterAll(cleared);
@@ -142,8 +165,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     writeFile(path.join(root, file), text);
 
   // Waits until the probe's padding is a value. A page that never draws it times out.
-  const padded = (value: string) =>
-    tab().waitForFunction(
+  const padded = (value: string, on = tab()) =>
+    on.waitForFunction(
       (wanted) => {
         const probe = document.querySelector('[data-probe="box"]');
 
@@ -158,8 +181,8 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     tab().evaluate(() => document.documentElement.hasAttribute("data-kept"));
 
   // The style modules whose rules the page holds.
-  const held = (): Promise<ReadonlyArray<string>> =>
-    tab().evaluate(() =>
+  const held = (on = tab()): Promise<ReadonlyArray<string>> =>
+    on.evaluate(() =>
       Array.from(document.querySelectorAll("style[data-strict-css]"), (style) =>
         String(style.getAttribute("data-strict-css")),
       )
@@ -176,12 +199,26 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await tab().waitForFunction((wanted) => document.title === wanted, mark, { timeout: 20_000 });
   };
 
+  // The page that loads next has its socket to the server open: an update the server sends
+  // before that never reaches the page.
+  const connected = (on = tab()) =>
+    on.waitForEvent("console", {
+      predicate: (message) => message.text() === "[vite] connected.",
+      timeout: 20_000,
+    });
+
   const opened = async (
-    folder: (typeof pages)[number] | "made" | "wrapped" | "plain" | "styled" | "unmade",
+    folder: string,
+    on = tab(),
+    from = server,
+    file = "index.html",
   ): Promise<void> => {
-    await tab().goto(`${server?.resolvedUrls?.local[0] ?? ""}${folder}/index.html`);
-    await padded("32px");
-    await tab().evaluate(() => {
+    const ready = connected(on);
+
+    await on.goto(`${from?.resolvedUrls?.local[0] ?? ""}${folder}/${file}`);
+    await ready;
+    await padded("32px", on);
+    await on.evaluate(() => {
       document.documentElement.setAttribute("data-kept", "");
     });
   };
@@ -194,6 +231,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       ...fromPlain,
       ...fromStyle,
       ...unmade,
+      ...apart,
     });
 
     server = await createServer({
@@ -268,7 +306,10 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await settled("reloaded/first.ts");
     await settled("reloaded/second.ts");
     await padded("0px");
+    const ready = connected();
+
     await tab().reload();
+    await ready;
     await settled("reloaded/first.ts");
 
     expect(await held()).toEqual([]);
@@ -281,7 +322,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     expect(await held()).toEqual(["made/box.css.ts", "made/tokens.css.ts"]);
 
     await settled("made/first.ts");
-    await expect.poll(held, { timeout: 20_000 }).toEqual(["made/box.css.ts"]);
+    await expect.poll(() => held(), { timeout: 20_000 }).toEqual(["made/box.css.ts"]);
     // The style module still made from it follows an edit of it.
     await written(
       "made/tokens.css.ts",
@@ -362,5 +403,24 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
     expect(await held()).toEqual(["unmade/box.css.ts", "unmade/tokens.css.ts"]);
     expect(await kept()).toBe(true);
+  });
+
+  it("draws an edit of a style module in a folder beside the app's root", async () => {
+    const beside = await createServer({
+      configFile: false,
+      root: path.join(root, "apart/app"),
+      logLevel: "silent",
+      plugins: [strictCss()],
+      server: { port: 0, host: "127.0.0.1" },
+    });
+
+    try {
+      await beside.listen();
+      await opened("", tab(), beside);
+      await written("apart/beside/box.css.ts", box.replace("32px", "48px"));
+      await padded("48px");
+    } finally {
+      await beside.close();
+    }
   });
 });

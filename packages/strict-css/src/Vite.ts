@@ -691,14 +691,15 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
 
   // A dev server's style module watches the files it was made from: an edit of one invalidates
-  // it. Vite records a watched file as an import of the module that watches it, takes a module
-  // from the page, which is when its <style> leaves, only once nothing imports it, and updates
-  // the importers of an edited module. So a style module does not watch its own file, which
-  // Vite watches unasked: it would import itself. And in a page it watches each file under an
-  // address of its own, which no module of the page imports and `hotUpdate` keeps from Vite:
-  // a watched style module is left to the modules that do import it, and the edit reaches the
-  // watcher through `affected` alone. The address keeps the file in the module graph, where
-  // Vitest's browser mode finds the tests to run again.
+  // it. Vite records a watched file as an import of the module that watches it, and a module
+  // nothing imports is one whose rules leave the page. So a page's style module does not watch
+  // its own file that way: it would import itself. And it watches each other file under an
+  // address of its own, which no module of the page imports and `hotUpdate` keeps from Vite: a
+  // style module made from another does not import it, and the edit reaches the watcher
+  // through `affected` alone. The address keeps the file in the module graph, where Vitest's
+  // browser mode finds the tests to run again.
+  // Vite watches a file outside the root only when it is told of it, and is told here of an
+  // address, which is no file: the watcher is given the file.
   const watching = (
     context: {
       readonly addWatchFile: (id: string) => void;
@@ -708,15 +709,15 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     files: ReadonlyArray<string>,
   ): void => {
     for (const made of files) {
-      if (made === file) continue;
-
-      if (context.environment.config.consumer === "client") {
-        context.addWatchFile(`${made}?${watchedQuery}`);
-        // Vite's own watch of a file outside the root reads the address, which is no file.
-        watcher?.add(made);
-      } else {
+      if (context.environment.config.consumer !== "client") {
         context.addWatchFile(made);
+
+        continue;
       }
+
+      if (made !== file) context.addWatchFile(`${made}?${watchedQuery}`);
+
+      if (!made.startsWith(`${resolved().root}/`) && existsSync(made)) watcher?.add(made);
     }
   };
 
