@@ -20,6 +20,8 @@ runs:
         version=$(pnpm --filter @kutur-kit/effect-ui-gallery exec playwright --version | cut -d ' ' -f 2)
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "engines=${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
+        # A hosted runner names its image and the image's version in these two.
+        echo "image=${ImageOS:-}-${ImageVersion:-}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -36,10 +38,57 @@ runs:
       run: |
         read -r -a browsers <<< "$BROWSERS"
         pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install --only-shell "${browsers[@]}"
-    # The cache holds the browsers only; apt installs their libraries on every run.
+    # The browsers' libraries are packages of the runner's distribution, about 190 of them and
+    # 140 MB for the three engines, which the runner's image lacks. apt downloads them from the
+    # one mirror the image names. That takes two seconds when the mirror is well, and in runs 51849246781 and
+    # 51866656581 it sent 130 to 260 kB/s for the whole download: over eleven minutes, while the
+    # caches and the browsers' own host answered the same jobs at their usual speed. apt leaves a
+    # mirror that stalls, after the 15 seconds the image sets, and not one that is slow.
+    #
+    # So the archives apt downloaded are cached, and put back where apt looks before it downloads:
+    # it checks each against the package lists, takes those that match and downloads the rest. The
+    # cache only saves downloads. What is installed is still what `playwright install-deps` asks
+    # apt for, and `apt-get update` still reads the lists from the mirror, 7 MB that took 27 and
+    # 54 seconds in those two runs.
+    #
+    # The image's version ends the key, since a new image has other packages installed and other
+    # versions on its mirror. The first job on a new image restores the archives of the image
+    # before it, downloads what changed and saves the set under the new key. The version follows
+    # an `@`, as the commit does in the setup action's key: after a `-`, Chromium's restore key
+    # would match the archives of the three engines too.
+    - id: libraries
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-libraries
+        key: playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}
+        restore-keys: playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@
     - shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         read -r -a browsers <<< "$BROWSERS"
+        mkdir -p ~/.cache/playwright-libraries
+        sudo cp -r ~/.cache/playwright-libraries/. /var/cache/apt/archives/
         pnpm --filter @kutur-kit/effect-ui-gallery exec playwright install-deps "${browsers[@]}"
+    # Saved here and not when the job ends, so a job whose tests fail or that is stopped at its
+    # limit has still saved them. `autoclean` deletes the archives of versions the lists no longer
+    # have, which a restored set would otherwise carry from image to image. apt-get keeps what it
+    # downloads; were that to change, the warning says why nothing is saved.
+    - id: archives
+      if: steps.libraries.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get autoclean
+        rm -rf ~/.cache/playwright-libraries
+        mkdir -p ~/.cache/playwright-libraries
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-libraries {} +
+        if compgen -G "$HOME/.cache/playwright-libraries/*.deb" > /dev/null; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::apt left no archive in /var/cache/apt/archives, so the browsers' libraries are not cached"
+        fi
+    - if: steps.archives.outputs.found == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-libraries
+        key: ${{ steps.libraries.outputs.cache-primary-key }}
