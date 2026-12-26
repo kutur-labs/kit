@@ -7,9 +7,11 @@
 const own = [
   "AssetBucketError",
   "BodyFailed",
+  "CompletionNotConfirmed",
   "ConditionalWriteUnsupported",
   "InvalidEndpoint",
   "InvalidRegion",
+  "PartNotConfirmed",
   "RedirectRefused",
   "SigningFailed",
   "UnaddressableBucket",

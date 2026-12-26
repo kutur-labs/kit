@@ -264,6 +264,68 @@ for (const operation of ["put", "create"] as const) {
   );
 }
 
+const xml = (body: string) => new Response(body, { headers: { etag: '"etag"' } });
+
+for (const [answer, { to, response, reason, after }] of Object.entries({
+  "an empty upload id": {
+    to: "POST uploads",
+    response: () =>
+      xml("<InitiateMultipartUploadResult><UploadId/></InitiateMultipartUploadResult>"),
+    reason: "UploadNotStarted",
+    // There is no upload to end.
+    after: [],
+  },
+  "no upload id": {
+    to: "POST uploads",
+    response: () => xml(""),
+    reason: "UploadNotStarted",
+    after: [],
+  },
+  "a part without an ETag": {
+    to: "PUT partNumber 1",
+    response: () => new Response(""),
+    reason: "PartNotConfirmed",
+    after: ["DELETE uploadId"],
+  },
+  "a part with an empty ETag": {
+    to: "PUT partNumber 1",
+    response: () => new Response("", { headers: { etag: '""' } }),
+    reason: "PartNotConfirmed",
+    after: ["DELETE uploadId"],
+  },
+  "nothing to the last request": {
+    to: "POST uploadId",
+    response: () => new Response(""),
+    reason: "CompletionNotConfirmed",
+    after: ["DELETE uploadId"],
+  },
+  "a result without an ETag to the last request": {
+    to: "POST uploadId",
+    response: () => xml("<CompleteMultipartUploadResult><ETag/></CompleteMultipartUploadResult>"),
+    reason: "CompletionNotConfirmed",
+    after: ["DELETE uploadId"],
+  },
+}))
+  it.effect(`does not take a large body as stored after ${answer}`, () =>
+    Effect.gen(function* () {
+      const { asked, bucket } = storage(({ name }) =>
+        Effect.sync(() => (name === to ? response() : undefined)),
+      );
+
+      const error = yield* Effect.flip((yield* bucket).put(inputOf(chunks(6), 6)));
+
+      expect(error).toEqual(
+        new AssetBucket.AssetBucketError({ operation: "put", bucket: "private", reason }),
+      );
+
+      const names = asked.map(({ name }) => name);
+
+      expect(
+        names.slice(names.lastIndexOf(to) + 1).filter((name) => !name.startsWith("PUT")),
+      ).toEqual(after);
+    }),
+  );
+
 it.effect("sends a body that fits in one part as one request", () =>
   Effect.gen(function* () {
     const { asked, bucket } = storage(usually);

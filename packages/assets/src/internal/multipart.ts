@@ -18,6 +18,24 @@ const mostParts = 10_000;
 /** The storage answered a request for an upload in parts without the upload's id. */
 class UploadNotStarted extends Data.TaggedError("UploadNotStarted") {}
 
+/** The storage answered a part without its ETag, which the last request needs. */
+class PartNotConfirmed extends Data.TaggedError("PartNotConfirmed") {}
+
+/**
+ * The storage answered the last request without the ETag of the object, as S3
+ * does for each that it stored. It may have stored the object or not.
+ */
+class CompletionNotConfirmed extends Data.TaggedError("CompletionNotConfirmed") {}
+
+/**
+ * What a storage must name in its answer, or `missing`. Its quotes alone are
+ * an empty ETag.
+ */
+const named = <E>(value: string | undefined, missing: () => E): Effect.Effect<string, E> =>
+  value === undefined || value.replaceAll('"', "").trim() === ""
+    ? Effect.fail(missing())
+    : Effect.succeed(value);
+
 /** How many parts are sent at a time, which is what an upload holds in memory. */
 const concurrency = 4;
 
@@ -56,6 +74,8 @@ export const putInParts = <E>(
   | S3.CreateMultipartUploadError
   | S3.UploadPartError
   | UploadNotStarted
+  | PartNotConfirmed
+  | CompletionNotConfirmed
 > =>
   Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
@@ -63,11 +83,7 @@ export const putInParts = <E>(
         send(S3.createMultipartUpload({ Bucket, Key, ContentType, CacheControl })),
       ).pipe(
         // Without its id, a part could be stored as the object.
-        Effect.flatMap((created) =>
-          created.UploadId === undefined
-            ? Effect.fail(new UploadNotStarted())
-            : Effect.succeed(created.UploadId),
-        ),
+        Effect.flatMap((created) => named(created.UploadId, () => new UploadNotStarted())),
       );
 
       const upload = { Bucket, Key, UploadId };
@@ -80,9 +96,9 @@ export const putInParts = <E>(
             ([part, index]) => {
               const PartNumber = index + 1;
 
-              return Effect.map(
-                send(S3.uploadPart({ ...upload, PartNumber, Body: part })),
-                ({ ETag }) => ({ size: part.length, part: { PartNumber, ETag } }),
+              return send(S3.uploadPart({ ...upload, PartNumber, Body: part })).pipe(
+                Effect.flatMap(({ ETag }) => named(ETag, () => new PartNotConfirmed())),
+                Effect.map((ETag) => ({ size: part.length, part: { PartNumber, ETag } })),
               );
             },
             { concurrency },
@@ -90,13 +106,15 @@ export const putInParts = <E>(
           Stream.runCollect,
         );
 
-        yield* send(
+        const { ETag } = yield* send(
           S3.completeMultipartUpload({
             ...upload,
             ...condition,
             MultipartUpload: { Parts: sent.map(({ part }) => part) },
           }),
         );
+
+        yield* named(ETag, () => new CompletionNotConfirmed());
 
         return ByteSize.bytes(sent.reduce((total, { size }) => total + size, 0));
       });
