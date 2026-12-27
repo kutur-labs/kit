@@ -14,6 +14,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   Fiber,
   FileSystem,
   Layer,
@@ -384,6 +385,49 @@ it.effect("gives the body of an S3 request to a caller that reads it after the r
     expect(answer).toMatchObject({ ContentType: "application/pdf", ContentLength: 5 });
     expect(yield* Stream.mkString(Stream.decodeText(bodyOf(answer)))).toBe("bytes");
   }).pipe(Effect.provide([aws, answering(stored)])),
+);
+
+/** The body of a web response, as a caller makes one of an answer: that of `fetch`, or else a new one. */
+const webTextOf = (response: HttpClientResponse.HttpClientResponse) => {
+  const web = Option.getOrElse(
+    HttpClientResponse.toWeb(response),
+    () => new Response(Stream.toReadableStream(response.stream)),
+  );
+
+  return Effect.promise(() => web.text());
+};
+
+it.effect("gives a web response the body of an S3 request, or what it fails with", () =>
+  Effect.gen(function* () {
+    const get = S3Assets.request(options)(HttpClient.get(url));
+
+    const whole = yield* get.pipe(Effect.provide([aws, answering(stored)]));
+
+    // Nothing but the answer has its body.
+    expect(whole).toMatchObject({ status: 200, url: "", headers: { "content-length": "5" } });
+    expect(yield* webTextOf(whole)).toBe("bytes");
+
+    const broken = yield* get.pipe(Effect.provide([aws, answering(breaking)]));
+    const cause = yield* Effect.flip(Effect.sandbox(webTextOf(broken)));
+
+    expect(Cause.pretty(cause)).toContain("Decode error (200 GET )");
+    expect(inspect(cause, { depth: Infinity, showHidden: true, getters: true })).not.toMatch(
+      /Confidential|storage\.test/u,
+    );
+  }),
+);
+
+it.effect("gives the answer in an error of an S3 request no body that it did not have", () =>
+  Effect.gen(function* () {
+    const response = yield* S3Assets.request(options)(HttpClient.get(url));
+    const { response: refused = response } = yield* Effect.flip(response.text);
+
+    expect(refused).not.toBe(response);
+    expect(refused.headers).toEqual({});
+
+    for (const read of [refused.text, webTextOf(refused)])
+      expect(Exit.isFailure(yield* Effect.exit(read))).toBe(true);
+  }).pipe(Effect.provide([aws, answering(breaking)])),
 );
 
 type Body = Stream.Stream<Uint8Array>;

@@ -224,7 +224,7 @@ const rules = S3.getBucketCors({ Bucket: "avatars" }).pipe(
 
 It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. What it logs is not recorded.
 
-A `getObject` there has none of the checks of `get`. You can read its body after the request, and what the body fails with then names no key either: it is an `HttpClientError` without the address and the headers, whose cause is an `AssetBucketError` that says why.
+A `getObject` there has none of the checks of `get`. You can read its body after the request, and what the body fails with then names no key either: it is an `HttpClientError` without the address and the headers, whose cause is an `AssetBucketError` that says why. An `HttpClientResponse` from there has no web `Response` behind it, which would have both: `HttpClientResponse.toWeb` gives `Option.none()`, as for a client without `fetch`. Make a `Response` over its `stream` where you need one.
 
 Two helpers are for code that sends requests itself:
 
