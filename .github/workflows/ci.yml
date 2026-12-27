@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: The runner of the `check` and `browser` jobs, for a comparison of the two.
+        description: The runner of `check` and `browser` on a branch other than main.
         type: choice
         options: [ubuntu-26.04, boat]
         default: ubuntu-26.04
@@ -42,16 +42,27 @@ concurrency:
 
 jobs:
   check:
+    # Decides the runner once, for this job and for `browser`: boat for the maintainer's pull
+    # requests, GitHub's for every other run. boat fails a job of a public repository within
+    # seconds unless both `github.actor` and `github.triggering_actor` are on its list, so a pull
+    # request from a fork or a bot, or one that someone else re-runs, does not ask for it.
+    #
+    # No run of main asks for it either: a push, a schedule, a release. A job holds a token that
+    # writes its branch's caches, and release.yml's `publish` restores main's.
+    #
+    # An expression and not a job with an output: if that job failed, `check` would be skipped,
+    # and a required check that is skipped counts as passed.
     runs-on: &runner >-
       ${{
         !inputs.release
+        && github.ref != 'refs/heads/main'
         && github.actor == 'ochmanski'
         && github.triggering_actor == 'ochmanski'
         && (
-          github.event_name == 'workflow_dispatch' && inputs.runner == 'boat'
-          || github.event_name == 'pull_request'
+          github.event_name == 'pull_request'
           && github.event.pull_request.user.login == 'ochmanski'
           && github.event.pull_request.head.repo.full_name == github.repository
+          || github.event_name == 'workflow_dispatch' && inputs.runner == 'boat'
         )
         && 'boat'
         || 'ubuntu-26.04'
