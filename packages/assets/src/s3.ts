@@ -52,14 +52,16 @@ export interface LayerOptions extends Options {
    * with that key as the `ContinuationToken` too, though none was sent, as Tigris
    * does. Without it, `list` with `after` and every page of `AssetBucket.keys` past
    * the first fail there with the reason `UnexpectedListing`. With it, the token of
-   * an answer can be left out, be empty or be that key, and any other is refused.
+   * an answer can be left out, be empty or be that key, in an answer that also
+   * names the key as `StartAfter`. Any other is refused. Only `true` turns it on.
    *
    * Leave it out for a storage with opaque tokens: one can have the text of a key and
    * stand for another place, and an answer about that place is taken for the one that
    * was asked for. RustFS names the place after the key `x` with the token `eA==`,
-   * which can be a key too. In a bucket of `eA==`, `x` and `y`, its answer to that
-   * token has `y` alone. Were it given for the keys after `eA==`, such as by a cache,
-   * `x` would be missing without an error.
+   * which can be a key too. In a bucket of `eA==`, `x` and `y`, asked with that
+   * token and with `start-after=eA==` at once, it goes by the token, answers `y`
+   * alone and names both. Were that answer given for the keys after `eA==`, such as
+   * by a cache, `x` would be missing without an error.
    *
    * @default false
    */
@@ -146,13 +148,15 @@ const readObject = (
  */
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
-  { repeatsStartAfterAsToken = false, ...options }: LayerOptions,
+  options: LayerOptions,
 ): Layer.Layer<Self, never, Requirements> =>
   Layer.effect(
     bucket,
     Effect.gen(function* () {
       const { object: send, other: ask } = yield* client(options);
       const Bucket = options.bucket;
+      // Only the value itself: a text from the environment, such as `"false"`, turns nothing on.
+      const repeatsStartAfterAsToken = options.repeatsStartAfterAsToken === true;
       const conflict = new AssetBucket.WriteConflict({ bucket: bucket.id });
 
       type Body = Stream.Stream<Uint8Array, AssetBucket.BodyFailed>;

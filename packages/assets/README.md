@@ -219,9 +219,9 @@ export const AvatarsLive = S3Assets.layer(Avatars, {
 });
 ```
 
-It is `false` by default: an answer that names a token is about another request, and fails with the reason `UnexpectedListing`. So `list` with `after`, and every page of `AssetBucket.keys` past the first, fail on such a storage without the option. With it, the token can be left out, be empty or be the key the listing was asked to begin after, in an answer that also names that key as `StartAfter`. Any other is refused.
+It is `false` by default: an answer that names a token is about another request, and fails with the reason `UnexpectedListing`. So `list` with `after`, and every page of `AssetBucket.keys` past the first, fail on such a storage without the option. With it, the token can be left out, be empty or be the key the listing was asked to begin after, in an answer that also names that key as `StartAfter`. Any other is refused. Only `true` turns it on, and no text such as `"false"`.
 
-Leave it out for a storage with opaque tokens, where a token can have the text of a key and stand for another place. RustFS names the place after the key `x` with the token `eA==`, which can be a key too. In a bucket of `eA==`, `x` and `y`, its answer to that token has `y` alone. With the option, that answer given for the keys after `eA==`, such as by a cache, is accepted, and `x` is missing without an error.
+Leave it out for a storage with opaque tokens, where a token can have the text of a key and stand for another place. RustFS names the place after the key `x` with the token `eA==`, which can be a key too. In a bucket of `eA==`, `x` and `y`, asked with that token and with `start-after=eA==` at once, it goes by the token, answers `y` alone and names both. With the option, that answer given for the keys after `eA==`, such as by a cache, is accepted, and `x` is missing without an error. Its answer to the token alone names no `StartAfter` and is refused.
 
 For what this package has no operation for, such as the CORS and lifecycle rules of a bucket, `S3Assets.request` runs a request of the S3 client of `@distilled.cloud/aws` as the layer runs its own:
 

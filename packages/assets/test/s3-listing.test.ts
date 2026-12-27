@@ -226,8 +226,13 @@ describe("a listing of S3", () => {
   it.effect.each([
     ["another token", "<ContinuationToken>YQ==</ContinuationToken>", page],
     [
+      "another token beside the key it begins after",
+      "<ContinuationToken>YQ==</ContinuationToken><StartAfter>audio/b</StartAfter>",
+      page,
+    ],
+    [
       "that key twice",
-      "<ContinuationToken>audio/b</ContinuationToken><ContinuationToken>audio/b</ContinuationToken>",
+      "<ContinuationToken>audio/b</ContinuationToken><ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
       page,
     ],
     [
@@ -253,6 +258,47 @@ describe("a listing of S3", () => {
 
         expect(yield* refusal(document, options, repeating)).toBe("UnexpectedListing");
       }),
+  );
+
+  it.effect("takes the key for a token only where the option is true itself", () =>
+    Effect.gen(function* () {
+      const field =
+        "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+      const document = listing(field, count(1), ends, contents("audio/c"));
+
+      // What a configuration read from the environment can hold, which the types allow through `Options`.
+      const read = { ...location, repeatsStartAfterAsToken: "false" } as const;
+      const fromText: S3Assets.Options = read;
+
+      expect(yield* refusal(document, page, fromText)).toBe("UnexpectedListing");
+    }),
+  );
+
+  it.effect("goes by options that are getters of a class", () =>
+    Effect.gen(function* () {
+      class Config implements S3Assets.LayerOptions {
+        get bucket() {
+          return location.bucket;
+        }
+
+        get addressing() {
+          return location.addressing;
+        }
+
+        get repeatsStartAfterAsToken() {
+          return true;
+        }
+      }
+
+      const field =
+        "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+      const document = listing(field, count(1), ends, contents("audio/c"));
+
+      expect(yield* list(document, page, new Config())).toEqual({
+        keys: ["audio/c"],
+        next: Option.none(),
+      });
+    }),
   );
 
   it.effect("fails with what the storage refused it for, also without a body", () =>
