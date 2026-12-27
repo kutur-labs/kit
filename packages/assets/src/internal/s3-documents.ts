@@ -315,6 +315,11 @@ export const listedUploads = Effect.fnUntraced(function* <E>(
       uploads.every(({ key }) => key.startsWith(prefix)),
   );
 
+  // One that has more uploads than it says it may have contradicts itself.
+  yield* isWhole(
+    says(document, "MaxUploads", (text) => isPositive(text) && uploads.length <= Number(text)),
+  );
+
   const [[goesOn]] = IsTruncated;
 
   const markers =

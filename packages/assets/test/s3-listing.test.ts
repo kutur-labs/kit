@@ -298,14 +298,14 @@ it.effect("drops the uploads that began before the limit, on every page, and no 
             ends,
             // Some storages say so on the last page too.
             "<NextKeyMarker>c</NextKeyMarker><NextUploadIdMarker>6</NextUploadIdMarker>",
-            "<KeyMarker>a b</KeyMarker><UploadIdMarker>2</UploadIdMarker>",
+            "<KeyMarker>a b</KeyMarker><UploadIdMarker>2</UploadIdMarker><MaxUploads>3</MaxUploads>",
             upload("a b", "4", "2026-12-25T11:59:59.999Z"),
             upload("b", "5", "2026-12-26T11:00:00Z"),
             upload("c", "6", "2026-12-24T11:00:00Z"),
           )
         : uploads(
             flag("true"),
-            "<KeyMarker/><UploadIdMarker/>",
+            "<KeyMarker/><UploadIdMarker/><MaxUploads/>",
             "<NextKeyMarker>a b</NextKeyMarker><NextUploadIdMarker>2</NextUploadIdMarker>",
             // Of other code: no address could hold it.
             upload("/a", "3", "2026-12-01T00:00:00Z"),
@@ -395,6 +395,22 @@ it.effect.each([
     ],
     reason: "IncompleteListing",
     dropped: ["x"],
+  },
+  // The two uploads of its last page are more than that says it may have, or no number says it.
+  ...["0", "-1", "1", "all", "2 or 3"].map((most) => ({
+    list: `may have ${most} uploads and has two`,
+    pages: [
+      uploads(goingOn("a", "x"), "<MaxUploads>1</MaxUploads>", old("a", "x")),
+      uploads(ends, `<MaxUploads>${most}</MaxUploads>`, old("b", "y"), old("b", "z")),
+    ],
+    reason: "IncompleteListing",
+    dropped: ["x"],
+  })),
+  {
+    list: "says twice how many uploads it may have",
+    pages: [uploads(ends, "<MaxUploads>2</MaxUploads><MaxUploads>2</MaxUploads>", old("b", "y"))],
+    reason: "IncompleteListing",
+    dropped: [],
   },
   {
     list: "goes back to a key before",
