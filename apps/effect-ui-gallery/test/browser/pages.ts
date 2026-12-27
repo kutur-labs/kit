@@ -3,11 +3,12 @@
 // axe-core, closed and with each thing it opens open.
 //
 // Vitest runs a file's tests one after another and its files side by side, and the seven
-// variations in one file were nearly all of the suite's time. So each has a file of its own,
-// pages-<name>.test.ts, which calls `pagesIn`, and pages.test.ts holds those files to
-// `Audit.variations`. The report is the same either way: `Audit.report`, which global-setup.ts
-// joins the files' snapshots with, orders them by key, which names the page and the variation
-// and no file.
+// variations in one file were nearly all of the suite's time. So each has two files of its own:
+// pages-<name>.test.ts calls `pagesIn` for the closed pages and popups-<name>.test.ts `popupsIn`
+// for what they open. pages.test.ts holds those files to `Audit.variations`, and ../parts.ts says
+// which of CI's two runners has each. The report is the same either way: `Audit.report`, which
+// joins the files' snapshots and then the runners' reports, orders them by key, which names the
+// page and the variation and no file.
 import type { Locator, Page } from "playwright";
 
 import { it } from "@effect/vitest";
@@ -16,6 +17,7 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import {
+  auditName,
   computed,
   duplicateIds,
   hydration,
@@ -331,6 +333,26 @@ const learnedOnMount = <
   return changes;
 };
 
+/** A path that names no page: pages.test.ts audits the answer, in the light variation. */
+export const unknownPath = "/no-such-component";
+
+const offeredIn = (variation: Audit.Variation) =>
+  opened.filter(({ isOfferedIn }) => isOfferedIn?.(variation) ?? true);
+
+/**
+ * The audits that a kept report of the whole suite holds: the name and the variation of each.
+ * ../join.ts looks for them in the reports of the suite's parts.
+ */
+export const audits: ReadonlyArray<Readonly<{ name: string; variation: Audit.VariationName }>> = [
+  { name: auditName(unknownPath), variation: "light" },
+  ...Audit.variations.flatMap((variation) =>
+    [
+      ...paths.map((path) => auditName(path)),
+      ...offeredIn(variation).map(({ path, name }) => auditName(path, name)),
+    ].map((name) => ({ name, variation: variation.name })),
+  ),
+];
+
 /** The tests of every page in the variation with this name, for the file that calls it. */
 export const pagesIn = (name: Audit.VariationName) => {
   const variation = Audit.variation(name);
@@ -353,9 +375,17 @@ export const pagesIn = (name: Audit.VariationName) => {
         expect(yield* findings({ root: "body" })).toEqual([]);
       }),
     );
+  });
+};
 
+/** The tests of what the pages open, in the variation with this name. */
+export const popupsIn = (name: Audit.VariationName) => {
+  const variation = Audit.variation(name);
+  const { audited } = useGallery();
+
+  describe(`in the ${name} variation`, () => {
     // What opened is counted again after the audit, which fails the test if it closed before.
-    it.effect.each(opened.filter((overlay) => overlay.isOfferedIn?.(variation) ?? true))(
+    it.effect.each(offeredIn(variation))(
       "passes the checks on $path with $name open",
       (overlay, { expect }) =>
         Effect.gen(function* () {

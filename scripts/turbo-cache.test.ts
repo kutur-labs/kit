@@ -5,7 +5,6 @@ import {
   mkdir,
   mkdtemp,
   readdir,
-  readFile,
   rm,
   stat,
   truncate,
@@ -15,8 +14,6 @@ import {
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import * as Yaml from "effect/encoding/Yaml";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import {
@@ -27,6 +24,7 @@ import {
   needsBrowsers,
   pruneCache,
 } from "./turbo-cache.ts";
+import { readWorkflow } from "./workflow-yaml.ts";
 
 const directory = async (t: TestContext) => {
   await mkdir("scratchpad", { recursive: true });
@@ -371,9 +369,7 @@ await test("each job that restores Turbo's cache saves it in its last step", asy
 
   const jobs = await Promise.all(
     (await readdir(directory)).map(async (file) => {
-      // oxlint-disable-next-line effecttsgo/unstable-api-usage -- effect is pinned, so its parser changes only in a pull request that runs this test.
-      const parsed = Yaml.parse(await readFile(join(directory, file), "utf8"));
-      const workflow = Schema.decodeUnknownSync(Workflow)(Result.getOrThrow(parsed));
+      const workflow = await readWorkflow(join(directory, file), Workflow);
 
       return cacheUse(workflow).map((use) => ({ file, ...use }));
     }),

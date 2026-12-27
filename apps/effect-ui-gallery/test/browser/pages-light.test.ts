@@ -1,4 +1,4 @@
-// The gallery's pages in the light variation: pages.ts holds the tests of the seven.
+// The gallery's pages in the light variation, closed: pages.ts holds the tests of the seven.
 
 import { pagesIn } from "./pages.ts";
 

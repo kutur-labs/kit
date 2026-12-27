@@ -1,4 +1,4 @@
-// The gallery's pages in the touch variation: pages.ts holds the tests of the seven.
+// The gallery's pages in the touch variation, closed: pages.ts holds the tests of the seven.
 
 import { pagesIn } from "./pages.ts";
 

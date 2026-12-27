@@ -14,9 +14,9 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-// What a leg of ci.yml's `browser` job needs to end up with the browsers its suite drives: the
-// steps, what installs pnpm and the packages, and the Playwright that the browsers action runs,
-// which is the gallery's. A name that ends in a slash is a directory.
+// What a leg of ci.yml's `browser` or `gallery` job needs to end up with the browsers its suite
+// drives: the steps, what installs pnpm and the packages, and the Playwright that the browsers
+// action runs, which is the gallery's. A name that ends in a slash is a directory.
 export const browserSetup = [
   ".github/actions/browsers/",
   ".github/actions/setup/",
