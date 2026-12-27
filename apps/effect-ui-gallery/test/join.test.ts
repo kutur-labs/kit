@@ -153,7 +153,10 @@ const filesOf = Effect.fn(function* (directory: string) {
 
 // Writes each part's report where CI downloads it, and an earlier report of one page where the
 // join writes. Gives that directory and the join of the parts CI has.
-const joining = Effect.fn(function* (parts: Readonly<Record<string, Part>>) {
+const joining = Effect.fn(function* (
+  parts: Readonly<Record<string, Part>>,
+  audits: ReadonlyArray<Readonly<{ name: string; variation: Audit.VariationName }>> = expected,
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped();
@@ -172,7 +175,7 @@ const joining = Effect.fn(function* (parts: Readonly<Record<string, Part>>) {
   yield* writeFiles(reportIn(to), earlier.files);
   yield* writeReport(reportIn(to), earlier.snapshots);
 
-  return { to, join: joinReports(from, ["part-1", "part-2"], expected, reportIn(to)) };
+  return { to, join: joinReports(from, ["part-1", "part-2"], audits, reportIn(to)) };
 });
 
 layer(NodeServices.layer)("the joined report", (it) => {
@@ -244,6 +247,42 @@ layer(NodeServices.layer)("the joined report", (it) => {
 
       expect((yield* Effect.flip(join)).message).toMatch(message);
       expect(yield* filesOf(to)).toEqual(earlier);
+    }),
+  );
+
+  // Twelve pages of one variation, whose names sort as they are listed.
+  const many = Array.from({ length: 12 }, (_, index) =>
+    snapshot(`page-${String(index + 1).padStart(2, "0")}`, "light"),
+  );
+
+  const audits = many.map(({ name }) => ({ name, variation: "light" as const }));
+  const tenOf = String.raw`page-01 \(light\), .*, page-10 \(light\) and 2 more$`;
+
+  it.effect.each<readonly [string, Readonly<Record<string, Part>>, RegExp]>([
+    [
+      "audits are in no part",
+      { "part-1": part(), "part-2": part() },
+      new RegExp(String.raw`lack 12 of the suite's 12 audits.*: ${tenOf}`),
+    ],
+    [
+      "pages have no screenshot",
+      {
+        "part-1": many.reduce(
+          (held, { name }) =>
+            without(without(held, `${name}-light.page.png`), `${name}-light.meta.json`),
+          part(...many),
+        ),
+        "part-2": part(),
+      },
+      new RegExp(String.raw`^part-1 has no screenshot of the page of 12 of its audits: ${tenOf}`),
+    ],
+  ])("names ten of the audits and counts the others, where %s", ([, parts, message], { expect }) =>
+    Effect.gen(function* () {
+      const { join } = yield* joining(parts, audits);
+      const reason = (yield* Effect.flip(join)).message;
+
+      expect(reason).toMatch(message);
+      expect(reason.match(/page-/g)).toHaveLength(10);
     }),
   );
 });
