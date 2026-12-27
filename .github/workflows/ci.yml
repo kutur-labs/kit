@@ -10,8 +10,9 @@ on:
   workflow_dispatch:
   # release.yml runs the `check` and `browser` jobs before it publishes. In a called workflow
   # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
-  # The steps for pull requests are skipped, every task runs, and the Turbo caches and the
-  # concurrency group, which are named after the workflow, are the release's own.
+  # The steps for pull requests are skipped, every task runs, and the concurrency group, which is
+  # named after the workflow, is the release's own. Turbo's cache is named after the workflow too,
+  # so a release keeps none: only another release could restore it, and that runs every task.
   workflow_call:
     inputs:
       release:
@@ -79,6 +80,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
+        id: setup
+        with:
+          turbo-cache: ${{ !inputs.release }}
       - name: Check commit messages
         if: github.event_name == 'pull_request'
         env:
@@ -87,6 +91,9 @@ jobs:
         run: pnpm exec commitlint --strict --from "$BASE" --to "$HEAD"
       # Builds every package too, so the job has no step for it.
       - run: pnpm check
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   browser:
     # The browser and packed suites, which a release waits for: release.yml calls this workflow
@@ -176,6 +183,10 @@ jobs:
       contents: read
       # A pull request downloads an audit report a run on main uploaded.
       actions: read
+    env:
+      # The gallery's suite keeps its audit report there, and Turbo restores it where the
+      # suite is cached. It is part of the suite's hash, so each Turbo command below needs it.
+      STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
     steps:
       # The report a pull request's is compared with: the one the run of its base commit uploaded,
       # or else the one of the latest of main's ten last completed runs that has one. A completed
@@ -245,16 +256,31 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        id: setup
         with:
           cache-scope: ${{ matrix.suite }}
+          turbo-cache: ${{ !inputs.release }}
+      # Installing the browsers takes 12 to 72 seconds, and a leg whose every task Turbo restores
+      # starts none. This asks Turbo with the arguments of the command that runs the suite, which
+      # runs all the same and decides the job. Where the answer is wrong, that command starts
+      # tests that find no browser and fail: it cannot pass a suite that did not run. An error
+      # here installs the browsers, as does a run that is not a pull request's, where Turbo
+      # reuses nothing.
+      - name: Ask Turbo whether the suite is cached
+        id: suite
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          cached=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts restores-suite) || cached=false
+          echo "cached=$cached" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/browsers
+        if: steps.suite.outputs.cached != 'true'
         with:
           browsers: ${{ matrix.browsers }}
       - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
-        env:
-          # The gallery's suite keeps its audit report there, and Turbo restores it where the
-          # suite is cached.
-          STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
 
       # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
       # is in the report, with each finding boxed on its screenshot. Those that read the report
@@ -410,5 +436,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Runs Vitest itself, so it has no use for Turbo's cache.
       - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
       - run: pnpm --filter @kutur-kit/assets exec vitest run test/alchemy-r2.test.ts

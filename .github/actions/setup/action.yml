@@ -6,8 +6,13 @@ inputs:
     description: Names the Turbo cache of one leg of a matrix job, whose legs share github.job.
     default: ""
   turbo-cache:
-    description: Restores and saves Turbo's cache. A job that publishes its build sets "false".
+    description: Restores Turbo's cache. A job that publishes its build sets "false".
     default: "true"
+
+outputs:
+  turbo-cache-key:
+    description: The key for the save-turbo-cache action. Empty where Turbo's cache is off or this commit's entry is saved already.
+    value: ${{ steps.turbo.outputs.key }}
 
 runs:
   using: composite
@@ -30,12 +35,46 @@ runs:
     # by prefix and takes the newest match, so after a `-` the entries of a
     # job or leg whose name continues this one's would match too. Pull
     # requests read their base branch's entries but save only their own.
-    - if: inputs.turbo-cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - id: entry
+      if: inputs.turbo-cache == 'true'
+      shell: bash
+      env:
+        PREFIX: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
+      run: echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+    # The save-turbo-cache action saves the entry, and only where the job wrote to it, so the
+    # newest match can be that of a commit before the last. A run that forces every task reads
+    # nothing Turbo kept: it only looks up whether this commit has its entry.
+    - id: restore
+      if: inputs.turbo-cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@${{ github.sha }}
-        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
-    # Restored entries would otherwise accumulate from run to run.
+        key: ${{ steps.entry.outputs.prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.entry.outputs.prefix }}
+        lookup-only: ${{ env.TURBO_FORCE == 'true' }}
+    # An entry holds what one run used, and GitHub looks among a pull request's own before its
+    # base branch's. So the base commit's is restored beside it: a task whose files a later
+    # commit put back, or that changed on the base branch alone, can be found there.
+    - if: inputs.turbo-cache == 'true' && github.event_name == 'pull_request' && !endsWith(steps.restore.outputs.cache-matched-key, github.event.pull_request.base.sha)
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: ${{ steps.entry.outputs.prefix }}${{ github.event.pull_request.base.sha }}
+    # What the save-turbo-cache action needs: the files restored, and from Turbo a summary of each
+    # run, which names the entries the run used.
+    - id: turbo
+      if: inputs.turbo-cache == 'true'
+      shell: bash
+      env:
+        KEY: ${{ steps.restore.outputs.cache-primary-key }}
+        SAVED: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        mkdir -p .turbo/cache
+        ls .turbo/cache > "$RUNNER_TEMP/restored-turbo-cache"
+        echo "TURBO_RUN_SUMMARY=true" >> "$GITHUB_ENV"
+        if [ "$SAVED" != true ]; then
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        fi
+    # A result older than this is not reused, however often an entry that holds it is restored.
     - shell: bash
       run: echo "TURBO_CACHE_MAX_AGE=7d" >> "$GITHUB_ENV"
