@@ -105,6 +105,19 @@ jobs:
     # production build in Chromium, and draw one page in Firefox and WebKit too. The `gallery` job
     # below runs the gallery's. Each suite runs on a runner of its own, so none waits for another.
     #
+    # @kutur-kit/ui's suite is on two runners. On one it took 525 to 584 seconds in the runs that
+    # executed every task from 52073849483 to 52091164011, and decided each of them: the next job
+    # ended 77 to 208 seconds before it. Its components' tests are divided by the projects that run
+    # them: the first part runs five of Chromium's variations and the packed test, which drives
+    # Chromium alone, so its leg installs Chromium alone. The second runs narrow, touch, Firefox
+    # and WebKit, and the dev-server tests, which open a page in each engine. By the time their
+    # files took in those runs, about 534 to 613 seconds of tests against 345 to 408, the two legs
+    # are of about one length: Vitest runs three files at once, each part starts Vitest again, and
+    # the dev-server tests take 53 to 82 seconds to the packed test's 23 to 32.
+    # packages/effect-ui/test/parts.test.ts holds that the parts and the dev-server tests are
+    # `test:browser`, each file in each of its projects once. `test:browser` still runs it whole,
+    # for `pnpm release:check`, the canary and a person.
+    #
     # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
     # each: the looks drawn in a page, and the builds of its fixture app that Node drives.
     # `test:browser` still runs both, for `pnpm release:check` and for a person. The audit's
@@ -114,13 +127,15 @@ jobs:
     # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations
-    # drive Chromium alone. `minutes` is twice the longest a leg took, rounded up, in the 39 runs
-    # that executed every task from 51848313527 to 52068333818: effect-ui 10.6 minutes
-    # (52043260477), strict-css-built 7.8 (51963488023), strict-css-drawn 7.0 (52031170111), the
-    # docs 6.5 (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit
-    # from: effect-ui took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
+    # and ui's first part drive Chromium alone. `minutes` is twice the longest a leg took, rounded
+    # up, in the 39 runs that executed every task from 51848313527 to 52068333818:
+    # strict-css-built 7.8 minutes (51963488023), strict-css-drawn 7.0 (52031170111), the docs 6.5
+    # (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit from:
+    # ui's single leg took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
     # strict-css-drawn's in the longest run of that leg and is the mutations' now. Few of the runs
-    # had it there, so that limit is a minute more than the 7 of the rule.
+    # had it there, so that limit is a minute more than the 7 of the rule. ui's parts have had too
+    # few runs for the rule: each holds about three fifths of what its single leg ran, which took
+    # 10.6 minutes at the longest (52043260477), so each has twice 6.4.
     #
     # The other half is the room for a slower runner and for a run that restores nothing from a
     # cache, which builds the suite's dependencies and downloads its browsers. It is not room for
@@ -148,11 +163,16 @@ jobs:
             tasks: test:mutation test:packed
             browsers: chromium
             minutes: 8
-          - suite: effect-ui
+          - suite: effect-ui-part-1
             filter: --filter=@kutur-kit/ui
-            tasks: test:browser test:packed
+            tasks: test:browser:part-1 test:packed
+            browsers: chromium
+            minutes: 13
+          - suite: effect-ui-part-2
+            filter: --filter=@kutur-kit/ui
+            tasks: test:browser:part-2 test:browser:dev
             browsers: chromium firefox webkit
-            minutes: 22
+            minutes: 13
           - suite: docs
             filter: --filter=@kutur-kit/docs
             tasks: test:browser
