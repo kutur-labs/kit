@@ -275,10 +275,6 @@ it.live(
     }),
 );
 
-const share = (root: Element) => BrowserHost.mountEffect(Share, { open: false }, root);
-
-const shareButton = () => page.getByRole("button", { name: "Share…" }).element();
-
 // A trigger that is in view, in a page or a box that a call to scroll it into view might move.
 it.live.each([
   {
@@ -321,13 +317,15 @@ it.live.each([
 
     const { block, scroller, takesNone } = { takesNone: false, ...scene(root) };
 
-    yield* share(block);
+    yield* BrowserHost.mountEffect(Row, { popup: "popover" }, block);
 
-    if (takesNone) shareButton().style.pointerEvents = "none";
+    const trigger = page.getByRole("button", { name: "Actions" }).element();
+
+    if (takesNone) trigger.style.pointerEvents = "none";
 
     scroller.scrollTo({ top: 500, behavior: "instant" });
-    yield* focusByKeyboard(shareButton());
-    expect(isInWindow(shareButton())).toBe(true);
+    yield* focusByKeyboard(trigger);
+    expect(isInWindow(trigger)).toBe(true);
 
     yield* press("{Enter}");
     yield* eventually(() => isSeen(popupOf(focused())), true);
@@ -387,6 +385,10 @@ it.live.each([
     yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
   }),
 );
+
+const share = (root: Element) => BrowserHost.mountEffect(Share, { open: false }, root);
+
+const shareButton = () => page.getByRole("button", { name: "Share…" }).element();
 
 it.live("opens in sight in a page the server drew", () =>
   Effect.gen(function* () {
