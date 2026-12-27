@@ -31,6 +31,14 @@ Declare dependencies in the package that imports them. Put build and test tools 
 - Tests that need PostgreSQL use `@kutur-kit/testcontainers`: one reused container shared by all runs (Docker must be running), with a fresh database per test. Set `TEST_POSTGRES_URL` to use another server, or `TESTCONTAINERS_REUSE_ENABLE=false` for a container per run.
 - For test work, read and follow [test-quality](.agents/skills/test-quality/SKILL.md), including files in `test/`, `tests/`, `__tests__/` or `typetest/` and files named `*.test.*`, `*.spec.*` or `*.tst.*`.
 
+## CI runners
+
+- `check` and `browser` run on boat (`runs-on: boat`, Ubuntu 24.04) for pull requests the maintainer opens from a branch of this repository. The `runs-on` expression of `check` in `ci.yml` decides.
+- The rest stays on GitHub's `ubuntu-26.04`: pull requests from forks and bots, which boat refuses; runs of main, which write the caches the publish job restores; `r2`, which holds live Cloudflare secrets; and `release.yml`, since npm trusted publishing does not support self-hosted runners.
+- See boat's jobs with `boat ci` and a job's log with `boat ci logs <id>`. Run a branch on either runner with `gh workflow run ci.yml --ref <branch> -f runner=boat` or `-f runner=ubuntu-26.04`. `r2` fails there, since only main may use its environment.
+- A boat sandbox may be used to reproduce a CI failure. Read the [docs](https://docs.boat.dev/llms.txt) and take prices from `boat limits`, not from memory.
+- Put the distribution's release in the key of a cache whose content depends on the image. WebKit formats dates with the system's ICU, so a test that names a date must accept both releases' formats.
+
 ## Releases
 
 - Versions and changelogs come from [Changesets](https://changesets.dev). Add a changeset with `pnpm changeset` in the change's pull request, for each public package it affects.
