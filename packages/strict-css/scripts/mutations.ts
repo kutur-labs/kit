@@ -268,6 +268,7 @@ try {
     "test/built/audit-driver.ts",
     "test/built/audit-host.ts",
     "test/built/audit-host-chromium.test.ts",
+    "test/untyped.ts",
   ])
     cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
   mkdirSync(path.join(copy, "dist"));
