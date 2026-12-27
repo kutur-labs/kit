@@ -61,6 +61,7 @@ import {
   type Measurement,
   type GeometryFinding,
   type StabilityOptions,
+  type PopupStep,
   Issue,
   Command,
   Reply,
@@ -1362,6 +1363,20 @@ const invalidGeometry = (issue: string) =>
     }),
   });
 
+const popupFailed = (issue: string) =>
+  new AuditError({ reason: AuditErrorReason.cases.PopupCheckFailed.make({ issue }) });
+
+const pageFailed = (op: (typeof Command.Type)["op"], error: string) => {
+  const issue = error.replace(/^Error: /, "");
+
+  if (op === "controls")
+    return new AuditError({
+      reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({ issue }),
+    });
+
+  return op === "popup" ? popupFailed(issue) : invalidGeometry(error);
+};
+
 const Measurements = Context.Reference<Measurement[] | undefined>(
   "@kutur-kit/strict-css/Audit/Measurements",
   {
@@ -1399,15 +1414,7 @@ const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
 
   return yield* reply.error === null
     ? Effect.succeed(reply)
-    : Effect.fail(
-        command.op === "controls"
-          ? new AuditError({
-              reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({
-                issue: reply.error.replace(/^Error: /, ""),
-              }),
-            })
-          : invalidGeometry(reply.error),
-      );
+    : Effect.fail(pageFailed(command.op, reply.error));
 });
 
 /** Checks visible items in one container. Distances are CSS pixels. */
@@ -1450,6 +1457,9 @@ export class GeometryFailed extends Schema.TaggedError<
             Predicate.isTagged(issue, "ScrollStability")
           )
             return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} moved ${Math.abs(issue.actual - issue.expected)}px from ${issue.expected}px to ${issue.actual}px`;
+
+          if (Predicate.isTagged(issue, "PopupVisibility"))
+            return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property}`;
 
           const unit =
             [
@@ -1986,6 +1996,84 @@ const driver = Effect.gen(function* () {
       })
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
 });
+
+/** A trigger, the popup its key opens and the key, `Enter` where none is given. */
+export interface PopupOptions {
+  /** The selector of the one element that takes the focus and the key. */
+  readonly trigger: string;
+  /** The selector of what the key opens, found anew at each reading. It may match nothing yet. */
+  readonly popup: string;
+  /** A key as Playwright's `keyboard.press` names it, such as `ArrowDown`. */
+  readonly key?: string | undefined;
+}
+
+/**
+ * Opens a popup by the key of its trigger, closes it with Escape and gives the first reading that
+ * finds something wrong: the popup does not show in the window after the key, or still shows
+ * after Escape, or either key leaves the focus on nothing or on an element that is not drawn. It
+ * reads once with the trigger where the focus puts it and once with the page scrolled past it.
+ * Runs on the page of `Audit.layerPlaywright` and puts back its scroll offsets and focus.
+ */
+export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host> =>
+  Effect.gen(function* () {
+    const page = yield* browserPage;
+
+    const keyboard = yield* page.keyboard
+      ? Effect.succeed(page.keyboard)
+      : Effect.fail(popupFailed("It requires Playwright keyboard.press"));
+
+    const { key = "Enter" } = options;
+    const id = String(++recording);
+    const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
+    let isOpened = false;
+
+    const press = (name: string) =>
+      Effect.tryPromise({
+        try: () => {
+          isOpened = name !== "Escape";
+
+          return keyboard.press(name);
+        },
+        catch: hostFailed("playwright"),
+      }).pipe(Effect.uninterruptible);
+
+    const visit = Effect.fn("Audit.popup.visit")(function* (away: boolean) {
+      const { targets } = yield* ask({ to: "place", away });
+
+      for (const name of targets.length > 0 ? [key, "Escape"] : []) {
+        yield* press(name);
+        const { issues } = yield* ask({ to: "read", key: name, away });
+
+        if (issues.length > 0) return issues;
+      }
+
+      return [];
+    });
+
+    return yield* Effect.acquireUseRelease(
+      ask({ to: "start", options }),
+      () =>
+        visit(false).pipe(
+          Effect.filterOrElse(
+            (issues) => issues.length > 0,
+            () => visit(true),
+          ),
+        ),
+      () =>
+        Effect.suspend(() => {
+          const isClosing = isOpened;
+
+          return (isClosing ? press("Escape").pipe(Effect.ignore) : Effect.void).pipe(
+            Effect.andThen(ask({ to: "finish", isClosing })),
+            Effect.ignore,
+          );
+        }),
+    );
+  });
+
+/** Fails with GeometryFailed where `popup` finds something wrong. */
+export const checkPopup = (options: PopupOptions) =>
+  popup(options).pipe(Effect.flatMap((issues) => assertGeometry({ issues })));
 
 type ClickOutcome = GroupOptions["clickOutcome"];
 

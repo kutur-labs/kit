@@ -42,6 +42,12 @@ export const ControlDiscoveryFailed = Schema.TaggedStruct("ControlDiscoveryFaile
   issue: Schema.String,
 });
 
+/**
+ * A popup could not be checked: its trigger is not one element or took no focus, the page did not
+ * come to rest after a key, or the driver has no keyboard.
+ */
+export const PopupCheckFailed = Schema.TaggedStruct("PopupCheckFailed", { issue: Schema.String });
+
 /** The `root` option matches no element. */
 export const RootNotFound = Schema.TaggedStruct("RootNotFound", { root: Schema.String });
 
@@ -136,6 +142,7 @@ export const AuditErrorReason = Schema.Union([
   ResultUndecoded,
   InvalidOption,
   ControlDiscoveryFailed,
+  PopupCheckFailed,
   RootNotFound,
   MatchesNothing,
   NothingRendered,
@@ -171,6 +178,7 @@ const sentence = (reason: AuditErrorReason): string =>
       `The page holds the audit program of another build of @kutur-kit/strict-css (${page.join(", ")}) than the host's (${host}). Install one copy of the package.`,
     ResultUndecoded: ({ issue }) => `The page's answer did not decode: ${issue}`,
     ControlDiscoveryFailed: ({ issue }) => `Cannot identify control groups. ${issue}`,
+    PopupCheckFailed: ({ issue }) => `Cannot check the popup. ${issue}`,
     InvalidOption: ({ option, value, expected }) =>
       `The option ${option} is ${value}, where the audit expects ${expected}.`,
     MatchesNothing: ({ option, selector }) =>

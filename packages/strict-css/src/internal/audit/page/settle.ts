@@ -12,18 +12,18 @@ import { describe, nextFrame } from "./dom.ts";
 
 const limit = 5000;
 
+// An animation on a scroll or a view timeline is at rest where the page is scrolled to; one on no
+// timeline never runs (round keys1: Firefox reported a scroll-driven one as running).
+export const isRunning = (animation: Animation) =>
+  animation.timeline === document.timeline &&
+  (animation.playState === "running" || animation.pending) &&
+  Number.isFinite(Number(animation.effect?.getComputedTiming().endTime));
+
 const pending = (scoped: Scoped) => {
   const isSettling = (animation: Animation) => {
     const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
-    // An animation on a scroll or a view timeline is at rest where the page is scrolled to; one
-    // on no timeline never runs (round keys1: Firefox reported a scroll-driven one as running).
-    return (
-      animation.timeline === document.timeline &&
-      (animation.playState === "running" || animation.pending) &&
-      Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)) &&
-      (target === null || !scoped.isExcluded(target))
-    );
+    return isRunning(animation) && (target === null || !scoped.isExcluded(target));
   };
 
   const animation = document.getAnimations().find(isSettling);

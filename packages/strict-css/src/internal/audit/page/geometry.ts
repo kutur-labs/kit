@@ -16,6 +16,7 @@ import { ancestry, located, nextFrame, selectorOf, sharesId, unsupportedPalette 
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
+import { watchPopup } from "./popup.ts";
 import { resize } from "./resize.ts";
 import { hoverContrast } from "./state-paint.ts";
 
@@ -640,6 +641,33 @@ const measured = async (command: Measurement, capture: Capture) => {
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
   const containers = new Map<string, ReturnType<typeof resize>>();
+  const popups = new Map<string, ReturnType<typeof watchPopup>>();
+
+  const stepPopup = async ({ id, step }: Extract<typeof Command.Type, { op: "popup" }>) => {
+    const none = { issues: [], targets: [], error: null };
+
+    if (step.to === "start") {
+      popups.set(id, watchPopup(step.options));
+
+      return none;
+    }
+
+    const visit = popups.get(id);
+
+    if (step.to === "finish") {
+      // A finished check has nothing to put back when the host closes.
+      popups.delete(id);
+      await visit?.finish(step.isClosing);
+
+      return none;
+    }
+
+    if (!visit) throw new Error("The document changed during the popup check");
+
+    if (step.to === "read") return { ...none, issues: await visit.read(step.key, step.away) };
+
+    return { ...none, targets: await visit.place(step.away) };
+  };
 
   const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
     const command = yield* Schema.decodeEffect(Command)(input);
@@ -659,6 +687,8 @@ export const geometryTools = () => {
           error: null,
           controls: discoverControls(command, select),
         });
+
+      if (command.op === "popup") return encode(await stepPopup(command));
 
       if (command.op === "content")
         return encode({
@@ -750,6 +780,9 @@ export const geometryTools = () => {
 
       for (const container of containers.values()) container.restore();
       containers.clear();
+
+      for (const visit of popups.values()) visit.restore();
+      popups.clear();
     },
   };
 };

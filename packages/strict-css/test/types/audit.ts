@@ -219,6 +219,13 @@ export const missingPixels = Audit.checkGroup({ ...controls, optical: {} });
 // @ts-expect-error -- A row always checks uniform height.
 export const wrongAxis = Audit.controlRow({ root: "#bar", axis: "column" });
 
+// The page is the host's, and the key is Enter where none is named.
+export const opensPopup: Effect.Effect<void, Audit.GeometryFailed | Audit.AuditError, Audit.Host> =
+  Audit.checkPopup({ trigger: "#actions", popup: "#menu" });
+
+// @ts-expect-error -- The audit guesses no popup from the trigger.
+export const unnamedPopup = Audit.checkPopup({ trigger: "#actions" });
+
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
   Audit.snapshot("account", { level: "AA" });

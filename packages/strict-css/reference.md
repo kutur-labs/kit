@@ -1505,6 +1505,25 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 - `Audit.auditGroup` returns the selectors and a log of inputs on success. Inspect `observations` for skipped inputs and `measurements` for each check by target and state. A measurement can be `checked`, `skipped` or `unmeasurable`. For example, a disabled button skips text contrast and an offscreen label has no pixel sample. Check for `unmeasurable` entries if your test requires complete coverage. A state can recur as focus or selection moves. Activating an already selected single-choice item counts as skipped because an unchanged selection cannot prove the handler ran. `Audit.checkGroup` discards this report. Set `count` to catch a missing member even if it no longer matches the selector.
 - Use `states: "rest"` for static checks. The report marks automatic keyboard and pointer checks as skipped. An explicit `sequence` still runs. `checkContainerWidths` sets one HTML element's border-box width without resizing the viewport. It reports when layout constraints prevent a requested width and restores inline properties on exit.
 
+### Check a popup that a key opens
+
+`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of an element that `popup` matches must then show in the window, or the check reports `PopupVisibility`. A part shows if at least 1x1 CSS pixel of it is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The check then presses Escape, after which nothing that `popup` matches may show. After both keys an element that is drawn must have the focus, or the check reports `KeyboardNavigation`. It does all this twice: with the trigger where the focus puts it, and with the page scrolled a window past it, as a reader leaves it who tabs to the trigger and turns the wheel. The first reading with a finding ends the check. `Audit.popup` returns that reading's findings instead of failing.
+
+Both functions run on the page of `Audit.layerPlaywright` and need no build statements. Start with the popup closed. `key` defaults to `"Enter"` and takes any key of Playwright's `keyboard.press`, such as `"ArrowDown"` for a combobox. The handlers of the page run. At its end the check closes a popup it left open with Escape and puts back the scroll offsets and the focus, also after a failure or an interruption.
+
+- A trigger that cannot be scrolled out of the window is checked in place only, and nothing reports that. This holds in a fixed or sticky header and on a page that is locked or too short to scroll the trigger away. The same goes for a trigger that loses the focus when the page scrolls. Put content below the trigger to test it scrolled away.
+- A page that ends above the bottom of the window gets temporary room to scroll, if it is not locked and the trigger is not in a fixed or sticky box. A page or box that already scrolls is scrolled no further than its own end, where part of a popup may still show.
+- The check scrolls down only.
+- `trigger` and `popup` find elements of the document. They do not reach into a shadow root, whose content counts as part of an element that `popup` matches.
+- A popup that shows in part passes. One behind another element passes too.
+- A transparent layer around the popup counts by its box. Pass the selector of the element that is drawn.
+- A focused `input`, `select` or `textarea` may have an `opacity` of 0 itself, as a native control behind a drawn mark has. Any other focused element may not, and neither may an element around the focused one.
+- Opening a native `popover="auto"` closes the other auto popovers of the page. The check does not open them again. It also cannot close a popup that ignores Escape.
+- The wait needs a page whose animation frames and clock run. It ends once no finite animation runs and the popup, the trigger and the focus stay the same for six frames. A popup gets up to a second to open or close. After five seconds the check fails with an `AuditError`.
+- A check that passes takes about a second, and one with a finding up to a second longer. It takes longer if the popup animates.
+
+The check also fails with an `AuditError` if `trigger` does not match exactly one element, the trigger does not take the focus or the key opens another page.
+
 ### Group options
 
 - `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each step must select one enabled group item. Use a stable selector. A click can assert a boolean `aria-pressed`, `aria-selected`, `aria-checked` or `aria-expanded` value. Set `clickOutcome: "toggle"` to require a change in `aria-pressed`, `"press"` to require `aria-pressed="true"` or `"select"` to require the attribute named by `distinct` to become true. Selection defaults to `aria-selected`. An explicit `expect` takes precedence.

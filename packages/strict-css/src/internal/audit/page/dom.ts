@@ -254,7 +254,7 @@ const unparsed = (options: Options): AuditError | undefined => {
 
 // An element and every element under it, through open shadow roots: an app may draw all it has
 // in one, out of the flow, so that its host's box has no area.
-const flatTree = (element: Element): ReadonlyArray<Element> => [
+export const flatTree = (element: Element): ReadonlyArray<Element> => [
   element,
   ...[...element.children, ...(element.shadowRoot?.children ?? [])].flatMap(flatTree),
 ];
