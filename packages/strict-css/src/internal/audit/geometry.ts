@@ -264,9 +264,13 @@ const popup = Schema.Struct({
     Schema.Struct({ to: Schema.Literal("start"), options: Popup }),
     Schema.Struct({ to: Schema.Literal("place"), away: Schema.Boolean }),
     Schema.Struct({ to: Schema.Literal("read"), key: Schema.NonEmptyString, away: Schema.Boolean }),
+    Schema.Struct({ to: Schema.Literal("leave") }),
     Schema.Struct({ to: Schema.Literal("finish"), isClosing: Schema.Boolean }),
   ]),
 });
+
+/** How a popup check starts the property of a lost focus, which its message gives without numbers. */
+export const focusLost = "the focus is on";
 
 export type PopupStep = (typeof popup.Type)["step"];
 

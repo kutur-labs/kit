@@ -666,6 +666,8 @@ export const geometryTools = () => {
 
     if (step.to === "read") return { ...none, issues: await visit.read(step.key, step.away) };
 
+    if (step.to === "leave") return { ...none, targets: visit.leave() };
+
     return { ...none, targets: await visit.place(step.away) };
   };
 

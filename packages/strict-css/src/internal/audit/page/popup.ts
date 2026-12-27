@@ -1,8 +1,7 @@
 // One check of a trigger and the popup its key opens: what the window shows of the popup, what has
 // the focus, and what the check changed, to put it back.
 
-import type { GeometryFinding, PopupOptions } from "../geometry.ts";
-
+import { focusLost, type GeometryFinding, type PopupOptions } from "../geometry.ts";
 import { describe, flatTree, located, style } from "./dom.ts";
 import { isRunning } from "./settle.ts";
 
@@ -18,8 +17,17 @@ const lineage = (node: Element): ReadonlyArray<Element> => {
   return parent === null ? [node] : [node, ...lineage(parent)];
 };
 
-const isDrawn = (node: Element) =>
-  node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+// An element of the top layer is painted beside the page, so the opacity of what holds it in the
+// document does not count. `checkVisibility` counts it.
+const isOpaque = (nodes: ReadonlyArray<Element>) => {
+  const top = nodes.findIndex((node) => node.matches(":popover-open, :modal"));
+
+  return nodes.every((node, index) => style(node).opacity !== "0" || (top >= 0 && index > top));
+};
+
+const isVisible = (node: Element) => node.checkVisibility({ visibilityProperty: true });
+
+const isDrawn = (node: Element) => isVisible(node) && isOpaque(lineage(node));
 
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It reports
 // all the nodes of one observer in its first callback, and never without a node.
@@ -47,16 +55,10 @@ const innermost = () => {
 
 // A native field at opacity 0 behind a mark drawn in its place is common, so its own opacity does
 // not count. The opacity around it does, as a mark there is transparent too.
-const isFocusDrawn = () => {
-  const node = innermost();
-
-  if (node === null) return false;
-  const around = lineage(node)[1];
-
-  return node.matches("input, select, textarea") && around !== undefined
-    ? node.checkVisibility({ visibilityProperty: true }) && isDrawn(around)
+const isFocusDrawn = (node: Element) =>
+  node.matches("input, select, textarea")
+    ? isVisible(node) && isOpaque(lineage(node).slice(1))
     : isDrawn(node);
-};
 
 const only = (selector: string) => {
   const matches = document.querySelectorAll(selector);
@@ -82,13 +84,18 @@ const scrolls = (node: Element) =>
 
 // A page takes room to scroll only where it does not scroll and more content would have made it
 // scroll: nothing on it reaches the end of the window, as the box of an app with scrollers of its
-// own does, and body does not cut it off. A fixed or sticky trigger stays where it is on a longer
-// page, and room would push a sticky one out of the box that holds it.
+// own does, and body does not cut it off. A fixed box, such as a region for toasts, is no part of
+// that. A fixed or sticky trigger stays where it is on a longer page, and room would push a sticky
+// one out of the box that holds it.
 const isExtensible = (root: Element, around: ReadonlyArray<Element>) =>
   root.scrollHeight <= root.clientHeight &&
   !isHidden(document.body) &&
   !around.some((node) => ["fixed", "sticky"].includes(style(node).position)) &&
-  flatTree(document.body).every((node) => node.getBoundingClientRect().bottom < innerHeight);
+  flatTree(document.body).every(
+    (node) =>
+      node.getBoundingClientRect().bottom < innerHeight ||
+      lineage(node).some((holder) => style(holder).position === "fixed"),
+  );
 
 // Out of flow and beside body, the room moves nothing and leaves the app's child indices alone.
 const addRoom = (room: HTMLElement) => {
@@ -146,6 +153,15 @@ const animated = () => {
   return undefined;
 };
 
+const box = (node: Element): ReadonlyArray<unknown> => {
+  const { left, top, width, height } = node.getBoundingClientRect();
+
+  return [node, isDrawn(node), ...[left, top, width, height].map(Math.round)];
+};
+
+const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
+  one.length === other.length && one.every((value, index) => value === other[index]);
+
 export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
   const at = located(only(target));
   // Each reading finds the popup anew: a key may replace it.
@@ -155,6 +171,10 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
   matches();
   const room = document.createElement("div");
   const putBack = keep();
+  // What a key that opens the popup changes, and what it was before the key.
+  const state = () => [innermost(), ...matches().flatMap(box)];
+  let before: ReadonlyArray<unknown> = [];
+  let isUnseen = false;
 
   const read = async (key: string, away: boolean) => {
     const issues: GeometryFinding[] = [];
@@ -173,21 +193,22 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
     if (!isClosing && !isShown)
       report("PopupVisibility", `no part of ${popup} shows in the window after ${key}${where}`, 1);
 
-    if (!isFocusDrawn())
-      report("KeyboardNavigation", `focus on a drawn element after ${key}${where}`, 1);
+    const focus = innermost();
+
+    if (focus === null)
+      report("KeyboardNavigation", `${focusLost} nothing after ${key}${where}`, 1);
+    else if (!isFocusDrawn(focus))
+      report(
+        "KeyboardNavigation",
+        `${focusLost} ${located(focus)}, which is not drawn, after ${key}${where}`,
+        1,
+      );
 
     return issues;
   };
 
   // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const reading = (): ReadonlyArray<unknown> => [
-    innermost(),
-    ...[...document.querySelectorAll(target), ...matches()].flatMap((node) => {
-      const { left, top, width, height } = node.getBoundingClientRect();
-
-      return [node, isDrawn(node), ...[left, top, width, height].map(Math.round)];
-    }),
-  ];
+  const reading = () => [...state(), ...[...document.querySelectorAll(target)].flatMap(box)];
 
   // Gives the page up to a second to bring about what `isDue` waits for. Then no finite animation
   // may run, and six frames in a row have to read the same: a component places a popup, hides it
@@ -212,11 +233,7 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
         );
       hasTurned ||= elapsed > 1000 || (await isDue());
       const next = reading();
-
-      const isSame =
-        next.length === last.length && next.every((value, index) => value === last[index]);
-
-      equal = isSame && hasTurned && !moving ? equal + 1 : 0;
+      equal = isSame(next, last) && hasTurned && !moving ? equal + 1 : 0;
       last = next;
     }
   };
@@ -245,9 +262,14 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
 
       if (document.activeElement !== trigger) throw new Error(`${at} did not take the focus`);
 
+      if (away) {
+        scrollPast(trigger, room);
+        await rest("the scroll");
+      }
+
+      before = state();
+
       if (!away) return [target];
-      scrollPast(trigger, room);
-      await rest("the scroll");
 
       return document.activeElement === trigger && !(await isSeen([trigger])) ? [target] : [];
     },
@@ -257,11 +279,30 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
 
       return read(key, away);
     },
+    /**
+     * Gets the page ready for the Escape that closes what the key opened, and answers the trigger.
+     * Answers none where the key changed nothing: that Escape would close a dialog around it.
+     */
+    leave: () => {
+      if (isSame(state(), before)) return [];
+
+      const trigger = document.querySelector(target);
+
+      // An Escape on nothing reaches no handler of the popup or its trigger.
+      if (innermost() === null && (trigger instanceof HTMLElement || trigger instanceof SVGElement))
+        trigger.focus({ preventScroll: true });
+      isUnseen = isSame(state(), before);
+
+      return [target];
+    },
     restore,
     /** Puts the page back, once it has closed the popup where it `isClosing`. */
     finish: async (isClosing: boolean) => {
       try {
-        if (isClosing) await rest("Escape");
+        // A popup that closes late moves the focus late. One that is out of sight while it is open
+        // gives no sign of its end, so it gets all the time there is.
+        if (isClosing)
+          await rest("Escape", () => Promise.resolve(!isUnseen && isSame(state(), before)));
       } finally {
         restore();
       }

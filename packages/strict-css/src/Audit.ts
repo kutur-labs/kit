@@ -62,6 +62,7 @@ import {
   type GeometryFinding,
   type StabilityOptions,
   type PopupStep,
+  focusLost,
   Issue,
   Command,
   Reply,
@@ -1458,7 +1459,7 @@ export class GeometryFailed extends Schema.TaggedError<
           )
             return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property} moved ${Math.abs(issue.actual - issue.expected)}px from ${issue.expected}px to ${issue.actual}px`;
 
-          if (Predicate.isTagged(issue, "PopupVisibility"))
+          if (Predicate.isTagged(issue, "PopupVisibility") || issue.property.startsWith(focusLost))
             return `${issue._tag} (${issue.state}) ${issue.at}: ${issue.property}`;
 
           const unit =
@@ -2035,14 +2036,18 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
           return keyboard.press(name);
         },
         catch: hostFailed("playwright"),
-      }).pipe(Effect.uninterruptible);
+      });
 
     const visit = Effect.fn("Audit.popup.visit")(function* (away: boolean) {
       const { targets } = yield* ask({ to: "place", away });
 
       for (const name of targets.length > 0 ? [key, "Escape"] : []) {
-        yield* press(name);
-        const { issues } = yield* ask({ to: "read", key: name, away });
+        // The reading waits for a popup that opens or closes late. An interruption between the
+        // two would leave that to happen after the check.
+        const { issues } = yield* press(name).pipe(
+          Effect.andThen(ask({ to: "read", key: name, away })),
+          Effect.uninterruptible,
+        );
 
         if (issues.length > 0) return issues;
       }
@@ -2060,14 +2065,16 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
           ),
         ),
       () =>
-        Effect.suspend(() => {
-          const isClosing = isOpened;
-
-          return (isClosing ? press("Escape").pipe(Effect.ignore) : Effect.void).pipe(
-            Effect.andThen(ask({ to: "finish", isClosing })),
-            Effect.ignore,
-          );
-        }),
+        Effect.suspend(() =>
+          isOpened
+            ? ask({ to: "leave" }).pipe(Effect.map(({ targets }) => targets.length > 0))
+            : Effect.succeed(false),
+        ).pipe(
+          Effect.tap((isClosing) => (isClosing ? press("Escape") : Effect.void)),
+          Effect.orElseSucceed(() => false),
+          Effect.flatMap((isClosing) => ask({ to: "finish", isClosing })),
+          Effect.ignore,
+        ),
     );
   });
 
