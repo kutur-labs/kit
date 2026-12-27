@@ -121,6 +121,8 @@ const only = (selector: string) => {
 const isHidden = (node: Element) => ["hidden", "clip"].includes(style(node).overflowY);
 
 // Whether a reader cannot scroll the window. It takes its overflow from body where html sets none.
+// Containment on either ends that in Chromium and Firefox. WebKit then still locks most windows,
+// and no measure tells the engines apart, so the reference states this as a limit.
 const isLocked = () => {
   const { documentElement: html, body } = document;
 
@@ -130,37 +132,67 @@ const isLocked = () => {
 const scrolls = (node: Element) =>
   ["auto", "scroll"].includes(style(node).overflowY) && node.scrollHeight > node.clientHeight;
 
+// Whether a box may keep the trigger where it is, or do so further on. One that is sticky sideways
+// does not, and one that is fixed in a transformed box shows it as it `moves`.
+const isHolder = (box: Element, moves: boolean) => {
+  const { position, top } = style(box);
+
+  return (position === "sticky" && top !== "auto") || (position === "fixed" && !moves);
+};
+
 // Down, as the wheel does: the innermost scroller first, until the trigger is a window above the
-// window. One pixel above it, a popup below the trigger would still show. Answers what a trigger
-// that still shows then was measured to lack.
-const scrollPast = (trigger: Element) => {
+// window. One pixel above it, a popup below the trigger would still show. Answers the distance that
+// the last scroller lacks, where its length is all that keeps the trigger in the window.
+const scrollPast = async (
+  trigger: Element,
+  rest: (isDue: () => Promise<boolean>) => Promise<void>,
+) => {
   const root = document.scrollingElement ?? document.documentElement;
   const around = lineage(trigger);
+  const deadline = performance.now() + 5000;
   const bottom = () => trigger.getBoundingClientRect().bottom;
-  const scrollers = around.slice(1).filter((node) => (node === root ? !isLocked() : scrolls(node)));
+  const missing = () => bottom() + innerHeight;
+  let lack = "";
 
-  const last = scrollers.at(-1);
-  let moving = 0;
+  for (const node of around.slice(1).filter((box) => (box === root ? !isLocked() : scrolls(box)))) {
+    if (missing() < 1) break;
+    const start = node.scrollTop;
+    const place = bottom() + start;
+    const isAtEnd = () => node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
+    let by = missing();
+    let top = start;
+    let height = 0;
 
-  for (const node of scrollers) {
-    moving = bottom() + node.scrollTop;
-    node.scrollBy({ top: Math.max(0, bottom() + innerHeight), behavior: "instant" });
+    // A list may add rows at its end, for ever where the trigger is in a sticky header.
+    do {
+      top = node.scrollTop;
+      height = node.scrollHeight;
+      node.scrollBy({ top: by, behavior: "instant" });
+      await rest(() => Promise.resolve(missing() < 1 || !isAtEnd()));
+      // The trigger may stick until its box ends, or move by less than its scroller scrolls.
+      by = node.scrollHeight;
+    } while (
+      missing() >= 1 &&
+      !isAtEnd() &&
+      (node.scrollTop > top || node.scrollHeight > height) &&
+      performance.now() < deadline
+    );
+
+    const edge = node === root ? 0 : node.getBoundingClientRect().top + node.clientTop;
+    const boxes = around.slice(0, around.indexOf(node));
+
+    // A script or a snap may have moved the scroller or the trigger back.
+    const isShort =
+      isAtEnd() &&
+      Math.abs(bottom() + node.scrollTop - place) < 1 &&
+      !boxes.some((box) => isHolder(box, node.scrollTop !== start));
+
+    lack = isShort
+      ? `, and ${node === root ? "the page" : located(node)} would have to scroll ${Math.ceil(bottom() - Math.max(0, edge))}px further`
+      : "";
   }
 
-  return () => {
-    const inside = last ? around.slice(0, around.indexOf(last)) : around;
-    const holder = inside.find((node) => ["fixed", "sticky"].includes(style(node).position));
-
-    if (holder) return `, and ${located(holder)} has position: ${style(holder).position}`;
-
-    if (!last) return ", and the page does not scroll, as html or body hides its overflow";
-    const edge = last === root ? 0 : last.getBoundingClientRect().top + last.clientTop;
-
-    // A script may have moved the trigger back, so that no length of the page takes it out.
-    return Math.abs(bottom() + last.scrollTop - moving) < 1
-      ? `, and ${last === root ? "the page" : located(last)} would have to scroll ${Math.ceil(bottom() - Math.max(0, edge))}px further`
-      : "";
-  };
+  return lack;
 };
 
 // Any box may scroll when the focus moves into a popup, so every offset is kept.
@@ -305,8 +337,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
   const leaveWindow = async (away: boolean) => {
     const trigger = await enter();
-    const measured = scrollPast(trigger);
-    await rest("the scroll");
+    const lack = await scrollPast(trigger, (isDue) => rest("the scroll", isDue));
     const isShown = await isSeen([trigger]);
     const isOut = !isShown && document.activeElement === trigger;
 
@@ -319,8 +350,8 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
     const [failure, remedy] = isShown
       ? [
-          `cannot be scrolled out of the window: it still shows after the scroll${measured()}`,
-          'Put content below it, or pass "scrolled: false" if the layout keeps it in the window',
+          `cannot be scrolled out of the window: it still shows after the scroll${lack}`,
+          'Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window',
         ]
       : [
           "loses the focus when it is scrolled out of the window",

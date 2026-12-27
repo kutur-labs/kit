@@ -2790,44 +2790,47 @@ const tests = (engine: Engine) => {
     const further = (box: string, distance: number) =>
       `, and ${box} would have to scroll ${distance}px further`;
 
-    const isSticky = ', and header "Actions" has position: sticky';
-
-    const isLocked = ", and the page does not scroll, as html or body hides its overflow";
-
     const button = "#actions{display:block;height:40px}";
 
-    // Where a trigger 40px high is and what the audit measures that keeps it in the window.
+    // Adds rows at the end of a list once a reader comes near it.
+    const grows = `
+      const grow = () => {
+        for (let index = 0; index < 3; index++) {
+          const row = document.createElement("p");
+          row.style.cssText = "height:200px;margin:0";
+          rows.append(row);
+        }
+      };`;
+
+    // Where a trigger 40px high is that no scroll takes out of the window, and how far the page or
+    // box would still have to scroll where only its length is missing.
     const pinned: ReadonlyArray<
-      Partial<Fixture> & { readonly name: string; readonly measured: string }
+      Partial<Fixture> & { readonly name: string; readonly measured?: string }
     > = [
-      { name: "in a sticky header", css: sticky, around: headed, measured: isSticky },
+      { name: "in a sticky header", css: sticky, around: headed },
       {
         name: "in a sticky header above a short page",
         css: `${sticky} main{height:200px}`,
         around: headed,
-        measured: isSticky,
       },
       {
         name: "in a sticky header in a box taller than the page",
         css: `${sticky} main{height:200px} #app{min-height:600px}`,
         around: (trigger) => `<div id="app">${headed(trigger)}</div>`,
-        measured: isSticky,
       },
       {
         name: "in a sticky header on a page that starts scrolled",
         css: sticky,
         around: headed,
         script: "scrollTo(0, 400);",
-        measured: isSticky,
       },
       {
         name: "in a fixed toolbar",
         css: "header{position:fixed;inset:0 0 auto}",
         around: headed,
-        measured: ', and header "Actions" has position: fixed',
       },
-      { name: "on a page that body locks", css: "body{overflow:hidden}", measured: isLocked },
-      { name: "on a page that html locks", css: "html{overflow:hidden}", measured: isLocked },
+      { name: "on a page that body locks", css: "body{overflow:hidden}" },
+      { name: "on a page that html locks", css: "html{overflow:hidden}" },
       {
         name: "on a page that body locks beside html's own overflow",
         css: "html{overflow-x:hidden} body{overflow:hidden;height:100vh}",
@@ -2841,14 +2844,43 @@ const tests = (engine: Engine) => {
         measured: further("the page", 40),
       },
       {
-        name: "in a fixed sheet that scrolls it by 10px on a locked page",
-        css: "body{overflow:hidden} main{position:fixed;inset:20px auto auto 0;height:100px;overflow:auto} main::after{content:'';display:block;height:70px}",
+        name: "in a sticky sidebar that scrolls it by 10px on a locked page",
+        css: "body{overflow:hidden} main{position:sticky;top:20px;height:100px;overflow:auto} main::after{content:'';display:block;height:70px}",
         measured: further('main "Actions"', 30),
       },
       {
         name: "that a script keeps in place",
         script: `addEventListener("scroll", () => { actions.style.translate = "0 " + scrollY + "px"; });`,
-        measured: "",
+      },
+      {
+        name: "that a script scrolls back to",
+        script: `addEventListener("scroll", () => { if (scrollY > 100) scrollTo(0, 0); });`,
+      },
+      {
+        name: "that the page snaps back to",
+        css: "html{scroll-snap-type:y mandatory} main{height:300px;scroll-snap-align:start} body{padding-bottom:3000px}",
+      },
+      {
+        name: "in a fixed toolbar on a page that does not scroll",
+        css: "header{position:fixed;inset:0 0 auto} main{height:200px}",
+        around: headed,
+      },
+      {
+        name: "in a box that is sticky sideways on a page 30px too short",
+        css: "main{height:calc(100vh + 10px)} aside{position:sticky;left:0}",
+        around: (trigger) => inMain(`<aside>${trigger}</aside>`),
+        measured: further("the page", 30),
+      },
+      {
+        name: "in a fixed header of a transformed app 20px too short",
+        css: "#app{transform:translate(0)} header{position:fixed;inset:0 0 auto} main{height:calc(100vh + 20px)}",
+        around: (trigger) => `<div id="app">${headed(trigger)}</div>`,
+        measured: further("the page", 20),
+      },
+      {
+        name: "in a sticky header that would leave with its box on a longer page",
+        css: `${sticky} #app{height:300px} main{height:0} body{padding-bottom:calc(100vh - 20px)}`,
+        around: (trigger) => `<div id="app">${headed(trigger)}</div>`,
       },
     ];
 
@@ -3133,6 +3165,57 @@ const tests = (engine: Engine) => {
         css: "main{height:calc(100vh + 40px)}",
         script: hidesWithTrigger,
         findings: [hidden(`Enter${scrolledOut}`), lost(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu that follows its trigger at the end of a page that adds rows below it",
+        css: "main{height:auto;padding-top:100vh}",
+        markup: `<div id="rows"></div><p id="end">More</p>`,
+        script: `${follows}
+          const { rows, end } = window;
+          ${grows}
+          new IntersectionObserver(([{ isIntersecting }]) => {
+            if (isIntersecting && rows.childElementCount < 60) setTimeout(grow, 300);
+          }).observe(end);`,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu that follows a trigger in the sticky header of a list without end",
+        css: `${sticky} main{height:200vh}`,
+        around: headed,
+        markup: `<div id="rows"></div>`,
+        script: `${follows}
+          const { rows } = window;
+          ${grows}
+          addEventListener("scroll", () => {
+            if (scrollY + innerHeight > document.documentElement.scrollHeight - 100) grow();
+          });`,
+        options: inWindow,
+        opened: 1,
+      },
+      {
+        name: "a menu that follows its trigger out of a scroller drawn at a third of its size",
+        css: "body{overflow:hidden} main{height:100vh;overflow:auto;transform:scale(.3);transform-origin:0 0} main::after{content:'';display:block;height:9000px} #item{height:300px}",
+        script: follows,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu that scrolls away with the page, which stays while the box in it takes the trigger out",
+        css: "body{padding-bottom:300vh} main{height:100px;overflow:auto} main::after{content:'';display:block;height:300vh} #menu{position:absolute}",
+      },
+      {
+        name: "a menu that follows a sticky header that leaves with a box of a hundred windows",
+        css: `${sticky} main{height:10000vh} #app{margin-bottom:300vh}`,
+        around: (trigger) => `<div id="app">${headed(trigger)}</div>`,
+        script: follows,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        // Chromium and Firefox scroll this window. The audit takes it as locked, as WebKit does.
+        name: "a menu that follows its trigger in a contained body that hides its overflow",
+        css: "body{overflow:hidden;contain:layout}",
+        script: follows,
+        options: inWindow,
+        opened: 1,
       },
       {
         name: "a menu that follows a sticky header that leaves with its box",
@@ -3638,7 +3721,7 @@ const tests = (engine: Engine) => {
         name: "a menu that locks the page once it has closed",
         script: `closed = () => { document.body.style.overflow = "hidden"; actions.focus(); };`,
         message:
-          /cannot be scrolled out of the window: .* hides its overflow\. The first visit changed that\.$/,
+          /cannot be scrolled out of the window: it still shows after the scroll\. The first visit changed that\.$/,
       },
       {
         name: "a key that opens another page",
@@ -3671,8 +3754,8 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    const kept = (measured: string) =>
-      `Cannot check the popup. button#actions "Actions" cannot be scrolled out of the window: it still shows after the scroll${measured}. Put content below it, or pass "scrolled: false" if the layout keeps it in the window.`;
+    const kept = (measured = "") =>
+      `Cannot check the popup. button#actions "Actions" cannot be scrolled out of the window: it still shows after the scroll${measured}. Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window.`;
 
     const leaves =
       'Cannot check the popup. button#actions "Actions" can be scrolled out of the window, where a reader can still press the key. Remove "scrolled: false".';
@@ -3706,6 +3789,21 @@ const tests = (engine: Engine) => {
       {
         name: "said to stay on a page that scrolls it out by its last pixel",
         css: "main{height:calc(100vh + 40px)}",
+        scrolled: false,
+        message: leaves,
+      },
+      {
+        name: "said to stay in a scroller that adds rows soon after its end",
+        css: "body{overflow:hidden} main{box-sizing:border-box;height:100vh;padding-top:300px;overflow:auto}",
+        around: (trigger) => inMain(`${trigger}<div id="rows"></div>`),
+        script: `
+          const { rows } = window;
+          const main = rows.parentNode;
+          ${grows}
+          grow();
+          main.addEventListener("scroll", () => {
+            if (main.scrollTop + main.clientHeight > main.scrollHeight - 10 && rows.childElementCount < 60) setTimeout(grow, 300);
+          });`,
         scrolled: false,
         message: leaves,
       },
