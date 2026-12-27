@@ -1,4 +1,4 @@
-// The gallery's pages in the reduced-motion variation: pages.ts holds the tests of the seven.
+// The gallery's pages in the reduced-motion variation, closed: pages.ts holds the tests of the seven.
 
 import { pagesIn } from "./pages.ts";
 

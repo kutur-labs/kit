@@ -11,9 +11,16 @@
         // Every export of effect/ui is `@stability experimental`, and the gallery is the app that
         // shows effect/ui/kit styled.
         // HtmlServerHttp serves through effect/http's router, as upstream's server rendering does.
-        // The audit reads the build's statements with @effect/platform-node's file system.
+        // The audit reads the build's statements with @effect/platform-node's file system, and
+        // the tests' report is kept and joined through the same services.
         "allowedExperimentalApis": ["effect/ui"],
-        "allowedUnstableApis": ["@effect/vitest", "effect/http", "@effect/platform-node"]
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/http",
+          "effect/FileSystem",
+          "effect/Path",
+          "@effect/platform-node"
+        ]
       }
     ],
     "types": ["node", "vite/client", "@kutur-kit/strict-css/client"]
