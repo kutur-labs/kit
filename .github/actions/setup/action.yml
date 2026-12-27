@@ -14,13 +14,24 @@ runs:
   steps:
     # Installs the pnpm version, and checks the hash, in packageManager.
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-    # Caches pnpm's store, keyed by the lockfile.
+    # Caches pnpm's store, keyed by the lockfile. Every image shares one entry: the store holds the
+    # packages as published, since `allowBuilds` in pnpm-workspace.yaml lets no dependency compile
+    # or download anything for the machine it is installed on.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
         cache: pnpm
     - shell: bash
       run: pnpm install --frozen-lockfile
+    # CI runs on two Linux images, and `runner.os` is `Linux` on both. No task's hash holds the
+    # image, so Turbo would take a result of one for the other's: the distribution's release names
+    # the entry, and each image restores its own.
+    - if: inputs.turbo-cache == 'true'
+      id: distribution
+      shell: bash
+      run: |
+        . /etc/os-release
+        echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
     # A cache entry cannot be overwritten and jobs run different tasks, so each
     # job saves its own entry per commit and restores its latest one before it;
     # Turbo then skips unchanged tasks. github.job names the calling job, and
@@ -34,8 +45,8 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@${{ github.sha }}
-        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
+        key: turbo-${{ steps.distribution.outputs.release }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@${{ github.sha }}
+        restore-keys: turbo-${{ steps.distribution.outputs.release }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
     # Restored entries would otherwise accumulate from run to run.
     - shell: bash
       run: echo "TURBO_CACHE_MAX_AGE=7d" >> "$GITHUB_ENV"

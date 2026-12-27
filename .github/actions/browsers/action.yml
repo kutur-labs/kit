@@ -11,7 +11,9 @@ runs:
   steps:
     # Each Playwright version drives its own browser builds, so the version keys the cache, with
     # the engines: a job that installs Chromium alone would otherwise save, under the key of the
-    # three, a cache that the jobs after it restore and take for complete.
+    # three, a cache that the jobs after it restore and take for complete. Playwright also builds
+    # WebKit once per release of Ubuntu and installs each build into the same directory, so the
+    # distribution's release is in the key: `runner.os` is `Linux` on every image CI runs on.
     - id: playwright
       shell: bash
       env:
@@ -20,13 +22,16 @@ runs:
         version=$(pnpm --filter @kutur-kit/effect-ui-gallery exec playwright --version | cut -d ' ' -f 2)
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "engines=${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
-        # A hosted runner names its image and the image's version in these two.
+        . /etc/os-release
+        echo "distribution=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+        # A runner of GitHub's names its image and the image's version in these two. They are empty
+        # on another's, whose sets the digest of the archives' names tells apart.
         echo "image=${ImageOS:-}-${ImageVersion:-}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}
+        key: playwright-browsers-${{ steps.playwright.outputs.distribution }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}
     # The gallery's suite and the audit's mutations drive Chromium alone, and ask for it alone. The
     # others run in the three engines: @kutur-kit/strict-css draws its looks in each,
     # @kutur-kit/ui its components, and the docs' suite a page of theirs. The list is split into
@@ -62,10 +67,10 @@ runs:
       with:
         path: ~/.cache/playwright-libraries
         # No set is saved under this key, which only names the prefixes below.
-        key: playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}
+        key: playwright-libraries-${{ steps.playwright.outputs.distribution }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}
         restore-keys: |
-          playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}-
-          playwright-libraries-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@
+          playwright-libraries-${{ steps.playwright.outputs.distribution }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.image }}-
+          playwright-libraries-${{ steps.playwright.outputs.distribution }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@
     - shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
