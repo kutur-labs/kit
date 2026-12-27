@@ -409,8 +409,9 @@ const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
 // A query that asks Vite for something other than the module: its text, its address, a worker.
 const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
 
-// What the server says before a `prune` of style modules: their ids, each with the time of the
-// address a module that imports it again asks for it under.
+// What the server says before a `prune` of style modules: when it sends it, by the clock `load`
+// reads, and their ids, each with the time of the address a module that imports it again asks for
+// it under.
 const prunedEvent = "strict-css:pruned";
 
 // The dev client: one <style> a style module's file, replaced when the module runs again, and one
@@ -426,6 +427,9 @@ const prunedEvent = "strict-css:pruned";
 // Where an edit moves an import from one module to another, the style module has by then run
 // again for the second, under an address of the prune's time or a later one, and it stays. The
 // update of an earlier edit can run after that one, so the latest time is kept.
+// That update can also be sent after the `prune`, where another plugin's `hotUpdate` held it. Vite
+// then gives the module the edit's time, older than the prune's, and makes it again: code made
+// since the `prune` was sent stays, whatever the time of its address.
 // Vite's time of a `prune` is later than that of each update it sent before. An update's own time
 // is that of a `prune` another sender made, which the page takes whenever the module ran.
 const devClientCode = (root: string): string => `const sheets = new Map();
@@ -433,11 +437,12 @@ const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
 const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
 // The style modules of the \`prune\` being applied. Every page is told, so what one says of a module
 // this page does not hold is gone with the next.
-let told = [];
+let told = { sent: 0, modules: [] };
+let sent = 0;
 let pruned = new Map();
 let updated = 0;
 const ran = new Set();
-export const adopt = (id, css, classes, module, address) => {
+export const adopt = (id, css, classes, module, address, made) => {
   // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css()
   // and what each class declares for Sheet.classes().
   if (typeof document === "undefined") {
@@ -457,30 +462,42 @@ export const adopt = (id, css, classes, module, address) => {
     const held = address.includes("#") || ran.has(address) ? address : module;
     const time = Number(new URL(address).searchParams.get("t") ?? 0);
     ran.add(address);
-    sheet.modules.set(held, Math.max(sheet.modules.get(held) ?? 0, time));
+    const last = sheet.modules.get(held) ?? { time: 0, made: 0 };
+    sheet.modules.set(held, { time: Math.max(last.time, time), made: Math.max(last.made, made) });
   }
   if (sheet.style.textContent !== css) sheet.style.textContent = css;
+};
+// An update can give a dropped module a time from before the \`prune\`, as when a module it is made
+// from invalidates itself late. The page has run that address, and runs no code for the update.
+export const redraw = (id, css, module) => {
+  if (sheets.get(id)?.modules.has(module)) return;
+  adopt(id, css);
+  sheets.get(id)?.modules.set(module, { time: 0, made: 0 });
 };
 // A style module that no module imports any more takes its rules with it.
 export const drop = (id, module) => {
   const sheet = sheets.get(id);
   const since = pruned.get(module);
-  if (!sheet || (since > updated && sheet.modules.get(module) >= since)) return;
+  if (!sheet) return;
+  const last = sheet.modules.get(module);
+  if (since !== undefined && last?.made >= sent) return;
+  if (since > updated && last?.time >= since) return;
   sheet.modules.delete(module);
   if (sheet.modules.size > 0) return;
   sheet.style.remove();
   sheets.delete(id);
 };
 if (import.meta.hot && typeof document !== "undefined") {
-  import.meta.hot.on(${JSON.stringify(prunedEvent)}, (modules) => {
-    told = modules;
+  import.meta.hot.on(${JSON.stringify(prunedEvent)}, (prune) => {
+    told = prune;
   });
   import.meta.hot.on("vite:beforeUpdate", ({ updates }) => {
     updated = Math.max(updated, ...updates.map(({ timestamp }) => timestamp));
   });
   import.meta.hot.on("vite:beforePrune", () => {
-    pruned = new Map(told);
-    told = [];
+    sent = told.sent;
+    pruned = new Map(told.modules);
+    told = { sent: 0, modules: [] };
   });
 }
 adopt("strict-css:schemes", ${JSON.stringify(root)});
@@ -794,7 +811,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
           : [];
       });
 
-      if (since.length > 0) send(prunedEvent, since);
+      if (since.length > 0) send(prunedEvent, { sent: performance.now(), modules: since });
 
       if (paths.length > 0) send({ ...first, paths });
     };
@@ -1642,7 +1659,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       );
 
       const adopting = (more: string): string =>
-        `import { adopt as __strictCss, drop as __strictCssDrop } from ${JSON.stringify(devClient)};
+        `import { adopt as __strictCss, drop as __strictCssDrop, redraw as __strictCssRedraw } from ${JSON.stringify(devClient)};
 __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}${more});
 `;
 
@@ -1672,7 +1689,9 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
             (other.endsWith(watchedQuery) || (id === file && !/#|[?&]v=/.test(other))),
         );
 
-      const adopted = adopting(`, undefined, ${JSON.stringify(id)}, import.meta.url`);
+      const adopted = adopting(
+        `, undefined, ${JSON.stringify(id)}, import.meta.url, ${performance.now()}`,
+      );
 
       // The module brings its rules with it. It accepts its own update when its exports are
       // what they were, as after an edit of a token's default; otherwise its importers update.
@@ -1680,8 +1699,9 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       return {
         code: `${module.code}${adopted}if (import.meta.hot) {
   import.meta.hot.data.strictCss = ${alone ? "undefined" : stamp};
-  import.meta.hot.accept(() => {
+  import.meta.hot.accept((updated) => {
     if ((import.meta.hot.data?.strictCss ?? ${stamp}) !== ${stamp}) import.meta.hot.invalidate();
+    else if (updated) __strictCssRedraw(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}, ${JSON.stringify(id)});
   });
   import.meta.hot.prune(() => __strictCssDrop(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(id)}));
 }

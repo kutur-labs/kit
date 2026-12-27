@@ -11,6 +11,7 @@ Vite decides what is imported no more, so the limits are those of a stylesheet i
 - It prunes only what a dropped module imports itself. A style module imported by a wrapper module that nothing imports any more keeps its rules until a reload.
 - A style module imported under a fragment, as `./box.css.ts#icon`, keeps its rules until a reload.
 - So does one imported under two addresses, as `./box.css.ts` and `./box.css.ts?v=2`, where an edit that does not reload the page comes after one import is dropped and before the other is.
+- So does one that is edited as its last import is dropped, where the edit changes none of its exports and the server makes the module again after the drop.
 - An import it cannot read does not count: an `import()` of a computed address, or a page's own `<script src>`. The rules leave a page that has one, until the page loads again or the style module is edited.
 - Nor does the import of a module Vite is still making when the last other import goes, or of a deleted module the page still runs.
 - The rules leave with the update that drops the import, also where the page then fails to run that update and keeps its old code.

@@ -124,6 +124,14 @@ const reading = `import { gap } from "./gap.ts";
 document.body.title = gap;
 `;
 
+// A module that takes its own update, and refuses it once the document is told to.
+const invalidating = (value: string): string => `${gap(value)}
+if (import.meta.hot && typeof document !== "undefined") {
+  import.meta.hot.accept();
+  document.addEventListener("refused", () => import.meta.hot?.invalidate());
+}
+`;
+
 // An import by an address Vite cannot read.
 const computing = `import * as Drawing from "@kutur-kit/strict-css/Drawing";
 
@@ -183,6 +191,14 @@ const apps = {
   ...pageOf("raced-tokens", {
     "tokens.css.ts": tokens("raced"),
     "box.css.ts": boxOfTokens,
+  }),
+  ...pageOf("late-box"),
+  ...pageOf("late-note"),
+  ...pageOf("late-gap", { "box.css.ts": boxFrom("./gap.ts"), "gap.ts": gap("32px") }),
+  ...pageOf("invalidated", {
+    "second.ts": reading,
+    "box.css.ts": boxFrom("./gap.ts"),
+    "gap.ts": invalidating("32px"),
   }),
   ...pageOf("fragment", {
     "second.ts": importing.replace("./box.css.ts", "./box.css.ts#icon"),
@@ -537,6 +553,122 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
       }
     },
   );
+
+  // Another plugin holds the edit's update back until the import has moved and the server has sent
+  // the prune. The edit's time is then older than the prune's, and the module the import moved to
+  // asks for the style module under it.
+  it.each([
+    ["late-box", "box.css.ts", box.replace("32px", "56px"), "56px"],
+    ["late-gap", "gap.ts", gap("56px"), "56px"],
+    ["late-note", "box.css.ts", `${box}// Edited.\n`, "32px"],
+  ] as const)(
+    "keeps the rules when the import moves while a plugin holds an edit of them back (%s)",
+    async (folder, file, edited, value) => {
+      const app = path.join(root, folder);
+      let release = (): void => {};
+
+      const released = new Promise<void>((done) => {
+        release = done;
+      });
+
+      const holding: Plugin = {
+        name: "holding",
+        async hotUpdate(change) {
+          if (change.file === path.join(app, file)) await released;
+        },
+      };
+
+      const own = await served(app, path.join(app, ".vite"), {
+        configFile: false,
+        plugins: [strictCss(), holding],
+      });
+
+      const time = (): number =>
+        own.environments.client.moduleGraph.getModuleById(path.join(app, "box.css.ts"))
+          ?.lastHMRTimestamp ?? 0;
+
+      const by = edits(own);
+
+      try {
+        await opened("", own);
+        await written(`${folder}/child.ts`, importing, by);
+        await tab().route(
+          "**/child.ts",
+          async (route) => {
+            const pruned = time();
+
+            release();
+            await expect.poll(time, { timeout: 20_000 }).toBeLessThan(pruned);
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        await written(`${folder}/${file}`, edited, by);
+        await Promise.all([
+          tab().waitForResponse("**/child.ts", { timeout: 20_000 }),
+          written(`${folder}/first.ts`, `import "./child.ts";\n`, by),
+        ]);
+        await settled(`${folder}/second.ts`, nothing, by);
+
+        expect(await held()).toEqual(["box.css.ts"]);
+        await padded(value);
+
+        await settled(`${folder}/child.ts`, nothing, by);
+        await padded("0px");
+
+        expect(await held()).toEqual([]);
+        expect(await kept()).toBe(true);
+      } finally {
+        release();
+        await tab().unroute("**/child.ts");
+        await own.close();
+      }
+    },
+  );
+
+  // The refused update gives the style module the edit's time again after the prune. The module the
+  // import moved to asks for it under an address the page has run.
+  it("keeps the rules when the import moves before a module they are made from refuses its edit", async () => {
+    const time = (): number =>
+      server?.environments.client.moduleGraph.getModuleById(
+        path.join(root, "invalidated/box.css.ts"),
+      )?.lastHMRTimestamp ?? 0;
+
+    await opened("invalidated/");
+    await written("invalidated/gap.ts", invalidating("48px"));
+    await padded("48px");
+    await written("invalidated/child.ts", importing);
+    await tab().route(
+      "**/invalidated/child.ts",
+      async (route) => {
+        const pruned = time();
+
+        await tab().evaluate(() => document.dispatchEvent(new Event("refused")));
+        await expect.poll(time, { timeout: 20_000 }).toBeLessThan(pruned);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+
+    try {
+      await Promise.all([
+        tab().waitForResponse("**/invalidated/child.ts", { timeout: 20_000 }),
+        written("invalidated/first.ts", `import "./child.ts";\n`),
+      ]);
+      await settled("invalidated/second.ts", reading);
+
+      expect(await held()).toEqual(["invalidated/box.css.ts"]);
+      await padded("48px");
+
+      await settled("invalidated/child.ts");
+      await padded("0px");
+
+      expect(await held()).toEqual([]);
+      expect(await kept()).toBe(true);
+    } finally {
+      await tab().unroute("**/invalidated/child.ts");
+    }
+  });
 
   it.each(["fragment", "blank"])(
     "keeps the rules while a style module is imported under a fragment (%s)",
