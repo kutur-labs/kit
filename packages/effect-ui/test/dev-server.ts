@@ -2,7 +2,7 @@
 // as in a workspace: Effect's plugin renders its page and effectUi() compiles its styles.
 import type { ServerOptions } from "vite";
 
-import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,24 +18,33 @@ export const serverApp = async (options: {
   readonly files?: Readonly<Record<string, string>>;
   readonly server?: ServerOptions;
 }) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "effect-ui-server-")));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-  await cp(join(import.meta.dirname, "server-app"), root, { recursive: true });
-  await mkdir(join(root, "node_modules/@kutur-kit"), { recursive: true });
-  await symlink(join(import.meta.dirname, ".."), join(root, "node_modules/@kutur-kit/ui"));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "effect-ui-server-")));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const draft = join(directory, "draft");
+  const root = join(directory, "app");
+  await cp(join(import.meta.dirname, "server-app"), draft, { recursive: true });
+  await mkdir(join(draft, "node_modules/@kutur-kit"), { recursive: true });
+  await symlink(join(import.meta.dirname, ".."), join(draft, "node_modules/@kutur-kit/ui"));
 
   for (const name of ["@kutur-kit/strict-css", "effect"]) {
     await symlink(
       join(import.meta.dirname, "../node_modules", name),
-      join(root, "node_modules", name),
+      join(draft, "node_modules", name),
     );
   }
+
+  for (const [name, code] of Object.entries(options.files ?? {})) {
+    await writeFile(join(draft, name), code);
+  }
+
+  // macOS reports a write about a tenth of a second late, to a watcher that started after it too,
+  // and Vite answers it by reloading a page that is open by then. Those above are of the draft,
+  // which the server does not watch.
+  await rename(draft, root);
 
   const write = (name: string, code: string) => writeFile(join(root, name), code);
 
   const remove = (name: string) => rm(join(root, name));
-
-  for (const [name, code] of Object.entries(options.files ?? {})) await write(name, code);
 
   const server = await createServer({
     configFile: false,

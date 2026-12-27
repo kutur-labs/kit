@@ -1,12 +1,19 @@
-// @vitest-environment node
 // The compiled styles of a page in `vite dev`, with its scripts on. The document links the rules of
 // every compiled module, and each module that runs adds its own.
 import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { Schema } from "effect";
-import { chromium, firefox, webkit, type BrowserContextOptions, type Page } from "playwright";
-import { describe, expect, it, onTestFinished } from "vitest";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type BrowserContextOptions,
+  type BrowserType,
+  type Page,
+} from "playwright";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { serverApp } from "../dev-server.ts";
 
@@ -164,18 +171,73 @@ const spacing = (page: Page, tag: string) =>
 const adopted = (page: Page, module: string) =>
   page.locator(`style[data-strict-css="${module}"]`).waitFor({ state: "attached" });
 
-for (const engine of [chromium, firefox, webkit]) {
-  describe(`the compiled styles of a page in vite dev, in ${engine.name()}`, () => {
+// The stylesheet elements out of the page that its scripts can still reach, by tag.
+const detached = async (page: Page) => {
+  const session = await page.context().newCDPSession(page);
+
+  const count = async (element: "HTMLLinkElement" | "HTMLStyleElement") => {
+    const { result } = await session.send("Runtime.evaluate", {
+      expression: `${element}.prototype`,
+      objectGroup: "detached",
+    });
+
+    // Collects what nothing reaches before it answers.
+    const { objects } = await session.send("Runtime.queryObjects", {
+      prototypeObjectId: result.objectId ?? "",
+      objectGroup: "detached",
+    });
+
+    const counted = await session.send("Runtime.callFunctionOn", {
+      objectId: objects.objectId ?? "",
+      functionDeclaration: "function () { return this.filter((each) => !each.isConnected).length }",
+      returnByValue: true,
+    });
+
+    await session.send("Runtime.releaseObjectGroup", { objectGroup: "detached" });
+
+    return Schema.decodeUnknownSync(Schema.Int)(counted.result.value);
+  };
+
+  const counts = { links: await count("HTMLLinkElement"), styles: await count("HTMLStyleElement") };
+  await session.detach();
+
+  return counts;
+};
+
+const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
+
+// One engine's tests. A test file of each engine calls this, so Vitest runs the three at once, each
+// in a worker of its own. The engine's tests share one browser, and each has a context of its own.
+export const compiledStyles = (engine: keyof typeof engines) => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await engines[engine].launch();
+    // As long as a test has, which launched its own before.
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  const newPage = async (options: BrowserContextOptions = {}) => {
+    if (browser === undefined) throw new Error("No browser.");
+
+    const context = await browser.newContext(options);
+    onTestFinished(() => context.close());
+
+    return context.newPage();
+  };
+
+  describe(`the compiled styles of a page in vite dev, in ${engine}`, () => {
     const visited = async (
       base: string,
       more: Readonly<Record<string, string>>,
-      options: BrowserContextOptions = {},
+      options?: BrowserContextOptions,
     ) => {
       const app = await serverApp({ base, files: { ...files, ...more } });
-      const browser = await engine.launch();
-      onTestFinished(() => browser.close());
 
-      return { ...app, page: await browser.newPage(options) };
+      return { ...app, page: await newPage(options) };
     };
 
     const opened = async (base = "/", more: Readonly<Record<string, string>> = {}) => {
@@ -580,75 +642,41 @@ for (const engine of [chromium, firefox, webkit]) {
       );
     });
   });
-}
 
-// The stylesheet elements out of the page that its scripts can still reach, by tag.
-const detached = async (page: Page) => {
-  const session = await page.context().newCDPSession(page);
+  // Only Chromium's debugger lists the objects of a class that a page holds.
+  if (engine === "chromium") {
+    describe("the elements a page in vite dev holds, in chromium", () => {
+      it("holds none that the edits and the deletions of style modules took out of it", async () => {
+        const { origin, server, write, remove } = await serverApp({ base: "/", files });
+        const page = await newPage();
+        await page.goto(origin);
+        await adopted(page, "page.css.ts");
 
-  const count = async (element: "HTMLLinkElement" | "HTMLStyleElement") => {
-    const { result } = await session.send("Runtime.evaluate", {
-      expression: `${element}.prototype`,
-      objectGroup: "detached",
+        const before = await detached(page);
+        const held = await page.evaluateHandle(() => document.createElement("link"));
+        expect(await detached(page)).toEqual({ ...before, links: before.links + 1 });
+        await held.dispose();
+
+        await page.evaluate(() => (document.body.dataset["loaded"] = "once"));
+
+        for (const size of ["11", "12", "13"]) {
+          // One that has not run, whose rules are the link's.
+          await write("later.css.ts", styles("lede", `${size}px`, quick));
+          await expect.poll(() => sources(page, `letter-spacing: ${size}px`)).toEqual(["link"]);
+          await remove("later.css.ts");
+          await expect.poll(() => having(page, `letter-spacing: ${size}px`)).toEqual([]);
+
+          // One that ran, whose style goes with what Vite sends for a module that none imports.
+          server.environments.client.hot.send({ type: "prune", paths: ["/page.css.ts"] });
+          await expect.poll(() => having(page, "letter-spacing: 3px")).toEqual([]);
+          await write("page.css.ts", styles("title", "3px", `old: { opacity: 0.${size} }`));
+          await expect.poll(() => sources(page, `opacity: 0.${size}`)).toEqual(["module"]);
+        }
+
+        await expect.poll(() => detached(page)).toEqual(before);
+        // A page that loads again holds nothing of the one before.
+        expect(await page.locator("body").getAttribute("data-loaded")).toBe("once");
+      });
     });
-
-    // Collects what nothing reaches before it answers.
-    const { objects } = await session.send("Runtime.queryObjects", {
-      prototypeObjectId: result.objectId ?? "",
-      objectGroup: "detached",
-    });
-
-    const counted = await session.send("Runtime.callFunctionOn", {
-      objectId: objects.objectId ?? "",
-      functionDeclaration: "function () { return this.filter((each) => !each.isConnected).length }",
-      returnByValue: true,
-    });
-
-    await session.send("Runtime.releaseObjectGroup", { objectGroup: "detached" });
-
-    return Schema.decodeUnknownSync(Schema.Int)(counted.result.value);
-  };
-
-  const counts = { links: await count("HTMLLinkElement"), styles: await count("HTMLStyleElement") };
-  await session.detach();
-
-  return counts;
+  }
 };
-
-// Only Chromium's debugger lists the objects of a class that a page holds.
-describe("the elements a page in vite dev holds, in chromium", () => {
-  it("holds none that the edits and the deletions of style modules took out of it", async () => {
-    const { origin, server, write, remove } = await serverApp({ base: "/", files });
-    const browser = await chromium.launch();
-    onTestFinished(() => browser.close());
-
-    const page = await browser.newPage();
-    await page.goto(origin);
-    await adopted(page, "page.css.ts");
-
-    const before = await detached(page);
-    const held = await page.evaluateHandle(() => document.createElement("link"));
-    expect(await detached(page)).toEqual({ ...before, links: before.links + 1 });
-    await held.dispose();
-
-    await page.evaluate(() => (document.body.dataset["loaded"] = "once"));
-
-    for (const size of ["11", "12", "13"]) {
-      // One that has not run, whose rules are the link's.
-      await write("later.css.ts", styles("lede", `${size}px`, quick));
-      await expect.poll(() => sources(page, `letter-spacing: ${size}px`)).toEqual(["link"]);
-      await remove("later.css.ts");
-      await expect.poll(() => having(page, `letter-spacing: ${size}px`)).toEqual([]);
-
-      // One that ran, whose style goes with what Vite sends for a module that none imports.
-      server.environments.client.hot.send({ type: "prune", paths: ["/page.css.ts"] });
-      await expect.poll(() => having(page, "letter-spacing: 3px")).toEqual([]);
-      await write("page.css.ts", styles("title", "3px", `old: { opacity: 0.${size} }`));
-      await expect.poll(() => sources(page, `opacity: 0.${size}`)).toEqual(["module"]);
-    }
-
-    await expect.poll(() => detached(page)).toEqual(before);
-    // A page that loads again holds nothing of the one before.
-    expect(await page.locator("body").getAttribute("data-loaded")).toBe("once");
-  });
-});
