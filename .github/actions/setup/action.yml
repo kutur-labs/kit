@@ -16,8 +16,8 @@ runs:
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     # Caches pnpm's store, keyed by the lockfile. The store holds packages as published, since
     # `allowBuilds` in pnpm-workspace.yaml lets none compile for its machine, so the key needs no
-    # image. A boat runner has no cache of it: there this action took 9 to 12 seconds with an
-    # empty store and 11 to 20 with a restored one, and saving took 5 to 8 more.
+    # image. A boat runner has no cache of it: there this action took 9 to 15 seconds with an empty
+    # store and 11 to 20 with a restored one, and saving took 5 to 8 more.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
