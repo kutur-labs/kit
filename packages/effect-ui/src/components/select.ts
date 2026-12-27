@@ -9,6 +9,7 @@ import type * as UiSelect from "effect/ui/kit/Select";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron } from "../design/icons.ts";
+import { OpenInSight, showsAfresh } from "../design/open-in-sight.ts";
 import {
   group,
   groupLabel,
@@ -67,12 +68,24 @@ export const SelectTrigger = <Msg>(
     ),
   );
 
-/** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. A key
+ * on the trigger brings it into view as the list opens, unless the parts leave out `openMethod`.
+ */
 export const SelectPositioner = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<SelectParts, "positioner">,
+  select: Pick<SelectParts, "positioner"> &
+    Partial<Pick<SelectParts, "openMethod" | "transitionStatus">>,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: select.positioner });
+) =>
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: (element) => {
+      const placed = select.positioner(element);
+
+      return showsAfresh(select) ? placed.attr("data-anchor-hidden", undefined) : placed;
+    },
+  }).children(OpenInSight(h, { props: { openMethod: select.openMethod } }));
 
 /**
  * What `SelectPopup` and `SelectContent` take: the trigger's `size`, where the trigger was given
@@ -110,7 +123,8 @@ export const SelectPopup = <Msg>(
 /** The popup in its positioner: chain the items on it. */
 export const SelectContent = <Msg>(
   h: Html.H<Msg>,
-  select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side">,
+  select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side"> &
+    Partial<Pick<SelectParts, "openMethod">>,
   options: SelectPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {
