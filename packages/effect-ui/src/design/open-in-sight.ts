@@ -1,7 +1,7 @@
 // Brings the trigger of a popup into view as a key on it opens the popup. Someone tabs to a button,
 // scrolls on to read and presses Enter: effect/ui/kit opens the popup beside the trigger, out of
 // sight, and the look of a positioner hides one whose trigger is. What is hidden takes no focus, so
-// the keys went nowhere. A native `<select>` scrolls into view as it opens, and so does this.
+// the keys went nowhere.
 //
 // It does nothing else. Where a popup opens that the app opens by its state, and what becomes of
 // one whose trigger is scrolled away while it is open, is not decided here.
@@ -12,7 +12,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
 
 // A page without layout, as some tests have, cannot say what shows, and nothing scrolls in it.
-const isDrawn = (tree: Node): tree is Document | ShadowRoot => "elementFromPoint" in tree;
+const isDrawn = (tree: Node): tree is Document | ShadowRoot => "elementsFromPoint" in tree;
 
 // The trigger that is open for the popup in `positioner`: it names the popup, or the list in it.
 // The area of a context menu names neither, so nothing scrolls for it.
@@ -26,13 +26,14 @@ const triggerOf = (tree: Document | ShadowRoot, positioner: Element) =>
         .some((id) => positioner.contains(tree.getElementById(id))),
   );
 
-// Whether the page shows the middle of `trigger`, and nothing over it. `scrollIntoView` alone would
-// also scroll for one that shows: under `scroll-padding`, Chromium and WebKit scroll the page for a
-// button in the sticky header that the padding is for.
-const isShown = (tree: Document | ShadowRoot, trigger: Element) => {
+// What lies at the middle of `trigger`, from the top down. A trigger that is out of the window, or
+// that a box around it cuts off there, is not in it.
+const atMiddleOf = (tree: Document | ShadowRoot, trigger: Element) => {
   const { top, bottom, left, right } = trigger.getBoundingClientRect();
 
-  return trigger.contains(tree.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+  return tree
+    .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+    .map((element) => trigger.contains(element));
 };
 
 // Before the commit that shows the popup: effect/ui/kit places it and moves the focus right after,
@@ -49,8 +50,19 @@ const BringTriggerIntoView = Mount.make(
 
       const trigger = triggerOf(tree, node.parentElement);
 
-      if (trigger !== undefined && !isShown(tree, trigger)) {
+      if (trigger === undefined) return;
+
+      // Not where the page shows the trigger, with nothing over it: under `scroll-padding`, Chromium
+      // and WebKit scroll the page for a button in the sticky header that the padding is for. A
+      // trigger that takes no pointer events is never found, so there they do.
+      if (atMiddleOf(tree, trigger)[0] !== true) {
         trigger.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      }
+
+      // Until effect/ui/kit has placed it, after it moves the focus, the popup says where it was when
+      // it last showed. Hidden for a trigger that was out of sight then, it would take no focus.
+      if (atMiddleOf(tree, trigger).includes(true)) {
+        node.parentElement.removeAttribute("data-anchor-hidden");
       }
     }).pipe(Effect.as(Component.noop)),
 );
@@ -58,7 +70,10 @@ const BringTriggerIntoView = Mount.make(
 /**
  * The first child of a positioner, which draws nothing. `openMethod` is what the popup's parts say
  * opened it. effect/ui/kit sets it as the trigger asks to open: `null` says that the app opened the
- * popup by its state, and any other than "keyboard" that a pointer did, which is on the trigger.
+ * popup by its state, and any other than "keyboard" that a pointer did, which is on the trigger. It
+ * forgets a key once the popup has closed, or once a trigger whose request the app turned down
+ * loses the focus. A popup that the app opens by its state before that counts as the key's: nothing
+ * in the page says otherwise, and a request that the app answers late looks the same.
  *
  * It is an element and a component of its own, so the positioner's `onMount` stays its caller's,
  * and a `Scene` of the caller's component has no mount to account for.
@@ -80,11 +95,11 @@ export const OpenInSight = Html.component({
 });
 
 /**
- * Whether a key on the trigger is opening the popup, before effect/ui/kit has placed it. Until then
- * a Menu and a Select go on saying where they were when they last showed. One that the app showed
- * out of sight would open hidden, and take no focus.
+ * Whether a key is opening a menu that effect/ui/kit has not placed yet. For a ContextMenu, whose
+ * area `BringTriggerIntoView` does not look for: until then it says where it was when it last
+ * showed, and one that showed for an area out of sight would open hidden, and take no focus.
  */
-export const showsAfresh = (popup: {
+export const showsAfresh = (menu: {
   readonly openMethod?: string | null | undefined;
   readonly transitionStatus?: string | null | undefined;
-}) => popup.openMethod === "keyboard" && popup.transitionStatus === "starting";
+}) => menu.openMethod === "keyboard" && menu.transitionStatus === "starting";

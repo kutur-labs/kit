@@ -49,6 +49,8 @@ export const Region = Html.component({
     aligned: Schema.Boolean,
     disabled: Schema.optional(Schema.Boolean),
     size: Schema.optional(Schema.Literals(sizes)),
+    /** Whether the app turns down what the trigger asks for. */
+    declines: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ open: Schema.Boolean, region: Schema.NullOr(Schema.String) }),
   message: Message,
@@ -73,7 +75,7 @@ export const Region = Html.component({
         sideOffset: 4,
       },
       onEmit: {
-        RequestedOpen: () => Message.Opened(),
+        RequestedOpen: () => (h.props.declines === true ? undefined : Message.Opened()),
         RequestedClose: () => Message.Closed(),
         Picked: ({ value }) => Message.Picked({ region: String(value) }),
         Settled: () => undefined,

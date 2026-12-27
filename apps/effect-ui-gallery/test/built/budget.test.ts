@@ -103,7 +103,7 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // Forced colors, scrollable tabs and header clearance bring CSS to 60,612 bytes, 11,437 gzipped.
 // Effect 4.2.2 and the mark of a calendar's focused day under forced colors: 60,781 bytes of CSS,
 // and 944,186 / 321,068 of JS (size is no constraint now).
-// A key on the trigger of a menu, a select or a popover brings it into view: 945,379 of JS.
+// A key on the trigger of a menu, a select or a popover brings it into view: 945,416 of JS.
 const held = {
   cssBytes: 60_900,
   cssGzip: 11_500,

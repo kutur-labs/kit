@@ -3,11 +3,12 @@
 // it and takes the keys. Where the trigger is in view, nothing scrolls.
 
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { BrowserHost, HtmlHydrate, HtmlServer } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { Document } from "../app/document.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message as RowMessage, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
@@ -275,18 +276,20 @@ it.live(
     }),
 );
 
+const inStickyHeader = (root: Element) => {
+  tall(root);
+  const header = root.insertAdjacentElement("afterbegin", document.createElement("div"));
+  header?.setAttribute("style", `position: sticky; top: 0; block-size: ${headerHeight}px`);
+  document.documentElement.style.scrollPaddingTop = `${headerHeight}px`;
+
+  return { block: header ?? root, scroller: document.documentElement };
+};
+
 // A trigger that is in view, in a page or a box that a call to scroll it into view might move.
 it.live.each([
   {
     place: "in a sticky header that the page has `scroll-padding` for",
-    scene: (root: Element) => {
-      tall(root);
-      const header = root.insertAdjacentElement("afterbegin", document.createElement("div"));
-      header?.setAttribute("style", `position: sticky; top: 0; block-size: ${headerHeight}px`);
-      document.documentElement.style.scrollPaddingTop = `${headerHeight}px`;
-
-      return { block: header ?? root, scroller: document.documentElement };
-    },
+    scene: inStickyHeader,
   },
   {
     place: "over a box that scrolls behind it",
@@ -333,6 +336,31 @@ it.live.each([
   }),
 );
 
+// No hit test finds such a trigger. Chromium and WebKit then scroll as if the header had covered it.
+it.live("may move the page by its `scroll-padding` for a trigger there that takes no pointer", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+    yield* pageStyles;
+
+    const { block } = inStickyHeader(root);
+
+    yield* BrowserHost.mountEffect(Row, { popup: "popover" }, block);
+
+    const trigger = page.getByRole("button", { name: "Actions" }).element();
+
+    trigger.style.pointerEvents = "none";
+    scrollTo({ top: 500, behavior: "instant" });
+    yield* focusByKeyboard(trigger);
+    yield* press("{Enter}");
+    yield* eventually(() => isSeen(popupOf(focused())), true);
+    expect(isInWindow(trigger)).toBe(true);
+    expect(scrollY).toBeGreaterThanOrEqual(500 - headerHeight);
+    expect(scrollY).toBeLessThanOrEqual(500);
+  }),
+);
+
 it.live("keeps the page still under a pointer that presses what shows of the trigger", () =>
   Effect.gen(function* () {
     const { trigger, at } = yield* peeking;
@@ -344,47 +372,222 @@ it.live("keeps the page still under a pointer that presses what shows of the tri
   }),
 );
 
-// effect/ui/kit keeps where a popup was when it last showed, and opens the next one with that.
-it.live.each([
-  {
-    popup: "a Menu",
-    trigger: () => page.getByRole("button", { name: "Actions" }).element(),
-    show: (root: Element) =>
-      Effect.map(BrowserHost.mountEffect(Row, { popup: "menu" }, root), ({ send }) => ({
-        open: () => send(RowMessage.Opened()),
-        close: () => send(RowMessage.Closed()),
-      })),
-  },
+interface Controlled {
+  readonly popup: string;
+  readonly trigger: () => HTMLElement | SVGElement;
+  /** Mounts the page, with what the app opens and closes the popup by. */
+  readonly show: (
+    root: Element,
+    declines?: boolean,
+  ) => Effect.Effect<{ readonly open: () => void; readonly close: () => void }, never, Scope.Scope>;
+}
+
+/** A popup whose items the arrow keys move between. */
+interface Navigated extends Controlled {
+  /** What the first two items say. */
+  readonly items: readonly [first: string, second: string];
+}
+
+const row = (popup: "menu" | "popover"): Pick<Controlled, "trigger" | "show"> => ({
+  trigger: () => page.getByRole("button", { name: "Actions" }).element(),
+  show: (root, declines) =>
+    Effect.map(BrowserHost.mountEffect(Row, { popup, declines }, root), ({ send }) => ({
+      open: () => send(RowMessage.Opened()),
+      close: () => send(RowMessage.Closed()),
+    })),
+});
+
+const navigated: ReadonlyArray<Navigated> = [
+  { popup: "a Menu", ...row("menu"), items: ["Rename", "Delete"] },
   {
     popup: "a Select",
     trigger: () => page.getByRole("combobox", { name: "Region" }).element(),
-    show: (root: Element) =>
+    show: (root, declines) =>
       Effect.map(
-        BrowserHost.mountEffect(Region, { open: false, value: null, aligned: false }, root),
+        BrowserHost.mountEffect(
+          Region,
+          { open: false, value: null, aligned: false, declines },
+          root,
+        ),
         ({ send }) => ({
           open: () => send(RegionMessage.Opened()),
           close: () => send(RegionMessage.Closed()),
         }),
       ),
+    items: ["Frankfurt", "Paris"],
   },
-])("gives the keys to $popup that the app showed out of sight before", ({ show, trigger }) =>
+];
+
+const controlled: ReadonlyArray<Controlled> = [
+  ...navigated,
+  { popup: "a Popover", ...row("popover") },
+];
+
+// The layer of a Popover is around its positioner.
+const layerIn = (root: Element) =>
+  root.querySelector(":popover-open [data-side], [data-side]:popover-open");
+
+const isHiddenWithTrigger = (root: Element) => () =>
+  layerIn(root)?.hasAttribute("data-anchor-hidden") ?? false;
+
+// effect/ui/kit keeps where a popup was when it last showed, and opens the next one with that.
+it.live.each(navigated)(
+  "gives the keys to $popup that the app showed out of sight before",
+  ({ show, trigger }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+
+      const { open, close } = yield* show(tall(root));
+
+      open();
+      yield* eventually(isHiddenWithTrigger(root), true);
+      close();
+      yield* eventually(() => layerIn(root), null);
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+    }),
+);
+
+it.live("gives the keys to a ContextMenu that a key opened out of sight before", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
     yield* restPointer;
+    yield* BrowserHost.mountEffect(Document, { open: null }, tall(root));
 
-    const { open, close } = yield* show(tall(root));
-    const layer = () => root.querySelector("[data-side]:popover-open");
+    const area = page.getByLabelText("report.pdf").element();
 
-    open();
-    yield* eventually(() => layer()?.hasAttribute("data-anchor-hidden"), true);
-    close();
-    yield* eventually(layer, null);
-    yield* focusByKeyboard(trigger());
-    yield* press("{Enter}");
+    yield* focusByKeyboard(area);
+    yield* press("{Shift>}{F10}{/Shift}");
+    yield* eventually(isHiddenWithTrigger(root), true);
+    yield* press("{Escape}");
+    yield* eventually(() => layerIn(root), null);
+
+    area.scrollIntoView({ block: "center", behavior: "instant" });
+    yield* focusByKeyboard(area);
+    yield* press("{Shift>}{F10}{/Shift}");
     yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
   }),
 );
+
+// Long enough that a busy machine finds the popup on its way out.
+const slowExit = (root: Element) => {
+  const slow = root.appendChild(document.createElement("style"));
+  slow.textContent = "[data-side] > [data-closed] { transition-duration: 2s !important }";
+};
+
+// A popup that leaves before it is all there is gone as soon.
+const isAllThere = () => {
+  const popup = popupOf(focused());
+
+  return popup !== null && getComputedStyle(popup).opacity === "1";
+};
+
+const leave = () => scrollTo({ top: 0, behavior: "instant" });
+
+// It opens with where it was, too, where a key reopens it before it is gone.
+describe.each(navigated)("$popup that a key reopens while it is closing", (popup) => {
+  const { show, trigger, items } = popup;
+
+  it.live.each([
+    { closer: "Escape", byEscape: true },
+    { closer: "the app's state", byEscape: false },
+  ])("takes the arrow keys after $closer closed it", ({ byEscape }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+      slowExit(root);
+
+      const { close } = yield* show(tall(root));
+
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(isAllThere, true);
+
+      const hides = Effect.andThen(Effect.sync(leave), eventually(isHiddenWithTrigger(root), true));
+
+      const closes = Effect.andThen(
+        byEscape ? press("{Escape}") : Effect.sync(close),
+        eventually(() => focused() === trigger(), true),
+      );
+
+      // Escape does not close a Select that is out of sight.
+      yield* byEscape ? Effect.andThen(closes, hides) : Effect.andThen(hides, closes);
+      expect(trigger().getAttribute("aria-expanded")).toBe("false");
+      expect(isHiddenWithTrigger(root)()).toBe(true);
+      yield* press("{Enter}");
+      yield* eventually(() => focused()?.textContent, items[0]);
+      expect(isInWindow(trigger())).toBe(true);
+      yield* press("{ArrowDown}");
+      yield* eventually(() => focused()?.textContent, items[1]);
+      yield* eventually(() => isSeen(focused()), true);
+    }),
+  );
+});
+
+// effect/ui/kit goes on reporting the key as what opens the popup, so the page scrolls as for one.
+// It forgets the key once the popup before has closed, or once the trigger that the app gave no
+// popup loses the focus.
+describe.each(controlled)("$popup that the app opens by its state after a key", (popup) => {
+  const { show, trigger } = popup;
+  const reading = 300;
+
+  it.live("scrolls to its trigger while the one before is closing", () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+      slowExit(root);
+
+      const { open, close } = yield* show(tall(root));
+
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(isAllThere, true);
+      close();
+      yield* eventually(() => focused() === trigger(), true);
+      expect(layerIn(root)).not.toBe(null);
+
+      scrollTo({ top: reading, behavior: "instant" });
+      open();
+      yield* eventually(() => isInWindow(trigger()), true);
+    }),
+  );
+
+  it.live.each([
+    { rests: "is still on the trigger", scrolls: true },
+    { rests: "has left the trigger", scrolls: false },
+  ])("after it turned the key down, scrolls ($scrolls) if the focus $rests", ({ scrolls }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+
+      const { open } = yield* show(tall(root), true);
+      const next = root.appendChild(document.createElement("button"));
+
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* settle;
+
+      if (!scrolls) next.focus({ preventScroll: true });
+      yield* settle;
+      expect(layerIn(root)).toBe(null);
+
+      scrollTo({ top: reading, behavior: "instant" });
+      open();
+      yield* eventually(() => layerIn(root) !== null, true);
+      yield* settle;
+      yield* settle;
+      expect(isInWindow(trigger())).toBe(scrolls);
+      expect(scrollY === reading).toBe(!scrolls);
+    }),
+  );
+});
 
 const share = (root: Element) => BrowserHost.mountEffect(Share, { open: false }, root);
 

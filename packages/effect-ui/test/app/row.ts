@@ -17,7 +17,11 @@ export const Message = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
 
 export const Row = Html.component({
   name: "Row",
-  props: Schema.Struct({ popup: Schema.Literals(["menu", "popover"]) }),
+  props: Schema.Struct({
+    popup: Schema.Literals(["menu", "popover"]),
+    /** Whether the app turns down what the button asks for. */
+    declines: Schema.optional(Schema.Boolean),
+  }),
   model: Schema.Struct({
     open: Schema.Boolean,
     /** How many times the popup was closed. */
@@ -36,7 +40,7 @@ export const Row = Html.component({
     const props = { open, align: "start", sideOffset: 6 } as const;
 
     const events = {
-      RequestedOpen: () => Message.Opened(),
+      RequestedOpen: () => (h.props.declines === true ? undefined : Message.Opened()),
       RequestedClose: () => Message.Closed(),
       Settled: () => undefined,
     };
