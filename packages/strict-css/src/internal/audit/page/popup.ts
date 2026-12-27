@@ -121,11 +121,23 @@ const shownIn = (nodes: ReadonlyArray<Element>, options?: IntersectionObserverIn
     for (const node of nodes) observer.observe(node);
   });
 
-// Whether a box holds the fixed boxes in it, as one that is transformed does.
-const holdsFixed = (box: Element) =>
-  ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"].some(
-    (property) => !["", "none"].includes(style(box).getPropertyValue(property)),
+// Whether a box holds the fixed boxes in it, as one that is transformed or contained does.
+const holdsFixed = (box: Element) => {
+  const read = (property: string) => style(box).getPropertyValue(property);
+  const announced = read("will-change").split(/,\s*/);
+
+  return (
+    ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"].some(
+      (property) => !["", "none"].includes(read(property)) || announced.includes(property),
+    ) ||
+    /\b(?:layout|paint|strict|content)\b/.test(read("contain")) ||
+    read("content-visibility") === "auto" ||
+    read("transform-style") === "preserve-3d"
   );
+};
+
+// A form or an image named body takes the place of `document.body`.
+const isBody = (node: Element) => node === document.querySelector("body");
 
 // The fixed boxes that clip an element. Firefox 162 takes an element in one as clipped by the window
 // alone. The overflow of body may be that of the window.
@@ -140,7 +152,7 @@ const fixedClippers = (node: Element): ReadonlyArray<Element> => {
     if (box === node || !escapes || holdsFixed(box)) {
       if (
         box !== node &&
-        box !== document.body &&
+        !isBody(box) &&
         isFixed &&
         (overflowX !== "visible" || overflowY !== "visible")
       )
@@ -191,7 +203,7 @@ const innermost = () => {
   for (let next = node; next; next = unshadowed(next).shadowRoot?.activeElement ?? null)
     node = next;
 
-  return node === document.body || node === document.documentElement ? null : node;
+  return node === null || isBody(node) || node === document.documentElement ? null : node;
 };
 
 const focusable = (node: Element | null) =>
@@ -213,10 +225,12 @@ const isHidden = (node: Element) => ["hidden", "clip"].includes(style(node).over
 // visible on both axes. Engines disagree where html or body is contained, and WebKit scrolls where
 // html alone clips. No measure tells them apart, so the reference states both as limits.
 const isLocked = () => {
-  const { documentElement: html, body } = document;
+  const html = document.documentElement;
   const { overflowX, overflowY } = style(html);
 
-  return isHidden(overflowX === "visible" && overflowY === "visible" ? body : html);
+  return isHidden(
+    (overflowX === "visible" && overflowY === "visible" && document.querySelector("body")) || html,
+  );
 };
 
 const within = (node: Element): ReadonlyArray<Element> =>
@@ -327,9 +341,9 @@ const scrollersOf = (trigger: Element) => {
   };
 };
 
-// Down: the innermost box that can scroll first, until the trigger is a window
-// above the window. One pixel above it, a popup below the trigger would still show. Answers the
-// distance that is missing, where that is all.
+// Down: the innermost box that can scroll first, until the trigger is a window above the window.
+// One pixel above it, a popup below the trigger would still show. Answers the distance that is
+// missing, where that is all.
 const scrollPast = async (
   trigger: Element,
   rest: (isDue?: () => Promise<boolean>) => Promise<void>,

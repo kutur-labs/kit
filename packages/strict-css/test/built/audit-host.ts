@@ -3039,6 +3039,21 @@ const tests = (engine: Engine) => {
         findings: [lost("Enter")],
       },
       {
+        name: "a menu that opens with the focus on nothing beside a form named body",
+        markup: '<form name="body"></form>',
+        script: "opened = () => item.blur();",
+        opened: 1,
+        findings: [lost("Enter")],
+      },
+      {
+        name: "a menu that follows a trigger on a page that body locks beside a form named body",
+        css: "body{overflow:hidden}",
+        markup: '<form name="body"></form>',
+        script: follows,
+        options: inWindow,
+        opened: 1,
+      },
+      {
         name: "a menu that closes with the focus on nothing",
         script: "closed = () => document.activeElement.blur();",
         opened: 1,
@@ -3224,6 +3239,23 @@ const tests = (engine: Engine) => {
         css: `${fixedBox} #box{overflow:auto;translate:10px} #list{position:fixed;top:150px}`,
         opened: 1,
         findings: [hidden("Enter", "#list")],
+      },
+      ...[
+        "contain:layout",
+        "content-visibility:auto",
+        "transform-style:preserve-3d",
+        "will-change:opacity,transform",
+      ].map((css) => ({
+        ...boxed,
+        name: `a fixed panel that a fixed scroller with ${css} clips away`,
+        css: `${fixedBox} #box{overflow:auto;${css}} #list{position:fixed;top:150px}`,
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
+      })),
+      {
+        name: "a fixed panel out of a fixed scroller that will only fade, which does not clip it",
+        ...boxed,
+        css: `${fixedBox} #box{overflow:auto;contain:size;will-change:opacity} #list{position:fixed;top:400px}`,
       },
       {
         name: "a fixed panel out of the fixed scroller that holds it, which does not clip it",
@@ -4158,6 +4190,24 @@ const tests = (engine: Engine) => {
         expect(yield* focused).toBe(true);
         yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
         expect(yield* focused).toBe(true);
+      }),
+    );
+
+    it.effect("misses a focus that the page moves once the check has ended", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* menuPage(page, {
+          markup: scroller.markup,
+          script: `${scroller.script}
+            closed = () => {
+              actions.focus();
+              addEventListener("late", () => actions.focus());
+            };`,
+        });
+        yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+        expect(yield* left(page)).toMatchObject({ focus: "before" });
+        yield* Effect.promise(() => page.evaluate(() => dispatchEvent(new Event("late"))));
+        expect(yield* left(page)).toMatchObject({ focus: "actions" });
       }),
     );
 
