@@ -27,8 +27,10 @@ import {
   hasEnded,
   isFollowed,
   type Keeper,
+  type Lasting,
   type Level,
   levelOf,
+  outcomeOf,
   writeLasting,
 } from "../internal/transactions.ts";
 
@@ -327,8 +329,8 @@ export interface OwnConnection extends Limited {
 
 /**
  * Writes isolated entries in the caller's transaction, and again after it if that is rolled back.
- * Nobody waits for a connection who holds one, so this is the way behind a pooler whose connections
- * all processes share. The database needs a client from `followTransactions`.
+ * A log waits for no other connection while its transaction is open, so this is the way behind a pooler
+ * whose connections all processes share. The database needs a client from `followTransactions`.
  *
  * A transaction commits with the entry, or dies and commits nothing. It fails with a `SqlError` where
  * PostgreSQL refuses it for the sake of another one, so that it can be run again. One that is rolled
@@ -651,8 +653,8 @@ export const make = Effect.fnUntraced(function* (
     verify: (entries) => looking(expectAll($client, entries), undefined),
     refuseUnfinished: Effect.die(notStored("UnfinishedTransaction")),
     // Nobody can interrupt the caller here, so it is the pool that was closed.
-    writeAgain: (entry) =>
-      storeAfterRollback(entry).pipe(
+    writeAgain: (one) =>
+      storeAfterRollback(one).pipe(
         Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
           Effect.die(notStored("ConnectionError")),
         ),
@@ -669,39 +671,47 @@ export const make = Effect.fnUntraced(function* (
       ),
   };
 
+  /** Leaves an entry to the transaction that has it, and ends as its write does there. */
+  const storeByOther = (level: Level, one: Lasting) =>
+    Effect.flatMap(
+      limited(outcomeOf(level, one)),
+      Option.getOrElse(() => storeIsolated(one.entry)),
+    );
+
   /**
-   * Writes an entry in a level of the caller's transaction, or by itself where that ended while the
-   * write waited for its turn, as for a savepoint of another fiber.
+   * Writes an entry in a level of the caller's transaction, or leaves it to what is around that
+   * where it ended meanwhile, as while the write waited for a savepoint of another fiber.
    */
-  const storeIn = (level: Level, entry: Entry) =>
-    writeJoined(entry).pipe(
+  const storeIn = (level: Level, one: Lasting) =>
+    writeJoined(one.entry).pipe(
       Effect.as(true),
       Effect.catchTag("SqlError", (error) =>
         hasEnded(level) ? Effect.succeed(false) : Effect.fail(error),
       ),
       (writing) => limited(store(unlessFailed(writing, true))),
-      Effect.flatMap((isDone) => (isDone ? Effect.void : storeIsolated(entry))),
+      Effect.flatMap((isDone) => (isDone ? Effect.void : storeByOther(level, one))),
     );
 
-  const storeAfterRollback = (entry: Entry): Effect.Effect<void> =>
+  const storeAfterRollback = (one: Lasting): Effect.Effect<void> =>
     Effect.flatMap(
       Effect.serviceOption($client.transactionService),
       Option.match({
-        onNone: () => storeIsolated(entry),
+        onNone: () => storeIsolated(one.entry),
         onSome: (transaction) =>
           Option.match(levelOf(transaction), {
             onNone: () => Effect.die(notStored("UnfollowedTransaction")),
             onSome: (level) =>
-              writeLasting(
-                level,
-                { keeper, entry },
-                { inLevel: storeIn(level, entry), byItself: storeIsolated(entry) },
-              ),
+              writeLasting(level, one, {
+                inLevel: storeIn(level, one),
+                byItself: storeIsolated(one.entry),
+                byOther: storeByOther(level, one),
+              }),
           }),
       }),
     );
 
-  const recordIsolated = isAfterRollback ? storeAfterRollback : storeIsolated;
+  const recordIsolated = (entry: Entry) =>
+    isAfterRollback ? storeAfterRollback({ keeper, entry, isTaken: false }) : storeIsolated(entry);
 
   return AuditLog.of({
     record: (entry, { isolated }) =>

@@ -2791,6 +2791,299 @@ it.effect("records an isolated entry that waited in a transaction until that was
   }).pipe(Effect.scoped),
 );
 
+// Its row is there and the nested transaction ends before it is compared. The write cannot go on in
+// that. One by itself would wait for the only connection, or for the row, until the limit.
+for (const maxConnections of [1, 5])
+  it.live(
+    `leaves the entry that outlived a nested transaction to the one around it, of ${maxConnections} connections`,
+    () =>
+      Effect.gen(function* () {
+        const { sendOn, sent, stream } = yield* holdingBack("json_to_recordset");
+
+        const { client, log, reader } = yield* setup(
+          { maxConnections, stream },
+          { isolated: "afterRollback", isolatedTimeout: "2 seconds" },
+        );
+
+        const isComparing = Effect.sync(() =>
+          sent.some((chunk) => chunk.includes("json_to_recordset")),
+        );
+
+        const nested = Effect.gen(function* () {
+          const writing = yield* Effect.forkChild(log.record(entry, { isolated: true }));
+
+          yield* Effect.repeat(isComparing, {
+            schedule: Schedule.spaced("5 millis"),
+            until: (is) => is,
+          });
+          yield* Effect.forkScoped(Effect.andThen(Effect.sleep("50 millis"), sendOn));
+
+          return writing;
+        });
+
+        const written = yield* client
+          .withTransaction(nested)
+          .pipe(Effect.flatMap(Fiber.await), client.withTransaction);
+
+        expect(written).toEqual(Exit.void);
+        expect(yield* reader.entries).toEqual([entry]);
+      }).pipe(Effect.scoped),
+  );
+
+/** Keeps every insert of an entry that is committed, also one that finds the entry there. */
+const counting = [
+  `CREATE TABLE "attempts" ("id" uuid)`,
+  ...trigger(`INSERT INTO "attempts" VALUES (NEW.id); RETURN NEW;`),
+];
+
+const attempted = (client: PgClient.PgClient) =>
+  client.unsafe(`SELECT "id" FROM "attempts" ORDER BY "id"`);
+
+const onceEach = (stored: ReadonlyArray<Audit.Entry>) => stored.map(({ id }) => ({ id }));
+
+/** A savepoint that has the turn until it is told to end, so that others in its level wait. */
+const turn = Effect.gen(function* () {
+  const [taken, end] = [yield* Latch.make(), yield* Latch.make()];
+
+  const holdWith = (client: PgClient.PgClient) =>
+    Latch.open(taken).pipe(Effect.andThen(Latch.await(end)), client.withTransaction, Effect.exit);
+
+  return { holdWith, isTaken: Latch.await(taken), end: Latch.open(end) };
+});
+
+// The transaction takes over what the savepoint in it was about to write again. The savepoint gets
+// its turn after that, and finds what is around it over.
+for (const { around, isNested, ends } of [
+  { around: "the transaction dies", isNested: false, ends: Exit.die(unfinished) },
+  { around: "a savepoint ends well", isNested: true, ends: Exit.void },
+])
+  it.live(`inserts an entry once that a savepoint was writing again as ${around} around it`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup(
+        { maxConnections: 1 },
+        { isolated: "afterRollback", isolatedTimeout: "2 seconds" },
+      );
+
+      const { holdWith, isTaken, end } = yield* turn;
+      const [logged, undo] = [yield* Latch.make(), yield* Latch.make()];
+      const undone = yield* FiberSet.make();
+
+      yield* Effect.forEach(counting, (statement) => client.unsafe(statement));
+
+      const undoing = Effect.forEach(entries(2), (one) => log.record(one, { isolated: true })).pipe(
+        Effect.andThen(Latch.open(logged)),
+        Effect.andThen(Latch.await(undo)),
+        Effect.andThen(Effect.fail(new Rollback())),
+        client.withTransaction,
+        Effect.flip,
+      );
+
+      const goesOn = Effect.andThen(end, FiberSet.awaitEmpty(undone));
+
+      const exit = yield* Effect.gen(function* () {
+        yield* FiberSet.run(undone, undoing);
+        yield* Latch.await(logged);
+        yield* Effect.forkScoped(holdWith(client));
+        yield* Effect.yieldNow;
+        yield* Latch.open(undo);
+        yield* isTaken;
+        // The savepoint asks for the next turn meanwhile.
+        yield* Effect.sleep("50 millis");
+      }).pipe(
+        client.withTransaction,
+        (inner) => (isNested ? client.withTransaction(Effect.andThen(inner, goesOn)) : inner),
+        Effect.exit,
+      );
+
+      expect(exit).toEqual(ends);
+      expect(yield* attempted(client)).toEqual(onceEach(entries(2)));
+
+      yield* goesOn;
+
+      expect(yield* attempted(client)).toEqual(onceEach(entries(2)));
+      expect(yield* reader.entries).toEqual(entries(2));
+    }).pipe(Effect.scoped),
+  );
+
+// The one around it is over then, but did not take over yet what is in it.
+it.live("has the entry of a savepoint that is undone while the one around it ends", () =>
+  Effect.gen(function* () {
+    const { sendOn, sent, stream } = yield* holdingBack("ROLLBACK TO SAVEPOINT");
+    const { client, log, reader } = yield* setup({ maxConnections: 1, stream }, afterRollback);
+    const undone = yield* FiberSet.make();
+
+    const isUndoing = Effect.sync(() =>
+      sent.some((chunk) => chunk.includes("ROLLBACK TO SAVEPOINT")),
+    );
+
+    const around = log
+      .record(entry, { isolated: true })
+      .pipe(
+        Effect.andThen(Effect.fail(new Rollback())),
+        client.withTransaction,
+        Effect.flip,
+        FiberSet.run(undone),
+        Effect.andThen(
+          Effect.repeat(isUndoing, { schedule: Schedule.spaced("5 millis"), until: (is) => is }),
+        ),
+        Effect.andThen(Effect.forkScoped(Effect.andThen(Effect.sleep("50 millis"), sendOn))),
+        client.withTransaction,
+      );
+
+    const exit = yield* around.pipe(
+      Effect.andThen(FiberSet.awaitEmpty(undone)),
+      Effect.andThen(Effect.fail(new Rollback())),
+      client.withTransaction,
+      Effect.exit,
+    );
+
+    expect(exit).toEqual(Exit.fail(new Rollback()));
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+// The transaction took the entry over by then, and the log had returned long before.
+it.live("has the entry that a savepoint gave up to write again while the transaction ends", () =>
+  Effect.gen(function* () {
+    // Not the end of a savepoint, which goes on with a name.
+    const { sendOn, stream } = yield* holdingBack("ROLLBACK\0");
+
+    const { client, log, reader } = yield* setup(
+      { maxConnections: 1, stream },
+      { isolated: "afterRollback", isolatedTimeout: "500 millis" },
+    );
+
+    const holder = yield* turn;
+    const [logged, undo] = [yield* Latch.make(), yield* Latch.make()];
+    const gaveUp = yield* Deferred.make<void, SqlError.SqlError>();
+
+    const undoing = log
+      .record(entry, { isolated: true })
+      .pipe(
+        Effect.andThen(Latch.open(logged)),
+        Effect.andThen(Latch.await(undo)),
+        Effect.andThen(Effect.interrupt),
+        client.withTransaction,
+        Effect.asVoid,
+        Deferred.into(gaveUp),
+      );
+
+    yield* Effect.exit(Deferred.await(gaveUp)).pipe(Effect.andThen(sendOn), Effect.forkScoped);
+
+    const exit = yield* Effect.forkScoped(undoing).pipe(
+      Effect.andThen(Latch.await(logged)),
+      Effect.andThen(Effect.forkScoped(holder.holdWith(client))),
+      Effect.andThen(Effect.yieldNow),
+      Effect.andThen(Latch.open(undo)),
+      Effect.andThen(holder.isTaken),
+      Effect.andThen(Effect.sleep("50 millis")),
+      client.withTransaction,
+      Effect.exit,
+    );
+
+    expect(exit).toEqual(Exit.die(unfinished));
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+/** A transaction that is rolled back while a log in it waits for its turn. */
+const waitingLog = Effect.fnUntraced(function* (
+  { client, log }: Pick<Effect.Success<ReturnType<typeof setup>>, "client" | "log">,
+  { holdWith, isTaken }: Effect.Success<typeof turn>,
+  prior: Effect.Effect<void> = Effect.void,
+) {
+  const ended = yield* Deferred.make<void>();
+
+  const transaction = yield* prior.pipe(
+    Effect.andThen(Effect.forkScoped(holdWith(client))),
+    Effect.andThen(isTaken),
+    Effect.andThen(
+      log
+        .record(entry, { isolated: true })
+        .pipe(Deferred.into(ended), Effect.forkScoped({ startImmediately: true })),
+    ),
+    Effect.andThen(Effect.fail(new Rollback())),
+    client.withTransaction,
+    Effect.exit,
+  );
+
+  return { transaction, log: Deferred.await(ended) };
+});
+
+it.live("inserts an entry once whose log waited until its transaction was rolled back", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const holder = yield* turn;
+
+    yield* Effect.forEach(counting, (statement) => client.unsafe(statement));
+
+    const waited = yield* waitingLog({ client, log }, holder);
+
+    expect(waited.transaction).toEqual(Exit.fail(new Rollback()));
+    expect(yield* attempted(client)).toEqual(onceEach([entry]));
+
+    yield* holder.end;
+    yield* waited.log;
+
+    expect(yield* attempted(client)).toEqual(onceEach([entry]));
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+// Nobody writes it again, so its log must not say that it is stored.
+it.live("dies in a log that waited where its entry is refused after the rollback", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const holder = yield* turn;
+
+    yield* Effect.forEach(refusingOutside, (statement) => client.unsafe(statement));
+
+    const waited = yield* waitingLog({ client, log }, holder);
+
+    // A write of its own would be stored now.
+    yield* client.unsafe(`DROP TRIGGER intercept ON "${name}"`);
+    yield* holder.end;
+
+    expect((yield* report(waited.log)).defects).toEqual([refusedWith("23514", "ConstraintError")]);
+    expect(yield* reader.entries).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+it.live("dies in a log that waited where another entry ran out of time after the rollback", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup(
+      { maxConnections: 2 },
+      { isolated: "afterRollback", isolatedTimeout: "1 second" },
+    );
+
+    const holder = yield* turn;
+    const [logged, unlock] = [yield* Latch.make(), yield* Latch.make()];
+
+    // It has the table once the transaction is rolled back, before that writes the first entry again.
+    // The log has its turn soon after that, and waits then for how its own entry ends.
+    yield* Latch.await(logged).pipe(
+      Effect.andThen(client.unsafe(`LOCK TABLE "${name}" IN SHARE MODE`)),
+      Effect.andThen(Effect.sleep("200 millis")),
+      Effect.andThen(holder.end),
+      Effect.andThen(Latch.await(unlock)),
+      client.withTransaction,
+      Effect.forkScoped,
+    );
+
+    const prior = log
+      .record(numbered(2), { isolated: true })
+      .pipe(Effect.andThen(Latch.open(logged)), Effect.andThen(Effect.sleep("50 millis")));
+
+    const waited = yield* waitingLog({ client, log }, holder, prior);
+
+    yield* Latch.open(unlock);
+
+    expect(Exit.hasDies(waited.transaction)).toBe(true);
+    expect((yield* report(waited.log)).defects).toEqual([timedOut]);
+    expect(yield* reader.entries).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
 it.live("says that an entry is not stored where the app closed its pool before the rollback", () =>
   Effect.gen(function* () {
     const pool = yield* Scope.make();
