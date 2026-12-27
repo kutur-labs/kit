@@ -8,7 +8,7 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
-  # release.yml runs the `check` and `browser` jobs before it publishes. In a called workflow
+  # release.yml runs every job but `r2` before it publishes. In a called workflow
   # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
   # The steps for pull requests are skipped, every task runs, and the concurrency group, which is
   # named after the workflow, is the release's own. Turbo's cache is named after the workflow too,
@@ -101,12 +101,9 @@ jobs:
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
-    # WebKit, and installs its tarball with strict-css's the same way. The docs and gallery tests
-    # drive their production builds in Chromium, and the docs' draw one page in Firefox and
-    # WebKit too. The gallery's keep what the audit measured of each page as a report: the job
-    # prints it in its summary and uploads it with its screenshots, and compares a pull
-    # request's with main's in a diff it uploads beside it.
-    # Each suite runs on a runner of its own, so none waits for another.
+    # WebKit, and installs its tarball with strict-css's the same way. The docs' tests drive their
+    # production build in Chromium, and draw one page in Firefox and WebKit too. The `gallery` job
+    # below runs the gallery's. Each suite runs on a runner of its own, so none waits for another.
     #
     # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
     # each: the looks drawn in a page, and the builds of its fixture app that Node drives.
@@ -116,15 +113,8 @@ jobs:
     # pull request that leaves the package alone reuses their result. Theirs is the shortest leg,
     # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
-    # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
-    # the first wrote and takes a second or two, and the steps below read that report too: split
-    # over runners, a job after them would have to join the parts. The audit of every page is
-    # most of the suite, and has a test file for each variation instead, which one run of Vitest
-    # takes side by side: three at a time on a runner's four cores. The docs' suite, which was
-    # one file too, is divided the same way.
-    #
-    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the gallery
-    # and the mutations drive Chromium alone. `minutes` is twice the longest a leg took, rounded
+    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations
+    # drive Chromium alone. `minutes` is twice the longest a leg took, rounded
     # up, in the ten runs of this matrix from 51848313527 to 51866656713, the last a release's:
     # the gallery 9.5 minutes (51866656713), effect-ui 9.0 (51864956321), strict-css-built 7.3
     # (51853952095), strict-css-drawn 6.2 and the mutations 3.2 (both 51848313527) and the docs
@@ -171,34 +161,142 @@ jobs:
             tasks: test:browser
             browsers: chromium firefox webkit
             minutes: 12
-          - suite: gallery
-            filter: --filter=@kutur-kit/effect-ui-gallery
-            tasks: test:browser
-            browsers: chromium
-            minutes: 19
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's merge commit and its parents, to list what the pull request changes.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          cache-scope: ${{ matrix.suite }}
+          turbo-cache: ${{ !inputs.release }}
+      # Installing the browsers takes 12 to 72 seconds, and a leg whose every task Turbo restores
+      # starts none. So a pull request's leg asks Turbo first, with the arguments of the command
+      # that runs the suite. It installs them all the same where the pull request changes one of
+      # the files the install is made of. The suites' hashes leave most of those out, so a cached
+      # suite would otherwise hide an install that no longer works until it reached main. An error
+      # installs them too, as does a run that is not a pull request's, where Turbo reuses nothing.
+      #
+      # The command that runs the suite decides the job. Were the answer wrong, it would start
+      # tests that find no browser and fail: it cannot pass a suite that did not run.
+      - name: Ask whether the suite needs browsers
+        id: suite
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          browsers=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
+          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/browsers
+        if: steps.suite.outputs.browsers != 'false'
+        with:
+          browsers: ${{ matrix.browsers }}
+      - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
+      # Last, so a leg that failed or was cancelled in any step above saves nothing.
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
+
+  gallery:
+    # The browser suite of the gallery, whose tests drive its production build in Chromium, in two
+    # parts on a runner each. The audit of every page is most of it, in fourteen files, and one
+    # runner's three workers took them for longer than any other suite: 6 to 10 minutes.
+    # apps/effect-ui-gallery/test/parts.ts divides the files and says by what. The first part is
+    # four of the seven variations and the second the other three with every other test, the one
+    # in a page and the build's budgets. `test:browser` still runs the suite whole, for
+    # `pnpm release:check`, the canary and a person.
+    #
+    # Each part keeps what the audit measured of its pages as a report. The job after this one
+    # joins the two, and waits for no suite but this one, which is why the gallery is no leg of
+    # `browser`. The limit is set by the rule of that job's `minutes`: GALLERY_LIMIT
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part-1, part-2]
+    name: gallery (${{ matrix.part }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      # Where the part keeps its report, and Turbo restores it where the part is cached. It is in
+      # the part's hash, so each Turbo command below needs it.
+      STRICT_CSS_AUDIT_OUT: ${{ github.workspace }}/apps/effect-ui-gallery/audit-parts/${{ matrix.part }}
+    steps:
+      # The steps to the suite's are those of `browser`, whose comments explain them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          cache-scope: ${{ matrix.part }}
+          turbo-cache: ${{ !inputs.release }}
+      - name: Ask whether the suite needs browsers
+        id: suite
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          browsers=$(pnpm exec turbo run test:browser:${{ matrix.part }} --concurrency=1 --filter=@kutur-kit/effect-ui-gallery --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
+          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/browsers
+        if: steps.suite.outputs.browsers != 'false'
+        with:
+          browsers: chromium
+      - run: pnpm exec turbo run test:browser:${{ matrix.part }} --concurrency=1 --filter=@kutur-kit/effect-ui-gallery
+      # Whether or not the tests passed: a page that fails the audit is in the report, with each
+      # finding boxed on its screenshot. The path is the directory above the part's, so that the
+      # artifact holds `part-1/` or `part-2/`, and both download into one directory. Kept for some
+      # days, not hours: a job run again on its own downloads the other part of the first attempt,
+      # and replaces its own.
+      - name: Upload the part's audit report
+        if: ${{ !cancelled() && hashFiles(format('apps/effect-ui-gallery/audit-parts/{0}/report.json', matrix.part)) != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-audit-${{ matrix.part }}
+          path: apps/effect-ui-gallery/audit-parts
+          overwrite: true
+          retention-days: 3
+      # Last, so a part that failed or was cancelled in any step above saves nothing.
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
+
+  gallery-report:
+    # The audit's report of the gallery, joined from those of the suite's two parts. The job prints
+    # it in its summary and uploads it with its screenshots, and compares a pull request's with
+    # main's in a diff it uploads beside it. It runs where a part failed too: a page that fails the
+    # audit is in its part's report. Where a part left no report, or the two lack a page of a
+    # variation, it fails and compares nothing, since the diff would call what is missing removed.
+    needs: gallery
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       contents: read
       # A pull request downloads an audit report a run on main uploaded.
       actions: read
     env:
-      # The gallery's suite keeps its audit report there, and Turbo restores it where the
-      # suite is cached. It is part of the suite's hash, so each Turbo command below needs it.
-      STRICT_CSS_AUDIT_OUT: ${{ matrix.suite == 'gallery' && format('{0}/apps/effect-ui-gallery/audit-out', github.workspace) || '' }}
+      STRICT_CSS_AUDIT_OUT: ${{ github.workspace }}/apps/effect-ui-gallery/audit-out
     steps:
       # The report a pull request's is compared with: the one the run of its base commit uploaded,
       # or else the one of the latest of main's ten last completed runs that has one. A completed
       # run counts whatever its conclusion, since one whose `check` failed has uploaded its report
       # all the same; a run that failed before its tests has none, and an artifact expires. A
-      # pull request that starts before its base's run has uploaded takes an older report, and
+      # pull request whose suite ends before its base's run has uploaded takes an older report, and
       # the summary says so: waiting for that run would put a step with the token after the
       # repository's code. First, so the token is gone from the job's steps before anything of
       # the repository runs.
       - name: Download main's audit report
         id: baseline
-        if: github.event_name == 'pull_request' && matrix.suite == 'gallery'
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -252,43 +350,39 @@ jobs:
             *) reason="none of main's ten latest completed runs has a report to download" ;;
           esac
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
+      # The parts are of this run, which the action reads without the token of the step above.
+      # `merge-multiple` leaves out a directory for each artifact, as the action does by itself
+      # where it finds one alone.
+      - name: Download the parts' audit reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gallery-audit-part-*
+          path: ${{ runner.temp }}/gallery-audit-parts
+          merge-multiple: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A pull request's merge commit and its parents, to list what the pull request changes.
-          fetch-depth: 2
           persist-credentials: false
+      # No Turbo cache: the one task below takes about as long as a cache takes to restore.
       - uses: ./.github/actions/setup
-        id: setup
         with:
-          cache-scope: ${{ matrix.suite }}
-          turbo-cache: ${{ !inputs.release }}
-      # Installing the browsers takes 12 to 72 seconds, and a leg whose every task Turbo restores
-      # starts none. So a pull request's leg asks Turbo first, with the arguments of the command
-      # that runs the suite. It installs them all the same where the pull request changes one of
-      # the files the install is made of. The suites' hashes leave most of those out, so a cached
-      # suite would otherwise hide an install that no longer works until it reached main. An error
-      # installs them too, as does a run that is not a pull request's, where Turbo reuses nothing.
-      #
-      # The command that runs the suite decides the job. Were the answer wrong, it would start
-      # tests that find no browser and fail: it cannot pass a suite that did not run.
-      - name: Ask whether the suite needs browsers
-        id: suite
-        if: github.event_name == 'pull_request'
+          turbo-cache: "false"
+      # The package's command prints the report and the diff. No browser starts here.
+      - run: pnpm exec turbo run build --filter=@kutur-kit/strict-css
+      - name: Join the parts' audit reports
+        id: join
         shell: bash
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
+        working-directory: apps/effect-ui-gallery
         run: |
-          browsers=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
-          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/browsers
-        if: steps.suite.outputs.browsers != 'false'
-        with:
-          browsers: ${{ matrix.browsers }}
-      - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
-
-      # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
-      # is in the report, with each finding boxed on its screenshot. Those that read the report
-      # are skipped where the suite stopped before it wrote it.
+          log="$RUNNER_TEMP/gallery-audit-join.log"
+          if node test/join.ts "$RUNNER_TEMP/gallery-audit-parts" 2>&1 | tee "$log"; then exit 0; fi
+          reason=$(head -n 1 "$log")
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "::error title=The gallery's audit report was not joined::$reason"
+          exit 1
+      # The suite's one test that reads the report, which each part leaves out.
+      - run: pnpm --filter @kutur-kit/effect-ui-gallery exec vitest run --config vitest.built.config.ts test/built/report.test.ts
+      # The steps from here run whether or not the test above passed, and those that read the report
+      # are skipped where the parts were not joined.
       #
       # `audit diff` prints the diff and then exits 1 where it refuses a change, such as a
       # finding added: the tests decide the job, so its status is not the step's. Where it
@@ -350,7 +444,7 @@ jobs:
       # it: a long diff or report then leaves this header standing. It says what the pull
       # request was compared with, or why no comparison was made.
       - name: Summarize the comparison with main
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.suite == 'gallery' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -358,6 +452,7 @@ jobs:
           BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
           BASELINE_EXACT: ${{ steps.baseline.outputs.exact }}
           BASELINE_REASON: ${{ steps.baseline.outputs.reason }}
+          JOIN_REASON: ${{ steps.join.outputs.reason }}
           REPORT: ${{ hashFiles('apps/effect-ui-gallery/audit-out/report.json') }}
           HAS_DIFF: ${{ steps.compare.outputs.has_diff }}
           WITHOUT_SCREENSHOTS: ${{ steps.compare.outputs.without_screenshots }}
@@ -380,7 +475,7 @@ jobs:
             echo
 
             if [ -z "$REPORT" ]; then
-              echo "No comparison was made: the suite stopped before it wrote its report."
+              echo "No comparison was made, since there is no report of the whole suite: ${JOIN_REASON:-a step before the one that joins its parts failed, and its log says why}."
             elif [ "$HAS_DIFF" != true ]; then
               echo "No HTML diff was written: \`strict-css audit diff\` printed none, and the log of the step that compares the two has its error."
             elif [ -z "$DIFF_URL" ]; then
@@ -397,22 +492,18 @@ jobs:
         run: cat "$RUNNER_TEMP/gallery-audit-diff.md" >> "$GITHUB_STEP_SUMMARY"
       # The report's summary and upload need no baseline: a push to main has them too.
       - name: Summarize the gallery's audit
-        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        if: ${{ !cancelled() && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
         working-directory: apps/effect-ui-gallery
         run: pnpm exec strict-css audit report audit-out/report.json --format markdown >> "$GITHUB_STEP_SUMMARY"
       # Main's reports are what pull requests are compared with, so they are kept through a
       # month without a push; any other is read from its own run.
       - name: Upload the gallery's audit report
-        if: ${{ !cancelled() && matrix.suite == 'gallery' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        if: ${{ !cancelled() && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-audit-report
           path: apps/effect-ui-gallery/audit-out
           retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
-      # Last, so a leg that failed or was cancelled in any step above saves nothing.
-      - uses: ./.github/actions/save-turbo-cache
-        with:
-          key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
