@@ -22,11 +22,13 @@ runs:
         echo "engines=${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
         # A hosted runner names its image and the image's version in these two.
         echo "image=${ImageOS:-}-${ImageVersion:-}" >> "$GITHUB_OUTPUT"
+        # Playwright downloads the builds of the image's system, WebKit's above all.
+        echo "system=${ImageOS:-}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}
+        key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.engines }}@${{ steps.playwright.outputs.system }}
     # The gallery's suite and the audit's mutations drive Chromium alone, and ask for it alone. The
     # others run in the three engines: @kutur-kit/strict-css draws its looks in each,
     # @kutur-kit/ui its components, and the docs' suite a page of theirs. The list is split into

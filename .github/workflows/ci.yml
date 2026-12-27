@@ -655,8 +655,9 @@ jobs:
     # real R2 and destroys both. The token can create Workers and API tokens,
     # so it lives in the `cloudflare-r2` environment, which only `main` may
     # use; pull requests run the same contracts locally in `check`. A release does not wait for
-    # it: the push that starts the release starts this workflow too, which runs it.
-    if: github.event_name != 'pull_request' && !inputs.release
+    # it: the push that starts the release starts this workflow too, which runs it. A run that is
+    # started by hand on another branch leaves it out, where the environment would refuse it.
+    if: github.event_name != 'pull_request' && !inputs.release && github.ref == 'refs/heads/main'
     environment: cloudflare-r2
     runs-on: ubuntu-26.04
     timeout-minutes: 15
