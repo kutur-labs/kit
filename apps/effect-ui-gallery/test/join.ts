@@ -83,6 +83,10 @@ const sharedIn = (
   return undefined;
 };
 
+// The first ten audits, and the number of the others: CI prints the reason in one annotation.
+const listed = (audits: ReadonlyArray<string>) =>
+  audits.slice(0, 10).join(", ") + (audits.length > 10 ? ` and ${audits.length - 10} more` : "");
+
 const missingIn = (parts: ReadonlyArray<Part>, expected: typeof audits) => {
   const held = new Set(parts.flatMap(auditsOf));
 
@@ -92,10 +96,7 @@ const missingIn = (parts: ReadonlyArray<Part>, expected: typeof audits) => {
 
   if (missing.length === 0) return undefined;
 
-  const listed = missing.slice(0, 10).join(", ");
-  const rest = missing.length > 10 ? ` and ${missing.length - 10} more` : "";
-
-  return `${parts.map(({ name }) => name).join(" and ")} lack ${missing.length} of the suite's ${expected.length} audits, whose tests failed before they ended or did not run: ${listed}${rest}`;
+  return `${parts.map(({ name }) => name).join(" and ")} lack ${missing.length} of the suite's ${expected.length} audits, whose tests failed before they ended or did not run: ${listed(missing)}`;
 };
 
 const unshownIn = (parts: ReadonlyArray<Part>) => {
@@ -103,7 +104,7 @@ const unshownIn = (parts: ReadonlyArray<Part>) => {
 
   return part === undefined
     ? undefined
-    : `${part.name} has no screenshot of the page of ${part.unshown.length} of its audits: ${part.unshown.slice(0, 10).join(", ")}`;
+    : `${part.name} has no screenshot of the page of ${part.unshown.length} of its audits: ${listed(part.unshown)}`;
 };
 
 // Why the parts are not one whole report, where they are not.

@@ -13,6 +13,14 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "test:browser:part-1": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "test:browser:part-2": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
     "test:packed": {
       "dependsOn": ["build"],
       "inputs": [

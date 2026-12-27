@@ -511,6 +511,8 @@
     "test:browser": "pnpm run test:browser:components && pnpm run test:browser:dev",
     "test:browser:components": "vitest run --config vitest.browser.config.ts",
     "test:browser:dev": "vitest run --config vitest.dev.config.ts",
+    "test:browser:part-1": "vitest run --config vitest.browser.config.ts --project light --project dark --project reduced-motion --project forced-colors-light --project forced-colors-dark",
+    "test:browser:part-2": "vitest run --config vitest.browser.config.ts --project !light --project !dark --project !reduced-motion --project !forced-colors-light --project !forced-colors-dark",
     "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
