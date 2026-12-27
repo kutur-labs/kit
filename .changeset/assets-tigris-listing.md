@@ -2,4 +2,4 @@
 "@kutur-kit/assets": patch
 ---
 
-Lists the keys of a Tigris bucket after a key. `list` with `after`, and every page of `AssetBucket.keys` past the first, failed there with the reason `UnexpectedListing`, as Tigris repeats that key as a `ContinuationToken`. Any other token that was not sent is still refused.
+Adds the option `repeatsStartAfterAsToken` to `S3Assets.layer`, for a storage that answers a listing after a key with that key as its `ContinuationToken`, as Tigris does. Without it, `list` with `after` and every page of `AssetBucket.keys` past the first fail there with the reason `UnexpectedListing`. Set it to `true` for Tigris, and leave it out for storage with opaque tokens, such as RustFS: a token there can have the text of a key and stand for another place. It is `false` by default, and any other token that was not sent is refused with it too.

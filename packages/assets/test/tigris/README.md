@@ -18,6 +18,6 @@ The requests, as the names of the files and the answers tell them:
 | `uploads-key-marker-only.xml` | `ListMultipartUploads` with `key-marker=up/one.bin`                                             |
 | `uploads-prefix.xml`          | `ListMultipartUploads` with `prefix=up/two`                                                     |
 
-- With `start-after`, an answer has a `ContinuationToken` of the same text, though the request had none.
+- With `start-after`, an answer has a `ContinuationToken` of the same text, though the request had none. `S3Assets.layer` takes that with `repeatsStartAfterAsToken` alone.
 - `NextContinuationToken` is the last key of the page.
 - The uploads of one key come in the order of their ids, and not of their start.

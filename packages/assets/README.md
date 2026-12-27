@@ -209,6 +209,20 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
+`repeatsStartAfterAsToken` of `S3Assets.layer` is for a storage that answers a [listing](#listing-keys) after a key with that key as its `ContinuationToken`, though none was sent. Tigris does, as recorded on 2026-12-27:
+
+```ts
+export const AvatarsLive = S3Assets.layer(Avatars, {
+  bucket: "avatars",
+  addressing: "virtual-hosted",
+  repeatsStartAfterAsToken: true,
+});
+```
+
+It is `false` by default: an answer that names a token is about another request, and fails with the reason `UnexpectedListing`. So `list` with `after`, and every page of `AssetBucket.keys` past the first, fail on such a storage without the option. With it, the token can be left out, be empty or be the key the listing was asked to begin after, and any other is refused.
+
+Leave it out for a storage with opaque tokens, where a token can have the text of a key and stand for another place. RustFS names the place after the key `x` with the token `eA==`, which can be a key too. In a bucket of `eA==`, `x` and `y`, its answer to that token has `y` alone. With the option, that answer given for the keys after `eA==`, such as by a cache, is accepted, and `x` is missing without an error.
+
 For what this package has no operation for, such as the CORS and lifecycle rules of a bucket, `S3Assets.request` runs a request of the S3 client of `@distilled.cloud/aws` as the layer runs its own:
 
 ```ts
@@ -445,6 +459,6 @@ const layer = Layer.effect(
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - `list` of the S3 layer needs a storage that answers with a `KeyCount` and names keys XML can hold. A page with a key that has a control character fails.
-- The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, the listings of keys and of unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
+- The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, the listings of keys, with [`repeatsStartAfterAsToken`](#storage), and of unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.

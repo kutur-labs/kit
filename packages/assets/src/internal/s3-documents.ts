@@ -145,11 +145,17 @@ const isPositive = (text: string) => /^[1-9]\d*$/u.test(text);
 /**
  * The keys in the answer to a `ListObjectsV2` for a bucket. Fails unless the
  * answer is whole, is about what was asked and counts the keys it has.
+ *
+ * No request has a token, so an answer that names one is of another request. Only
+ * with `repeatsStartAfterAsToken` can it name the key that was asked for: where
+ * tokens are opaque, the same text can stand for a later place, and the keys before
+ * that would look like missing ones.
  */
 export const listedKeys = Effect.fnUntraced(function* <E>(
   request: Effect.Effect<unknown, E, Requirements>,
   bucket: string,
   { prefix, after = "" }: ListRequest,
+  repeatsStartAfterAsToken: boolean,
 ) {
   const document = yield* answeredWith(request);
 
@@ -178,11 +184,7 @@ export const listedKeys = Effect.fnUntraced(function* <E>(
     says(document, "Name", (text) => text === bucket) &&
       says(document, "Prefix", (text) => text === prefix) &&
       says(document, "StartAfter", (text) => text === after) &&
-      // No request has a token, but Tigris answers one with `StartAfter` as if that were its token.
-      // This is safe as it names the place that was asked for: it leaves no more doubt about a
-      // key that is not here than an answer without a token. Any other text can be of a later
-      // place, and the keys before that would look like missing ones.
-      says(document, "ContinuationToken", (text) => text === after) &&
+      says(document, "ContinuationToken", (text) => repeatsStartAfterAsToken && text === after) &&
       // One that may have no key ends without any, whatever the bucket has.
       says(document, "MaxKeys", (text) => isPositive(text) && Contents.length <= Number(text)) &&
       // Those of requests nobody made, such as for keys in another encoding.
