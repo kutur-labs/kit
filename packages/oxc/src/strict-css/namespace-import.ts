@@ -14,8 +14,8 @@ import {
 import { type ViteGlob, canTake, filesOf } from "./vite-glob.ts";
 
 // @kutur-kit/strict-css refuses this as `SC103 BuildOnlyImport`, whatever the module exports.
-// test/strict-css-namespace-import.test.ts holds the rule to what `vite build` refuses, and lists the
-// forms where the two differ: those reported beside a build that passes, and those left alone.
+// The tests in tooling/oxc-strict-css hold the rule to what `vite build` refuses, and list the forms
+// where the two differ: those reported beside a build that passes, and those left alone.
 // `export *` and `import()`, which the compiler refuses by what the module exports, are not reported.
 
 // A style module's file, as the compiler's `include` option matches it by default.

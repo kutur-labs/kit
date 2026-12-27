@@ -458,7 +458,7 @@ const refusalOf = async (root: string, entry: string) => {
   }
 };
 
-const preset = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
+const preset = fileURLToPath(import.meta.resolve("@kutur-kit/oxc/strict-css"));
 
 type Diagnostic = Readonly<{ code?: string; message: string; filename: string }>;
 
