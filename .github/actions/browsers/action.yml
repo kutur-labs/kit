@@ -9,6 +9,7 @@ inputs:
 runs:
   using: composite
   steps:
+    # A comment, to show that a change here installs the browsers.
     # Each Playwright version drives its own browser builds, so the version keys the cache, with
     # the engines: a job that installs Chromium alone would otherwise save, under the key of the
     # three, a cache that the jobs after it restore and take for complete.
