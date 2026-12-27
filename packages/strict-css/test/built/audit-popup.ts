@@ -823,13 +823,27 @@ const tests = (engine: Engine) => {
         opened: 1,
         findings: [lost("Enter", undrawn('div#item "Rename"'))],
       },
-      {
-        // The audit does not follow a child out of a box that clips: this trigger still shows.
-        name: "a menu whose trigger clips and holds a fixed label that stays in the window",
-        css: "#actions{overflow:hidden} #label{position:fixed;top:100px}",
+      // The audit does not follow a child out of a box that clips: this trigger still shows.
+      ...["block", "inline"].map((display) => ({
+        name: `a menu whose trigger, a button with display:${display}, clips and holds a fixed label that stays in the window`,
+        css: `#actions{display:${display};overflow:hidden} #label{position:fixed;top:100px}`,
         around: () => inMain(flat.label),
         script: follows,
         findings: [hidden(`Enter${scrolledOut}`)],
+      })),
+      ...[
+        { css: "overflow:hidden", mark: "float:left" },
+        { css: "overflow:clip", mark: "position:absolute" },
+        { css: "contain:paint", mark: "float:left" },
+      ].map(({ css, mark }) => ({
+        name: `a focused inline menu item, whose ${css} clips nothing, around a mark with ${mark}`,
+        css: `#item{display:inline;${css}} #menu{width:80px;height:40px} #mark{${mark};width:60px;height:30px}`,
+        script: `item.innerHTML = '<b id="mark"></b>'; item.ariaLabel = "Rename";`,
+      })),
+      {
+        name: "a focused menu item of no size, whose label is in a wrapper without a box to clip it",
+        css: "#item{width:0;height:0} #wrap{display:contents;overflow:hidden}",
+        script: `item.innerHTML = '<div id="wrap"><span>Rename</span></div>';`,
       },
       {
         name: "a focused menu item of no size around a label that shows",
@@ -1279,6 +1293,84 @@ const tests = (engine: Engine) => {
         opened: 0,
         findings: [hidden("Escape")],
       },
+      ...[
+        { when: "at each scroll", on: "scroll" },
+        { when: "when it takes the focus", on: "focusin" },
+      ].map(({ when, on }) => ({
+        ...boxed,
+        name: `a list that follows its trigger, which the page draws anew ${when}, out of the window`,
+        css: "#list{position:fixed}",
+        script: `
+          const { list } = window;
+          let isDrawing = false;
+          addEventListener("${on}", () => {
+            const old = document.querySelector("#actions:focus");
+            if (!old || isDrawing) return;
+            isDrawing = true;
+            old.replaceWith(old.cloneNode(true));
+            document.querySelector("#actions").focus({ preventScroll: true });
+            isDrawing = false;
+          });
+          addEventListener("click", ({ target }) => {
+            count();
+            list.hidden = false;
+            list.style.top = target.getBoundingClientRect().bottom + "px";
+          });
+          addEventListener("keydown", ({ key }) => { if (key === "Escape") list.hidden = true; });`,
+        findings: [hidden(`Enter${scrolledOut}`, "#list")],
+      })),
+      {
+        name: "a menu that follows its trigger on a page that takes back its first scroll only",
+        script: `${follows}
+          addEventListener("scroll", () => scrollTo(0, 0), { once: true });`,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu that follows its trigger out of a page, in a box that takes each scroll back",
+        css: `${scrolledBox} body{padding-bottom:300vh}`,
+        script: `${follows}
+          const main = actions.parentNode;
+          main.onscroll = () => main.scrollTo(0, 0);`,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu on a page that draws a scrolled list anew",
+        markup: `<div id="wrap"><div id="box" style="height:50px;overflow:auto"><p style="height:500px"></p></div></div>`,
+        script: `
+          const { box, wrap } = window;
+          box.scrollTo(0, 100);
+          closed = () => {
+            actions.focus({ preventScroll: true });
+            wrap.innerHTML = wrap.innerHTML;
+          };`,
+      },
+      {
+        // Chromium and Firefox paint nothing of it.
+        name: "a menu that turns its back to the reader",
+        css: "#menu{transform:rotateY(180deg);backface-visibility:hidden}",
+      },
+      ...[
+        {
+          css: "display:none",
+          open: 'list.style.display = "inline";',
+          close: "list.style = null;",
+        },
+        {
+          css: "",
+          open: 'list.removeAttribute("display");',
+          close: 'list.setAttribute("display", "none");',
+        },
+      ].map(({ css, open, close }) => ({
+        name: `a group of a drawing that is closed by its ${css === "" ? "attribute" : "style"}`,
+        css: `#drawing{position:fixed;top:0;left:0} #list{${css}}`,
+        around: (trigger: string) =>
+          `${inMain(trigger)}<svg id="drawing"><g id="list" display="none"><rect width="100" height="50"/></g></svg>`,
+        script: `
+          const { list } = window;
+          actions.onclick = () => { count(); ${open} };
+          actions.onkeydown = ({ key }) => { if (key === "Escape") { ${close} } };`,
+        options: { popup: "#list" },
+      })),
       {
         name: "a menu whose trigger loses the focus when the page scrolls",
         script: `${follows} addEventListener("scroll", () => actions.blur());`,
@@ -1891,6 +1983,21 @@ const tests = (engine: Engine) => {
         }),
     );
 
+    it.effect("puts back the focus on a frame, and not on what had it in the frame", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* menuPage(page, { markup: `<iframe id="frame" srcdoc="<input>"></iframe>` });
+        const frame = page.frameLocator("#frame");
+        const field = frame.locator("input");
+        yield* Effect.promise(() => field.focus());
+        const isFocused = Effect.promise(() => frame.locator("input:focus").count());
+        expect(yield* isFocused).toBe(1);
+        yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+        expect(yield* left(page)).toMatchObject({ focus: "frame" });
+        expect(yield* isFocused).toBe(0);
+      }),
+    );
+
     // Which root has the focus, and not one that stands for no focus.
     const focusedRoot = (page: Page) =>
       Effect.promise(() =>
@@ -2178,6 +2285,13 @@ const tests = (engine: Engine) => {
         around: () => inMain('<button id="actions">Actions<i id="mark"></i></button>'),
         message: kept(30),
       },
+      {
+        name: "that is an inline link, whose overflow clips nothing, around a fixed mark",
+        css: "#actions{display:inline;overflow:hidden} #mark{position:fixed;top:50px;width:20px;height:20px}",
+        around: () =>
+          inMain('<a id="actions" href="#main" aria-label="Actions">Actions<b id="mark"></b></a>'),
+        message: kept(70, 'a#actions "Actions"'),
+      },
       { ...unseen, name: "that is visually hidden" },
       { ...unseen, name: "that is visually hidden and said to stay", scrolled: false },
       { ...unseen, name: "at opacity 0", css: "#actions{opacity:0}", around: inMain },
@@ -2213,6 +2327,18 @@ const tests = (engine: Engine) => {
           grow();
           main.addEventListener("scroll", () => {
             if (main.scrollTop + main.clientHeight > main.scrollHeight - 10 && rows.childElementCount < 60) setTimeout(grow, 300);
+          });`,
+        scrolled: false,
+        message: leaves,
+      },
+      {
+        // The audit takes the page as at rest long before that.
+        name: "said to stay on a page that scrolls back to it three seconds after the last scroll",
+        script: `
+          let timer;
+          addEventListener("scroll", () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => scrollTo(0, 0), 3000);
           });`,
         scrolled: false,
         message: leaves,

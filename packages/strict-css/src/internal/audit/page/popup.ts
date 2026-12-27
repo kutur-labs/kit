@@ -46,7 +46,10 @@ const isOpaque = (nodes: ReadonlyArray<Element>) => {
 
 const hasArea = ({ left, top, right, bottom }: Box) => right - left >= 1 && bottom - top >= 1;
 
-const isVisible = (node: Element) => unshadowed(node).checkVisibility({ visibilityProperty: true });
+// `checkVisibility` of Chromium 161 passes over the `display` of a group around a shape.
+const isVisible = (node: Element) =>
+  unshadowed(node).checkVisibility({ visibilityProperty: true }) &&
+  lineage(node).every((holder) => style(holder).display !== "none");
 
 const isDrawn = (node: Element) => isVisible(node) && isOpaque(lineage(node));
 
@@ -223,8 +226,19 @@ const only = (selector: string) => {
 // as limits.
 const isLocked = () => ["hidden", "clip"].includes(style(windowBox()).overflowY);
 
+// What clips is a box: not an element without one, nor the lines of an inline one, which have no
+// client size. A button has one, also where it is set inline.
+const isBox = (node: Element) => {
+  const { display } = style(node);
+  const { clientWidth, clientHeight } = unshadowed(node);
+
+  return display !== "contents" && (display !== "inline" || clientWidth > 0 || clientHeight > 0);
+};
+
 const isClipping = (node: Element) => {
   const { overflowX, overflowY, contain, contentVisibility } = style(node);
+
+  if (!isBox(node)) return false;
 
   return (
     overflowX !== "visible" ||
@@ -272,56 +286,55 @@ const scrollersOf = (trigger: Element) => {
 
 // Down: the innermost box that can scroll first, until the trigger is a window above the window.
 // One pixel above it, a popup below the trigger would still show. A scroll may move the trigger to
-// other boxes or make one scroll that did not, so each turn finds them anew and tries them.
+// other boxes, make one scroll that did not or have the page draw the trigger anew, so each turn
+// finds all of them again.
 const scrollPast = async (
-  trigger: Element,
+  find: () => Element,
   rest: (isDue?: () => Promise<boolean>) => Promise<void>,
 ) => {
   const deadline = performance.now() + 5000;
-  const missing = () => bottomOf(trigger) + innerHeight;
-  // The length of each box at which the page took a scroll of it back, as by a script or a snap.
-  const returned = new Map<Element, number>();
+  const missing = () => bottomOf(find()) + innerHeight;
   let covered = 0;
 
-  const push = () => {
-    for (const box of scrollersOf(trigger)) {
-      const { scrollTop: from, scrollHeight } = unshadowed(box);
+  // Scrolls the innermost box that keeps its scroll. A script or a snap may take one back, once or
+  // each time, so a page where only such boxes scroll is tried again until the deadline.
+  const push = async () => {
+    let hasMoved = false;
 
-      if (returned.get(box) === scrollHeight) continue;
+    for (const box of scrollersOf(find())) {
+      const from = unshadowed(box).scrollTop;
       // The trigger may stick for a hundred windows, so each scroll is as long as all before it.
       unshadowed(box).scrollBy({ top: Math.max(missing(), covered), behavior: "instant" });
 
-      if (unshadowed(box).scrollTop > from) return { box, from };
+      if (unshadowed(box).scrollTop > from) {
+        hasMoved = true;
+        await rest();
+        const kept = unshadowed(box).scrollTop - from;
+
+        if (kept > 0) {
+          covered += kept;
+          break;
+        }
+      }
     }
 
-    return undefined;
+    return hasMoved;
   };
 
   const lengths = () =>
-    scrollersOf(trigger).flatMap((box) => [
+    scrollersOf(find()).flatMap((box) => [
       box,
       unshadowed(box).clientHeight,
       unshadowed(box).scrollHeight,
     ]);
 
   while (missing() >= 1 && performance.now() < deadline) {
-    const pushed = push();
+    if (await push()) continue;
+    // A list may add rows at its end, and only once it has drawn the end.
+    const before = lengths();
+    await rest(() => Promise.resolve(!isSame(lengths(), before)));
 
-    if (pushed) {
-      await rest();
-      const { scrollTop, scrollHeight } = unshadowed(pushed.box);
-
-      if (scrollTop > pushed.from) {
-        covered += scrollTop - pushed.from;
-        returned.clear();
-      } else returned.set(pushed.box, scrollHeight);
-    } else {
-      // A list may add rows at its end, and only once it has drawn the end.
-      const before = lengths();
-      await rest(() => Promise.resolve(!isSame(lengths(), before)));
-
-      if (isSame(lengths(), before)) return;
-    }
+    if (isSame(lengths(), before)) return;
   }
 };
 
@@ -368,9 +381,10 @@ const keep = () => {
     if (now !== focus) return `the focus is on ${named(now)} instead of ${named(focus)}`;
 
     for (const { node, left, top } of boxes) {
-      const { scrollLeft, scrollTop } = unshadowed(node);
+      const { isConnected, scrollLeft, scrollTop } = unshadowed(node);
 
-      if (scrollLeft !== left || scrollTop !== top)
+      // One that the page has removed has no offset.
+      if (isConnected && (scrollLeft !== left || scrollTop !== top))
         return `${located(node)} is scrolled to ${scrollLeft}, ${scrollTop} instead of ${left}, ${top}`;
     }
 
@@ -507,18 +521,18 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
   // Focuses the trigger as Tab does.
   const enter = async () => {
-    const trigger = only(target);
-
     // An element that has the focus is not scrolled into the window by another call, nor in WebKit
     // one whose shadow root has lost it in the same frame.
-    if (trigger === doc().activeElement) {
+    if (only(target) === doc().activeElement) {
       focusable(innermost())?.blur();
       await frame();
     }
 
-    focusable(trigger)?.focus({ focusVisible: true });
+    focusable(only(target))?.focus({ focusVisible: true });
 
     await rest("the focus");
+    // The page may have drawn it anew.
+    const trigger = only(target);
 
     if (doc().activeElement !== trigger) throw new Error(`${at} did not take the focus`);
 
@@ -526,15 +540,16 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
       throw new Error(
         `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.`,
       );
-
-    return trigger;
   };
 
   // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
   const leaveWindow = async (away: boolean) => {
-    const trigger = await enter();
-
-    await scrollPast(trigger, (isDue) => rest("the scroll", isDue));
+    await enter();
+    await scrollPast(
+      () => only(target),
+      (isDue) => rest("the scroll", isDue),
+    );
+    const trigger = only(target);
     const parts = await seenOf(partsOf(trigger));
     const isShown = isPainted(parts, trigger);
     const isOut = !isShown && doc().activeElement === trigger;
