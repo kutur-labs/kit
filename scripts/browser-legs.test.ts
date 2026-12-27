@@ -29,11 +29,14 @@ const Step = Schema.Struct({
   run: Schema.optional(Schema.String),
   env: Schema.optional(Variables),
   with: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  shell: Schema.optional(Schema.String),
+  "working-directory": Schema.optional(Schema.String),
 });
 
 const Job = <Matrix extends Schema.Top>(matrix: Matrix) =>
   Schema.Struct({
     env: Schema.optional(Variables),
+    defaults: Schema.optional(Schema.Unknown),
     strategy: Schema.Struct({ matrix }),
     steps: Schema.Array(Step),
   });
@@ -186,6 +189,17 @@ const plans = combinations.map(({ name, job, matrix }) => {
         dry: args.some(dry),
         // The suite's step is its command and nothing beside it.
         alone: resolve(step.run ?? "", matrix).trim() === `pnpm exec turbo run ${args.join(" ")}`,
+        // The dry run's command starts the line that keeps its answer: nothing wraps it.
+        kept: resolve(step.run ?? "", matrix)
+          .split("\n")
+          .some((line) =>
+            line.trim().startsWith(`browsers=$(pnpm exec turbo run ${args.join(" ")} |`),
+          ),
+        // A shell or a directory of the step's or the job's own could change what Turbo is given.
+        plain:
+          (step.shell === undefined || step.shell === "bash") &&
+          step["working-directory"] === undefined &&
+          job.defaults === undefined,
         engines: environmentOf(job, step, matrix)[variable],
       })),
     ),
@@ -212,10 +226,10 @@ await test("each Turbo command of a leg is given the engines that the leg instal
       );
       // One dry run decides whether the leg installs browsers, and one command runs the suite.
       assert.deepEqual(
-        commands.map((command) => ({ dry: command.dry, alone: command.alone })),
+        commands.map(({ dry, alone, kept, plain }) => ({ dry, alone, kept, plain })),
         [
-          { dry: true, alone: false },
-          { dry: false, alone: true },
+          { dry: true, alone: false, kept: true, plain: true },
+          { dry: false, alone: true, kept: false, plain: true },
         ],
       );
 
