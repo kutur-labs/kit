@@ -445,5 +445,6 @@ const layer = Layer.effect(
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - `list` of the S3 layer needs a storage that answers with a `KeyCount` and names keys XML can hold. A page with a key that has a control character fails.
+- The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, the listings of keys and of unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.

@@ -1,15 +1,18 @@
+import { readFileSync } from "node:fs";
+
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as S3 from "@distilled.cloud/aws/s3";
 import { it } from "@effect/vitest";
 import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
 import { rustfs } from "@kutur-kit/testcontainers/vitest";
-import { Duration, Effect, Layer, Option, Redacted, Stream } from "effect";
+import { DateTime, Duration, Effect, HashSet, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { describe, expect, it as test } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
+import { listedUploads, type UploadsRequest } from "../src/internal/s3-documents.ts";
 import * as S3Assets from "../src/s3.ts";
 
 class Files extends AssetBucket.Service<Files>()("files") {}
@@ -166,6 +169,10 @@ describe("a listing of S3", () => {
     ["is of another prefix", "<Prefix>video/</Prefix>"],
     ["begins after another key", "<StartAfter>audio/</StartAfter>"],
     ["goes on with another one", "<ContinuationToken>YQ==</ContinuationToken>"],
+    [
+      "goes on with two",
+      "<ContinuationToken>audio/b</ContinuationToken><ContinuationToken>audio/b</ContinuationToken>",
+    ],
     ["leaves out what has a delimiter", "<Delimiter>/</Delimiter>"],
     ["has its keys in another form", "<EncodingType>url</EncodingType>"],
     ["is of the older kind", "<Marker>audio/b</Marker>"],
@@ -182,12 +189,14 @@ describe("a listing of S3", () => {
     }),
   );
 
-  it.effect("is no first page if it begins after a key", () =>
-    Effect.gen(function* () {
-      const document = listing("<StartAfter>audio/b</StartAfter>", count(0), ends);
+  it.effect.each(["StartAfter", "ContinuationToken"])(
+    "is no first page if it begins after the key in %s",
+    (field) =>
+      Effect.gen(function* () {
+        const document = listing(`<${field}>audio/b</${field}>`, count(0), ends);
 
-      expect(yield* refusal(document, { prefix: "audio/" })).toBe("UnexpectedListing");
-    }),
+        expect(yield* refusal(document, { prefix: "audio/" })).toBe("UnexpectedListing");
+      }),
   );
 
   it.effect("fails with what the storage refused it for, also without a body", () =>
@@ -654,6 +663,167 @@ it.effect(
       expect(ids.slice(0, 4)).toEqual(expect.arrayContaining(dropped));
     }),
 );
+
+/** What Tigris answered: see `tigris/README.md`. */
+const recorded = (name: string) =>
+  readFileSync(new URL(`./tigris/${name}.xml`, import.meta.url), "utf8");
+
+const probe = { bucket: "probe-bucket", addressing: "virtual-hosted" } as const;
+
+const listRecorded = (name: string, options: AssetBucket.ListOptions) =>
+  Effect.flatMap(Files, (files) => files.list(options)).pipe(
+    Effect.provide(
+      S3Assets.layer(Files, probe).pipe(Layer.provide(storage(() => recorded(name)).services)),
+    ),
+  );
+
+describe("an answer of Tigris", () => {
+  it.effect.each([
+    {
+      name: "objects-limit-2",
+      options: { limit: 2 },
+      keys: ["installation/id", "media/a.txt"],
+      next: Option.some("media/a.txt"),
+    },
+    {
+      name: "objects-after",
+      options: { after: "installation/id" },
+      keys: ["media/a.txt", "media/b.txt"],
+      next: Option.none(),
+    },
+    {
+      name: "objects-after-limit-1",
+      options: { after: "installation/id", limit: 1 },
+      keys: ["media/a.txt"],
+      next: Option.some("media/a.txt"),
+    },
+    {
+      name: "objects-after-none",
+      options: { after: "zzz", limit: 1 },
+      keys: [],
+      next: Option.none(),
+    },
+    {
+      name: "objects-prefix-after",
+      options: { prefix: "media/", after: "media/a.txt" },
+      keys: ["media/b.txt"],
+      next: Option.none(),
+    },
+  ])("has the keys of $name and says whether they go on", ({ name, options, keys, next }) =>
+    Effect.gen(function* () {
+      expect(yield* listRecorded(name, options)).toEqual({ keys, next });
+    }),
+  );
+
+  it.effect("is refused where it goes on with a token that was not sent", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(listRecorded("objects-continuation", { limit: 1 }));
+
+      expect(error).toMatchObject({ operation: "list", reason: "UnexpectedListing" });
+    }),
+  );
+
+  const one = {
+    key: "up/one.bin",
+    uploadId: "10ef9daa-f9f9-d5cf-4779-0728208353ab",
+    initiated: "2026-12-27T12:23:53.284Z",
+  };
+
+  // The second began before the first.
+  const two = [
+    {
+      key: "up/two.bin",
+      uploadId: "80804ea0-9928-46d4-5413-4263ef7e0948",
+      initiated: "2026-12-27T12:23:53.850Z",
+    },
+    {
+      key: "up/two.bin",
+      uploadId: "82fe1637-7e4f-9863-21da-489daf983da4",
+      initiated: "2026-12-27T12:23:53.546Z",
+    },
+  ] as const;
+
+  const first: UploadsRequest = { prefix: "", after: Option.none() };
+
+  const listUploads = Effect.fnUntraced(function* (name: string, request: UploadsRequest) {
+    const { uploads: found, next: place } = yield* listedUploads(
+      S3.listMultipartUploads({ Bucket: probe.bucket }),
+      probe.bucket,
+      request,
+    ).pipe(Effect.provide(storage(() => recorded(name)).services));
+
+    return {
+      uploads: found.map((unfinished) => ({
+        ...unfinished,
+        initiated: DateTime.formatIso(unfinished.initiated),
+      })),
+      place,
+    };
+  });
+
+  it.effect.each([
+    { name: "uploads-all", request: first, expected: [one, ...two] },
+    { name: "uploads-prefix", request: { ...first, prefix: "up/two" }, expected: two },
+    {
+      name: "uploads-key-marker-only",
+      request: {
+        prefix: "",
+        after: Option.some({
+          key: "up/one.bin",
+          uploadId: "",
+          visited: HashSet.empty(),
+          listed: HashSet.empty(),
+        }),
+      },
+      expected: two,
+    },
+  ])("has all uploads of $name", ({ name, request, expected }) =>
+    Effect.gen(function* () {
+      expect(yield* listUploads(name, request)).toEqual({
+        uploads: expected,
+        place: Option.none(),
+      });
+    }),
+  );
+
+  it.effect("has a page of uploads, and the one after it", () =>
+    Effect.gen(function* () {
+      const { uploads: found, place } = yield* listUploads("uploads-max-1", first);
+
+      expect(found).toEqual([one]);
+      expect(Option.getOrThrow(place)).toMatchObject({ key: one.key, uploadId: one.uploadId });
+
+      const after = yield* listUploads("uploads-after-markers", { prefix: "", after: place });
+
+      expect(after.uploads).toEqual([two[0]]);
+      expect(Option.getOrThrow(after.place)).toMatchObject({
+        key: two[0].key,
+        uploadId: two[0].uploadId,
+      });
+    }),
+  );
+
+  it.effect("has the uploads to drop, by when each began", () =>
+    Effect.gen(function* () {
+      // A day after a moment between the start of the last two.
+      yield* TestClock.setTime(Date.parse("2026-12-28T12:23:53.700Z"));
+
+      const { asked, services } = storage((_, method) =>
+        method === "DELETE" ? new Response(null, { status: 204 }) : recorded("uploads-all"),
+      );
+
+      const dropped = yield* S3Assets.abortUnfinished({ ...probe, olderThan: "1 day" }).pipe(
+        Effect.provide(services),
+      );
+
+      expect(dropped).toBe(2);
+      expect(asked.slice(1).map((request) => parametersOf(request)["uploadId"])).toEqual([
+        one.uploadId,
+        two[1].uploadId,
+      ]);
+    }),
+  );
+});
 
 const server = Layer.provideMerge(RustfsContainer.aws, rustfs);
 
