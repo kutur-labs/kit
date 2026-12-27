@@ -66,7 +66,12 @@ export default async function setup(project: TestProject) {
     report === undefined ? undefined : reportPort,
   );
 
-  const browser = await chromium.launchServer();
+  // Chromium redraws only the part of a page that changed, and a curve along the edge of that part
+  // gets other pixels than one drawn whole, by a step of 255. What it redraws depends on timing,
+  // as of the first paint and hydration, and a kept report's screenshots are compared byte by
+  // byte. So it redraws whole tiles here. It ignores a switch it does not know, which
+  // screenshots.test.ts would fail on.
+  const browser = await chromium.launchServer({ args: ["--disable-partial-raster"] });
 
   project.provide("galleryUrl", gallery.url);
   project.provide("browserEndpoint", browser.wsEndpoint());
