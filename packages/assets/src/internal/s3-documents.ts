@@ -180,11 +180,16 @@ export const listedKeys = Effect.fnUntraced(function* <E>(
   // The count is compared as a text, as a number can be read from many.
   yield* isWhole(count === String(Contents.length) && goesOn === saysWhere);
 
+  const repeats =
+    repeatsStartAfterAsToken &&
+    contentsOf(document, "StartAfter").some((texts) => texts.length === 1 && texts[0] === after);
+
   yield* isAnswer(
     says(document, "Name", (text) => text === bucket) &&
       says(document, "Prefix", (text) => text === prefix) &&
       says(document, "StartAfter", (text) => text === after) &&
-      says(document, "ContinuationToken", (text) => repeatsStartAfterAsToken && text === after) &&
+      // A token is the answer to a request with one, unless the answer also names the key it begins after.
+      says(document, "ContinuationToken", (text) => repeats && text === after) &&
       // One that may have no key ends without any, whatever the bucket has.
       says(document, "MaxKeys", (text) => isPositive(text) && Contents.length <= Number(text)) &&
       // Those of requests nobody made, such as for keys in another encoding.

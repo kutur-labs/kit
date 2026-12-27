@@ -208,7 +208,10 @@ describe("a listing of S3", () => {
   it.effect.each([
     ["none", ""],
     ["an empty one", "<ContinuationToken/>"],
-    ["the key it begins after", "<ContinuationToken>audio/b</ContinuationToken>"],
+    [
+      "the key it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
+    ],
   ] as const)("can have %s for its token where the storage repeats that key", ([, field]) =>
     Effect.gen(function* () {
       const document = listing(field, count(1), ends, contents("audio/c"));
@@ -230,6 +233,11 @@ describe("a listing of S3", () => {
     [
       "that key and begins after another",
       "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/</StartAfter>",
+      page,
+    ],
+    [
+      "that key and does not say what it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken>",
       page,
     ],
     [
@@ -777,6 +785,18 @@ describe("an answer of Tigris", () => {
     }),
   );
 
+  it.effect(
+    "is refused for a token without the key it begins after, though the token is that key",
+    () =>
+      Effect.gen(function* () {
+        const asked = { after: "media/a.txt", limit: 1 };
+
+        expect(yield* refusal(recorded("objects-continuation"), asked, tigris)).toBe(
+          "UnexpectedListing",
+        );
+      }),
+  );
+
   const one = {
     key: "up/one.bin",
     uploadId: "10ef9daa-f9f9-d5cf-4779-0728208353ab",
@@ -905,7 +925,8 @@ it.live("refuses the page after a token of a server for the one after a key of t
 
     let afterToken = "";
 
-    yield* S3.listObjectsV2({ Bucket, MaxKeys: 1, ContinuationToken: key }).pipe(
+    // Asked with both, the server goes by the token, and its answer names both.
+    yield* S3.listObjectsV2({ Bucket, MaxKeys: 1, ContinuationToken: key, StartAfter: key }).pipe(
       Effect.updateService(
         HttpClient.HttpClient,
         HttpClient.transformResponse(
