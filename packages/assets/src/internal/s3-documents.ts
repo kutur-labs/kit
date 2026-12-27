@@ -145,11 +145,17 @@ const isPositive = (text: string) => /^[1-9]\d*$/u.test(text);
 /**
  * The keys in the answer to a `ListObjectsV2` for a bucket. Fails unless the
  * answer is whole, is about what was asked and counts the keys it has.
+ *
+ * No request has a token, so an answer that names one is of another request. Only
+ * with `repeatsStartAfterAsToken` can it name the key that was asked for: where
+ * tokens are opaque, the same text can stand for a later place, and the keys before
+ * that would look like missing ones.
  */
 export const listedKeys = Effect.fnUntraced(function* <E>(
   request: Effect.Effect<unknown, E, Requirements>,
   bucket: string,
   { prefix, after = "" }: ListRequest,
+  repeatsStartAfterAsToken: boolean,
 ) {
   const document = yield* answeredWith(request);
 
@@ -174,20 +180,20 @@ export const listedKeys = Effect.fnUntraced(function* <E>(
   // The count is compared as a text, as a number can be read from many.
   yield* isWhole(count === String(Contents.length) && goesOn === saysWhere);
 
+  const repeats =
+    repeatsStartAfterAsToken &&
+    contentsOf(document, "StartAfter").some((texts) => texts.length === 1 && texts[0] === after);
+
   yield* isAnswer(
     says(document, "Name", (text) => text === bucket) &&
       says(document, "Prefix", (text) => text === prefix) &&
       says(document, "StartAfter", (text) => text === after) &&
+      // A token is the answer to a request with one, unless the answer also names the key it begins after.
+      says(document, "ContinuationToken", (text) => repeats && text === after) &&
       // One that may have no key ends without any, whatever the bucket has.
       says(document, "MaxKeys", (text) => isPositive(text) && Contents.length <= Number(text)) &&
       // Those of requests nobody made, such as for keys in another encoding.
-      saysNothing(document, [
-        "ContinuationToken",
-        "Delimiter",
-        "EncodingType",
-        "Marker",
-        "NextMarker",
-      ]),
+      saysNothing(document, ["Delimiter", "EncodingType", "Marker", "NextMarker"]),
   );
 
   const listed: ListedKeys = { keys: Contents.map(([[key]]) => key), goesOn };

@@ -1,15 +1,18 @@
+import { readFileSync } from "node:fs";
+
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as S3 from "@distilled.cloud/aws/s3";
 import { it } from "@effect/vitest";
 import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
 import { rustfs } from "@kutur-kit/testcontainers/vitest";
-import { Duration, Effect, Layer, Option, Redacted, Stream } from "effect";
+import { DateTime, Duration, Effect, HashSet, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { describe, expect, it as test } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
+import { listedUploads, type UploadsRequest } from "../src/internal/s3-documents.ts";
 import * as S3Assets from "../src/s3.ts";
 
 class Files extends AssetBucket.Service<Files>()("files") {}
@@ -68,17 +71,26 @@ const parametersOf = (request: string) =>
   Object.fromEntries(new URL(request.split(" ")[1] ?? "").searchParams);
 
 /** Lists what comes after `audio/b` under `audio/` from a storage that answers with the document. */
-const list = (document: Document | Response, options: AssetBucket.ListOptions = page) =>
+const list = (
+  document: Document | Response,
+  options: AssetBucket.ListOptions = page,
+  from: S3Assets.LayerOptions = location,
+) =>
   Effect.flatMap(Files, (files) => files.list(options)).pipe(
     Effect.provide(
-      S3Assets.layer(Files, location).pipe(Layer.provide(storage(() => document).services)),
+      S3Assets.layer(Files, from).pipe(Layer.provide(storage(() => document).services)),
     ),
   );
 
 const page: AssetBucket.ListOptions = { prefix: "audio/", after: "audio/b", limit: 2 };
 
-const refusal = (document: Document | Response, options?: AssetBucket.ListOptions) =>
-  Effect.map(Effect.flip(list(document, options)), ({ reason }) => reason);
+const refusal = (
+  document: Document | Response,
+  options?: AssetBucket.ListOptions,
+  from?: S3Assets.LayerOptions,
+) => Effect.map(Effect.flip(list(document, options, from)), ({ reason }) => reason);
+
+const repeating = { ...location, repeatsStartAfterAsToken: true } as const;
 
 describe("a listing of S3", () => {
   it.effect.each([
@@ -166,6 +178,10 @@ describe("a listing of S3", () => {
     ["is of another prefix", "<Prefix>video/</Prefix>"],
     ["begins after another key", "<StartAfter>audio/</StartAfter>"],
     ["goes on with another one", "<ContinuationToken>YQ==</ContinuationToken>"],
+    [
+      "goes on with the key it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
+    ],
     ["leaves out what has a delimiter", "<Delimiter>/</Delimiter>"],
     ["has its keys in another form", "<EncodingType>url</EncodingType>"],
     ["is of the older kind", "<Marker>audio/b</Marker>"],
@@ -182,11 +198,111 @@ describe("a listing of S3", () => {
     }),
   );
 
-  it.effect("is no first page if it begins after a key", () =>
-    Effect.gen(function* () {
-      const document = listing("<StartAfter>audio/b</StartAfter>", count(0), ends);
+  it.effect.each(["StartAfter", "ContinuationToken"])(
+    "is no first page if it begins after the key in %s",
+    (field) =>
+      Effect.gen(function* () {
+        const document = listing(`<${field}>audio/b</${field}>`, count(0), ends);
 
-      expect(yield* refusal(document, { prefix: "audio/" })).toBe("UnexpectedListing");
+        expect(yield* refusal(document, { prefix: "audio/" })).toBe("UnexpectedListing");
+      }),
+  );
+
+  it.effect.each([
+    ["none", ""],
+    ["an empty one", "<ContinuationToken/>"],
+    [
+      "the key it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
+    ],
+  ] as const)("can have %s for its token where the storage repeats that key", ([, field]) =>
+    Effect.gen(function* () {
+      const document = listing(field, count(1), ends, contents("audio/c"));
+
+      expect(yield* list(document, page, repeating)).toEqual({
+        keys: ["audio/c"],
+        next: Option.none(),
+      });
+    }),
+  );
+
+  it.effect.each([
+    ["another token", "<ContinuationToken>YQ==</ContinuationToken>", page],
+    [
+      "another token beside the key it begins after",
+      "<ContinuationToken>YQ==</ContinuationToken><StartAfter>audio/b</StartAfter>",
+      page,
+    ],
+    [
+      "that key twice",
+      "<ContinuationToken>audio/b</ContinuationToken><ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
+      page,
+    ],
+    [
+      "that key and begins after another",
+      "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/</StartAfter>",
+      page,
+    ],
+    [
+      "that key and does not say what it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken>",
+      page,
+    ],
+    [
+      "a key and none was asked for",
+      "<ContinuationToken>audio/b</ContinuationToken>",
+      { prefix: "audio/" },
+    ],
+  ] as const)(
+    "is no answer if it has %s where the storage repeats the key it begins after",
+    ([, field, options]) =>
+      Effect.gen(function* () {
+        const document = listing(field, count(1), ends, contents("audio/c"));
+
+        expect(yield* refusal(document, options, repeating)).toBe("UnexpectedListing");
+      }),
+  );
+
+  it.effect("takes the key for a token only where the option is true itself", () =>
+    Effect.gen(function* () {
+      const field =
+        "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+
+      const document = listing(field, count(1), ends, contents("audio/c"));
+
+      // What a configuration read from the environment can hold, which the types allow through `Options`.
+      const read = { ...location, repeatsStartAfterAsToken: "false" } as const;
+      const fromText: S3Assets.Options = read;
+
+      expect(yield* refusal(document, page, fromText)).toBe("UnexpectedListing");
+    }),
+  );
+
+  it.effect("goes by options that are getters of a class", () =>
+    Effect.gen(function* () {
+      class Config implements S3Assets.LayerOptions {
+        get bucket() {
+          return location.bucket;
+        }
+
+        get addressing() {
+          return location.addressing;
+        }
+
+        get repeatsStartAfterAsToken() {
+          return true;
+        }
+      }
+
+      const field =
+        "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+
+      const document = listing(field, count(1), ends, contents("audio/c"));
+
+      expect(yield* list(document, page, new Config())).toEqual({
+        keys: ["audio/c"],
+        next: Option.none(),
+      });
     }),
   );
 
@@ -655,7 +771,248 @@ it.effect(
     }),
 );
 
+/** What Tigris answered: see `tigris/README.md`. */
+const recorded = (name: string) =>
+  readFileSync(new URL(`./tigris/${name}.xml`, import.meta.url), "utf8");
+
+const probe = { bucket: "probe-bucket", addressing: "virtual-hosted" } as const;
+const tigris = { ...probe, repeatsStartAfterAsToken: true } as const;
+
+describe("an answer of Tigris", () => {
+  const afterKey = [
+    {
+      name: "objects-after",
+      options: { after: "installation/id" },
+      keys: ["media/a.txt", "media/b.txt"],
+      next: Option.none(),
+    },
+    {
+      name: "objects-after-limit-1",
+      options: { after: "installation/id", limit: 1 },
+      keys: ["media/a.txt"],
+      next: Option.some("media/a.txt"),
+    },
+    {
+      name: "objects-after-none",
+      options: { after: "zzz", limit: 1 },
+      keys: [],
+      next: Option.none(),
+    },
+    {
+      name: "objects-prefix-after",
+      options: { prefix: "media/", after: "media/a.txt" },
+      keys: ["media/b.txt"],
+      next: Option.none(),
+    },
+  ];
+
+  it.effect.each([
+    {
+      name: "objects-limit-2",
+      options: { limit: 2 },
+      keys: ["installation/id", "media/a.txt"],
+      next: Option.some("media/a.txt"),
+    },
+    ...afterKey,
+  ])("has the keys of $name and says whether they go on", ({ name, options, keys, next }) =>
+    Effect.gen(function* () {
+      expect(yield* list(recorded(name), options, tigris)).toEqual({ keys, next });
+    }),
+  );
+
+  it.effect.each(afterKey)(
+    "is refused for $name unless the storage is said to repeat the key as a token",
+    ({ name, options }) =>
+      Effect.gen(function* () {
+        expect(yield* refusal(recorded(name), options, probe)).toBe("UnexpectedListing");
+      }),
+  );
+
+  it.effect("is refused where it goes on with a token that was not sent", () =>
+    Effect.gen(function* () {
+      expect(yield* refusal(recorded("objects-continuation"), { limit: 1 }, tigris)).toBe(
+        "UnexpectedListing",
+      );
+    }),
+  );
+
+  it.effect(
+    "is refused for a token without the key it begins after, though the token is that key",
+    () =>
+      Effect.gen(function* () {
+        const asked = { after: "media/a.txt", limit: 1 };
+
+        expect(yield* refusal(recorded("objects-continuation"), asked, tigris)).toBe(
+          "UnexpectedListing",
+        );
+      }),
+  );
+
+  const one = {
+    key: "up/one.bin",
+    uploadId: "10ef9daa-f9f9-d5cf-4779-0728208353ab",
+    initiated: "2026-12-27T12:23:53.284Z",
+  };
+
+  // The second began before the first.
+  const two = [
+    {
+      key: "up/two.bin",
+      uploadId: "80804ea0-9928-46d4-5413-4263ef7e0948",
+      initiated: "2026-12-27T12:23:53.850Z",
+    },
+    {
+      key: "up/two.bin",
+      uploadId: "82fe1637-7e4f-9863-21da-489daf983da4",
+      initiated: "2026-12-27T12:23:53.546Z",
+    },
+  ] as const;
+
+  const first: UploadsRequest = { prefix: "", after: Option.none() };
+
+  const listUploads = Effect.fnUntraced(function* (name: string, request: UploadsRequest) {
+    const { uploads: found, next: place } = yield* listedUploads(
+      S3.listMultipartUploads({ Bucket: probe.bucket }),
+      probe.bucket,
+      request,
+    ).pipe(Effect.provide(storage(() => recorded(name)).services));
+
+    return {
+      uploads: found.map((unfinished) => ({
+        ...unfinished,
+        initiated: DateTime.formatIso(unfinished.initiated),
+      })),
+      place,
+    };
+  });
+
+  it.effect.each([
+    { name: "uploads-all", request: first, expected: [one, ...two] },
+    { name: "uploads-prefix", request: { ...first, prefix: "up/two" }, expected: two },
+    {
+      name: "uploads-key-marker-only",
+      request: {
+        prefix: "",
+        after: Option.some({
+          key: "up/one.bin",
+          uploadId: "",
+          visited: HashSet.empty(),
+          listed: HashSet.empty(),
+        }),
+      },
+      expected: two,
+    },
+  ])("has all uploads of $name", ({ name, request, expected }) =>
+    Effect.gen(function* () {
+      expect(yield* listUploads(name, request)).toEqual({
+        uploads: expected,
+        place: Option.none(),
+      });
+    }),
+  );
+
+  it.effect("has a page of uploads, and the one after it", () =>
+    Effect.gen(function* () {
+      const { uploads: found, place } = yield* listUploads("uploads-max-1", first);
+
+      expect(found).toEqual([one]);
+      expect(Option.getOrThrow(place)).toMatchObject({ key: one.key, uploadId: one.uploadId });
+
+      const after = yield* listUploads("uploads-after-markers", { prefix: "", after: place });
+
+      expect(after.uploads).toEqual([two[0]]);
+      expect(Option.getOrThrow(after.place)).toMatchObject({
+        key: two[0].key,
+        uploadId: two[0].uploadId,
+      });
+    }),
+  );
+
+  it.effect("has the uploads to drop, by when each began", () =>
+    Effect.gen(function* () {
+      // A day after a moment between the start of the last two.
+      yield* TestClock.setTime(Date.parse("2026-12-28T12:23:53.700Z"));
+
+      const { asked, services } = storage((_, method) =>
+        method === "DELETE" ? new Response(null, { status: 204 }) : recorded("uploads-all"),
+      );
+
+      const dropped = yield* S3Assets.abortUnfinished({ ...probe, olderThan: "1 day" }).pipe(
+        Effect.provide(services),
+      );
+
+      expect(dropped).toBe(2);
+      expect(asked.slice(1).map((request) => parametersOf(request)["uploadId"])).toEqual([
+        one.uploadId,
+        two[1].uploadId,
+      ]);
+    }),
+  );
+});
+
 const server = Layer.provideMerge(RustfsContainer.aws, rustfs);
+
+it.live("refuses the page after a token of a server for the one after a key of the same text", () =>
+  Effect.gen(function* () {
+    const Bucket = yield* RustfsContainer.bucket;
+    const bucket = { bucket: Bucket, addressing: "path" } as const;
+    const http = yield* HttpClient.HttpClient;
+
+    const keysOf = (options: S3Assets.LayerOptions) =>
+      Stream.runCollect(AssetBucket.keys(Files, { limit: 1 })).pipe(
+        Effect.provide(S3Assets.layer(Files, options)),
+      );
+
+    // The server's token for the place after `x` is `x` in Base64, which is a key here too.
+    const key = "eA==";
+
+    yield* Effect.forEach([key, "x", "y"], (Key) => S3.putObject({ Bucket, Key, Body: "" }));
+
+    expect(yield* keysOf(bucket)).toEqual([key, "x", "y"]);
+
+    const afterKey = yield* S3.listObjectsV2({ Bucket, MaxKeys: 1, StartAfter: key });
+
+    expect(afterKey).toMatchObject({ Contents: [{ Key: "x" }], NextContinuationToken: key });
+
+    let afterToken = "";
+
+    // Asked with both, the server goes by the token, and its answer names both.
+    yield* S3.listObjectsV2({ Bucket, MaxKeys: 1, ContinuationToken: key, StartAfter: key }).pipe(
+      Effect.updateService(
+        HttpClient.HttpClient,
+        HttpClient.transformResponse(
+          Effect.flatMap((response) =>
+            Effect.map(response.text, (text) => {
+              afterToken = text;
+
+              return HttpClientResponse.fromWeb(response.request, new Response(text, response));
+            }),
+          ),
+        ),
+      ),
+    );
+
+    // What is asked for after the key is answered with what the server said of the token.
+    const mistaken = HttpClient.make((request, url) =>
+      url.searchParams.get("start-after") === key
+        ? Effect.sync(() => HttpClientResponse.fromWeb(request, new Response(afterToken)))
+        : http.execute(request),
+    );
+
+    const replayed = Effect.provideService(HttpClient.HttpClient, mistaken);
+
+    expect(yield* Effect.flip(keysOf(bucket).pipe(replayed))).toMatchObject({
+      operation: "list",
+      reason: "UnexpectedListing",
+    });
+
+    // What the option's documentation warns of.
+    expect(yield* keysOf({ ...bucket, repeatsStartAfterAsToken: true }).pipe(replayed)).toEqual([
+      key,
+      "y",
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(server)),
+);
 
 for (const addressing of ["path", "virtual-hosted"] as const) {
   it.live(`drops the parts of old uploads from a server addressed by ${addressing}`, () =>
