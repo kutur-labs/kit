@@ -472,8 +472,10 @@ export const drop = (id, module) => {
   const sheet = sheets.get(id);
   const since = pruned.get(module);
   if (!sheet) return;
+  // No word of the \`prune\` came before it: what the page still uses is not known.
+  if (since === undefined) return;
   const last = sheet.modules.get(module);
-  if (since !== undefined && last?.made >= sent) return;
+  if (last?.made >= sent) return;
   if (since > updated && last?.time >= since) return;
   sheet.modules.delete(module);
   if (sheet.modules.size > 0) return;
@@ -813,12 +815,12 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       const paths = first.paths.filter((each) => !each.endsWith(watchedQuery));
 
       // A module that is imported still was pruned by another sender than Vite, which gives a
-      // module it prunes a new time: the page drops it whenever it ran.
+      // module it prunes a new time: the page drops it whenever it ran, so it is given no time.
       const since = paths.flatMap((each) => {
         const module = moduleGraph.urlToModuleMap.get(each);
 
-        return module?.id && module.importers.size === 0 && isStyle(cleaned(module.id))
-          ? [[module.id, module.lastHMRTimestamp] as const]
+        return module?.id && isStyle(cleaned(module.id))
+          ? [[module.id, module.importers.size === 0 ? module.lastHMRTimestamp : 0] as const]
           : [];
       });
 

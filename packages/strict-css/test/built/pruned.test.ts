@@ -271,6 +271,7 @@ const apps = {
   }),
   ...pageOf("beside", { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?x=1") }),
   ...pageOf("sent"),
+  ...pageOf("bare"),
   ...pageOf("failing"),
   ...pageOf("stripped", {
     "second.ts": `import { box } from "./box.css.ts";
@@ -847,6 +848,26 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await written("sent/box.css.ts", `${box}// Edited.\n`);
     await padded("32px");
     sent.send({ type: "prune", paths: ["/sent/box.css.ts"] });
+    await padded("0px");
+
+    expect(await held()).toEqual([]);
+    expect(await kept()).toBe(true);
+  });
+
+  // As from a Vite whose own prune does not go through the plugin: the page has no word of when the
+  // rules were dropped, or whether a module of it uses them.
+  it("keeps the rules when a prune comes with no word of it from the plugin", async () => {
+    const { ws } = server ?? expect.fail("No server.");
+
+    await opened("bare/");
+    for (const client of ws.clients) client.send({ type: "prune", paths: ["/bare/box.css.ts"] });
+    // The page has had the prune once it has this update.
+    await settled("bare/second.ts");
+
+    expect(await held()).toEqual(["bare/box.css.ts"]);
+    await padded("32px");
+
+    await settled("bare/first.ts");
     await padded("0px");
 
     expect(await held()).toEqual([]);
