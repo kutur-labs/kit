@@ -407,6 +407,12 @@ it.effect.each([
     dropped: ["x"],
   })),
   {
+    list: "may have no uploads and has none",
+    pages: [uploads(ends, "<MaxUploads>0</MaxUploads>")],
+    reason: "IncompleteListing",
+    dropped: [],
+  },
+  {
     list: "says twice how many uploads it may have",
     pages: [uploads(ends, "<MaxUploads>2</MaxUploads><MaxUploads>2</MaxUploads>", old("b", "y"))],
     reason: "IncompleteListing",
