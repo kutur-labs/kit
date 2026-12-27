@@ -9,7 +9,7 @@ import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Region } from "../app/region.ts";
-import { container, eventually, focusByKeyboard } from "./page.ts";
+import { container, eventually, focusByKeyboard, settle } from "./page.ts";
 import {
   far,
   isInWindow,
@@ -20,6 +20,7 @@ import {
   restPointer,
   scrollbox,
   tall,
+  type Popup,
   windowBox,
 } from "./popups.ts";
 
@@ -30,7 +31,22 @@ interface Place {
   readonly to: "start" | "end";
   /** Where the scroller comes to rest, once the trigger is drawn. */
   readonly stops?: (trigger: Element, scroller: Element) => void;
+  /** Whether the box is drawn larger or smaller than it is laid out, and by what. */
+  readonly drawnBy?: "zoom" | "scale";
 }
+
+const wideWindow = Effect.acquireRelease(
+  Effect.gen(function* () {
+    const { innerWidth, innerHeight } = window;
+
+    yield* Effect.promise(() => page.viewport(1000, 1400));
+    // The event of the resize closes a list that lies over its trigger, so it comes first.
+    yield* settle;
+
+    return { innerWidth, innerHeight };
+  }),
+  ({ innerWidth, innerHeight }) => Effect.promise(() => page.viewport(innerWidth, innerHeight)),
+);
 
 const inWindow = (root: Element) => ({ block: tall(root), scroller: document.documentElement });
 
@@ -70,7 +86,55 @@ const snapping = (to: "start" | "end") => (trigger: Element, scroller: Element) 
   }
 };
 
+// A box drawn larger or smaller than it is laid out: its rectangle and its scroll position are
+// then in other pixels.
+const drawnAt = (property: "zoom" | "scale", factor: number) => (root: Element) => {
+  const found = inBox(root);
+  found.scroller.style.setProperty(property, String(factor));
+  found.scroller.style.transformOrigin = "0 0";
+
+  return found;
+};
+
+const drawn = (
+  [
+    ["zoom", 1.5],
+    ["zoom", 0.75],
+    ["scale", 1.5],
+    ["scale", 0.75],
+  ] as const
+).flatMap(([property, factor]) =>
+  (["above", "below"] as const).map((side): Place => ({
+    place: `${side} what a box at ${property} ${factor} shows`,
+    scene: drawnAt(property, factor),
+    to: side === "above" ? "end" : "start",
+    drawnBy: property,
+  })),
+);
+
+// The places it rests at are laid out first, and zoomed with it.
+const snappingZoomed = (to: "start" | "end") => (trigger: Element, scroller: Element) => {
+  snapping(to)(trigger, scroller);
+
+  if (scroller instanceof HTMLElement) scroller.style.setProperty("zoom", "1.5");
+};
+
 const places: ReadonlyArray<Place> = [
+  ...drawn,
+  {
+    place: "above what a box that snaps shows, at zoom 1.5",
+    scene: inBox,
+    to: "end",
+    stops: snappingZoomed("end"),
+    drawnBy: "zoom",
+  },
+  {
+    place: "below what a box that snaps shows, at zoom 1.5",
+    scene: inBox,
+    to: "start",
+    stops: snappingZoomed("start"),
+    drawnBy: "zoom",
+  },
   {
     place: "above the window",
     scene: inWindow,
@@ -117,40 +181,51 @@ const places: ReadonlyArray<Place> = [
   },
 ];
 
+// effect/ui/kit 4.2.2 measures a popup under `zoom` in two kinds of pixels. One reaches past the
+// edge of a window as narrow as a phone's, so those tests have a wider one, and a Select laid over
+// its trigger may cut its option off, so it is not tested there.
+const placesOf = ({ follows }: Popup) =>
+  places.filter(({ drawnBy }) => follows !== "never" || drawnBy !== "zoom");
+
 describe.each(popups)("$name", (popup) => {
   const { mount, trigger, key, active, picks, picked, pick } = popup;
 
-  it.live.each(places)("opens in sight and takes the keys from $place", ({ scene, to, stops }) =>
-    Effect.gen(function* () {
-      const root = yield* container();
+  it.live.each(placesOf(popup))(
+    "opens in sight and takes the keys from $place",
+    ({ scene, to, stops, drawnBy }) =>
+      Effect.gen(function* () {
+        const root = yield* container();
 
-      yield* restPointer;
+        yield* restPointer;
 
-      const { block, scroller } = scene(root);
+        yield* drawnBy === undefined ? Effect.void : wideWindow;
 
-      yield* mount(block);
-      yield* Effect.acquireRelease(
-        Effect.sync(() => stops?.(trigger(), scroller)),
-        // The page's own element outlives the test.
-        () => Effect.sync(() => document.documentElement.style.removeProperty("scroll-snap-type")),
-      );
-      yield* focusByKeyboard(trigger());
-      scroller.scrollTo({ top: to === "end" ? scroller.scrollHeight : 0, behavior: "instant" });
+        const { block, scroller } = scene(root);
 
-      const shows = () =>
-        scroller === document.documentElement ? windowBox() : scroller.getBoundingClientRect();
+        yield* mount(block);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => stops?.(trigger(), scroller)),
+          // The page's own element outlives the test.
+          () =>
+            Effect.sync(() => document.documentElement.style.removeProperty("scroll-snap-type")),
+        );
+        yield* focusByKeyboard(trigger());
+        scroller.scrollTo({ top: to === "end" ? scroller.scrollHeight : 0, behavior: "instant" });
 
-      expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(false);
+        const shows = () =>
+          scroller === document.documentElement ? windowBox() : scroller.getBoundingClientRect();
 
-      yield* Effect.promise(() => userEvent.keyboard(key));
-      yield* eventually(() => isSeen(popupOf(active())), true);
-      expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(true);
-      expect(isInWindow(trigger())).toBe(true);
-      expect(isSeen(active())).toBe(true);
+        expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(false);
 
-      yield* Effect.promise(() => userEvent.keyboard(picks));
-      yield* eventually(() => picked(block), pick);
-    }),
+        yield* Effect.promise(() => userEvent.keyboard(key));
+        yield* eventually(() => isSeen(popupOf(active())), true);
+        expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(true);
+        expect(isInWindow(trigger())).toBe(true);
+        expect(isSeen(active())).toBe(true);
+
+        yield* Effect.promise(() => userEvent.keyboard(picks));
+        yield* eventually(() => picked(block), pick);
+      }),
   );
 });
 

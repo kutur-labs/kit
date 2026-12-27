@@ -3,6 +3,8 @@
 // native `<select>` does. The popup then stays beside its trigger, where effect/ui/kit puts it.
 // One that nobody can see there closes: it would hold the focus, and a modal one the page.
 //
+// The browser says what shows. `scrollIntoView` knows every box that scrolls, and the hit test and
+// an IntersectionObserver every box that cuts an element off, however each is zoomed or transformed.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -47,100 +49,65 @@ const modalOver = (positioner: Element, trigger: Element | undefined) => {
     : modal;
 };
 
-/** What a popup's trigger is scrolled for as the popup opens: to show all of it, or for nothing. */
-const Seek = Schema.Literals(["whole", "nothing"]);
+/**
+ * What a popup's trigger is scrolled for as the popup opens: to show all of it, to show any of it,
+ * or for nothing.
+ */
+const Seek = Schema.Literals(["whole", "part", "nothing"]);
 
 type Seek = typeof Seek.Type;
 
-/** A stretch of one axis of the window, in its pixels. */
-interface Span {
-  readonly start: number;
-  readonly end: number;
-}
+const show = (trigger: Element, place: "nearest" | "center") => {
+  trigger.scrollIntoView({ block: place, inline: place, behavior: "instant" });
+};
 
-const middle = ({ start, end }: Span) => (start + end) / 2;
-
-// How far to scroll for `trigger` to lie in the middle of what a scroller shows, or 0 where it
-// lies in it already, or fills it. A pixel is room for a rounded scroll position.
-const wayTo = (trigger: Span, shown: Span) =>
-  (trigger.start >= shown.start - 1 && trigger.end <= shown.end + 1) ||
-  (trigger.start <= shown.start && trigger.end >= shown.end)
-    ? 0
-    : middle(trigger) - middle(shown);
-
-// How far `box`, which holds `trigger`, is to scroll for it to show the trigger, or `undefined`
-// where it does. The page's scroller shows the window, and another its padding box.
-const wayIn = (trigger: Element, box: Element) => {
+// Whether the page shows a part of the trigger: its middle, the middle of an edge, or, of one
+// larger than the window, what is nearest to the window's middle. What lies over it is no matter.
+const isShown = (tree: Document | ShadowRoot, trigger: Element) => {
   const { top, bottom, left, right } = trigger.getBoundingClientRect();
-  const isPage = box === box.ownerDocument.scrollingElement;
-  const outer = box.getBoundingClientRect();
-  const blockStart = isPage ? 0 : outer.top + box.clientTop;
-  const inlineStart = isPage ? 0 : outer.left + box.clientLeft;
+  const { clientWidth, clientHeight } = trigger.ownerDocument.documentElement;
+  const x = (left + right) / 2;
+  const y = (top + bottom) / 2;
 
-  const down = wayTo(
-    { start: top, end: bottom },
-    { start: blockStart, end: blockStart + box.clientHeight },
-  );
+  const near: readonly [number, number] = [
+    Math.max(left + 1, Math.min(clientWidth / 2, right - 1)),
+    Math.max(top + 1, Math.min(clientHeight / 2, bottom - 1)),
+  ];
 
-  const across = wayTo(
-    { start: left, end: right },
-    { start: inlineStart, end: inlineStart + box.clientWidth },
-  );
+  const points: ReadonlyArray<readonly [number, number]> = [
+    [x, y],
+    [x, top + 1],
+    [x, bottom - 1],
+    [left + 1, y],
+    [right - 1, y],
+    near,
+  ];
 
-  return down === 0 && across === 0 ? undefined : { down, across };
+  return points.some((point) => tree.elementsFromPoint(...point).includes(trigger));
 };
 
-// The scrollers that move `trigger`, from the inside out. What is placed against the page or an
-// ancestor (`position`) stays where it is while a box between the two scrolls.
-const scrollersOf = (trigger: Element) => {
-  const found: Array<Element> = [];
-  let { position } = getComputedStyle(trigger);
+// Scrolls the page and each box around the trigger no further than it needs. In a box that snaps
+// (`scroll-snap-type`), the nearest place that shows the trigger may be none the box rests at, and
+// it then rests past the trigger. Asked for the trigger in its middle, it rests at a place that
+// shows it whenever it has one: those lie around the middle, no farther than any other. `instant`,
+// or a page that scrolls smoothly would still be on its way.
+const bring = (tree: Document | ShadowRoot, trigger: Element, seek: Seek) => {
+  if (seek === "nothing") return;
 
-  for (let box = trigger.parentElement; box !== null; box = box.parentElement) {
-    if (position === "fixed") break;
+  if (seek === "whole" || !isShown(tree, trigger)) show(trigger, "nearest");
 
-    const isPage = box === box.ownerDocument.scrollingElement;
-    const own = getComputedStyle(box).position;
+  if (isShown(tree, trigger)) return;
 
-    if (!isPage && position === "absolute" && own === "static") continue;
+  const page = trigger.ownerDocument.scrollingElement;
+  const { scrollTop = 0, scrollLeft = 0 } = page ?? {};
 
-    if (isPage || box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth) {
-      found.push(box);
-    }
+  show(trigger, "center");
+  // The page went to its own middle too, where a popup has the least room on either side of its
+  // trigger. The nearest place will do, unless the page snaps as well.
+  page?.scrollTo({ top: scrollTop, left: scrollLeft, behavior: "instant" });
+  show(trigger, "nearest");
 
-    position = own;
-  }
-
-  return found;
-};
-
-// Scrolls the page and each scroller around the trigger no further than the trigger needs. One that
-// snaps (`scroll-snap-type`) then rests at the place nearest to there, which may have the trigger
-// past its edge. Asked for the trigger in its middle, it rests at a place that shows the trigger
-// whenever it has one: those lie around the middle, no farther than any other. `instant`, or a page
-// that scrolls smoothly would still be on its way.
-const show = (trigger: Element) => {
-  const seek = () => {
-    trigger.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  };
-
-  seek();
-
-  for (const box of scrollersOf(trigger)) {
-    const way = wayIn(trigger, box);
-
-    if (way === undefined) continue;
-
-    // A place and not a distance: a distance is a direction too, and a box that snaps goes on in it.
-    box.scrollTo({
-      top: box.scrollTop + way.down,
-      left: box.scrollLeft + way.across,
-      behavior: "instant",
-    });
-
-    // The trigger came to lie elsewhere in the page. This box shows it now, and stays.
-    if (wayIn(trigger, box) === undefined) seek();
-  }
+  if (!isShown(tree, trigger)) show(trigger, "center");
 };
 
 // The key that closes every popup of effect/ui/kit, which then emits its own `RequestedClose` and
@@ -175,7 +142,9 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
   const tree = positioner.getRootNode();
 
   // A page without layout, as some tests have, shows nothing to keep in sight.
-  if (!isTree(tree) || !("IntersectionObserver" in globalThis)) return () => undefined;
+  if (!isTree(tree) || !("elementsFromPoint" in tree) || !("IntersectionObserver" in globalThis)) {
+    return () => undefined;
+  }
 
   const findTrigger = () =>
     Array.from(tree.querySelectorAll(openers)).find((element) => isOpenerOf(element, positioner));
@@ -196,7 +165,7 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
     // Behind a dialog there is no place to wait for.
     misses = modal === undefined ? 0 : 1;
 
-    if (trigger !== undefined && modal === undefined && sought() === "whole") show(trigger);
+    if (trigger !== undefined && modal === undefined) bring(tree, trigger, sought());
 
     measure();
   };
@@ -364,6 +333,4 @@ export const OpenInSight = Html.component({
  * the trigger is anywhere.
  */
 export const seekFor = (openMethod: string | null | undefined): Seek =>
-  openMethod === undefined || openMethod === null || openMethod === "keyboard"
-    ? "whole"
-    : "nothing";
+  openMethod === undefined || openMethod === null || openMethod === "keyboard" ? "whole" : "part";

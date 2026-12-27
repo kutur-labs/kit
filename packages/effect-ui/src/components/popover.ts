@@ -52,7 +52,7 @@ export const PopoverPositioner = <Msg>(
     OpenInSight(h, {
       props: {
         open: popover.open === true,
-        seek: popover.openReason === "trigger-hover" ? "nothing" : seekFor(popover.openMethod),
+        seek: popover.openReason === "trigger-hover" ? "part" : seekFor(popover.openMethod),
       },
     }),
   );
