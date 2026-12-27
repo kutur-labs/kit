@@ -2778,6 +2778,11 @@ const tests = (engine: Engine) => {
         (box) =>
           `<div style="position:fixed;width:80px;height:10px;overflow:clip;overflow-clip-margin:80px">${box.replace(' popover="manual"', "")}</div>`,
       ),
+      inOffsetBox: drawn(
+        "",
+        (box) =>
+          `<div style="position:fixed;width:80px;height:10px;overflow:auto;will-change:offset">${box.replace(' popover="manual"', "")}</div>`,
+      ),
     } as const;
 
     // Whether the engine paints such a box, by its pixels.
@@ -3293,6 +3298,21 @@ const tests = (engine: Engine) => {
         ...boxed,
         css: `${fixedBox} #box{overflow:auto} #list{position:fixed;top:400px}`,
       },
+      {
+        name: "a fixed panel that a fixed scroller with will-change:offset may clip away",
+        ...boxed,
+        css: `${fixedBox} #box{overflow:auto;will-change:offset} #list{position:fixed;top:150px}`,
+        where: "inOffsetBox",
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
+      },
+      ...["display:inline", "display:contents"].map((css) => ({
+        ...boxed,
+        name: `a fixed panel out of a fixed scroller, in a box with ${css} that no transform applies to`,
+        around: (trigger: string) =>
+          `<main>${trigger}</main><div id="box"><span style="${css};transform:translate(10px);will-change:transform"><div id="list" tabindex="-1" hidden>Plum</div></span></div>`,
+        css: `${fixedBox} #box{overflow:auto} #list{position:fixed;top:400px}`,
+      })),
       {
         name: "a panel below a fixed box that clips sideways only",
         ...boxed,

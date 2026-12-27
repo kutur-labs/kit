@@ -138,34 +138,18 @@ const isPainted = (seen: ReadonlyArray<Part>, trigger: Element | null) => {
 };
 
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It reports
-// all the nodes of one observer in its first callback, and never without a node.
+// all the nodes of one observer in its first callback, and never without a node. It gives no box of
+// a node that the root does not hold, as of a fixed one that leaves a scroller around it.
 const shownIn = (nodes: ReadonlyArray<Element>, options?: IntersectionObserverInit) =>
   new Promise<ReadonlyMap<Element, Box>>((resolve) => {
     const observer = new IntersectionObserver((entries) => {
       observer.disconnect();
-      resolve(new Map(entries.map((entry) => [entry.target, entry.intersectionRect])));
+      const held = entries.filter((entry) => hasArea(entry.boundingClientRect));
+      resolve(new Map(held.map((entry) => [entry.target, entry.intersectionRect])));
     }, options);
 
     for (const node of nodes) observer.observe(node);
   });
-
-const transforms =
-  "transform translate rotate scale perspective filter backdrop-filter offset-path".split(" ");
-
-// Whether a box holds the fixed boxes in it, as one that is transformed or contained does.
-// `will-change` holds them for each property of which some value would.
-const holdsFixed = (box: Element) => {
-  const read = (property: string) => style(box).getPropertyValue(property);
-  const announced = read("will-change").replaceAll("-webkit-", "").split(/,\s*/);
-
-  return (
-    transforms.some((property) => !["", "none"].includes(read(property))) ||
-    /\b(?:layout|paint|strict|content)\b/.test(read("contain")) ||
-    read("content-visibility") === "auto" ||
-    read("transform-style") === "preserve-3d" ||
-    [...transforms, "contain", "transform-style"].some((property) => announced.includes(property))
-  );
-};
 
 // The box whose overflow is that of the window: body only where html is visible on both axes.
 const windowBox = () => {
@@ -175,31 +159,21 @@ const windowBox = () => {
   return overflowX === "visible" && overflowY === "visible" ? body : documentElement;
 };
 
-// The fixed boxes that clip an element. Firefox 162 takes an element in one as clipped by the window
-// alone.
+// The fixed boxes around an element that clip what they hold. Firefox 162 takes an element in one as
+// clipped by the window alone.
 const fixedClippers = (node: Element): ReadonlyArray<Element> => {
-  const found: Element[] = [];
-  let escapes = false;
+  const around = lineage(node);
+  const top = around.findIndex(isTop);
 
-  for (const box of lineage(node)) {
+  return around.slice(1, top < 0 ? undefined : top + 1).filter((box) => {
     const { position, overflowX, overflowY } = style(box);
-    const isFixed = position === "fixed" || isTop(box);
 
-    if (box === node || !escapes || holdsFixed(box)) {
-      if (
-        box !== node &&
-        box !== windowBox() &&
-        isFixed &&
-        (overflowX !== "visible" || overflowY !== "visible")
-      )
-        found.push(box);
-      escapes = isFixed;
-    }
-
-    if (isTop(box)) break;
-  }
-
-  return found;
+    return (
+      box !== windowBox() &&
+      (position === "fixed" || isTop(box)) &&
+      (overflowX !== "visible" || overflowY !== "visible")
+    );
+  });
 };
 
 const clipOf = (box: Element): IntersectionObserverInit => {
@@ -212,8 +186,7 @@ const clipOf = (box: Element): IntersectionObserverInit => {
 
 const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part>> => {
   if (nodes.length === 0) return [];
-  const clippers = new Map(nodes.map((node) => [node, fixedClippers(node)]));
-  const fixed = [...new Set([...clippers.values()].flat())];
+  const fixed = [...new Set(nodes.flatMap(fixedClippers))];
 
   const [inWindow, ...inFixed] = await Promise.all([
     shownIn(nodes),
@@ -222,11 +195,10 @@ const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part
 
   const seen = [...inWindow].map(([target, shown]) => ({
     target,
-    box: inFixed.reduce((box, within, index) => {
-      const clipper = fixed[index];
+    box: inFixed.reduce((box, within) => {
       const part = within.get(target);
 
-      return clipper && part && clippers.get(target)?.includes(clipper) ? meet(box, part) : box;
+      return part ? meet(box, part) : box;
     }, shown),
   }));
 
