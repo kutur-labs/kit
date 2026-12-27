@@ -5,6 +5,14 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "test:browser:components": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "test:browser:dev": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
     "test:packed": {
       "dependsOn": ["build"],
       "inputs": [
