@@ -1914,6 +1914,24 @@ const tests = (engine: Engine) => {
         trigger.focus();
       });`;
 
+    // What the focus shows beside the menu, and a blur hides unless it `stays`.
+    const hinted = (shown: string, stays = false) => `
+      const hint = ${shown};
+      actions.onfocus = () => hint.showPopover();
+      ${stays ? "" : "actions.onblur = () => hint.hidePopover();"}`;
+
+    // A tooltip component: the popover is in one shadow root, the tooltip in another and the text
+    // in the page.
+    const slottedHint = `(() => {
+        const tip = document.createElement("x-tip");
+        tip.attachShadow({ mode: "open" }).innerHTML = "<x-box><div role='tooltip'><slot></slot></div></x-box>";
+        const box = tip.shadowRoot.firstElementChild;
+        box.attachShadow({ mode: "open" }).innerHTML = "<style>i{width:4px}</style><div popover='manual'><slot></slot><i></i></div>";
+        tip.textContent = "Hint";
+        document.body.append(tip);
+        return box.shadowRoot.querySelector("[popover]");
+      })()`;
+
     const clipped =
       "#box{position:relative;height:30px;overflow:hidden} #list{position:absolute;top:40px}";
 
@@ -2095,6 +2113,41 @@ const tests = (engine: Engine) => {
         times: 2,
         findings: [],
         open: ["tip"],
+      },
+      {
+        name: "a menu out of the window beside a tooltip in a popover that the focus shows",
+        markup: `<div id="hint" popover="manual"><div role="tooltip">Hint</div></div>`,
+        script: `${hinted("window.hint")} place = () => at(-900);`,
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#menu inside the window"],
+      },
+      {
+        name: "a menu out of the window beside a tooltip in shadow roots that the focus shows",
+        script: `${hinted(slottedHint)} place = () => at(-900);`,
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#menu inside the window"],
+      },
+      {
+        name: "a menu beside a tooltip in a popover that the focus leaves open",
+        markup: `<div id="hint" popover="manual"><div role="tooltip">Hint</div></div>`,
+        script: hinted("window.hint", true),
+        times: 2,
+        findings: [],
+        open: ["hint"],
+      },
+      {
+        name: "a menu beside a tooltip in shadow roots that the focus leaves open",
+        script: hinted(slottedHint, true),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu beside a popover that describes its trigger and that the focus leaves open",
+        markup: `<div id="hint" popover="manual">Hint</div>`,
+        script: `actions.setAttribute("aria-describedby", "hint"); ${hinted("window.hint", true)}`,
+        times: 2,
+        findings: [],
+        open: ["hint"],
       },
       {
         name: "a menu found by the focus, taller than the window and faded in late",
@@ -2340,6 +2393,28 @@ const tests = (engine: Engine) => {
         open: ["menu"],
       },
       {
+        name: "Escape does not close another popup that the focus opened before the key",
+        markup: `<div id="card" popover="manual">Card</div>`,
+        script: hinted("window.card", true),
+        message: "#actions did not close on Escape each popup that its focus or key opened",
+        open: ["card"],
+      },
+      {
+        name: "the focus opens the popup and moves into it",
+        script: "actions.onfocus = show; closed = () => {};",
+        message: "#actions did not keep the focus before the key",
+      },
+      {
+        name: "the trigger is an element that takes no focus",
+        script: `actions.outerHTML = '<div id="actions" role="combobox" aria-expanded="false">Fruit</div>';`,
+        message: "#actions did not keep the focus before the key",
+      },
+      {
+        name: "the trigger loses the focus when the page scrolls",
+        script: 'addEventListener("scroll", () => actions.blur());',
+        message: "#actions did not keep the focus when the page scrolled",
+      },
+      {
         name: "Escape does not close the popup that the mouse button opened",
         script: `let hasPressed = false;
           actions.onmousedown = () => { hasPressed = true; show(); };
@@ -2462,6 +2537,28 @@ const tests = (engine: Engine) => {
         times: 1,
         open: ["drawer"],
         observed: { status: "skipped", reason: "The trigger is out of the tab order" },
+      },
+      {
+        name: "the mouse button, as a popover of buttons with tooltips that the trigger does not name,",
+        markup: `<div id="panel" popover="manual"><button aria-label="Bold"></button><div role="tooltip" hidden>Bold</div></div>`,
+        script: `actions.removeAttribute("aria-controls");
+          actions.tabIndex = -1;
+          const { panel } = window;
+          panel.ontoggle = menu.ontoggle;
+          actions.onmousedown = () => panel.showPopover();
+          document.addEventListener("keydown", ({ key }) => { if (key === "Escape") panel.hidePopover(); });`,
+        times: 1,
+        observed: { status: "skipped", reason: "The trigger is out of the tab order" },
+      },
+      {
+        name: "the focus, beside the one the trigger names,",
+        markup: `<div id="card" popover="manual">Card</div>`,
+        script: `const { card } = window;
+          card.ontoggle = menu.ontoggle;
+          actions.onfocus = () => card.showPopover();
+          document.addEventListener("keydown", ({ key }) => { if (key === "Escape" && !menu.matches(":popover-open")) card.hidePopover(); });`,
+        // The menu and the card of two visits by key, and the card of two states.
+        times: engine === "webkit" ? 5 : 6,
       },
       { name: "the mouse over it", script: "actions.onmouseenter = show;", times: 4 },
       {
@@ -2595,6 +2692,14 @@ const tests = (engine: Engine) => {
           ],
           [{ script: "show();" }, [skipped("The popup is open before the key")], ["menu"]],
           [
+            {
+              markup: `<div id="card" popover="manual">Card</div>`,
+              script: `actions.removeAttribute("aria-controls"); ${hinted("window.card")}`,
+            },
+            [skipped("The focus opens a popup before the key, and the trigger names none")],
+            [],
+          ],
+          [
             { script: "actions.tabIndex = -1;" },
             [skipped("The trigger is out of the tab order")],
             [],
@@ -2606,6 +2711,27 @@ const tests = (engine: Engine) => {
             [checked, checked],
             [],
           ],
+          ...["change();", "requestAnimationFrame(change);", "setTimeout(change, 20);"].map(
+            (render) =>
+              [
+                {
+                  css: "main{height:3000px} #bar{height:30px}",
+                  // A list that draws the rows in and near the window alone.
+                  script: `const row = actions.parentElement;
+                    const change = () => {
+                      const { bottom } = row.getBoundingClientRect();
+                      if (bottom < -100) actions.remove();
+                      else if (!actions.isConnected) row.append(actions);
+                    };
+                    addEventListener("scroll", () => { ${render} });`,
+                },
+                [
+                  checked,
+                  skipped("The page removes the trigger when it scrolls out of the window"),
+                ],
+                [],
+              ] as const,
+          ),
           [
             {
               script: `actions.parentElement.setAttribute("role", "menu"); actions.onmouseenter = show;`,

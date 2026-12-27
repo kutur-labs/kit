@@ -190,16 +190,23 @@ export const nextFrame: Effect.Effect<void> = Effect.callback<void>((resume) => 
   });
 });
 
-// The panels an element's controls name, which an app may draw elsewhere in the page, as a
-// dialog opened by a detached trigger is.
-export const named = (element: Element): ReadonlyArray<Element> =>
-  ["aria-controls", "aria-owns"]
+/** The elements that the ids in these attributes of an element find. */
+export const referenced = (
+  element: Element,
+  attributes: ReadonlyArray<string>,
+): ReadonlyArray<Element> =>
+  attributes
     .flatMap((attribute) => (element.getAttribute(attribute) ?? "").split(/\s+/))
     .flatMap((id) => {
       const panel = id === "" ? null : document.getElementById(id);
 
       return panel === null ? [] : [panel];
     });
+
+// The panels an element's controls name, which an app may draw elsewhere in the page, as a
+// dialog opened by a detached trigger is.
+export const named = (element: Element): ReadonlyArray<Element> =>
+  referenced(element, ["aria-controls", "aria-owns"]);
 
 const withPanels = (
   found: ReadonlySet<Element>,

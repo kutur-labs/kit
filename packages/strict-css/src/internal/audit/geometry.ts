@@ -254,6 +254,8 @@ export type PopupKey = typeof popupKey.Type;
 
 const popup = Schema.Struct({ op: Schema.Literal("popup"), id: selector, key: popupKey });
 
+export type Restore = typeof restore.Type;
+
 export type Place = typeof place.Type;
 
 export type Attend = typeof attend.Type;
@@ -289,7 +291,7 @@ type Request =
       readonly attribute: typeof attribute.Type;
     }
   | typeof resize.Type
-  | typeof restore.Type
+  | Restore
   | PopupVisit
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
@@ -366,7 +368,7 @@ export type Measurement = typeof measurement.Type;
 /** The key that opens the popup a target declares, and why this run leaves it unpressed. */
 const opening = Schema.Struct({
   key: Schema.Literals(["Enter", "ArrowDown"]),
-  /** Whether the focus alone has opened the popup. */
+  /** Whether the focus alone has opened the popup that the trigger names or states. */
   open: Schema.Boolean,
   skipped: Schema.optional(Schema.NonEmptyString),
 });

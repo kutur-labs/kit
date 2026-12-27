@@ -12,6 +12,7 @@ import {
   type Attend,
   type Place,
   type PopupVisit,
+  type Restore,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { discoverControls, checkKeycaps } from "./controls.ts";
@@ -699,8 +700,24 @@ export const geometryTools = () => {
     });
   });
 
+  const restore = Effect.fn("Audit.geometry.restore")(function* ({ id }: Restore) {
+    containers.get(id)?.restore();
+    containers.delete(id);
+    const visit = visits.get(id);
+
+    if (!visit) return encode({ issues: [], targets: [], error: null });
+    visit.restore();
+    yield* visit.returned;
+    const opened = yield* Effect.tryPromise(visit.state);
+
+    // The host closes what is still open and restores again.
+    if (!opened.open) visits.delete(id);
+
+    return encode({ issues: [], targets: [], opened, error: null });
+  });
+
   const answer = Effect.fn("Audit.geometry.answer")(function* (
-    command: Exclude<typeof Command.Type, PopupVisit>,
+    command: Exclude<typeof Command.Type, PopupVisit | Restore>,
     capture: Capture,
   ) {
     yield* command.op === "finish" && active.get(command.id)?.state === "hydrate"
@@ -732,15 +749,6 @@ export const geometryTools = () => {
         containers.set(command.id, container);
 
         return encode({ issues: await container.set(command.width), targets: [], error: null });
-      }
-
-      if (command.op === "restore") {
-        containers.get(command.id)?.restore();
-        containers.delete(command.id);
-        visits.get(command.id)?.restore();
-        visits.delete(command.id);
-
-        return encode({ issues: [], targets: [], error: null });
       }
 
       if (command.op === "keys") {
@@ -796,6 +804,8 @@ export const geometryTools = () => {
     if (command.op === "place") return place(command);
 
     if (command.op === "attend") return attend(command);
+
+    if (command.op === "restore") return restore(command);
 
     if (command.op === "settle" || command.op === "refocus" || command.op === "popup")
       return popup(command);

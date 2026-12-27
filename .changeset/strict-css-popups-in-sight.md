@@ -9,4 +9,6 @@
 
 A closed popup that is still drawn, such as a drawer beside the window, counts as open unless it is `inert` or a `<dialog>` or popover that the browser holds closed.
 
-The check fails with `AuditError` when Enter opens no popup within a second, when Escape does not close it within a second, when the trigger does not name the open popup with `aria-controls` and the focus does not move into it, when the popup still moves after five seconds, when the key opens another document or removes the trigger, or when the driver has no `keyboard`. Leave an item out with `exclude`. `Audit.auditGroup` lists the popups it did not read, such as those of a trigger that nothing scrolls out of the window, as skipped.
+Each such item adds one to two seconds to the check. A test of a few menu buttons can exceed Vitest's default timeout of five seconds, so raise its timeout.
+
+The check fails with `AuditError` when the trigger does not take the focus or loses it before the key, when Enter opens no popup within a second, when Escape does not close it within a second, when the trigger does not name the open popup with `aria-controls` and the focus does not move into it, when the popup still moves after five seconds, when the key opens another document or removes the trigger, or when the driver has no `keyboard`. Leave an item out with `exclude`. `Audit.auditGroup` lists the popups it did not read, such as those of a trigger that nothing scrolls out of the window or that a virtualized list removes there, as skipped.

@@ -1697,17 +1697,35 @@ const popupKeys = (page: InteractionPage, target: string) => {
     Effect.uninterruptible,
   );
 
+  // The reading of a key fails where the trigger is gone, and its popup may have closed.
+  const escape = press("Escape").pipe(Effect.catch(() => settle));
+
   // A popup may hear Escape on itself alone, or on its trigger alone once it has lost the focus.
   // Answers whether the popup has closed: some exits follow a failure that says more.
   const close = Effect.gen(function* () {
     yield* open === undefined ? Effect.ignore(settle) : Effect.void;
-    yield* open === false ? Effect.void : Effect.ignore(press("Escape"));
+    yield* open === false ? Effect.void : Effect.ignore(escape);
     yield* open === false
       ? Effect.void
-      : requestGeometry({ op: "refocus", id }).pipe(Effect.andThen(press("Escape")), Effect.ignore);
+      : requestGeometry({ op: "refocus", id }).pipe(Effect.andThen(escape), Effect.ignore);
 
     return open === false;
   });
+
+  const restore = requestGeometry({ op: "restore", id });
+
+  // The focus may open another popup than the one the trigger names, such as a card, which most
+  // hide once the focus has left. Answers whether none is open.
+  const leave = restore.pipe(
+    Effect.flatMap(({ opened }) =>
+      opened?.open
+        ? learn(undefined).pipe(
+            Effect.andThen(close),
+            Effect.tap(() => restore),
+          )
+        : Effect.succeed(true),
+    ),
+  );
 
   return {
     id,
@@ -1715,7 +1733,8 @@ const popupKeys = (page: InteractionPage, target: string) => {
     settle,
     close,
     learn,
-    restore: requestGeometry({ op: "restore", id }),
+    restore,
+    leave,
   };
 };
 
@@ -1785,7 +1804,8 @@ const visitPopup = (
     const end = (exit: Exit.Exit<Findings | undefined, AuditError>) =>
       Effect.gen(function* () {
         const closed = yield* popup.close;
-        yield* popup.restore;
+        // What `close` has failed to close keeps nothing back.
+        const left = yield* closed ? popup.leave : Effect.as(popup.restore, true);
 
         // After a failure the group may be gone, and Playwright would wait for it.
         if (Exit.isFailure(exit)) return;
@@ -1794,6 +1814,9 @@ const visitPopup = (
         yield* closed || exit.value?.length
           ? Effect.void
           : stuck(`${target} did not close its popup on Escape`);
+        yield* left || exit.value?.length
+          ? Effect.void
+          : stuck(`${target} did not close on Escape each popup that its focus or key opened`);
       });
 
     return visit.pipe(Effect.onExit((exit) => (declared ? end(exit) : Effect.void)));

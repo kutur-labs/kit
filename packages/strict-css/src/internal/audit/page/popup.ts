@@ -5,24 +5,27 @@ import type { GeometryFinding, Opened, Opening, PopupKey } from "../geometry.ts"
 
 import * as Effect from "effect/Effect";
 
-import { backdropName, flatTree, located, named, nextFrame, parentOf, style } from "./dom.ts";
+import {
+  backdropName,
+  flatTree,
+  located,
+  named,
+  nextFrame,
+  parentOf,
+  referenced,
+  style,
+} from "./dom.ts";
 import { isRunning, targetOf } from "./settle.ts";
 
 // `aria-expanded` alone is a disclosure, whose panel may open below the fold.
 const declares =
   ':is([aria-haspopup]:not([aria-haspopup=""], [aria-haspopup="false"]), [role="combobox"], :is(button, input)[popovertarget]:not([popovertargetaction="hide" i])):not(select)';
 
-// A tooltip is no popup that a trigger declares, and need not close on Escape.
-const surfaces = `:is(dialog, [popover], ${[
-  "menu",
-  "listbox",
-  "dialog",
-  "alertdialog",
-  "tree",
-  "grid",
-]
+const popupRoles = ["menu", "listbox", "dialog", "alertdialog", "tree", "grid"]
   .map((role) => `[role="${role}"]`)
-  .join(", ")}):not([role="tooltip"], [popover="hint" i])`;
+  .join(", ");
+
+const surfaces = `:is(dialog, [popover], ${popupRoles}):not([role="tooltip"], [popover="hint" i])`;
 
 // Enter in a text field may submit its form.
 const isField = (node: HTMLElement) =>
@@ -51,6 +54,41 @@ const isForPointer = (trigger: HTMLElement) =>
 const isInMenu = (trigger: Element) => trigger.closest('[role="menu"]') !== null;
 
 const isWithin = (node: Element, around: Element) => lineage(node).includes(around);
+
+// Text shows where it is slotted, and a shadow host shows none of its own.
+const textIn = (node: Element): ReadonlyArray<Node> => {
+  if (node.shadowRoot || node.matches("style, script, template")) return [];
+  const slotted = node instanceof HTMLSlotElement ? node.assignedNodes() : [];
+
+  return slotted.length > 0 ? slotted : [...node.childNodes];
+};
+
+const hasTextOrControl = (node: Element) =>
+  (node instanceof HTMLElement && node.tabIndex >= 0) ||
+  node.matches("button, input, select, textarea, [tabindex]") ||
+  textIn(node).some(
+    ({ nodeType, textContent }) => nodeType === Node.TEXT_NODE && textContent?.trim(),
+  );
+
+// A tooltip is no popup that a trigger declares, and need not close on Escape. A component may
+// draw one in a plain popover, with an arrow beside the element that has the role. A panel that
+// holds a tooltip among its own buttons or text is none.
+const isTooltip = (popup: Element, trigger: Element) => {
+  if (popup.matches(`dialog, ${popupRoles}`)) return false;
+  const nodes = flatTree(document.documentElement);
+
+  const tips = [
+    ...nodes.filter((node) => node.matches('[role="tooltip"]')),
+    ...referenced(trigger, ["aria-describedby", "aria-labelledby"]),
+  ].filter((tip) => !isWithin(trigger, tip));
+
+  return (
+    tips.some((tip) => isWithin(tip, popup) || isWithin(popup, tip)) &&
+    nodes
+      .filter((node) => hasTextOrControl(node) && isWithin(node, popup))
+      .every((node) => tips.some((tip) => isWithin(node, tip)))
+  );
+};
 
 const isDrawn = (node: Element) =>
   node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -240,6 +278,10 @@ const keepOffsets = () => {
   };
 };
 
+// The page hears of a scroll in the next frame. A list that draws only the rows near the window
+// may remove one some frames later.
+const afterScroll = () => Effect.runPromise(Effect.repeat(nextFrame, { times: 5 }));
+
 /**
  * One visit to the popup of a trigger, which its key, the mouse or the focus opens. It keeps the
  * trigger itself: what opens before a trigger without an id makes the selector of its place find
@@ -263,17 +305,23 @@ export const visitPopup = (target: string, away = false) => {
   };
 
   const isExpanded = () => trigger.getAttribute("aria-expanded") === "true";
-  const isOpen = () => (isExpanded() && !wasExpanded) || popups.some(isElementOpen);
 
-  const openNow = () =>
-    [
-      ...new Set([
-        ...ownPopups(trigger),
-        ...flatTree(document.documentElement).filter(
-          (node) => node.matches(surfaces) && !isWithin(trigger, node),
-        ),
-      ]),
-    ].filter(isElementOpen);
+  // A trigger that has left the page still states what it last did.
+  const isOpen = () =>
+    (trigger.isConnected && isExpanded() && !wasExpanded) || popups.some(isElementOpen);
+
+  const openNow = () => {
+    const own = ownPopups(trigger);
+
+    const others = flatTree(document.documentElement).filter(
+      (node) => node.matches(surfaces) && !own.includes(node) && !isWithin(trigger, node),
+    );
+
+    return [
+      ...own.filter(isElementOpen),
+      ...others.filter((node) => isElementOpen(node) && !isTooltip(node, trigger)),
+    ];
+  };
 
   // The mouse button takes the focus out of the popup it opened, so without a key each element
   // that opened during the visit counts. One that waited out of the window with nothing to hide it
@@ -298,6 +346,11 @@ export const visitPopup = (target: string, away = false) => {
     else if (key !== "Escape") popups = popupsOf(trigger);
 
     return popups;
+  };
+
+  const demandFocus = (when: string) => {
+    if (document.activeElement !== trigger)
+      throw new Error(`${target} did not keep the focus ${when}`);
   };
 
   const focus = () => {
@@ -325,8 +378,8 @@ export const visitPopup = (target: string, away = false) => {
 
       if (elapsed > 5000) return false;
 
-      // `read` tells of the trigger that is gone.
-      if (!follow()) return true;
+      // `read` tells of the trigger that is gone. Without a key its popup has yet to close.
+      if (!follow() && key !== undefined) return true;
       const found = yield* Effect.promise(() => resolve(key));
 
       hasTurned ||= elapsed >= 1000 || (key === "Escape" ? !isOpen() : found.some(isElementOpen));
@@ -344,7 +397,7 @@ export const visitPopup = (target: string, away = false) => {
 
   /** Whether a popup opened during the visit and is still open. */
   const state = async (): Promise<Opened> => {
-    if (!follow()) return { open: false, named: false };
+    follow();
     const found = await resolve();
 
     return { open: isOpen(), named: found.length > 0 };
@@ -409,6 +462,29 @@ export const visitPopup = (target: string, away = false) => {
     return { issues, opened: { open, named: found.length > 0 } };
   };
 
+  /** Why the trigger gets neither the focus nor its key. */
+  const unvisited = (node: HTMLElement) => {
+    if (isInMenu(node)) return "The trigger is inside an open menu";
+
+    if (isForPointer(node)) return "The trigger is out of the tab order";
+
+    // The focus may be in a dialog beside the trigger, which tells nothing of the trigger's popup.
+    return isExpanded() || ownPopups(node).some(isElementOpen)
+      ? "The popup is open before the key"
+      : undefined;
+  };
+
+  /** Scrolls the page a window past the trigger. Answers why it could not. */
+  const leaveWindow = async () => {
+    await scrollOut(trigger, room);
+    await afterScroll();
+
+    if (!follow()) return "The page removes the trigger when it scrolls out of the window";
+    demandFocus("when the page scrolled");
+
+    return (await isSeen([trigger])) ? "Nothing scrolls the trigger out of the window" : undefined;
+  };
+
   /**
    * Focuses the trigger for the key that opens its popup, in the window or, for `away`, scrolled
    * out of it. Answers nothing for an element that declares no popup.
@@ -416,39 +492,42 @@ export const visitPopup = (target: string, away = false) => {
   const place = async (): Promise<Opening | undefined> => {
     if (!(trigger instanceof HTMLElement) || !trigger.matches(declares)) return undefined;
     const key = isField(trigger) ? "ArrowDown" : "Enter";
-
-    if (isInMenu(trigger))
-      return { key, open: false, skipped: "The trigger is inside an open menu" };
-
-    if (isForPointer(trigger))
-      return { key, open: false, skipped: "The trigger is out of the tab order" };
-
-    // The focus may be in a dialog beside the trigger, which tells nothing of the trigger's popup.
-    if (isExpanded() || ownPopups(trigger).some(isElementOpen))
-      return { key, open: false, skipped: "The popup is open before the key" };
     await keep();
+    const reason = unvisited(trigger);
+
+    if (reason !== undefined) return { key, open: false, skipped: reason };
 
     // The focus brings a trigger from outside the window to its middle, and leaves another where it
     // is. A page may do so smoothly, and would still scroll at the key.
     focus();
     const block = (await isSeen([trigger])) ? "nearest" : "center";
-    // Read before anything scrolls, as `openedSince` needs it.
-    const { open } = await state();
+    follow();
+    popups = ownPopups(trigger);
+    const open = isOpen();
+    // Beside the popup that the trigger names, the focus may open another. Where it names none,
+    // nothing tells the two apart. Read before anything scrolls, as `openedSince` needs it.
+    const isUnclear = popups.length === 0 && (await openedSince()).length > 0;
 
-    if (away) await scrollOut(trigger, room);
-    else trigger.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
-    const inWindow = await isSeen([trigger]);
-
-    if (document.activeElement !== trigger)
-      throw new Error(target + " did not keep the focus before the key");
+    demandFocus("before the key");
 
     // Enter would close it. ArrowDown moves in a list that is open, which is read as any other.
     if (open && key === "Enter")
       return { key, open, skipped: "The focus opens the popup before the key" };
 
-    return away && inWindow
-      ? { key, open, skipped: "Nothing scrolls the trigger out of the window" }
-      : { key, open };
+    // One that is not the trigger's own may hide with the focus alone, so it is not stated open.
+    if (isUnclear && key === "Enter")
+      return {
+        key,
+        open,
+        skipped: "The focus opens a popup before the key, and the trigger names none",
+      };
+
+    if (away) return { key, open, skipped: await leaveWindow() };
+    trigger.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+    await afterScroll();
+    demandFocus("when the page scrolled");
+
+    return { key, open };
   };
 
   return {
@@ -466,5 +545,14 @@ export const visitPopup = (target: string, away = false) => {
       room.remove();
       restoreOffsets();
     },
+    /** Waits up to a second for a page to draw the trigger again where the scroll removed it. */
+    returned: Effect.suspend(() =>
+      document.querySelector(target) === null
+        ? Effect.repeat(nextFrame, { until: () => document.querySelector(target) !== null }).pipe(
+            Effect.timeoutOption(1000),
+            Effect.asVoid,
+          )
+        : Effect.void,
+    ),
   };
 };
