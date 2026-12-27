@@ -134,8 +134,9 @@ jobs:
     # ui's single leg took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
     # strict-css-drawn's in the longest run of that leg and is the mutations' now. Few of the runs
     # had it there, so that limit is a minute more than the 7 of the rule. ui's parts have had too
-    # few runs for the rule: each holds about three fifths of what its single leg ran, which took
-    # 10.6 minutes at the longest (52043260477), so each has twice 6.4.
+    # few runs for the rule: in their first two, 52094735253 and 52095682490, they took at most 4.4
+    # and 5.3 minutes, which would give 9 and 11. Each holds about three fifths of what the single
+    # leg ran, which took 10.6 minutes at the longest (52043260477), so each has twice 6.4.
     #
     # The other half is the room for a slower runner and for a run that restores nothing from a
     # cache, which builds the suite's dependencies and downloads its browsers. It is not room for
