@@ -467,13 +467,6 @@ export const adopt = (id, css, classes, module, address, made) => {
   }
   if (sheet.style.textContent !== css) sheet.style.textContent = css;
 };
-// An update can give a dropped module a time from before the \`prune\`, as when a module it is made
-// from invalidates itself late. The page has run that address, and runs no code for the update.
-export const redraw = (id, css, module) => {
-  if (sheets.get(id)?.modules.has(module)) return;
-  adopt(id, css);
-  sheets.get(id)?.modules.set(module, { time: 0, made: 0 });
-};
 // A style module that no module imports any more takes its rules with it.
 export const drop = (id, module) => {
   const sheet = sheets.get(id);
@@ -783,6 +776,11 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   // the message, so it is read where it is sent. The page is told first since when each style
   // module is stale. An address a style module is watched under is no module of the page, and is
   // taken out.
+  // A module that refuses an update after it has run, by `hot.invalidate()`, makes Vite give the
+  // style modules made from it the time of that update again. Where an import of one moved in
+  // between, the module it moved to would ask for an address the page has run: no code would run,
+  // and the page would take the `prune` sent before for the last word. A new time gives the import
+  // an address of its own. The update keeps the old one, so a page that ran it draws nothing.
   const pruning = ({ hot, moduleGraph }: DevEnvironment): void => {
     const send = hot.send.bind(hot);
 
@@ -791,6 +789,19 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         send(first, data);
 
         return;
+      }
+
+      if (first.type === "update") {
+        for (const { path: boundary, firstInvalidatedBy } of first.updates) {
+          if (firstInvalidatedBy === undefined) continue;
+
+          const module = moduleGraph.urlToModuleMap.get(boundary);
+
+          // By Vite's clock, which can be ahead of `Date.now()`. Its importers keep their times.
+          if (module?.id && isStyle(cleaned(module.id))) {
+            moduleGraph.invalidateModule(module, new Set(module.importers), undefined, true);
+          }
+        }
       }
 
       if (first.type !== "prune") {
@@ -1659,7 +1670,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       );
 
       const adopting = (more: string): string =>
-        `import { adopt as __strictCss, drop as __strictCssDrop, redraw as __strictCssRedraw } from ${JSON.stringify(devClient)};
+        `import { adopt as __strictCss, drop as __strictCssDrop } from ${JSON.stringify(devClient)};
 __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}${more});
 `;
 
@@ -1699,9 +1710,8 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       return {
         code: `${module.code}${adopted}if (import.meta.hot) {
   import.meta.hot.data.strictCss = ${alone ? "undefined" : stamp};
-  import.meta.hot.accept((updated) => {
+  import.meta.hot.accept(() => {
     if ((import.meta.hot.data?.strictCss ?? ${stamp}) !== ${stamp}) import.meta.hot.invalidate();
-    else if (updated) __strictCssRedraw(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}, ${JSON.stringify(id)});
   });
   import.meta.hot.prune(() => __strictCssDrop(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(id)}));
 }
