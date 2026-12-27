@@ -994,7 +994,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
       await written(`${folder}/gap.ts`, invalidating("48px"));
       await padded("48px");
-      // A reload the edit asked for would come with the messages before this update.
+      // The page has asked for a reload by the first update, if the edit makes it, and has it by
+      // the second.
+      await settled(`${folder}/reading.ts`, reading);
       await settled(`${folder}/reading.ts`, reading);
       await padded("48px");
 

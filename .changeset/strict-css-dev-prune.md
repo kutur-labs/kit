@@ -8,7 +8,7 @@ An edit of a style module imported only under a query, as `./box.css.ts?v=1`, no
 
 An edit of a file a style module is made from reaches the style module under each address the page imports it by, also where the edited file takes its own update.
 
-An edit that changes the exports of a style module imported under a fragment alone, as `./box.css.ts#icon`, now reloads the page, also where a plain import of it was dropped before. The page then draws the edit. It did not reload before, and lost the style.
+An edit that changes the exports of a style module imported under a fragment alone, as `./box.css.ts#icon`, now reloads the page, also where a plain import of it was dropped before. The page then draws the edit. It did not reload before, and lost the style in most cases. An import under another query, as `./box.css.ts?v=2`, does not count as the plain one.
 
 Vite decides what is imported no more, so the limits are those of a stylesheet it serves:
 
