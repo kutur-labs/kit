@@ -195,21 +195,26 @@ export const listedKeys = Effect.fnUntraced(function* <E>(
   return listed;
 });
 
-/** An upload in parts that has not ended. */
-export interface UnfinishedUpload {
+/** What tells an upload in parts from every other one, and where a listing of them goes on. */
+interface UploadName {
   readonly key: string;
   readonly uploadId: string;
+}
+
+/** An upload in parts that has not ended. */
+export interface UnfinishedUpload extends UploadName {
   readonly initiated: DateTime.Utc;
 }
 
-/** Where a listing of uploads goes on, and what it had of the key it is at. */
-export interface UploadsPlace {
-  readonly key: string;
-  readonly uploadId: string;
-  /** The id of each place it was at under this key, this one included. */
-  readonly visited: HashSet.HashSet<string>;
-  /** The ids of the uploads it had under this key. */
-  readonly listed: HashSet.HashSet<string>;
+/**
+ * Where a listing of uploads goes on, and what it had of the key it is at. The keys of a listing
+ * never go back, so it can have nothing of those before again.
+ */
+export interface UploadsPlace extends UploadName {
+  /** Each place it was at under this key, this one included. */
+  readonly visited: HashSet.HashSet<UploadName>;
+  /** The uploads it had under this key. */
+  readonly listed: HashSet.HashSet<UploadName>;
 }
 
 export interface ListedUploads {
@@ -259,44 +264,10 @@ export interface UploadsRequest {
 const isNotBefore = Order.isGreaterThanOrEqualTo(keyOrder);
 
 /**
- * Where the next page of a listing begins. The keys of a listing never go back,
- * but an upload id says nothing of its place, as each storage makes them in its
- * own way. So under one key, a listing has to go on from an id that it did not go
- * on from before, and has to have had an upload that it did not have before.
- * Without either, it could go on for ever.
- */
-const placeAfter = (
-  uploads: ReadonlyArray<UnfinishedUpload>,
-  { key, uploadId }: Pick<UploadsPlace, "key" | "uploadId">,
-  before: Option.Option<UploadsPlace>,
-): Option.Option<UploadsPlace> => {
-  const isNew = (upload: UnfinishedUpload) =>
-    !Option.exists(
-      before,
-      (place) => place.key === upload.key && HashSet.has(place.listed, upload.uploadId),
-    );
-
-  const { visited, listed } = Option.getOrElse(
-    Option.filter(before, (place) => place.key === key),
-    () => ({ visited: HashSet.empty<string>(), listed: HashSet.empty<string>() }),
-  );
-
-  if (HashSet.has(visited, uploadId) || !uploads.some(isNew)) return Option.none();
-
-  const ofKey = uploads.flatMap((upload) => (upload.key === key ? [upload.uploadId] : []));
-
-  return Option.some({
-    key,
-    uploadId,
-    visited: HashSet.add(visited, uploadId),
-    listed: HashSet.union(listed, HashSet.fromIterable(ofKey)),
-  });
-};
-
-/**
  * The uploads in the answer to a `ListMultipartUploads` for a bucket. Fails
- * unless the answer is whole, is about what was asked and goes on from there:
- * whoever gets it drops what is in it.
+ * unless the answer is whole, is about what was asked, goes on from there and has
+ * no upload that was listed before: whoever gets it drops what is in it, by its
+ * date, and one that is listed twice can have two.
  */
 export const listedUploads = Effect.fnUntraced(function* <E>(
   request: Effect.Effect<unknown, E, Requirements>,
@@ -326,7 +297,14 @@ export const listedUploads = Effect.fnUntraced(function* <E>(
     }),
   );
 
-  const asked = Option.getOrElse(after, () => ({ key: "", uploadId: "" }));
+  const nowhere = HashSet.empty<UploadName>();
+
+  const asked = Option.getOrElse(after, (): UploadsPlace => ({
+    key: "",
+    uploadId: "",
+    visited: nowhere,
+    listed: nowhere,
+  }));
 
   yield* isAnswer(
     says(document, "Bucket", (text) => text === bucket) &&
@@ -357,11 +335,31 @@ export const listedUploads = Effect.fnUntraced(function* <E>(
     ? Effect.void
     : Effect.fail(new UnorderedListing());
 
-  const next = Option.flatMap(markers, (marker) => placeAfter(uploads, marker, after));
+  const listed = HashSet.union(
+    asked.listed,
+    HashSet.fromIterable(uploads.map(({ key, uploadId }): UploadName => ({ key, uploadId }))),
+  );
 
-  yield* isWhole(goesOn === "false" || Option.isSome(next));
+  const isListedOnce = HashSet.size(listed) === HashSet.size(asked.listed) + uploads.length;
 
-  const listed: ListedUploads = { uploads, next };
+  // An upload id says nothing of its place, as each storage makes them in its own way. A listing
+  // that goes on from a place it was at, or after no upload, could do so for ever.
+  const next = Option.map(
+    Option.filter(markers, (place) => uploads.length > 0 && !HashSet.has(asked.visited, place)),
+    (place): UploadsPlace => {
+      const isOfKey = ({ key }: UploadName) => key === place.key;
 
-  return listed;
+      return {
+        ...place,
+        visited: HashSet.add(HashSet.filter(asked.visited, isOfKey), place),
+        listed: HashSet.filter(listed, isOfKey),
+      };
+    },
+  );
+
+  yield* isWhole(isListedOnce && (goesOn === "false" || Option.isSome(next)));
+
+  const answer: ListedUploads = { uploads, next };
+
+  return answer;
 });

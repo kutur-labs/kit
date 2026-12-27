@@ -273,7 +273,7 @@ It needs the services of the S3 layer. It goes through the uploads of the bucket
 
 - It ends with an `AssetBucketError` at the first upload that the storage does not drop. Those before it are dropped.
 - Nothing of a page is dropped unless the whole page is in order. It ends with one of the reasons of a [listing](#listing-keys) otherwise, and the uploads of the pages before stay dropped:
-  - `IncompleteListing` for a page that does not show that it is whole, has an upload without a date that is in the calendar, or goes on to a place where the list was before or without an upload that is new.
+  - `IncompleteListing` for a page that does not show that it is whole, has an upload without a date that is in the calendar, has an upload twice or one of a page before, or goes on without an upload or to a place where the list was before. An upload that is listed twice can have two dates, and only one of them is old.
   - `UnexpectedListing` for a page of another bucket or prefix, or one that begins after another place than it was asked for.
   - `UnorderedListing` for keys that go back, as in directory buckets of AWS.
 - Uploads to keys this package [does not take](#keys-and-addresses) stay, as other code made them.

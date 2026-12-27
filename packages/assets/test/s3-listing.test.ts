@@ -333,6 +333,8 @@ const goingOn = (key: string, uploadId: string) =>
 
 const old = (key: string, uploadId: string) => upload(key, uploadId, "2026-12-01T00:00:00Z");
 
+const recent = (key: string, uploadId: string) => upload(key, uploadId, "2026-12-26T11:00:00Z");
+
 const echo = (key: string, uploadId: string) =>
   `<KeyMarker>${key}</KeyMarker><UploadIdMarker>${uploadId}</UploadIdMarker>`;
 
@@ -361,6 +363,38 @@ it.effect.each([
     pages: [uploads(goingOn("b", "x"))],
     reason: "IncompleteListing",
     dropped: [],
+  },
+  // An upload that is still on its way, and is old where it is listed again.
+  {
+    list: "has an upload twice on a page",
+    pages: [uploads(ends, old("a", "x"), recent("b", "y"), old("b", "z"), old("b", "y"))],
+    reason: "IncompleteListing",
+    dropped: [],
+  },
+  {
+    list: "has an upload of the page before on its last page",
+    pages: [uploads(goingOn("b", "y"), recent("b", "y")), uploads(ends, old("b", "y"))],
+    reason: "IncompleteListing",
+    dropped: [],
+  },
+  {
+    list: "has an upload of the page before beside a new one",
+    pages: [
+      uploads(goingOn("b", "y"), recent("b", "y")),
+      uploads(goingOn("b", "x"), old("b", "y"), old("b", "x")),
+    ],
+    reason: "IncompleteListing",
+    dropped: [],
+  },
+  {
+    list: "has an upload of the first page on the third",
+    pages: [
+      uploads(goingOn("b", "y"), recent("b", "y")),
+      uploads(goingOn("b", "x"), old("b", "x")),
+      uploads(ends, old("b", "z"), old("b", "y")),
+    ],
+    reason: "IncompleteListing",
+    dropped: ["x"],
   },
   {
     list: "goes back to a key before",
@@ -435,6 +469,22 @@ it.effect.each([
         .filter((request) => request.startsWith("DELETE"))
         .map((request) => parametersOf(request)["uploadId"]),
     ).toEqual(dropped);
+  }),
+);
+
+it.effect("drops uploads with one id under two keys, as each is another upload", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+
+    const { services } = storage((url, method) => {
+      if (method === "DELETE") return new Response(null, { status: 204 });
+
+      return url.searchParams.has("key-marker")
+        ? uploads(ends, old("b", "x"), old("c", "x"))
+        : uploads(goingOn("a", "x"), old("a", "x"));
+    });
+
+    expect(yield* abort.pipe(Effect.provide(services))).toBe(3);
   }),
 );
 

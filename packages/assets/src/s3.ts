@@ -279,8 +279,8 @@ export interface UnfinishedOptions extends Options {
  * ```
  *
  * It ends at the first upload that the storage does not drop, and at the first page
- * of the list that is not whole, not about what was asked or goes back, before it
- * drops anything of that. An upload that ended meanwhile is none. Throws for an `olderThan` that is not longer than zero.
+ * of the list that is not whole, not about what was asked, goes back or has an upload
+ * again, before it drops anything of that. An upload that ended meanwhile is none. Throws for an `olderThan` that is not longer than zero.
  */
 export const abortUnfinished = ({
   olderThan,
