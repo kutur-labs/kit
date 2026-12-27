@@ -11,7 +11,7 @@ import { Console, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 
 import { audits } from "./browser/pages.ts";
 import { parts } from "./parts.ts";
-import { type AuditReport, clearReport, configured, reportIn, writeReport } from "./report.ts";
+import { type AuditReport, configured, replaceReport, reportIn, writeReport } from "./report.ts";
 
 export class JoinError extends Schema.TaggedError<JoinError, { readonly brand: unique symbol }>()(
   "JoinError",
@@ -38,7 +38,7 @@ const readPart = Effect.fn(function* (directory: string, name: string) {
       ({ reason }) => Predicate.isTagged(reason, "Missing"),
       () =>
         refuse(
-          `${name} of the gallery's browser suite left no audit report: its job stopped before the suite ended`,
+          `${name} of the gallery's browser suite left no audit report: its job stopped before the suite ended, or the report it uploaded has expired`,
         ),
     ),
   );
@@ -48,47 +48,58 @@ const readPart = Effect.fn(function* (directory: string, name: string) {
   return { name, snapshots, artifacts, files } satisfies Part;
 });
 
-// Why the parts are not one whole report, where they are not. Two parts that hold one audit are
-// refused by `writeReport`, before it writes a file.
-const issueOf = (parts: ReadonlyArray<Part>, expected: typeof audits) => {
-  const label = (name: string, variation: string | undefined) => `${name} (${variation})`;
+const label = (name: string, variation: string | undefined) => `${name} (${variation})`;
 
-  const held = new Set(
-    parts.flatMap(({ snapshots }) =>
-      snapshots.map(({ name, page }) => label(name, Audit.variationOf(page))),
-    ),
-  );
+const auditsOf = ({ snapshots }: Part) =>
+  snapshots.map(({ name, page }) => label(name, Audit.variationOf(page)));
 
-  const missing = expected
-    .map(({ name, variation }) => label(name, variation))
-    .filter((audit) => !held.has(audit));
-
-  if (missing.length > 0) {
-    const listed = missing.slice(0, 10).join(", ");
-    const rest = missing.length > 10 ? ` and ${missing.length - 10} more` : "";
-
-    return `${parts.map(({ name }) => name).join(" and ")} lack ${missing.length} of the suite's ${expected.length} audits, whose tests failed before they ended or did not run: ${listed}${rest}`;
-  }
-
+// Why no two parts can be joined that hold one thing, where two do.
+const sharedIn = (
+  parts: ReadonlyArray<Part>,
+  kind: string,
+  heldBy: (part: Part) => ReadonlyArray<string>,
+) => {
   const partOf = new Map<string, string>();
 
-  for (const { name, files } of parts) {
-    for (const file of files) {
-      const other = partOf.get(file);
+  for (const part of parts) {
+    for (const held of heldBy(part)) {
+      const other = partOf.get(held);
 
-      if (other !== undefined) return `${other} and ${name} both hold the screenshot file ${file}`;
+      if (other !== undefined) return `${other} and ${part.name} both hold the ${kind} ${held}`;
 
-      partOf.set(file, name);
+      partOf.set(held, part.name);
     }
   }
 
   return undefined;
 };
 
+const missingIn = (parts: ReadonlyArray<Part>, expected: typeof audits) => {
+  const held = new Set(parts.flatMap(auditsOf));
+
+  const missing = expected
+    .map(({ name, variation }) => label(name, variation))
+    .filter((audit) => !held.has(audit));
+
+  if (missing.length === 0) return undefined;
+
+  const listed = missing.slice(0, 10).join(", ");
+  const rest = missing.length > 10 ? ` and ${missing.length - 10} more` : "";
+
+  return `${parts.map(({ name }) => name).join(" and ")} lack ${missing.length} of the suite's ${expected.length} audits, whose tests failed before they ended or did not run: ${listed}${rest}`;
+};
+
+// Why the parts are not one whole report, where they are not.
+const issueOf = (parts: ReadonlyArray<Part>, expected: typeof audits) =>
+  missingIn(parts, expected) ??
+  sharedIn(parts, "audit", auditsOf) ??
+  sharedIn(parts, "screenshot file", ({ files }) => files);
+
 /**
  * Joins the reports of the parts named, each in a directory of `from`, into `to`, and gives the
- * number of audits in it. Fails, and writes no report, where a part left none, where two parts
- * hold one audit or one screenshot file, or where none holds one of `expected`.
+ * number of audits in it. Fails, and leaves `to` as it was, where a part left none, where two
+ * parts hold one audit or one screenshot file, where none holds one of `expected`, or where a
+ * screenshot is missing.
  */
 export const joinReports = Effect.fn("joinReports")(function* (
   from: string,
@@ -102,18 +113,21 @@ export const joinReports = Effect.fn("joinReports")(function* (
   const issue = issueOf(read, expected);
 
   yield* issue === undefined ? Effect.void : refuse(issue);
-  yield* clearReport(to);
 
-  yield* Effect.forEach(
-    read.flatMap(({ artifacts, files }) => files.map((file) => ({ artifacts, file }))),
-    ({ artifacts, file }) =>
-      fileSystem.copyFile(path.join(artifacts, file), path.join(to.artifacts, file)),
-    { concurrency: 16, discard: true },
+  const screenshots = read.flatMap(({ artifacts, files }) =>
+    files.map((file) => ({ artifacts, file })),
   );
 
   const snapshots = read.flatMap((part) => part.snapshots);
 
-  yield* writeReport(to, snapshots);
+  yield* replaceReport(to, (joined) =>
+    Effect.forEach(
+      screenshots,
+      ({ artifacts, file }) =>
+        fileSystem.copyFile(path.join(artifacts, file), path.join(joined.artifacts, file)),
+      { concurrency: 16, discard: true },
+    ).pipe(Effect.andThen(writeReport(joined, snapshots))),
+  );
 
   return snapshots.length;
 });
@@ -131,8 +145,10 @@ const main = Effect.gen(function* () {
       "Expected the directory of the parts' reports, and STRICT_CSS_AUDIT_OUT to name the joined one's.",
     ),
   ),
-  // One line, which CI shows as the job's error.
-  Effect.tapError(({ message }) => Console.error(message)),
+  // CI shows what a failed join printed on standard output as the job's error, so the reason is all
+  // it prints there. A warning of Node's and the trace of a defect go to standard error.
+  Effect.tapError(({ message }) => Console.log(message)),
+  Effect.tapDefect((defect) => Console.error(defect)),
   Effect.provide(NodeServices.layer),
 );
 

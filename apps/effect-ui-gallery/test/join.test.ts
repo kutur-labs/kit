@@ -2,12 +2,32 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 
 import { joinReports } from "./join.ts";
-import { reportIn, writeReport } from "./report.ts";
+import { type AuditReport, reportIn, writeReport } from "./report.ts";
 
-const snapshot = (name: string, variation: Audit.VariationName) => {
+type Observation = Audit.Snapshot["observations"][number];
+
+const target: Observation = {
+  subject: Audit.Subject.cases.Id.make({ id: "save" }),
+  finding: new Audit.Target({
+    at: "button#save",
+    message: "button#save is 20px wide. Give it 24px.",
+    pseudo: null,
+    wcag: ["2.5.8"],
+    pointer: "fine",
+    required: 24,
+    reached: 3,
+    reason: Audit.TargetReason.cases.Undersized.make({}),
+  }),
+};
+
+const snapshot = (
+  name: string,
+  variation: Audit.VariationName,
+  observations: ReadonlyArray<Observation> = [],
+) => {
   const { context } = Audit.variation(variation);
   const rules = ["Target"] as const;
 
@@ -41,25 +61,59 @@ const snapshot = (name: string, variation: Audit.VariationName) => {
         ? Audit.RuleCoverage.cases.Checked.make({ rule })
         : Audit.RuleCoverage.cases.Excluded.make({ rule }),
     ),
-    observations: [],
+    observations,
   });
 };
 
 type Part = Readonly<{
   snapshots: ReadonlyArray<Audit.Snapshot>;
-  /** The screenshot files, by name. */
+  /** The files of the snapshots' captures, by name. */
   files: Readonly<Record<string, string>>;
 }>;
 
-const light: Part = {
-  snapshots: [snapshot("button", "light"), snapshot("dialog", "light")],
-  files: { "button-light.png": "one", "dialog-light.png": "two" },
-};
+// What a part of the suite keeps of some snapshots, in the files the audit writes: a page's
+// screenshot, a crop of each finding, and the description that pairs them with the snapshot. No
+// screenshot is an image: the report links it.
+const part = (...snapshots: ReadonlyArray<Audit.Snapshot>): Part => ({
+  snapshots,
+  files: Object.fromEntries<string>(
+    snapshots.flatMap(({ name, key, page, observations }) => {
+      const file = `${name}-${Audit.variationOf(page)}`;
 
-const dark: Part = {
-  snapshots: [snapshot("button", "dark")],
-  files: { "button-dark.png": "three" },
-};
+      const meta = Schema.encodeSync(Audit.SnapshotArtifactsJson)({
+        version: 1,
+        key,
+        name,
+        viewport: { width: page.width, height: page.height },
+        pageImage: `${file}.page.png`,
+        findings: observations.map(({ subject }, index) => ({
+          index,
+          subject,
+          box: { x: 10, y: 20, width: 20, height: 24 },
+          image: `${file}.finding-${index}.png`,
+        })),
+        video: null,
+        trace: null,
+      });
+
+      return [
+        [`${file}.meta.json`, meta] as const,
+        [`${file}.page.png`, `the page of ${key}`] as const,
+        ...observations.map(
+          (_, index) => [`${file}.finding-${index}.png`, `a crop of ${key}`] as const,
+        ),
+      ];
+    }),
+  ),
+});
+
+const without = ({ snapshots, files }: Part, file: string): Part => ({
+  snapshots,
+  files: Object.fromEntries(Object.entries(files).filter(([name]) => name !== file)),
+});
+
+const light = part(snapshot("button", "light"), snapshot("dialog", "light", [target]));
+const dark = part(snapshot("button", "dark"));
 
 const expected = [
   { name: "button", variation: "light" },
@@ -67,66 +121,78 @@ const expected = [
   { name: "button", variation: "dark" },
 ] as const;
 
-// Writes each part's report where CI downloads it, and gives the join of those named.
+const writeFiles = Effect.fn(function* (
+  { artifacts }: AuditReport,
+  files: Readonly<Record<string, string>>,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  yield* fileSystem.makeDirectory(artifacts, { recursive: true });
+
+  for (const [file, content] of Object.entries(files)) {
+    yield* fileSystem.writeFileString(path.join(artifacts, file), content);
+  }
+});
+
+// Everything in a directory by its path there: a file with its text.
+const filesOf = Effect.fn(function* (directory: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const names = yield* fileSystem.readDirectory(directory, { recursive: true });
+
+  const entries = yield* Effect.forEach(names.sort(), (name) =>
+    fileSystem.readFileString(path.join(directory, name)).pipe(
+      Effect.orElseSucceed(() => "a directory"),
+      Effect.map((content) => [name, content] as const),
+    ),
+  );
+
+  return new Map(entries);
+});
+
+// Writes each part's report where CI downloads it, and an earlier report of one page where the
+// join writes. Gives that directory and the join of the parts CI has.
 const joining = Effect.fn(function* (parts: Readonly<Record<string, Part>>) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped();
   const from = path.join(directory, "parts");
-  const joined = reportIn(path.join(directory, "joined"));
+  const to = path.join(directory, "joined");
+  const earlier = part(snapshot("removed", "light"));
 
   for (const [name, { snapshots, files }] of Object.entries(parts)) {
     const report = reportIn(path.join(from, name));
 
-    yield* fileSystem.makeDirectory(report.artifacts, { recursive: true });
-
-    for (const [file, content] of Object.entries(files)) {
-      yield* fileSystem.writeFileString(path.join(report.artifacts, file), content);
-    }
-
-    yield* writeReport(report, snapshots);
+    yield* writeFiles(report, files);
+    // As a run writes it, before a file of it is lost.
+    yield* Audit.writeReport(report.json, Audit.report(snapshots));
   }
 
-  return {
-    joined,
-    join: joinReports(from, ["part-1", "part-2"], expected, joined),
-    isWritten: fileSystem.exists(joined.json),
-  };
+  yield* writeFiles(reportIn(to), earlier.files);
+  yield* writeReport(reportIn(to), earlier.snapshots);
+
+  return { to, join: joinReports(from, ["part-1", "part-2"], expected, reportIn(to)) };
 });
 
 layer(NodeServices.layer)("the joined report", (it) => {
   it.effect(
-    "is the one that a run of every audit writes, with each part's screenshots",
+    "is the one that a run of every audit writes, in place of an earlier one",
     ({ expect }) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
-        const { joined, join } = yield* joining({ "part-1": light, "part-2": dark });
-        const whole = reportIn(yield* fileSystem.makeTempDirectoryScoped());
+        const { to, join } = yield* joining({ "part-1": light, "part-2": dark });
+        const whole = yield* fileSystem.makeTempDirectoryScoped();
 
-        yield* fileSystem.makeDirectory(whole.artifacts);
-        yield* writeReport(whole, [...dark.snapshots, ...light.snapshots]);
-        // What an earlier join left is not of this one.
-        yield* fileSystem.makeDirectory(joined.artifacts, { recursive: true });
-        yield* fileSystem.writeFileString(`${joined.artifacts}/stale.png`, "");
+        yield* writeFiles(reportIn(whole), { ...light.files, ...dark.files });
+        yield* writeReport(reportIn(whole), [...dark.snapshots, ...light.snapshots]);
 
         expect(yield* join).toBe(3);
 
-        for (const file of ["json", "html"] as const) {
-          expect(yield* fileSystem.readFileString(joined[file])).toBe(
-            yield* fileSystem.readFileString(whole[file]),
-          );
-        }
+        const joined = yield* filesOf(to);
 
-        const kept = yield* Effect.forEach(
-          (yield* fileSystem.readDirectory(joined.artifacts)).sort(),
-          (file) =>
-            Effect.map(
-              fileSystem.readFileString(`${joined.artifacts}/${file}`),
-              (content) => [file, content] as const,
-            ),
-        );
-
-        expect(Object.fromEntries(kept)).toEqual({ ...light.files, ...dark.files });
+        expect(joined).toEqual(yield* filesOf(whole));
+        expect(joined.get("report.html")).toContain("artifacts/dialog-light.finding-0.png");
       }),
   );
 
@@ -134,28 +200,42 @@ layer(NodeServices.layer)("the joined report", (it) => {
     ["a part left no report", { "part-1": light }, /^part-2 .* left no audit report/],
     [
       "an audit is in no part",
-      { "part-1": { ...light, snapshots: light.snapshots.slice(0, 1) }, "part-2": dark },
+      { "part-1": part(snapshot("button", "light")), "part-2": dark },
       /lack 1 of the suite's 3 audits.*: dialog \(light\)$/,
     ],
     [
       "two parts hold one audit",
       {
         "part-1": light,
-        "part-2": { ...dark, snapshots: [...dark.snapshots, ...light.snapshots] },
+        "part-2": { ...dark, snapshots: [...dark.snapshots, snapshot("button", "light")] },
       },
-      /Duplicate audit snapshot \["button","light"\]/,
+      /^part-1 and part-2 both hold the audit button \(light\)$/,
     ],
     [
       "two parts hold one screenshot file",
-      { "part-1": light, "part-2": { ...dark, files: { "button-light.png": "another" } } },
-      /^part-1 and part-2 both hold the screenshot file button-light\.png$/,
+      {
+        "part-1": light,
+        "part-2": { ...dark, files: { ...dark.files, "button-light.page.png": "another" } },
+      },
+      /^part-1 and part-2 both hold the screenshot file button-light\.page\.png$/,
     ],
-  ])("is not written where %s", ([, parts, message], { expect }) =>
+    [
+      "a page's screenshot is missing",
+      { "part-1": without(light, "button-light.page.png"), "part-2": dark },
+      /Expected a PNG file in .*"button-light\.page\.png"/,
+    ],
+    [
+      "a finding's screenshot is missing",
+      { "part-1": without(light, "dialog-light.finding-0.png"), "part-2": dark },
+      /Expected a PNG file in .*"dialog-light\.finding-0\.png"/,
+    ],
+  ])("is not written, and the earlier one stays, where %s", ([, parts, message], { expect }) =>
     Effect.gen(function* () {
-      const { join, isWritten } = yield* joining(parts);
+      const { to, join } = yield* joining(parts);
+      const earlier = yield* filesOf(to);
 
       expect((yield* Effect.flip(join)).message).toMatch(message);
-      expect(yield* isWritten).toBe(false);
+      expect(yield* filesOf(to)).toEqual(earlier);
     }),
   );
 });

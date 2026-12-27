@@ -1,6 +1,7 @@
 // The audit's report of a run that keeps one: `pnpm test:browser` runs this once the browser's
-// tests wrote it, and CI once test/join.ts joined the reports of the suite's parts. Its HTML links each screenshot in the directory beside it. Held in the
-// document, the directory CI uploads would keep each of them twice.
+// tests wrote it, and CI once test/join.ts joined the reports of the suite's parts. Its HTML links
+// each screenshot in the directory beside it. Held in the document, the directory CI uploads would
+// keep each of them twice.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
@@ -9,9 +10,26 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import { Effect, Predicate } from "effect";
 
+import { audits } from "../browser/pages.ts";
 import { configured } from "../report.ts";
 
 describe("the audit's report", () => {
+  // CI holds the two parts of the suite to `audits`. An audit that a test takes and the list lacks
+  // would be missed by no one where a part lost it.
+  it.effect("holds the audits that test/browser/pages.ts lists, and no other", ({ skip }) =>
+    Effect.gen(function* () {
+      const report = yield* configured;
+
+      if (report === undefined) return skip("STRICT_CSS_AUDIT_OUT names no directory");
+
+      const { snapshots } = yield* Audit.readReport(report.json);
+
+      expect(
+        snapshots.map(({ name, page }) => `${name} (${Audit.variationOf(page)})`).sort(),
+      ).toEqual(audits.map(({ name, variation }) => `${name} (${variation})`).sort());
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect(
     "links each snapshot's page image in its own part, and no image but a file of the run's screenshots",
     ({ skip }) =>
@@ -41,8 +59,6 @@ describe("the audit's report", () => {
             ([, source = ""]) => source,
           );
 
-        // The report is of the run: a test that read an empty one would hold it to nothing.
-        expect(snapshots.length).toBeGreaterThan(0);
         expect(sections).toHaveLength(snapshots.length);
 
         // Each snapshot's page, by the file its own capture names and in its own part: a

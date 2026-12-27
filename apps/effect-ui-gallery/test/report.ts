@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Config, Effect, FileSystem } from "effect";
+import { Config, Effect, FileSystem, Path } from "effect";
 
 /** Where a run keeps the audit's report. */
 export type AuditReport = Readonly<{
@@ -36,6 +36,14 @@ export const configured = Config.String("STRICT_CSS_AUDIT_OUT").pipe(
   Config.map((directory) => (directory === "" ? undefined : reportIn(directory))),
 );
 
+const removeReport = Effect.fn(function* (report: AuditReport) {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  for (const kept of [report.json, report.html, report.artifacts, report.snapshots]) {
+    yield* fileSystem.remove(kept, { recursive: true, force: true });
+  }
+});
+
 /**
  * Clears what an earlier run kept, so the report holds this run's snapshots and screenshots alone.
  * The directory itself stays: STRICT_CSS_AUDIT_OUT may name one that holds more than the report.
@@ -43,10 +51,7 @@ export const configured = Config.String("STRICT_CSS_AUDIT_OUT").pipe(
 export const clearReport = Effect.fn("clearReport")(function* (report: AuditReport) {
   const fileSystem = yield* FileSystem.FileSystem;
 
-  for (const kept of [report.snapshots, report.artifacts, report.json, report.html]) {
-    yield* fileSystem.remove(kept, { recursive: true, force: true });
-  }
-
+  yield* removeReport(report);
   yield* fileSystem.makeDirectory(report.artifacts, { recursive: true });
 });
 
@@ -54,7 +59,7 @@ export const clearReport = Effect.fn("clearReport")(function* (report: AuditRepo
  * Writes the report of some snapshots, as JSON and as an HTML document that links each run's
  * screenshots where they are, beside it: embedded, the directory CI uploads would hold each of
  * them twice, which test/built/report.test.ts holds the document to. Two snapshots of one name
- * and variation fail it before a file is written: the report would pair one of them with the
+ * and variation fail it before the JSON is written: the report would pair one of them with the
  * other's screenshots.
  */
 export const writeReport = Effect.fn("writeReport")(function* (
@@ -63,10 +68,46 @@ export const writeReport = Effect.fn("writeReport")(function* (
 ) {
   const report = Audit.report(snapshots);
 
-  yield* Audit.writeReport(json, report);
   yield* Audit.writeHtml(html, report, {
     artifacts,
     title: "Effect UI Gallery — Audit Report",
     embed: false,
   });
+  // Last, since the HTML is refused where a screenshot is missing: where there is a report.json,
+  // the rest of the report is there too.
+  yield* Audit.writeReport(json, report);
 });
+
+/**
+ * Puts the report that `write` leaves in the directory it is given in place of the one in `to`.
+ * Where `write` fails, `to` stays as it was.
+ */
+export const replaceReport = Effect.fn("replaceReport")(function* <A, E, R>(
+  to: AuditReport,
+  write: (report: AuditReport) => Effect.Effect<A, E, R>,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = path.dirname(to.json);
+
+  yield* fileSystem.makeDirectory(directory, { recursive: true });
+
+  // In the directory itself, so each part moves by a rename. Its HTML links the screenshots by
+  // where they are from it, which the move leaves as it was.
+  const written = reportIn(
+    yield* fileSystem.makeTempDirectoryScoped({ directory, prefix: ".report-" }),
+  );
+
+  yield* fileSystem.makeDirectory(written.artifacts);
+
+  const result = yield* write(written);
+
+  yield* removeReport(to);
+
+  // The JSON last, as `writeReport` has it.
+  for (const part of ["artifacts", "html", "json"] as const) {
+    yield* fileSystem.rename(written[part], to[part]);
+  }
+
+  return result;
+}, Effect.scoped);
