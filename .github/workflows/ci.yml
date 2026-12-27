@@ -129,13 +129,16 @@ jobs:
     # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations,
-    # ui's first part and both packed tests drive Chromium alone. scripts/browser-legs.test.ts
-    # holds that a leg installs each engine its tasks launch, read off their Vitest projects, the
-    # Playwright imports of the files that Node runs, and the Playwright modules and Vitest configs
-    # that a packed test copies into its app and runs there. It does not read the mutations'
-    # script, nor a module that a test imports by its package's name. `minutes` is twice the
-    # longest a leg took, rounded up, in the 39 runs that executed every task from 51848313527 to
-    # 52068333818:
+    # ui's first part and both packed tests drive Chromium alone. The engines are in the hash of
+    # each of those tasks, as INSTALLED_BROWSERS, so a pull request that changes a leg's `browsers`
+    # runs its tasks with what the leg now installs, where Turbo would otherwise restore them.
+    # scripts/browser-legs.test.ts holds that each Turbo command of the job passes the variable and
+    # that each task it names declares it. It also reads, per task, the engines of the task's
+    # Vitest projects and those that the files it runs in Node import from Playwright, directly or
+    # through relative imports. It does not read the packed tests, which copy files into an app
+    # and run them there, nor the mutations' script: those have the hash alone. `minutes` is twice
+    # the longest a leg took, rounded up, in the 39 runs that executed every task from 51848313527
+    # to 52068333818:
     # strict-css-built 7.8 minutes (51963488023), strict-css-drawn 7.0 (52031170111), the docs 6.5
     # (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit from:
     # ui's single leg took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
@@ -189,6 +192,10 @@ jobs:
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
+    env:
+      # The engines the leg installs, in the hash of its tasks. Both Turbo commands below need it,
+      # or the dry run would ask about other hashes than the suite's.
+      INSTALLED_BROWSERS: ${{ matrix.browsers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -221,7 +228,7 @@ jobs:
       - uses: ./.github/actions/browsers
         if: steps.suite.outputs.browsers != 'false'
         with:
-          browsers: ${{ matrix.browsers }}
+          browsers: ${{ env.INSTALLED_BROWSERS }}
       - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
       # Last, so a leg that failed or was cancelled in any step above saves nothing.
       - uses: ./.github/actions/save-turbo-cache
@@ -259,6 +266,8 @@ jobs:
       # Where the part keeps its report, and Turbo restores it where the part is cached. It is in
       # the part's hash, so each Turbo command below needs it.
       STRICT_CSS_AUDIT_OUT: ${{ github.workspace }}/apps/effect-ui-gallery/audit-parts/${{ matrix.part }}
+      # The engines the job installs, in the hash of each part, as in `browser`.
+      INSTALLED_BROWSERS: chromium
     steps:
       # The steps to the suite's are those of `browser`, whose comments explain them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,7 +291,7 @@ jobs:
       - uses: ./.github/actions/browsers
         if: steps.suite.outputs.browsers != 'false'
         with:
-          browsers: chromium
+          browsers: ${{ env.INSTALLED_BROWSERS }}
       - run: pnpm exec turbo run test:browser:${{ matrix.part }} --concurrency=1 --filter=@kutur-kit/effect-ui-gallery
       # Whether or not the tests passed: a page that fails the audit is in the report, with each
       # finding boxed on its screenshot. The path is the directory above the part's, so that the
