@@ -177,6 +177,8 @@ AuditPostgres.layer(database, auditEntries, { isolatedTimeout: "2 seconds" });
 
 It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit. With `"afterRollback"`, it limits the write in your transaction, the look before the commit and the write after a rollback, each by itself.
 
+With `"afterRollback"`, a statement that stalls in your transaction can hold `log` and `withTransaction` for up to 5 seconds past the limit. It runs on the connection of your transaction, so the log waits until the client has cancelled it, or has closed the connection because PostgreSQL did not confirm that in 5 seconds.
+
 The rest of this section is about an entry with a connection of its own:
 
 - **Your transaction**: the isolated entry is not part of it. The defect rolls it back and frees its connection, as any defect does. If you catch the defect, the transaction is as it was before `log` and can go on.

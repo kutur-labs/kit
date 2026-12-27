@@ -14,6 +14,7 @@ import {
   Cause,
   Context,
   DateTime,
+  Duration,
   Effect,
   ErrorReporter,
   Exit,
@@ -1950,6 +1951,35 @@ it.live("limits an isolated entry that waits in the caller's transaction", () =>
 
     expect(defects).toEqual([timedOut]);
   }).pipe(Effect.scoped),
+);
+
+// The caller has the connection back, or knows that it is closed, before it goes on.
+it.live(
+  "ends a write that stalls in the caller's transaction once the client gave up its connection",
+  () =>
+    Effect.gen(function* () {
+      const { restore, stream } = yield* stallingAt("insert into");
+
+      const { client, log, reader } = yield* setup(
+        { stream },
+        { isolated: "afterRollback", isolatedTimeout: "500 millis" },
+      );
+
+      const [waited, { defects }] = yield* Effect.timed(
+        report(
+          log
+            .record(entry, { isolated: true })
+            .pipe(Effect.ensuring(restore), client.withTransaction),
+        ),
+      );
+
+      // The limit, and up to 5 seconds until the client closes the connection.
+      expect(Duration.toSeconds(waited)).toBeGreaterThan(4);
+      expect(Duration.toSeconds(waited)).toBeLessThan(8);
+      expect(defects).toEqual([timedOut]);
+      expect(yield* reader.entries).toEqual([]);
+    }).pipe(Effect.scoped),
+  20_000,
 );
 
 it.effect("records an isolated entry of a fiber that outlived its transaction", () =>
