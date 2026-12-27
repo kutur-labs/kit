@@ -1,8 +1,10 @@
 import * as Data from "effect/Data";
+import * as ErrorReporter from "effect/ErrorReporter";
 import * as Schema from "effect/Schema";
 
 import { exactly } from "./bytes.ts";
 import { describe } from "./describe.ts";
+import { mostTelling, Reason } from "./reasons.ts";
 
 /**
  * Storage failed. Neither the error nor a span or log that records it holds
@@ -13,22 +15,51 @@ export class AssetBucketError extends Schema.TaggedError<
   AssetBucketError,
   { readonly brand: unique symbol }
 >()("AssetBucketError", {
-  operation: Schema.Literals(["put", "create", "get", "head", "delete", "sign"]),
+  /**
+   * What was asked of the storage: an operation of a bucket or a signer, or one
+   * of the S3 module.
+   */
+  operation: Schema.Literals([
+    "put",
+    "create",
+    "get",
+    "head",
+    "delete",
+    "list",
+    "sign",
+    "abortUnfinished",
+    "request",
+  ]),
+  /** The bucket's id, or its name in the storage for an operation of the S3 module. */
   bucket: Schema.String,
   /**
-   * The tags and codes of what failed, outermost first, such as
-   * `NoSuchBucket` or `HttpClientError: TransportError: TypeError: ECONNREFUSED`.
-   * Only names a library, a platform or a storage documents are kept. The
-   * reason is `Unknown` where there are none.
+   * The name that tells most of what failed, such as `NoSuchBucket`,
+   * `RedirectRefused` or `ECONNREFUSED`: the innermost of `names` that is not an
+   * error of JavaScript itself. `Unknown` where there are none.
    */
-  reason: Schema.String,
+  reason: Reason,
+  /**
+   * The tags, names and codes of what failed, outermost first, such as
+   * `HttpClientError`, `TransportError`, `TypeError` and `ECONNREFUSED`. Only
+   * those a library, a platform or a storage documents are kept.
+   */
+  names: Schema.Array(Reason),
   /** The HTTP status the storage answered with, when the client reports it. */
   status: Schema.optionalKey(Schema.Int),
 }) {
-  override get message(): string {
-    const status = this.status === undefined ? "" : ` (${this.status})`;
+  override readonly [ErrorReporter.attributes] = {
+    operation: this.operation,
+    bucket: this.bucket,
+    reason: this.reason,
+    ...(this.status !== undefined && { status: this.status }),
+  };
 
-    return `${this.operation} failed in bucket ${this.bucket}: ${this.reason}${status}`;
+  override get message(): string {
+    const { operation, bucket, reason, names } = this;
+    const status = this.status === undefined ? "" : ` (${this.status})`;
+    const told = names.length === 0 ? reason : names.join(": ");
+
+    return `${operation} failed in bucket ${bucket}: ${told}${status}`;
   }
 }
 
@@ -38,10 +69,14 @@ export type Operation = AssetBucketError["operation"];
 export const failure =
   (bucket: string, operation: Operation) =>
   (cause: unknown): AssetBucketError => {
-    const { names, ...answered } = describe(cause);
-    const reason = names.length === 0 ? "Unknown" : names.join(": ");
+    const described = describe(cause);
 
-    return new AssetBucketError({ operation, bucket, reason, ...answered });
+    return new AssetBucketError({
+      operation,
+      bucket,
+      reason: mostTelling(described.names),
+      ...described,
+    });
   };
 
 /**

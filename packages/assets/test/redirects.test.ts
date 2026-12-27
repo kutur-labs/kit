@@ -36,7 +36,8 @@ const credentials = Credentials.fromCredentials(
 /** What a request asks for: `POST uploads`, `PUT partNumber 1`, `POST uploadId` and so on. */
 const nameOf = ({ method, url }: IncomingMessage) => {
   const query = new URL(url ?? "", "http://storage.test").searchParams;
-  const asked = ["uploads", "partNumber", "uploadId"].find((name) => query.has(name));
+  const names = ["uploads", "partNumber", "uploadId", "list-type", "cors"];
+  const asked = names.find((name) => query.has(name));
 
   return [method, asked, query.get("partNumber")].filter(Boolean).join(" ");
 };
@@ -124,6 +125,8 @@ const answering = (
     return { origin, asked, elsewhere, closed, storeLarge };
   });
 
+const location = { bucket: "avatars", addressing: "path" } as const;
+
 const redirect = (response: ServerResponse, location: string) => {
   response.writeHead(307, { location }).end("moved");
 };
@@ -148,7 +151,7 @@ const stages = [
 ];
 
 const refusedRedirect = {
-  reason: "HttpClientError: StatusCodeError: RedirectRefused",
+  reason: "RedirectRefused",
   status: 307,
 };
 
@@ -233,7 +236,9 @@ for (const [name, client] of Object.entries(clients)) {
             for (const [operation, run] of [
               ...Object.entries(operations(bucket)),
               ["put", storeLarge(bucket)] as const,
-            ]) {
+              ["request", S3Assets.request(location)(S3.getBucketCors({ Bucket: "avatars" }))],
+              ["abortUnfinished", S3Assets.abortUnfinished({ ...location, olderThan: "1 day" })],
+            ] as const) {
               const error = yield* Effect.flip(Effect.asVoid(run));
 
               expect(error).toMatchObject({ operation, ...refusedRedirect, status });
@@ -244,15 +249,25 @@ for (const [name, client] of Object.entries(clients)) {
             yield* closed;
           }).pipe(
             Effect.provide(
-              S3Assets.layer(Private, { bucket: "avatars", addressing: "path" }).pipe(
-                Layer.provide([layer, credentials, Endpoint.of(origin)]),
+              S3Assets.layer(Private, location).pipe(
+                Layer.provideMerge(Layer.mergeAll(layer, credentials, Endpoint.of(origin))),
               ),
             ),
             // For another service the caller talks to.
             Effect.provideService(FetchHttpClient.RequestInit, { redirect: "follow" }),
           );
 
-          expect(asked).toEqual(["PUT", "PUT", "GET", "HEAD", "DELETE", "POST uploads"]);
+          expect(asked).toEqual([
+            "PUT",
+            "PUT",
+            "GET",
+            "HEAD",
+            "DELETE",
+            "GET list-type",
+            "POST uploads",
+            "GET cors",
+            "GET uploads",
+          ]);
           expect(elsewhere).toEqual([]);
         }).pipe(Effect.scoped),
       );
@@ -300,7 +315,7 @@ for (const [name, client] of Object.entries(clients)) {
         ),
       );
 
-      expect(error).toMatchObject({ reason: "HttpClientError: StatusCodeError", status: 403 });
+      expect(error).toMatchObject({ reason: "StatusCodeError", status: 403 });
     }).pipe(Effect.scoped),
   );
 

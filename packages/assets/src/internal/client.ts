@@ -46,27 +46,29 @@ export interface Send {
   <A, E>(request: Effect.Effect<A, E, Requirements>): Effect.Effect<A, E | SendError>;
 }
 
+/** Runs requests of the S3 client. */
+export interface Client {
+  /** For requests about objects, whose answers say how large the object is. */
+  readonly object: Send;
+  /** For all others, such as those about the bucket. */
+  readonly other: Send;
+}
+
 /**
- * Runs requests of the S3 client. What it reads from the context is taken
- * when the layer is built, so a caller's credentials or endpoint for another
- * store never reach this bucket, and nothing else is, so a call keeps its
- * caller's other services.
+ * Runs requests of the S3 client for a bucket. What it reads from the context
+ * is taken when the layer is built, so a caller's credentials or endpoint for
+ * another store never reach this bucket, and nothing else is, so a call keeps
+ * its caller's other services.
  */
 export const client = ({
   bucket,
   addressing,
-}: Location): Effect.Effect<Send, never, Requirements> =>
+}: Location): Effect.Effect<Client, never, Requirements> =>
   Effect.gen(function* () {
     const resolve = yield* access;
 
-    const http = refusing(
-      yield* HttpClient.HttpClient,
-      Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit)),
-    ).pipe(
-      // `fetch` asks for compressed responses and decodes them, which leaves a
-      // body of another size than the storage reports.
-      HttpClient.mapRequest(HttpClientRequest.setHeader("accept-encoding", "identity")),
-    );
+    const given = yield* HttpClient.HttpClient;
+    const init = Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit));
 
     const retry = Option.map(yield* Effect.serviceOption(Retry.Retry), endingAtRedirects);
 
@@ -75,30 +77,42 @@ export const client = ({
       () => Effect.undefined,
     );
 
-    return Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
-      const resolved = yield* resolve;
-      // Only an endpoint that is not set is AWS's. An empty one is refused.
-      const endpoint = (yield* configured) ?? (yield* awsEndpoint(resolved));
-      const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
+    const sendWith = (http: HttpClient.HttpClient): Send =>
+      Effect.fnUntraced(function* <A, E>(request: Effect.Effect<A, E, Requirements>) {
+        const resolved = yield* resolve;
+        // Only an endpoint that is not set is AWS's. An empty one is refused.
+        const endpoint = (yield* configured) ?? (yield* awsEndpoint(resolved));
+        const address = yield* Effect.fromResult(addressOf(endpoint, bucket, addressing));
 
-      // The client puts the bucket in the path under an `Endpoint`, and has
-      // no option for the host, so the URL is changed at its last step
-      // before the request: signing it.
-      const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
-        Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
-          resolved.signer.sign({ ...unsigned, url }),
+        // The client puts the bucket in the path under an `Endpoint`, and has
+        // no option for the host, so the URL is changed at its last step
+        // before the request: signing it.
+        const sign = (unsigned: Parameters<typeof resolved.signer.sign>[0]) =>
+          Effect.flatMap(Effect.fromResult(readdress(address, unsigned.url)), (url) =>
+            resolved.signer.sign({ ...unsigned, url }),
+          );
+
+        const access = yield* Effect.fromResult(servicesOf({ ...resolved, signer: { sign } }));
+
+        const services = access.pipe(
+          Context.add(HttpClient.HttpClient, http),
+          Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
         );
 
-      const access = yield* Effect.fromResult(servicesOf({ ...resolved, signer: { sign } }));
+        return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
+          // Left out where the layer had none, or the caller's would be used.
+          caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
+        ).pipe(Effect.mapError(objectRefused));
+      });
 
-      const services = access.pipe(
-        Context.add(HttpClient.HttpClient, http),
-        Context.add(Endpoint.Endpoint, Effect.succeed(address.endpoint)),
-      );
+    // `fetch` asks for compressed responses and decodes them, which leaves a
+    // body of another size than the storage reports.
+    const asStored = HttpClient.mapRequest(
+      HttpClientRequest.setHeader("accept-encoding", "identity"),
+    );
 
-      return yield* Effect.updateContext(request, (caller: Context.Context<never>) =>
-        // Left out where the layer had none, or the caller's would be used.
-        caller.pipe(Context.merge(services), Context.addOrOmit(Retry.Retry, retry)),
-      ).pipe(Effect.mapError(objectRefused));
-    });
+    return {
+      object: sendWith(asStored(refusing(given, init, true))),
+      other: sendWith(asStored(refusing(given, init, false))),
+    };
   });

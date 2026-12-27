@@ -35,10 +35,11 @@ export class Entry extends Schema.Class<Entry, { readonly brand: unique symbol }
 
 export interface RecordOptions {
   /**
-   * Write outside the caller's transaction, so the entry survives a rollback.
-   * Refusals need this: they fail the request whose transaction stored them.
-   * The caller may hold a connection of the app's pool, so the write must not
-   * wait for another one of it.
+   * The entry survives a rollback of the caller's transaction: write it
+   * outside of that, or again once it is undone. Refusals need this: they
+   * fail the request whose transaction stored them. While the transaction is
+   * open, its caller holds a connection of the app's pool, so the write must
+   * not wait for another one of it then.
    */
   readonly isolated: boolean;
 }

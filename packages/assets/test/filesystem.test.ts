@@ -1,7 +1,7 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Exit, FileSystem, Layer, Option, Stream } from "effect";
+import { ByteSize, Effect, Exit, FileSystem, Layer, Option, Ref, Stream } from "effect";
 import { expect } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
@@ -54,6 +54,41 @@ const files = (path: string) =>
       ),
     ),
   );
+
+it.effect("lists no object that is being written, and nothing of an unfinished write", () =>
+  Effect.gen(function* () {
+    const path = yield* directory;
+
+    yield* Effect.gen(function* () {
+      const bucket = yield* ContractBucket;
+      const listed = Effect.map(bucket.list(), ({ keys }) => keys);
+
+      expect(yield* listed).toEqual([]);
+
+      yield* put("a", "first");
+
+      const during = yield* Ref.make<ReadonlyArray<string>>([]);
+
+      yield* bucket.put({
+        key: "b",
+        contentType: "text/plain",
+        body: text("second").pipe(
+          Stream.tap(() => Effect.flatMap(listed, (keys) => Ref.set(during, keys))),
+        ),
+      });
+
+      expect(yield* Ref.get(during)).toEqual(["a"]);
+
+      // What a process leaves that ended between the record and its name.
+      const fs = yield* FileSystem.FileSystem;
+      const [record = ""] = (yield* files(path)).filter((file) => file.endsWith(".json"));
+
+      yield* fs.copyFile(`${path}/${record}`, `${path}/${record}.0`);
+
+      expect(yield* listed).toEqual(["a", "b"]);
+    }).pipe(Effect.provide(bucketIn(path)));
+  }).pipe(Effect.scoped, Effect.provide(Node)),
+);
 
 it.effect("keeps objects in the directory across layers, as a restart would", () =>
   Effect.gen(function* () {
@@ -194,7 +229,7 @@ it.effect("reports storage failures without the key or a file path", () =>
       ["put", "create", "get", "head", "delete"].map((operation) => ({
         operation,
         bucket: "assets-contract",
-        reason: "PlatformError: BadResource: ENOTDIR",
+        reason: "ENOTDIR",
       })),
     );
 
@@ -219,7 +254,7 @@ it.effect("reports a body lost while it is read without the key or a file path",
 
     const error = yield* Effect.flip(Stream.runDrain(object.body));
 
-    expect(error).toMatchObject({ operation: "get", reason: "PlatformError: NotFound: ENOENT" });
+    expect(error).toMatchObject({ operation: "get", reason: "ENOENT" });
     expect(printed(error)).not.toContain("ada");
     expect(printed(error)).not.toContain(path);
   }).pipe(Effect.scoped, Effect.provide(Node)),

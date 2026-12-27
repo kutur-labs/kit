@@ -1,5 +1,3 @@
-import type * as SqlError from "effect/sql/SqlError";
-
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { eq, getColumns, getTableName, type Query, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
@@ -10,6 +8,8 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as ErrorReporter from "effect/ErrorReporter";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -17,10 +17,23 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlError from "effect/sql/SqlError";
 import * as Struct from "effect/Struct";
 
 import { AuditLog, type Entry } from "../Audit.ts";
 import { sqlStates } from "../internal/sql-states.ts";
+import {
+  follow,
+  hasEnded,
+  isFollowed,
+  type Keeper,
+  type Lasting,
+  lastingOf,
+  type Level,
+  levelOf,
+  outcomeOf,
+  writeLasting,
+} from "../internal/transactions.ts";
 
 /**
  * A Drizzle Effect database over a `PgClient`, from `drizzle-orm/effect-postgres`. The adapter
@@ -91,14 +104,31 @@ const textsOf = (entry: Entry) =>
 /** The columns of a row as text, where only SQL NULL is `null`. */
 type Stored = ReadonlyMap<string, string | null>;
 
-const readable = (table: Table, jsons: Jsons) => {
+// Another name than that of the table, whatever the app calls it.
+const wantedName = (table: Table) => sql.identifier(`wanted_${getTableName(table)}`);
+
+/** Entries as rows to join with, in one parameter: a statement has a limited number of them. */
+const wantedOf = (table: Table, entries: ReadonlyArray<Entry>) => {
+  const rows = entries.map((entry, index) => ({ index, id: entry.id, ...jsonsOf(entry) }));
+
+  // Of an entry's JSON its text, as a JSON null would be read as SQL NULL.
+  return sql`json_to_recordset(${JSON.stringify(rows)}::json)
+    as ${wantedName(table)}(index int, id uuid, target text, details text)`;
+};
+
+const readable = (table: Table) => {
   const texts = Struct.omit(getColumns(table), ["at", ...jsonColumns]);
+  const wanted = wantedName(table);
 
   // JavaScript reads different numbers of jsonb as one, so PostgreSQL compares them.
   const isSame = (column: JsonColumn) =>
-    sql<string>`(${table[column]} is not distinct from ${asJsonb(jsons[column])})::text`.as(column);
+    sql<string>`(${table[column]} is not distinct from ${wanted}.${sql.identifier(column)}::jsonb)::text`.as(
+      column,
+    );
 
   return {
+    // Which of the entries it was asked for.
+    index: sql<string>`${wanted}.index::text`.as("index"),
     ...Record.map(texts, (column, name) => sql<string | null>`${column}::text`.as(name)),
     // Without the time zone and the date style of the session.
     at: sql<string>`trim_scale(extract(epoch from ${table.at})::numeric * 1000)::text`.as("at"),
@@ -112,17 +142,48 @@ const readable = (table: Table, jsons: Jsons) => {
  * the entry itself, and not with the parameters: the client writes a lone surrogate as U+FFFD. Only
  * JSON is compared as a parameter, where `JSON.stringify` escapes such a surrogate.
  */
-const isStoredAs = (entry: Entry, jsons: Jsons, stored: Stored) =>
-  Object.entries(textsOf(entry)).every(([column, text]) => stored.get(column) === text) &&
-  stored.get("at") === String(entry.at.epochMilliseconds) &&
-  jsonColumns.every((column) => {
-    const json = jsons[column];
+const isStoredAs = (entry: Entry, stored: Stored) => {
+  const jsons = jsonsOf(entry);
 
-    return (
-      stored.get(column) === "true" &&
-      (json === null || Equal.equals(JSON.parse(json), entry[column]))
-    );
-  });
+  return (
+    Object.entries(textsOf(entry)).every(([column, text]) => stored.get(column) === text) &&
+    stored.get("at") === String(entry.at.epochMilliseconds) &&
+    jsonColumns.every((column) => {
+      const json = jsons[column];
+
+      return (
+        stored.get(column) === "true" &&
+        (json === null || Equal.equals(JSON.parse(json), entry[column]))
+      );
+    })
+  );
+};
+
+/** Why an entry is not stored: the tag of a `SqlError` reason, or one of the adapter. */
+export const Reason = Schema.Literals([
+  // PostgreSQL or the client. `UnknownError` is also for what is no `SqlError`.
+  "AuthenticationError",
+  "AuthorizationError",
+  "ConnectionError",
+  "ConstraintError",
+  "DeadlockError",
+  "LockTimeoutError",
+  "SerializationError",
+  "SqlSyntaxError",
+  "StatementTimeoutError",
+  "UniqueViolation",
+  "UnknownError",
+  // The adapter, where PostgreSQL reported no error.
+  "DifferentRow",
+  "IsolatedTimeout",
+  "MissingRow",
+  "SharedConstraint",
+  "UnfinishedTransaction",
+  "UnfollowedTransaction",
+  "UnsupportedTable",
+]);
+
+export type Reason = typeof Reason.Type;
 
 /**
  * What the log dies with when an entry is not stored. A defect ends in logs, traces and error
@@ -146,9 +207,13 @@ export class EntryNotStored extends Schema.TaggedError<
    * - `SharedConstraint` if a deferrable constraint of the table and one of another table in its
    *   schema have the same name;
    * - `IsolatedTimeout` if an isolated entry took longer than `isolatedTimeout`. It can still be
-   *   stored, if its transaction was committing by then.
+   *   stored, if its transaction was committing by then;
+   * - `UnfinishedTransaction` if a transaction was about to commit while a nested one, in a fiber of
+   *   its own, had an entry isolated by `afterRollback` and had not finished;
+   * - `UnfollowedTransaction` if an entry isolated by `afterRollback` is of a transaction that
+   *   `withTransaction` of the followed client did not start.
    */
-  reason: Schema.String,
+  reason: Reason,
   /** What the client was doing, such as `query` or `acquireConnection`. */
   operation: Schema.optional(Schema.String),
   /**
@@ -157,6 +222,11 @@ export class EntryNotStored extends Schema.TaggedError<
    */
   code: Schema.optional(Schema.String),
 }) {
+  override readonly [ErrorReporter.attributes] = Record.filter(
+    { table: this.table, reason: this.reason, operation: this.operation, code: this.code },
+    Predicate.isNotUndefined,
+  );
+
   override get message(): string {
     const { table, reason, operation, code } = this;
 
@@ -219,7 +289,36 @@ const refused = (table: Table, cause: Cause.Cause<SqlError.SqlError | EntryNotSt
   });
 };
 
-export interface Options {
+/**
+ * What a transaction fails with that PostgreSQL refused for the sake of another one. Its own `COMMIT`
+ * would fail with this reason, by which an app runs it again. It has nothing that PostgreSQL wrote.
+ */
+const passingError = (refusal: EntryNotStored) => {
+  const { message, operation, reason } = refusal;
+  const told = { message, operation, cause: refusal };
+
+  if (reason === "SerializationError")
+    return new SqlError.SqlError({ reason: new SqlError.SerializationError(told) });
+
+  return reason === "DeadlockError"
+    ? new SqlError.SqlError({ reason: new SqlError.DeadlockError(told) })
+    : undefined;
+};
+
+interface Limited {
+  /**
+   * How long a caller waits for each write of an isolated entry, from the wait for a connection to
+   * the commit, until the write dies with the reason `IsolatedTimeout`. `"Infinity"` waits for ever.
+   * A savepoint of the caller's transaction that stalls, as `"afterRollback"` makes, has no limit.
+   *
+   * @default "10 seconds"
+   */
+  readonly isolatedTimeout?: Duration.Input | undefined;
+}
+
+/** Writes isolated entries over a connection of their own, while the caller's transaction waits. */
+export interface OwnConnection extends Limited {
+  readonly isolated?: "ownConnection" | undefined;
   /**
    * How many connections isolated entries take at most, besides those of the database's own pool.
    * Each is held for one write.
@@ -227,27 +326,55 @@ export interface Options {
    * @default 2
    */
   readonly isolatedConnections?: number | undefined;
-  /**
-   * How long a caller waits for an isolated entry, from the wait for a connection to the commit,
-   * until the write dies with the reason `IsolatedTimeout`. The caller may hold a connection that
-   * the write needs, as when a pooler gives every one it has to such callers. `"Infinity"` waits
-   * for ever.
-   *
-   * @default "10 seconds"
-   */
-  readonly isolatedTimeout?: Duration.Input | undefined;
 }
 
 /**
- * A log that writes isolated entries through a pool of its own, open until the scope closes. A
- * caller in a transaction holds a connection while its entry is written: if both came from one
- * pool, as many callers as it has connections would wait for each other.
+ * Writes isolated entries in the caller's transaction, and again after it if that is rolled back.
+ * A log waits for no other connection while its transaction is open, so this is the way behind a pooler
+ * whose connections all processes share. The database needs a client from `followTransactions`.
+ *
+ * A transaction commits with the entry, or dies and commits nothing. It fails with a `SqlError` where
+ * PostgreSQL refuses it for the sake of another one, so that it can be run again. One that is rolled
+ * back answers once the entry is stored, over a connection of the same pool, or dies. A read-only one
+ * can have no entry, so the log dies in it. PostgreSQL has no way to keep an entry from within a
+ * transaction that it undoes, so one is lost if the process ends between the two.
+ *
+ * A transaction that SQL of the app ends is not supported. `withTransaction` dies after a `COMMIT` or
+ * a `PREPARE TRANSACTION`, and does not notice one that began another, such as `COMMIT AND CHAIN`.
+ */
+export interface AfterRollback extends Limited {
+  readonly isolated: "afterRollback";
+  readonly isolatedConnections?: undefined;
+}
+
+export type Options = OwnConnection | AfterRollback;
+
+/**
+ * Makes the transactions of a client known to a log that writes isolated entries `afterRollback`.
+ * It changes `withTransaction` of the client it is given, so give it a new one, before anything uses
+ * it:
+ *
+ * ```ts
+ * PgClient.layerFrom(Effect.map(PgClient.make(config), AuditPostgres.followTransactions))
+ * ```
+ */
+export const followTransactions: <Client extends Database["$client"]>(client: Client) => Client =
+  follow;
+
+/** What PostgreSQL answers every statement with in a transaction that can only be rolled back. */
+const failedTransaction = "25P02";
+
+/**
+ * A log that writes isolated entries as its options say. By default, that is through a pool of its
+ * own, open until the scope closes. A caller in a transaction holds a connection while its entry is
+ * written: if both came from one pool, as many callers as it has connections would wait for each
+ * other.
  */
 export const make = Effect.fnUntraced(function* (
   { $client }: Database,
   table: Table,
   // Longer than a connection may take by default, so an unreachable server is reported as such.
-  { isolatedConnections = 2, isolatedTimeout = "10 seconds" }: Options = {},
+  { isolated: way, isolatedConnections = 2, isolatedTimeout = "10 seconds" }: Options = {},
 ) {
   yield* Number.isInteger(isolatedConnections) && isolatedConnections > 0
     ? Effect.void
@@ -263,34 +390,88 @@ export const make = Effect.fnUntraced(function* (
         new Error(`isolatedTimeout must be longer than zero, not ${Duration.format(limit)}`),
       );
 
+  const isAfterRollback = way === "afterRollback";
+
+  yield* !isAfterRollback || isFollowed($client)
+    ? Effect.void
+    : Effect.die(
+        new Error(
+          'isolated: "afterRollback" needs a database whose client is from followTransactions',
+        ),
+      );
+
   const scope = yield* Effect.scope;
 
-  const pool = PgClient.layer({
-    ...$client.config,
-    minConnections: 0,
-    maxConnections: isolatedConnections,
-  });
+  const makePool = Layer.build(
+    PgClient.layer({
+      ...$client.config,
+      minConnections: 0,
+      maxConnections: isolatedConnections,
+    }),
+  ).pipe(
+    // Connections open later, so only a config that the database's own client refused could fail.
+    Effect.orDie,
+    Effect.map((context) => Context.get(context, PgClient.PgClient)),
+  );
 
-  // Connections open later, so only a config that the database's own client refused could fail.
-  const isolatedClient = Context.get(yield* Effect.orDie(Layer.build(pool)), PgClient.PgClient);
+  // After a transaction, its connection is free again.
+  const isolatedClient = isAfterRollback ? $client : yield* makePool;
 
   // Writes the statements, which the clients run.
   const drizzle = yield* PgDrizzle.makeWithDefaults().pipe(
     Effect.provideService(PgClient.PgClient, $client),
   );
 
-  const expect = (holds: boolean, reason: string) =>
-    holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
+  const notStored = (reason: Reason) => new EntryNotStored({ table: getTableName(table), reason });
+
+  const expect = (holds: boolean, reason: Reason) =>
+    holds ? Effect.void : Effect.fail(notStored(reason));
+
+  // As text, which no type parser or name transform of the app's client changes.
+  const runOn =
+    (client: Database["$client"]) =>
+    ({ sql, params }: Pick<Query, "sql" | "params">) =>
+      client.queryTextValues(sql, params);
+
+  /** The entries that the table does not have. Fails if it has something else under the id of one. */
+  const missingOf = Effect.fnUntraced(function* (
+    client: Database["$client"],
+    entries: ReadonlyArray<Entry>,
+  ) {
+    const { fields, values } = yield* runOn(client)(
+      drizzle
+        .select(readable(table))
+        .from(wantedOf(table, entries))
+        .innerJoin(table, eq(table.id, sql`${wantedName(table)}.id`))
+        .toSQL(),
+    );
+
+    const rows = values.map(
+      (row): Stored => new Map(fields.map(({ name }, column) => [name, row[column] ?? null])),
+    );
+
+    const found = new Map(rows.map((row) => [row.get("index"), row]));
+
+    const isAsGiven = entries.every((entry, index) => {
+      const row = found.get(String(index));
+
+      return row === undefined || isStoredAs(entry, row);
+    });
+
+    yield* expect(isAsGiven, "DifferentRow");
+
+    return entries.filter((_, index) => !found.has(String(index)));
+  });
+
+  const expectAll = (client: Database["$client"], entries: ReadonlyArray<Entry>) =>
+    Effect.flatMap(missingOf(client, entries), ({ length }) => expect(length === 0, "MissingRow"));
 
   const write = Effect.fnUntraced(function* (
     client: Database["$client"],
     entry: Entry,
     isJoining: boolean,
   ) {
-    // As text, which no type parser or name transform of the app's client changes.
-    const run = ({ sql, params }: Pick<Query, "sql" | "params">) =>
-      client.queryTextValues(sql, params);
-
+    const run = runOn(client);
     const jsons = jsonsOf(entry);
     const { source, isEntries, ...catalog } = catalogOf(table);
 
@@ -331,30 +512,35 @@ export const make = Effect.fnUntraced(function* (
       ? Effect.void
       : run({ sql: `SET CONSTRAINTS ${constraints} IMMEDIATE`, params: [] });
 
-    const { fields, values } = yield* run(
-      drizzle.select(readable(table, jsons)).from(table).where(eq(table.id, entry.id)).toSQL(),
-    );
-
-    yield* expect(values.length > 0, "MissingRow");
-
-    const [row = []] = values;
-    const stored = new Map(fields.map(({ name }, index) => [name, row[index] ?? null]));
-
-    yield* expect(isStoredAs(entry, jsons, stored), "DifferentRow");
+    yield* expectAll(client, [entry]);
   });
+
+  type Failure = SqlError.SqlError | EntryNotStored;
+
+  /** Runs statements of the log, and ends with what `end` makes of the refusal if they fail. */
+  const told = <A, E>(
+    running: Effect.Effect<A, Failure>,
+    end: (refusal: EntryNotStored) => Effect.Effect<never, E>,
+  ) =>
+    running.pipe(
+      // The client ends its span with PostgreSQL's error before it is caught here.
+      Effect.withTracerEnabled(false),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause) ? Effect.interrupt : end(refused(table, cause)),
+      ),
+    );
 
   /**
    * Runs a write of an entry. What a trigger made of an entry that differs is rolled back, also when
    * the caller goes on.
    */
-  const store = (writing: Effect.Effect<void, SqlError.SqlError | EntryNotStored>) =>
-    writing.pipe(
-      // The client ends its span with PostgreSQL's error before it is caught here.
-      Effect.withTracerEnabled(false),
-      Effect.catchCause((cause) =>
-        Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.die(refused(table, cause)),
-      ),
-    );
+  const store = <A>(writing: Effect.Effect<A, Failure>) => told(writing, Effect.die);
+
+  const limited = <A, E>(writing: Effect.Effect<A, E>) =>
+    Effect.timeoutOrElse(writing, {
+      duration: limit,
+      orElse: () => Effect.die(notStored("IsolatedTimeout")),
+    });
 
   /** Writes in a transaction, or in a savepoint of the caller's. */
   const writeJoined = (entry: Entry) =>
@@ -389,34 +575,141 @@ export const make = Effect.fnUntraced(function* (
   }, Effect.scoped);
 
   /**
+   * Ends with the scope of the log where that has the connections. After a rollback they are the
+   * app's, and the log can be made within the transaction that is rolled back, so the scope is over.
+   */
+  const fork = (running: Effect.Effect<void>) =>
+    isAfterRollback ? Effect.forkDetach(running) : Effect.forkIn(running, scope);
+
+  /**
    * Stores the entry in a fiber of its own, which a caller that stops waiting does not wait for. To
    * end a statement, the client asks the server to cancel it, for up to 5 seconds. A pooler with no
    * free connection does not answer, and the caller could hold the one it lacks.
    */
   const storeIsolated = (entry: Entry) =>
     Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(Effect.forkIn(store(writeIsolated(entry)), scope), (writing) =>
-        restore(
-          Effect.timeoutOrElse(Fiber.join(writing), {
-            duration: limit,
-            orElse: () =>
-              Effect.die(
-                new EntryNotStored({ table: getTableName(table), reason: "IsolatedTimeout" }),
-              ),
-          }),
-        ).pipe(Effect.onError(() => Effect.forkIn(Fiber.interrupt(writing), scope))),
+      Effect.flatMap(fork(store(writeIsolated(entry))), (writing) =>
+        restore(limited(Fiber.join(writing))).pipe(
+          Effect.onError(() => fork(Fiber.interrupt(writing))),
+        ),
       ),
     );
 
+  const recorded = (isolated: boolean) =>
+    Effect.withSpan(
+      "AuditLog.record",
+      { attributes: { table: getTableName(table), isolated } },
+      { captureStackTrace: false },
+    );
+
+  /**
+   * Whether the caller's transaction failed, so that PostgreSQL rolls it back whatever ends it. It is
+   * asked in the transaction itself, since the error of a write proves nothing: a trigger can raise
+   * any code. A read-only transaction has not failed. It cannot have the entry, and commits what is
+   * no change of a table, such as a notification.
+   */
+  const hasFailed = $client.queryTextValues("SELECT 1").pipe(
+    Effect.as(false),
+    Effect.catchTag("SqlError", ({ reason }) =>
+      Effect.succeed(codeOf(reason) === failedTransaction),
+    ),
+  );
+
+  /**
+   * Leaves out statements of the log in a transaction that failed before: it commits nothing, so its
+   * entries are written after it.
+   */
+  const unlessFailed = <A>(running: Effect.Effect<A, Failure>, otherwise: A) =>
+    Effect.catchTag(running, "SqlError", (error) =>
+      Effect.flatMap(hasFailed, (failed) =>
+        failed ? Effect.succeed(otherwise) : Effect.fail(error),
+      ),
+    );
+
+  /**
+   * Looks at the entries of the caller's transaction as that is about to commit. The savepoint is what
+   * PostgreSQL refuses where that transaction is over: a query alone would be answered.
+   */
+  const looking = <A>(running: Effect.Effect<A, Failure>, otherwise: A) =>
+    limited(
+      told(unlessFailed($client.withTransaction(running), otherwise), (refusal) => {
+        const error = passingError(refusal);
+
+        return error === undefined ? Effect.die(refusal) : Effect.fail(error);
+      }),
+    );
+
+  const keeper: Keeper = {
+    repair: (entries) =>
+      looking(
+        Effect.gen(function* () {
+          const missing = yield* missingOf($client, entries);
+
+          yield* Effect.forEach(missing, (entry) => write($client, entry, true), { discard: true });
+
+          return missing.length > 0;
+        }),
+        false,
+      ),
+    verify: (entries) => looking(expectAll($client, entries), undefined),
+    refuseUnfinished: Effect.die(notStored("UnfinishedTransaction")),
+    // Nobody can interrupt the caller here, so it is the pool that was closed.
+    writeAgain: (one) =>
+      storeAfterRollback(one).pipe(
+        Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+          Effect.die(notStored("ConnectionError")),
+        ),
+        recorded(true),
+      ),
+    isOutOfReach: (exit) =>
+      Exit.isFailure(exit) &&
+      exit.cause.reasons.some(
+        (reason) =>
+          Cause.isDieReason(reason) &&
+          reason.defect instanceof EntryNotStored &&
+          (reason.defect.reason === "IsolatedTimeout" ||
+            reason.defect.reason === "ConnectionError"),
+      ),
+  };
+
+  /**
+   * Writes an entry in a level of the caller's transaction, unless that ended meanwhile, as while the
+   * write waited for a savepoint of another fiber.
+   */
+  const storeIn = (level: Level, entry: Entry) =>
+    unlessFailed(writeJoined(entry), undefined).pipe(
+      Effect.catchTag("SqlError", (error) => (hasEnded(level) ? Effect.void : Effect.fail(error))),
+      store,
+      limited,
+    );
+
+  const storeAfterRollback = (one: Lasting): Effect.Effect<void> =>
+    Effect.flatMap(
+      Effect.serviceOption($client.transactionService),
+      Option.match({
+        onNone: () => storeIsolated(one.entry),
+        onSome: (transaction) =>
+          Option.match(levelOf(transaction), {
+            onNone: () => Effect.die(notStored("UnfollowedTransaction")),
+            onSome: (level) =>
+              writeLasting(level, one, {
+                inLevel: storeIn(level, one.entry),
+                byItself: storeIsolated(one.entry),
+                byOther: limited(outcomeOf(one)),
+              }),
+          }),
+      }),
+    );
+
+  // Another one for each run, as an app can run the effect again after it failed.
+  const recordIsolated = (entry: Entry) =>
+    isAfterRollback
+      ? Effect.suspend(() => storeAfterRollback(lastingOf(keeper, entry)))
+      : storeIsolated(entry);
+
   return AuditLog.of({
     record: (entry, { isolated }) =>
-      (isolated ? storeIsolated(entry) : store(writeJoined(entry))).pipe(
-        Effect.withSpan(
-          "AuditLog.record",
-          { attributes: { table: getTableName(table), isolated } },
-          { captureStackTrace: false },
-        ),
-      ),
+      (isolated ? recordIsolated(entry) : store(writeJoined(entry))).pipe(recorded(isolated)),
   });
 });
 

@@ -40,7 +40,7 @@ const clientOf = (
   get: write,
   head: write,
   delete: () => write(key),
-  list: () => write(""),
+  list: (options) => write(options?.prefix ?? ""),
   createMultipartUpload: write,
   resumeMultipartUpload: write,
 });

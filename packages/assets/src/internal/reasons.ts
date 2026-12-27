@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+
 // The names an `AssetBucketError` can have as its reason. Everything else,
 // such as a code a storage answers with that is not listed, could be a key, so
 // it is left out. A name can be added here only if it is one a library, a
@@ -9,6 +11,7 @@ const own = [
   "BodyFailed",
   "CompletionNotConfirmed",
   "ConditionalWriteUnsupported",
+  "IncompleteListing",
   "InvalidEndpoint",
   "InvalidRegion",
   "PartNotConfirmed",
@@ -18,31 +21,37 @@ const own = [
   "UnaddressableBucket",
   "UnaddressableKey",
   "UnexpectedBodySize",
+  "UnexpectedListing",
   "UnexpectedRange",
   "UnexpectedUrl",
+  "UnorderedListing",
   "UnsupportedBodySize",
   "UploadNotStarted",
-];
+] as const;
 
-/** Of JavaScript and the web platform. `Error` is every error's name, so it tells nothing. */
+/** Of JavaScript. `Error` is every error's name, so it tells nothing. */
+const language = [
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+] as const;
+
+/** Of the web platform. */
 const platform = [
   "AbortError",
-  "AggregateError",
   "DataError",
-  "EvalError",
   "InvalidAccessError",
   "InvalidStateError",
   "NetworkError",
   "NotSupportedError",
   "OperationError",
   "QuotaExceededError",
-  "RangeError",
-  "ReferenceError",
-  "SyntaxError",
   "TimeoutError",
-  "TypeError",
-  "URIError",
-];
+] as const;
 
 /** Tags of Effect's errors and of their reasons. */
 const effect = [
@@ -69,7 +78,8 @@ const effect = [
   "UnexpectedEof",
   "WouldBlock",
   "WriteZero",
-];
+  "XmlError",
+] as const;
 
 /**
  * Codes of system calls, TLS and HTTP clients.
@@ -154,7 +164,7 @@ const system = [
   "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH",
   "UND_ERR_RES_CONTENT_LENGTH_MISMATCH",
   "UND_ERR_SOCKET",
-];
+] as const;
 
 /** Tags of `@distilled.cloud/aws`, its signer and its credential providers, and of alchemy. */
 const clients = [
@@ -181,14 +191,15 @@ const clients = [
   "SdkError",
   "TransientFetchError",
   "UnknownAwsError",
-];
+] as const;
 
 /**
- * Codes S3 and the stores with its API answer an object request with, and the
- * errors AWS answers any request with.
+ * Codes S3 and the stores with its API answer a request about an object or a
+ * bucket with, and the errors AWS answers any request with.
  * https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html
  */
 const storage = [
+  "AccessControlListNotSupported",
   "AccessDenied",
   "AccessDeniedException",
   "AccountProblem",
@@ -225,34 +236,49 @@ const storage = [
   "InvalidPart",
   "InvalidPartOrder",
   "InvalidPayer",
+  "InvalidPolicyDocument",
+  "InvalidPrefix",
   "InvalidRange",
   "InvalidRequest",
   "InvalidSecurity",
   "InvalidStorageClass",
+  "InvalidTag",
   "InvalidToken",
   "InvalidURI",
   "InvalidWriteOffset",
   "KeyTooLongError",
+  "MalformedACLError",
   "MalformedHttpRequestException",
+  "MalformedPolicy",
   "MalformedXML",
   "MetadataTooLarge",
   "MethodNotAllowed",
   "MissingContentLength",
   "MissingSecurityHeader",
   "NoSuchBucket",
+  "NoSuchBucketPolicy",
+  "NoSuchCORSConfiguration",
+  "NoSuchConfiguration",
   "NoSuchKey",
+  "NoSuchLifecycleConfiguration",
+  "NoSuchPublicAccessBlockConfiguration",
+  "NoSuchTagSet",
   "NoSuchUpload",
   "NoSuchVersion",
+  "NoSuchWebsiteConfiguration",
   "NotAuthorized",
   "NotEntitled",
   "NotImplemented",
   "NotSignedUp",
+  "ObjectLockConfigurationNotFoundError",
   "ObjectLockedByBucketPolicy",
   "OperationAborted",
   "OptInRequired",
+  "OwnershipControlsNotFoundError",
   "PermanentRedirect",
   "PreconditionFailed",
   "Redirect",
+  "ReplicationConfigurationNotFoundError",
   "RequestAbortedException",
   "RequestEntityTooLargeException",
   "RequestExpired",
@@ -260,6 +286,7 @@ const storage = [
   "RequestTimeTooSkewed",
   "RequestTimeout",
   "RequestTimeoutException",
+  "ServerSideEncryptionConfigurationNotFoundError",
   "ServiceUnavailable",
   "SignatureDoesNotMatch",
   "SlowDown",
@@ -277,18 +304,44 @@ const storage = [
   "ValidationError",
   "ValidationException",
   "XAmzContentSHA256Mismatch",
-];
+] as const;
 
 /** R2's codes. https://developers.cloudflare.com/r2/api/error-codes/ */
 const r2 = [
-  10_001, 10_002, 10_003, 10_005, 10_006, 10_007, 10_008, 10_009, 10_011, 10_012, 10_013, 10_014,
-  10_018, 10_020, 10_024, 10_025, 10_031, 10_033, 10_035, 10_037, 10_039, 10_042, 10_043, 10_048,
-  10_054, 10_058, 10_069, 10_073, 100_100,
-];
+  "10001",
+  "10002",
+  "10003",
+  "10005",
+  "10006",
+  "10007",
+  "10008",
+  "10009",
+  "10011",
+  "10012",
+  "10013",
+  "10014",
+  "10018",
+  "10020",
+  "10024",
+  "10025",
+  "10031",
+  "10033",
+  "10035",
+  "10037",
+  "10039",
+  "10042",
+  "10043",
+  "10048",
+  "10054",
+  "10058",
+  "10069",
+  "10073",
+  "100100",
+] as const;
 
-/** Every tag, error name and code a reason can be made of. */
-export const reasons: ReadonlySet<unknown> = new Set<unknown>([
+const Known = Schema.Literals([
   ...own,
+  ...language,
   ...platform,
   ...effect,
   ...system,
@@ -296,3 +349,24 @@ export const reasons: ReadonlySet<unknown> = new Set<unknown>([
   ...storage,
   ...r2,
 ]);
+
+/** Every tag, error name and code a storage's failure is told by. `Unknown` is for one without. */
+export const Reason = Schema.Literals(["Unknown", ...Known.literals]);
+
+export type Reason = typeof Reason.Type;
+
+/** The reasons by the tag, the name or the code of an error. R2's client has its codes as numbers. */
+export const reasons: ReadonlyMap<unknown, Reason> = new Map<unknown, Reason>([
+  ...Known.literals.map((name) => [name, name] as const),
+  ...r2.map((code) => [Number(code), code] as const),
+]);
+
+const isOfLanguage = Schema.is(Schema.Literals(language));
+
+/**
+ * The one name that tells most of a failure: the innermost, as those around it
+ * are of what it went through. An error of JavaScript itself says only that
+ * code threw, so it is passed over where there is another.
+ */
+export const mostTelling = (names: ReadonlyArray<Reason>): Reason =>
+  names.filter((name) => !isOfLanguage(name)).at(-1) ?? names.at(-1) ?? "Unknown";
