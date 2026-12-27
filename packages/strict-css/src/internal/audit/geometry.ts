@@ -242,16 +242,17 @@ const place = Schema.Struct({
   away: Schema.Boolean,
 });
 
-const popup = Schema.Struct({
-  op: Schema.Literal("popup"),
-  target: selector,
-  key: Schema.Literals(["Enter", "ArrowDown", "Escape"]),
-  away: Schema.Boolean,
-});
+const refocus = Schema.Struct({ op: Schema.Literal("refocus"), id: selector });
+
+const popupKey = Schema.Literals(["Enter", "ArrowDown", "Escape"]);
+
+export type PopupKey = typeof popupKey.Type;
+
+const popup = Schema.Struct({ op: Schema.Literal("popup"), id: selector, key: popupKey });
 
 export type Place = typeof place.Type;
 
-export type Popup = typeof popup.Type;
+export type PopupVisit = Place | typeof refocus.Type | typeof popup.Type;
 
 const discovery = Schema.Struct({
   op: Schema.Literal("controls"),
@@ -278,8 +279,7 @@ type Request =
     }
   | typeof resize.Type
   | typeof restore.Type
-  | Place
-  | Popup
+  | PopupVisit
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
   | {
@@ -306,6 +306,7 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     resize,
     restore,
     place,
+    refocus,
     popup,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),

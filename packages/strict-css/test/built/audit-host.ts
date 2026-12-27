@@ -1810,6 +1810,23 @@ const tests = (engine: Engine) => {
 
     const actions = { root: "#bar", items: "#actions", axis: "row", report: false } as const;
 
+    // What an audit leaves of its visits: a popup, room to scroll, scroll offsets and the focus.
+    const left = (page: Page) =>
+      Effect.promise(() =>
+        page.evaluate(() => ({
+          open: [
+            ...document.querySelectorAll("[popover], dialog, [role=dialog], [role=listbox]"),
+          ].flatMap((node) => (node.checkVisibility() ? [node.id] : [])),
+          room: document.querySelectorAll("[data-kutur-audit-room]").length,
+          scrolled: [...document.querySelectorAll("*")].flatMap((node) =>
+            node.scrollTop === 0 ? [] : [`${node.localName} ${node.scrollTop}`],
+          ),
+          focus: document.activeElement?.localName,
+        })),
+      );
+
+    const untouched = { open: [], room: 0, scrolled: [], focus: "body" };
+
     const away = ", with the trigger scrolled out";
 
     // Hides the menu some frames after it was placed, as a component does that observes its trigger.
@@ -1843,6 +1860,16 @@ const tests = (engine: Engine) => {
         };`,
     });
 
+    const staleCombobox = {
+      ...combobox("#list{position:fixed;top:-500px}"),
+      script: `
+        const { field, list } = window;
+        field.onkeydown = ({ key }) => {
+          if (key === "ArrowDown") document.body.dataset.opened = 1;
+          list.hidden = key !== "ArrowDown";
+        };`,
+    };
+
     const cases: ReadonlyArray<{
       readonly name: string;
       readonly items?: string;
@@ -1852,6 +1879,8 @@ const tests = (engine: Engine) => {
       /** How often the popup opened: a finding ends the visit. */
       readonly times: number;
       readonly findings: ReadonlyArray<string>;
+      /** What the page draws at rest. */
+      readonly open?: ReadonlyArray<string>;
     }> = [
       { name: "a menu kept in the window", times: 2, findings: [] },
       {
@@ -1925,6 +1954,137 @@ const tests = (engine: Engine) => {
         times: 2,
         findings: [],
       },
+      {
+        name: "a menu out of the window that hears Escape on itself alone",
+        script: `place = () => at(below()); escape = () => { if (item.matches(":focus")) hide(); };`,
+        times: 2,
+        findings: [`PopupVisibility: Enter opens div#menu inside the window${away}`],
+      },
+      {
+        name: "a menu whose trigger always states aria-expanded=false",
+        script: `opened = () => actions.setAttribute("aria-expanded", "false");`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a list out of the window whose field always states aria-expanded=false",
+        ...staleCombobox,
+        times: 1,
+        findings: ["PopupVisibility: ArrowDown opens div#list inside the window"],
+      },
+      {
+        name: "a list without an option until the key, whose empty box is always drawn",
+        ...combobox("#list{position:fixed;top:0}"),
+        script: `
+          const { field, list, option } = window;
+          list.hidden = false;
+          option.remove();
+          field.onkeydown = ({ key }) => {
+            if (key === "ArrowDown") {
+              document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+              list.append(option);
+            }
+            if (key === "Escape") option.remove();
+            field.setAttribute("aria-expanded", String(option.isConnected));
+          };`,
+        times: 2,
+        findings: [],
+        open: ["list"],
+      },
+      {
+        name: "a modal dialog that puts the focus into a shadow root",
+        items: "#ask",
+        markup: `<button id="ask" aria-haspopup="dialog">Ask</button><dialog id="question"><x-field></x-field></dialog>`,
+        script: `
+          customElements.define("x-field", class extends HTMLElement {
+            constructor() {
+              super();
+              this.attachShadow({ mode: "open" }).innerHTML = "<input aria-label='Name'>";
+            }
+          });
+          window.ask.onclick = () => {
+            document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+            window.question.showModal();
+          };`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu mounted some time after its trigger states that it is open",
+        script: `
+          menu.remove();
+          closed = () => {
+            menu.remove();
+            actions.focus({ preventScroll: true });
+          };
+          actions.onclick = () => {
+            actions.setAttribute("aria-expanded", "true");
+            setTimeout(() => {
+              document.body.append(menu);
+              show();
+            }, 300);
+          };`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a list shown some time after its field states that it is open",
+        ...combobox("#list{position:fixed;top:0}"),
+        script: `
+          const { field, list } = window;
+          field.onkeydown = ({ key }) => {
+            if (key === "ArrowDown") {
+              document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+              setTimeout(() => { list.hidden = false; }, 300);
+            }
+            if (key === "Escape") list.hidden = true;
+            field.setAttribute("aria-expanded", String(key === "ArrowDown"));
+          };`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu that closes on scroll, on a page that scrolls smoothly",
+        css: "html{scroll-behavior:smooth} main{padding:3000px 0 200vh}",
+        script: `addEventListener("scroll", () => { if (menu.matches(":popover-open")) hide(); });`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a list inserted before a field that has no id",
+        items: "[role=combobox]",
+        css: "#list{position:fixed;top:0}",
+        markup: `<input role="combobox" aria-expanded="false" aria-controls="list" aria-label="Fruit">`,
+        script: `
+          const field = document.querySelector("[role=combobox]");
+          const list = document.createElement("div");
+          list.id = "list";
+          list.role = "listbox";
+          list.textContent = "Plum";
+          field.onkeydown = ({ key }) => {
+            if (key === "ArrowDown") {
+              document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+              field.before(list);
+            }
+            if (key === "Escape") list.remove();
+            field.setAttribute("aria-expanded", String(list.isConnected));
+          };`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a trigger drawn anew with its id when its menu opens",
+        script: `opened = () => {
+          const drawn = actions.cloneNode(true);
+          actions.replaceWith(drawn);
+          closed = () => {
+            drawn.replaceWith(actions);
+            actions.focus({ preventScroll: true });
+          };
+        };`,
+        times: 2,
+        findings: [],
+      },
     ];
 
     it.effect.each(cases)("reads the popup an item opens by its key: $name", (each) =>
@@ -1941,6 +2101,9 @@ const tests = (engine: Engine) => {
         expect(yield* Effect.promise(() => page.locator("body").getAttribute("data-opened"))).toBe(
           String(each.times),
         );
+        // The states that follow scroll the item into view.
+        const { scrolled: _, ...after } = yield* left(page);
+        expect(after).toEqual({ open: each.open ?? [], room: 0, focus: "body" });
       }),
     );
 
@@ -1954,13 +2117,30 @@ const tests = (engine: Engine) => {
         name: "Escape does not close the popup",
         script: "escape = () => {};",
         message: "#actions did not close its popup on Escape",
+        open: ["menu"],
+      },
+      {
+        name: "Escape leaves the popup drawn and states that it closed",
+        script: `escape = () => { actions.setAttribute("aria-expanded", "false"); closed(); };`,
+        message: "#actions did not close its popup on Escape",
+        open: ["menu"],
       },
       {
         name: "nothing names the open popup",
         script: `actions.removeAttribute("aria-controls"); opened = () => actions.focus();`,
-        message: "#actions opened a popup it does not name",
+        message: "#actions names no popup in the page",
       },
-    ])("fails as an unreachable state where $name", ({ script, message }) =>
+      {
+        name: "the popup moves for longer than the audit waits",
+        script: "opened = () => item.animate([{ opacity: 0.5 }, { opacity: 1 }], 20000);",
+        message: "The popup of #actions could not be read after Enter",
+      },
+      {
+        name: "the key removes the trigger",
+        script: "opened = () => actions.remove();",
+        message: "The popup of #actions could not be read after Enter",
+      },
+    ])("fails as an unreachable state where $name", ({ script, message, open = [] }) =>
       Effect.gen(function* () {
         const page = yield* opened();
         const check = Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page)));
@@ -1968,8 +2148,25 @@ const tests = (engine: Engine) => {
         const error = yield* rejected(check, message);
         expect(error._tag).toBe("AuditError");
         expect(error.message).toContain(message);
+        expect(yield* left(page)).toEqual({ ...untouched, open });
         yield* popup(page, {});
         yield* check;
+      }),
+    );
+
+    it.effect("fails as an unreachable state where the key opens another document", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* popup(page, {
+          script: `actions.onclick = () => { location.href = "${origin}/own"; };`,
+        });
+
+        const error = yield* rejected(
+          Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page))),
+          "a trigger that navigates",
+        );
+
+        expect(error.message).toContain("The popup of #actions could not be read after Enter");
       }),
     );
 
@@ -1977,11 +2174,11 @@ const tests = (engine: Engine) => {
       Effect.gen(function* () {
         const page = yield* opened();
         yield* popup(page, {
-          markup: `<button id="plain">Plain</button><button id="more" aria-expanded="false">More</button><input id="field" role="combobox" aria-expanded="false" aria-label="Fruit" value="Plum">`,
+          markup: `<button id="plain">Plain</button><button id="more" aria-expanded="false">More</button><button id="no" aria-haspopup="false">No</button><button id="shut" popovertarget="menu" popovertargetaction="hide">Shut</button><select id="native" aria-haspopup="listbox" aria-label="Size" onmousedown="event.preventDefault()"><option>Small</option></select><input id="field" role="combobox" aria-expanded="false" aria-label="Fruit" value="Plum">`,
           script: `document.body.dataset.keys = ""; document.addEventListener("keydown", ({ key, target }) => { document.body.dataset.keys += target.id + " " + key + "\\n"; }, true);`,
         });
 
-        const group = { ...actions, items: "button, input", states: "all" } as const;
+        const group = { ...actions, items: "button, select, input", states: "all" } as const;
         const audit = yield* Audit.auditGroup(group).pipe(Effect.provide(hosted(page)));
 
         expect(
@@ -2059,28 +2256,47 @@ const tests = (engine: Engine) => {
         const page = yield* opened();
         const check = Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page)));
 
-        const render = (script: string) =>
-          popup(page, { css: "main{padding:300px 0 200vh}", script: `scrollTo(0, 120);${script}` });
+        const render = (script: string, box = "") =>
+          popup(page, {
+            css: "main{padding:300px 0 200vh} #box{width:100px;height:100px;overflow:auto} #box::before,#box::after{content:'';display:block;height:300px}",
+            markup: `<div id="box">${box}</div>`,
+            script: `scrollTo(0, 120); window.box.scrollTo(0, 7);${script}`,
+          });
 
-        const left = Effect.promise(() =>
-          page.evaluate(() => ({
-            opened: Number(document.body.dataset["opened"]) > 0,
-            scrolled: scrollY,
-            room: document.querySelectorAll("[data-kutur-audit-room]").length,
-            open: document.querySelectorAll(":popover-open").length,
-            focus: document.activeElement?.localName,
-          })),
-        );
-
-        const restored = { opened: true, scrolled: 120, room: 0, open: 0, focus: "body" };
+        const restored = Effect.gen(function* () {
+          expect(yield* left(page)).toEqual({ ...untouched, scrolled: ["html 120", "div 7"] });
+          expect(
+            yield* Effect.promise(() => page.locator("body").getAttribute("data-opened")),
+          ).not.toBeNull();
+        });
 
         yield* render("");
         yield* check;
-        expect(yield* left).toEqual(restored);
+        yield* restored;
+
+        // The focus scrolls a box that holds the popup and not the trigger.
+        yield* render(
+          `const { panel, done } = window;
+          actions.setAttribute("aria-controls", "panel");
+          const toggle = (open) => {
+            panel.hidden = !open;
+            actions.setAttribute("aria-expanded", String(open));
+            (open ? done : actions).focus();
+          };
+          actions.onclick = () => { document.body.dataset.opened = 1; toggle(true); };
+          panel.onkeydown = ({ key }) => { if (key === "Escape") toggle(false); };`,
+          `<div id="panel" role="dialog" hidden><button id="done">Done</button></div>`,
+        );
+        yield* check;
+        yield* restored;
 
         yield* render(hidesWithTrigger);
         yield* rejected(check, "a menu hidden with its trigger");
-        expect(yield* left).toEqual(restored);
+        yield* restored;
+
+        yield* render(`actions.removeAttribute("aria-controls"); opened = () => actions.focus();`);
+        yield* rejected(check, "a menu that nothing names");
+        yield* restored;
 
         // The fade holds the audit at the open menu while the test interrupts it.
         yield* render("opened = () => menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 2000);");
@@ -2091,7 +2307,7 @@ const tests = (engine: Engine) => {
           }),
         );
         yield* Fiber.interrupt(fiber);
-        expect(yield* left).toEqual(restored);
+        yield* restored;
       }),
     );
 

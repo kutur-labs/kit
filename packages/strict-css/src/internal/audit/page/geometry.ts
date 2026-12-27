@@ -10,7 +10,7 @@ import {
   type StabilityOptions,
   type Measurement as Reading,
   type Place,
-  type Popup,
+  type PopupVisit,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { discoverControls, checkKeycaps } from "./controls.ts";
@@ -18,7 +18,7 @@ import { ancestry, located, nextFrame, selectorOf, sharesId, unsupportedPalette 
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
-import { place, readPopup, restPopup } from "./popup.ts";
+import { visitPopup } from "./popup.ts";
 import { resize } from "./resize.ts";
 import { hoverContrast } from "./state-paint.ts";
 
@@ -643,25 +643,39 @@ const measured = async (command: Measurement, capture: Capture) => {
 export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
   const containers = new Map<string, ReturnType<typeof resize>>();
-  const placed = new Map<string, () => void>();
+  const visits = new Map<string, ReturnType<typeof visitPopup>>();
 
-  const popup = Effect.fn("Audit.geometry.popup")(function* (command: Place | Popup) {
-    const rested = command.op === "place" || (yield* restPopup(command));
+  const place = (command: Place) =>
+    Effect.tryPromise(async () => {
+      const visit = visitPopup(command);
+      visits.set(command.id, visit);
+      const opening = await visit.place();
+
+      // The host restores what declares a popup alone.
+      if (!opening) visits.delete(command.id);
+
+      return encode({ issues: [], targets: [], opening, error: null });
+    });
+
+  const popup = Effect.fn("Audit.geometry.popup")(function* (command: Exclude<PopupVisit, Place>) {
+    const visit = visits.get(command.id);
+    const rested = command.op === "refocus" || !visit || (yield* visit.rest(command.key));
 
     return yield* Effect.tryPromise(async () => {
-      if (!rested) throw new Error("The popup of " + command.target + " did not come to rest");
+      if (!visit) throw new Error("The page opened another document");
 
-      const result =
-        command.op === "place"
-          ? { issues: [], opening: await place(command, (undo) => placed.set(command.id, undo)) }
-          : await readPopup(command);
+      if (!rested) throw new Error("It still moves after 5 seconds");
 
-      return encode({ ...result, targets: [], error: null });
+      if (command.op === "popup")
+        return encode({ ...(await visit.read(command.key)), targets: [], error: null });
+      visit.focus();
+
+      return encode({ issues: [], targets: [], error: null });
     });
   });
 
   const answer = Effect.fn("Audit.geometry.answer")(function* (
-    command: Exclude<typeof Command.Type, Place | Popup>,
+    command: Exclude<typeof Command.Type, PopupVisit>,
     capture: Capture,
   ) {
     yield* command.op === "finish" && active.get(command.id)?.state === "hydrate"
@@ -698,8 +712,8 @@ export const geometryTools = () => {
       if (command.op === "restore") {
         containers.get(command.id)?.restore();
         containers.delete(command.id);
-        placed.get(command.id)?.();
-        placed.delete(command.id);
+        visits.get(command.id)?.restore();
+        visits.delete(command.id);
 
         return encode({ issues: [], targets: [], error: null });
       }
@@ -753,12 +767,18 @@ export const geometryTools = () => {
     });
   });
 
+  const reply = (command: typeof Command.Type, capture: Capture) => {
+    if (command.op === "place") return place(command);
+
+    if (command.op === "refocus" || command.op === "popup") return popup(command);
+
+    return answer(command, capture);
+  };
+
   const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
     const command = yield* Schema.decodeEffect(Command)(input);
 
-    return yield* command.op === "place" || command.op === "popup"
-      ? popup(command)
-      : answer(command, capture);
+    return yield* reply(command, capture);
   });
 
   return {
@@ -781,8 +801,8 @@ export const geometryTools = () => {
       for (const container of containers.values()) container.restore();
       containers.clear();
 
-      for (const restore of placed.values()) restore();
-      placed.clear();
+      for (const visit of visits.values()) visit.restore();
+      visits.clear();
     },
   };
 };

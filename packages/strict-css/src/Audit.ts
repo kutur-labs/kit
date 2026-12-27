@@ -32,6 +32,7 @@ import type { Box as Rect, Registry } from "./internal/audit/protocol.ts";
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
@@ -1362,6 +1363,20 @@ const invalidGeometry = (issue: string) =>
     }),
   });
 
+// What the page could not do, less the name its error gives as text.
+const refusal = (op: (typeof Command.Type)["op"], error: string) => {
+  const issue = error.replace(/^Error: /, "");
+
+  if (op === "controls")
+    return new AuditError({
+      reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({ issue }),
+    });
+
+  return op === "place" || op === "refocus" || op === "popup"
+    ? hostFailed("playwright")(new Error(issue))
+    : invalidGeometry(error);
+};
+
 const Measurements = Context.Reference<Measurement[] | undefined>(
   "@kutur-kit/strict-css/Audit/Measurements",
   {
@@ -1399,15 +1414,7 @@ const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
 
   return yield* reply.error === null
     ? Effect.succeed(reply)
-    : Effect.fail(
-        command.op === "controls"
-          ? new AuditError({
-              reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({
-                issue: reply.error.replace(/^Error: /, ""),
-              }),
-            })
-          : invalidGeometry(reply.error),
-      );
+    : Effect.fail(refusal(command.op, reply.error));
 });
 
 /** Checks visible items in one container. Distances are CSS pixels. */
@@ -1642,16 +1649,21 @@ const drive = (action: () => Promise<void>) =>
 
 const unreachable = (issue: string) => Effect.fail(hostFailed("playwright")(new Error(issue)));
 
+const issueOf = ({ reason, message }: AuditError) =>
+  Predicate.isTagged(reason, "HostFailed") && reason.cause instanceof Error
+    ? reason.cause.message
+    : message;
+
 /**
  * Opens the popup of an item that declares one by its key and closes it with Escape, with the
- * trigger where focus puts it or scrolled `away`. Answers nothing where no popup was read. The
+ * trigger in the window or scrolled `away`. Answers nothing where no popup was read. The
  * exit closes a popup that a finding, an error or an interruption leaves open.
  */
 const visitPopup = (
   page: InteractionPage,
+  options: GeometryOptions,
   target: string,
   away: boolean,
-  reset: Effect.Effect<void, AuditError>,
   log?: Observation[],
 ): Effect.Effect<Findings | undefined, AuditError, Host> =>
   Effect.suspend(() => {
@@ -1666,7 +1678,15 @@ const visitPopup = (
         open = true;
         await page.keyboard.press(key);
       }).pipe(
-        Effect.andThen(requestGeometry({ op: "popup", target, key, away })),
+        Effect.andThen(
+          requestGeometry({ op: "popup", id, key }).pipe(
+            Effect.catch((error) =>
+              unreachable(
+                `The popup of ${target} could not be read after ${key}. ${issueOf(error)}`,
+              ),
+            ),
+          ),
+        ),
         Effect.tap(({ opened }) =>
           Effect.sync(() => {
             open = opened?.open === true;
@@ -1675,16 +1695,17 @@ const visitPopup = (
         Effect.uninterruptible,
       );
 
-    // A popup may hear Escape on itself and on its trigger alone. A popup that stays open is not
-    // reported here: the exit follows a failure that says more.
-    const close = Effect.suspend(() =>
-      open
-        ? drive(() => page.locator(target).evaluate(focusVisible)).pipe(
+    // A popup may hear Escape on itself alone, or on its trigger alone once it has lost the focus.
+    // One that stays open is not reported here: the exit follows a failure that says more.
+    const close = Effect.gen(function* () {
+      yield* open ? Effect.ignore(press("Escape")) : Effect.void;
+      yield* open
+        ? requestGeometry({ op: "refocus", id }).pipe(
             Effect.andThen(press("Escape")),
             Effect.ignore,
           )
-        : Effect.void,
-    );
+        : Effect.void;
+    });
 
     const visit = Effect.gen(function* () {
       const { opening } = yield* requestGeometry({ op: "place", id, target, away });
@@ -1719,7 +1740,9 @@ const visitPopup = (
         : unreachable(`${target} did not open its popup on ${input}`);
       yield* opened?.named
         ? Effect.void
-        : unreachable(`${target} opened a popup it does not name. Give it aria-controls`);
+        : unreachable(
+            `${target} names no popup in the page after ${input}, and states aria-expanded="true". Name the popup with aria-controls`,
+          );
       const closed = yield* press("Escape");
 
       yield* closed.opened?.open && closed.issues.length === 0
@@ -1731,11 +1754,14 @@ const visitPopup = (
     });
 
     return visit.pipe(
-      Effect.onExit(() =>
+      Effect.onExit((exit) =>
         declared
           ? close.pipe(
               Effect.andThen(requestGeometry({ op: "restore", id })),
-              Effect.andThen(reset),
+              // After a failure the group may be gone, and Playwright would wait for it.
+              Effect.andThen(
+                Exit.isSuccess(exit) ? drive(() => settleGroup(page, options)) : Effect.void,
+              ),
             )
           : Effect.void,
       ),
@@ -1744,13 +1770,13 @@ const visitPopup = (
 
 const visitPopups = (
   page: InteractionPage,
+  options: GeometryOptions,
   target: string,
-  reset: Effect.Effect<void, AuditError>,
   log?: Observation[],
 ): Effect.Effect<Findings, AuditError, Host> =>
   Effect.gen(function* () {
     for (const away of [false, true]) {
-      const issues = yield* visitPopup(page, target, away, reset, log);
+      const issues = yield* visitPopup(page, options, target, away, log);
 
       if (!issues) break;
 
@@ -1810,7 +1836,7 @@ const visitStates = (
           await settleGroup(page, options);
         });
 
-      const popup = yield* visitPopups(page, target, reset(false), log);
+      const popup = yield* visitPopups(page, options, target, log);
 
       // A popup that opens out of sight may not close, and covers the items that follow.
       if (popup.length > 0) return [...findings, ...popup];

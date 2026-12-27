@@ -7,4 +7,4 @@
 - `PopupVisibility`, a new finding: no part of the open popup shows in the window.
 - `KeyboardNavigation`: a key that opens or closes the popup leaves the focus on nothing or on an element that is not drawn.
 
-The check fails with `AuditError` when Enter opens no popup, when Escape does not close it, when the trigger does not name the open popup with `aria-controls` and the focus does not move into it, or when the driver has no `keyboard`. Leave an item out with `exclude`. `Audit.auditGroup` lists the triggers that nothing scrolls out of the window as skipped.
+The check fails with `AuditError` when Enter opens no popup within a second, when Escape does not close it, when the trigger does not name the open popup with `aria-controls` and the focus does not move into it, when the popup still moves after five seconds, when the key opens another document or removes the trigger, or when the driver has no `keyboard`. Leave an item out with `exclude`. `Audit.auditGroup` lists the triggers that nothing scrolls out of the window as skipped.
