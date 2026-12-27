@@ -1,6 +1,10 @@
 // The step of ci.yml's `gallery-report` job that decides which parts' audit reports it joins. It
 // runs in the workflow itself, before the repository is checked out, so this test runs the script
 // that ci.yml holds, with a `gh` that answers as GitHub's API does.
+//
+// The script runs in bash and reads the API's answers with jq, which the test takes from the PATH,
+// so `pnpm check` fails on a machine that lacks either. GitHub's Ubuntu runners have both, and
+// macOS has had jq in /usr/bin since macOS 15.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -53,6 +57,9 @@ await test("the step checks the parts' uploads by their names, before the checko
   assert.equal(listing.env?.["PART_1"], "${{ needs.gallery.outputs.part-1 }}");
   assert.equal(listing.env?.["PART_2"], "${{ needs.gallery.outputs.part-2 }}");
   assert.equal(listing.env?.["RUN_ATTEMPT"], "${{ github.run_attempt }}");
+  assert.equal(listing.env?.["RUN_ID"], "${{ github.run_id }}");
+  assert.equal(listing.env?.["GH_REPO"], "${{ github.repository }}");
+  assert.equal(listing.env?.["GH_TOKEN"], "${{ github.token }}");
 
   // The step holds the token: no code of the repository may have run before it.
   const checkout = reportSteps.findIndex(({ uses }) => uses?.startsWith("actions/checkout@"));
