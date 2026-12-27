@@ -49,9 +49,12 @@ const roving = ["toolbar", "menubar", "tablist", "radiogroup", "grid", "treegrid
 // The button beside a combobox is for the pointer alone: the keyboard opens the list in the field,
 // and Escape closes it there.
 const isForPointer = (trigger: HTMLElement) =>
-  trigger.hasAttribute("tabindex") && trigger.tabIndex < 0 && trigger.closest(roving) === null;
+  trigger.hasAttribute("tabindex") &&
+  trigger.tabIndex < 0 &&
+  !lineage(trigger).some((node) => node.matches(roving));
 
-const isInMenu = (trigger: Element) => trigger.closest('[role="menu"]') !== null;
+const isInMenu = (trigger: Element) =>
+  lineage(trigger).some((node) => node.matches('[role="menu"]'));
 
 const isWithin = (node: Element, around: Element) => lineage(node).includes(around);
 
@@ -171,18 +174,6 @@ const ownPopups = (trigger: Element): ReadonlyArray<Element> => {
   );
 };
 
-// Read after the key, since a trigger may name its popup only while it is open. A trigger that
-// names none, such as a button that calls `showModal()`, has opened what the focus moved into.
-const popupsOf = (trigger: Element): ReadonlyArray<Element> => {
-  const own = ownPopups(trigger);
-
-  if (own.length > 0) return own;
-  const focus = focused();
-  const around = focus && lineage(focus).find((node) => node.matches(surfaces));
-
-  return around && !isWithin(trigger, around) ? [around] : [];
-};
-
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It
 // reports all the nodes of one observer in its first callback, and never without a node.
 const isSeen = (nodes: ReadonlyArray<Element>) =>
@@ -278,22 +269,26 @@ const keepOffsets = () => {
   };
 };
 
-// The page hears of a scroll in the next frame. A list that draws only the rows near the window
-// may remove one some frames later.
-const afterScroll = () => Effect.runPromise(Effect.repeat(nextFrame, { times: 5 }));
+/** What the states of the group are compared by: where its boxes are, and by how much they may differ. */
+export interface Group {
+  readonly places: () => ReadonlyArray<number>;
+  readonly tolerance: number;
+}
 
 /**
  * One visit to the popup of a trigger, which its key, the mouse or the focus opens. It keeps the
  * trigger itself: what opens before a trigger without an id makes the selector of its place find
  * another element.
  */
-export const visitPopup = (target: string, away = false) => {
+export const visitPopup = (target: string, { places, tolerance }: Group, away = false) => {
   let trigger = only(target);
   const room = document.createElement("div");
   let popups: ReadonlyArray<Element> = [];
   // What was open when the visit began, and whether the window showed it.
   let before: ReadonlyMap<Element, boolean> = new Map();
   let wasExpanded = false;
+  let placed: ReadonlyArray<number> = [];
+  let animated: ReadonlySet<Animation> = new Set();
   let restoreOffsets = () => {};
 
   // An app may draw the trigger anew with its popup. An id finds the new one.
@@ -340,10 +335,26 @@ export const visitPopup = (target: string, away = false) => {
     return open.filter((_, index) => isNew[index]);
   };
 
+  // Read after the key, since a trigger may name its popup only while it is open. A trigger that
+  // names none, such as a button that calls `showModal()`, has opened what the focus moved into:
+  // all of it, not a grid inside it. A surface that was open and in the window is not its popup.
+  const popupsByKey = () => {
+    const own = ownPopups(trigger);
+
+    if (own.length > 0) return own;
+    const focus = focused();
+
+    return (focus ? lineage(focus) : [])
+      .filter(
+        (node) => node.matches(surfaces) && !isWithin(trigger, node) && before.get(node) !== true,
+      )
+      .slice(-1);
+  };
+
   // The focus leaves a popup that closes, so after Escape the popup that opened is read again.
   const resolve = async (key?: PopupKey) => {
     if (key === undefined) popups = await openedSince();
-    else if (key !== "Escape") popups = popupsOf(trigger);
+    else if (key !== "Escape") popups = popupsByKey();
 
     return popups;
   };
@@ -395,6 +406,49 @@ export const visitPopup = (target: string, away = false) => {
     return true;
   });
 
+  const isPlaced = (now: ReadonlyArray<number>, then: ReadonlyArray<number>) =>
+    now.length === then.length &&
+    now.every((value, index) => Math.abs(value - (then[index] ?? Number.NaN)) <= tolerance);
+
+  // An animation older than the visit is none that the visit has caused.
+  const isAnimated = () =>
+    document
+      .getAnimations()
+      .some(
+        (animation) =>
+          !animated.has(animation) &&
+          isRunning(animation) &&
+          targetOf(animation)?.checkVisibility(),
+      );
+
+  // The scroll and the popup may move the page around the group, as a header does that hides on
+  // scroll, or fade it. Waits until the boxes of the group stay for six frames and no animation
+  // that began during the visit runs. A list that draws only the rows near the window may remove
+  // or draw one some frames after a scroll, which counts as a move. A page may also act on a scroll
+  // after a delay, so it gets up to a second to bring about what `isDue` waits for. An animation
+  // that runs for longer and moves nothing holds the audit for five seconds only.
+  const groupRests = async (isDue: () => boolean | Promise<boolean> = () => true) => {
+    const started = performance.now();
+    let last = places();
+    let equal = 0;
+
+    for (;;) {
+      await Effect.runPromise(nextFrame);
+      const elapsed = performance.now() - started;
+      const next = places();
+      const isSame = isPlaced(next, last);
+
+      equal = isSame ? equal + 1 : 0;
+      // Kept while the boxes stay, so that a slow move adds up.
+      last = isSame ? last : next;
+
+      if (equal >= 6 && (elapsed > 5000 || (!isAnimated() && (elapsed > 1000 || (await isDue())))))
+        return;
+
+      if (elapsed > 5000) throw new Error(`The group of ${target} still moves after 5 seconds`);
+    }
+  };
+
   /** Whether a popup opened during the visit and is still open. */
   const state = async (): Promise<Opened> => {
     follow();
@@ -409,6 +463,8 @@ export const visitPopup = (target: string, away = false) => {
 
     restoreOffsets = keepOffsets();
     wasExpanded = isExpanded();
+    placed = places();
+    animated = new Set(document.getAnimations());
     before = new Map(
       await Promise.all(
         open.map(async (popup) => [popup, await isSeen(drawnParts(popup))] as const),
@@ -477,7 +533,7 @@ export const visitPopup = (target: string, away = false) => {
   /** Scrolls the page a window past the trigger. Answers why it could not. */
   const leaveWindow = async () => {
     await scrollOut(trigger, room);
-    await afterScroll();
+    await groupRests(async () => !trigger.isConnected || !(await isSeen([trigger])));
 
     if (!follow()) return "The page removes the trigger when it scrolls out of the window";
     demandFocus("when the page scrolled");
@@ -524,7 +580,7 @@ export const visitPopup = (target: string, away = false) => {
 
     if (away) return { key, open, skipped: await leaveWindow() };
     trigger.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
-    await afterScroll();
+    await groupRests();
     demandFocus("when the page scrolled");
 
     return { key, open };
@@ -545,14 +601,10 @@ export const visitPopup = (target: string, away = false) => {
       room.remove();
       restoreOffsets();
     },
-    /** Waits up to a second for a page to draw the trigger again where the scroll removed it. */
-    returned: Effect.suspend(() =>
-      document.querySelector(target) === null
-        ? Effect.repeat(nextFrame, { until: () => document.querySelector(target) !== null }).pipe(
-            Effect.timeoutOption(1000),
-            Effect.asVoid,
-          )
-        : Effect.void,
-    ),
+    /**
+     * Waits until the group rests, and up to a second for the page to bring it back where it was
+     * before the visit, or to draw again what the scroll removed.
+     */
+    returned: () => groupRests(() => isPlaced(places(), placed)),
   };
 };

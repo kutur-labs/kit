@@ -12,7 +12,7 @@ import {
   type Attend,
   type Place,
   type PopupVisit,
-  type Restore,
+  type Release,
 } from "../geometry.ts";
 import { stress } from "./content.ts";
 import { discoverControls, checkKeycaps } from "./controls.ts";
@@ -28,19 +28,17 @@ type State = GeometryFinding["state"];
 
 type Issue = GeometryFinding["_tag"];
 
-const select = (options: StabilityOptions) => {
-  const roots = document.querySelectorAll(options.root);
-  const root = roots[0];
+// DOMRect edges can be rounded independently to single precision. The default is
+// smaller than a layout unit in all three engines. Semantic checks stay exact.
+const toleranceOf = ({ tolerance = 0.001 }: StabilityOptions) => tolerance;
 
-  if (!root || roots.length !== 1)
-    throw new Error(`Expected one ${options.root}, found ${roots.length}`);
-  const omitted = options.exclude?.selector;
+const excludedFrom = (root: Element, { exclude }: StabilityOptions) =>
+  exclude ? [...root.querySelectorAll(exclude.selector)] : [];
 
-  const excluded = omitted ? [...root.querySelectorAll(omitted)] : [];
+const membersOf = (root: Element, options: StabilityOptions) => {
+  const excluded = excludedFrom(root, options);
 
-  if (omitted && !excluded.length) throw new Error(`No exclusion matches ${omitted}`);
-
-  const items = [...root.querySelectorAll(options.items ?? "*")].filter(
+  return [...root.querySelectorAll(options.items ?? "*")].filter(
     (node) =>
       !excluded.some((part) => part.contains(node)) &&
       node.getClientRects().length > 0 &&
@@ -48,6 +46,19 @@ const select = (options: StabilityOptions) => {
       node.getBoundingClientRect().height > 0 &&
       getComputedStyle(node).visibility === "visible",
   );
+};
+
+const select = (options: StabilityOptions) => {
+  const roots = document.querySelectorAll(options.root);
+  const root = roots[0];
+
+  if (!root || roots.length !== 1)
+    throw new Error(`Expected one ${options.root}, found ${roots.length}`);
+
+  if (options.exclude && !excludedFrom(root, options).length)
+    throw new Error(`No exclusion matches ${options.exclude.selector}`);
+
+  const items = membersOf(root, options);
 
   if (!options.items) items.unshift(root);
 
@@ -167,9 +178,7 @@ const validateGroup = (options: GeometryOptions, items: readonly Element[]) => {
 
 const measure = (options: GeometryOptions, state: State) => {
   const { root, items } = select(options);
-  // DOMRect edges can be rounded independently to single precision. This is
-  // smaller than a layout unit in all three engines. Semantic checks stay exact.
-  const tolerance = options.tolerance ?? 0.001;
+  const tolerance = toleranceOf(options);
   const issues: GeometryFinding[] = [];
   const outer = root.getBoundingClientRect();
   const corners = cornersOf(root, outer.width, outer.height);
@@ -400,6 +409,18 @@ const position = (node: Element) => {
   };
 };
 
+// Where the recorder of a state would find its boxes now. An item that is not drawn has no place,
+// and a group that has left the page has none at all.
+const placesOf = (options: StabilityOptions) => () =>
+  [
+    ...[...document.querySelectorAll(options.root)].flatMap((root) => membersOf(root, options)),
+    ...(options.preserve ?? []).flatMap((selector) => [...document.querySelectorAll(selector)]),
+  ].flatMap((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+
+    return [x, y, width, height];
+  });
+
 const surrounding = (selectors: StabilityOptions["preserve"]) =>
   (selectors ?? []).map((selector) => {
     const nodes = document.querySelectorAll(selector);
@@ -463,7 +484,7 @@ const watch = (
     const old = found.get(key);
     const delta = Math.abs(actual - expected);
 
-    if (delta > (options.tolerance ?? 0.001) && (!old || delta > Math.abs(old.actual - expected)))
+    if (delta > toleranceOf(options) && (!old || delta > Math.abs(old.actual - expected)))
       found.set(key, { _tag, at, property, expected, actual, state });
   };
 
@@ -647,13 +668,16 @@ export const geometryTools = () => {
   const containers = new Map<string, ReturnType<typeof resize>>();
   const visits = new Map<string, ReturnType<typeof visitPopup>>();
 
+  const visiting = ({ target, options }: Place | Attend, away?: boolean) =>
+    visitPopup(target, { places: placesOf(options), tolerance: toleranceOf(options) }, away);
+
   const place = (command: Place) =>
     Effect.tryPromise(async () => {
-      const visit = visitPopup(command.target, command.away);
+      const visit = visiting(command, command.away);
       visits.set(command.id, visit);
       const opening = await visit.place();
 
-      // The host restores what declares a popup alone.
+      // The host releases what declares a popup alone.
       if (!opening) visits.delete(command.id);
 
       return encode({ issues: [], targets: [], opening, error: null });
@@ -661,7 +685,7 @@ export const geometryTools = () => {
 
   const attend = (command: Attend) =>
     Effect.tryPromise(async () => {
-      const visit = visitPopup(command.target);
+      const visit = visiting(command);
       const attended = await visit.attend();
 
       if (attended) visits.set(command.id, visit);
@@ -675,7 +699,7 @@ export const geometryTools = () => {
     });
 
   const popup = Effect.fn("Audit.geometry.popup")(function* (
-    command: Exclude<PopupVisit, Place | Attend>,
+    command: Exclude<PopupVisit, Place | Attend | Release>,
   ) {
     const visit = visits.get(command.id);
 
@@ -700,24 +724,26 @@ export const geometryTools = () => {
     });
   });
 
-  const restore = Effect.fn("Audit.geometry.restore")(function* ({ id }: Restore) {
-    containers.get(id)?.restore();
-    containers.delete(id);
+  const release = Effect.fn("Audit.geometry.release")(function* ({ id }: Release) {
     const visit = visits.get(id);
 
     if (!visit) return encode({ issues: [], targets: [], error: null });
+    visits.delete(id);
     visit.restore();
-    yield* visit.returned;
-    const opened = yield* Effect.tryPromise(visit.state);
 
-    // The host closes what is still open and restores again.
-    if (!opened.open) visits.delete(id);
+    return yield* Effect.tryPromise(async () => {
+      await visit.returned();
+      const opened = await visit.state();
 
-    return encode({ issues: [], targets: [], opened, error: null });
+      // The host closes what is still open and releases again.
+      if (opened.open) visits.set(id, visit);
+
+      return encode({ issues: [], targets: [], opened, error: null });
+    });
   });
 
   const answer = Effect.fn("Audit.geometry.answer")(function* (
-    command: Exclude<typeof Command.Type, PopupVisit | Restore>,
+    command: Exclude<typeof Command.Type, PopupVisit>,
     capture: Capture,
   ) {
     yield* command.op === "finish" && active.get(command.id)?.state === "hydrate"
@@ -749,6 +775,13 @@ export const geometryTools = () => {
         containers.set(command.id, container);
 
         return encode({ issues: await container.set(command.width), targets: [], error: null });
+      }
+
+      if (command.op === "restore") {
+        containers.get(command.id)?.restore();
+        containers.delete(command.id);
+
+        return encode({ issues: [], targets: [], error: null });
       }
 
       if (command.op === "keys") {
@@ -805,7 +838,7 @@ export const geometryTools = () => {
 
     if (command.op === "attend") return attend(command);
 
-    if (command.op === "restore") return restore(command);
+    if (command.op === "release") return release(command);
 
     if (command.op === "settle" || command.op === "refocus" || command.op === "popup")
       return popup(command);

@@ -1932,6 +1932,33 @@ const tests = (engine: Engine) => {
         return box.shadowRoot.querySelector("[popover]");
       })()`;
 
+    // A header that hides when the page scrolls down and comes back when it scrolls up.
+    const header = (css: string, turn = "") => ({
+      css: `body{height:3000px} main{position:fixed;inset:0 0 auto} ${css}`,
+      script: `
+        const main = document.querySelector("main");
+        let last = 0;
+        addEventListener("scroll", () => {
+          const isOff = scrollY > last;
+          last = scrollY;
+          const turn = () => main.classList.toggle("off", isOff);
+          ${turn === "" ? "turn();" : turn}
+        });`,
+    });
+
+    // A page that moves back while a dialog beside it is open.
+    const receding = (transition: string) => ({
+      css: `main{transition:${transition}} main.off{scale:0.9;transition:none}`,
+      script: `
+        const main = document.querySelector("main");
+        // The last visit alone, so that the page is where it was when that visit begins.
+        opened = () => main.classList.toggle("off", document.body.dataset.opened === "2");
+        closed = () => {
+          main.classList.remove("off");
+          actions.focus({ preventScroll: true });
+        };`,
+    });
+
     const clipped =
       "#box{position:relative;height:30px;overflow:hidden} #list{position:absolute;top:40px}";
 
@@ -2298,6 +2325,67 @@ const tests = (engine: Engine) => {
         findings: [],
       },
       {
+        name: "a menu of a header that slides away on scroll",
+        ...header("main{transition:transform 200ms} main.off{transform:translateY(-100%)}"),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu of a header that comes back some time after the scroll",
+        ...header("main.off{transform:translateY(-100%)}", "setTimeout(turn, 300);"),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu placed once under a header that slides away for a second",
+        ...header(
+          "main{padding-top:100px;transition:transform 1s linear} main.off{transform:translateY(-400px)}",
+        ),
+        script: `${header("").script} place = () => at(below());`,
+        times: 2,
+        findings: [`PopupVisibility: Enter opens div#menu inside the window${away}`],
+      },
+      {
+        name: "a menu that leaves the page behind it to scale back",
+        ...receding("scale 300ms"),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu that leaves the page behind it to scale back after more than a second",
+        ...receding("scale 300ms 1200ms"),
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu that its trigger does not name, inside a dialog that stays open beside it",
+        markup: `<div id="beside" role="dialog">Beside</div>`,
+        script: `actions.removeAttribute("aria-controls"); window.beside.append(menu);`,
+        times: 2,
+        findings: [],
+        open: ["beside"],
+      },
+      {
+        name: "a dialog that shows in part, with the focus in a grid out of the window",
+        items: "#ask",
+        css: "#dates{position:fixed;top:600px} h2{height:200px;margin:0}",
+        markup: `<button id="ask" aria-haspopup="dialog">Ask</button><div id="dates" role="dialog" hidden><h2>May</h2><div id="days" role="grid" tabindex="-1">1</div></div>`,
+        script: `
+          const { ask, dates, days } = window;
+          ask.onclick = () => {
+            document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+            dates.hidden = false;
+            days.focus();
+          };
+          dates.onkeydown = ({ key }) => {
+            if (key !== "Escape") return;
+            dates.hidden = true;
+            ask.focus({ preventScroll: true });
+          };`,
+        times: 2,
+        findings: [],
+      },
+      {
         name: "a trigger drawn anew with its id when its menu opens",
         script: `opened = () => {
           const drawn = actions.cloneNode(true);
@@ -2442,6 +2530,14 @@ const tests = (engine: Engine) => {
         name: "the popup moves for longer than the audit waits",
         script: "opened = () => item.animate([{ opacity: 0.5 }, { opacity: 1 }], 20000);",
         message: "The popup of #actions could not be read after Enter",
+      },
+      {
+        name: "the popup sets the group in motion for good",
+        script: `closed = () => {
+            actions.focus({ preventScroll: true });
+            actions.animate([{ translate: "0" }, { translate: "0 9px" }], { duration: 400, iterations: Infinity });
+          };`,
+        message: "The group of #actions still moves after 5 seconds",
       },
       {
         name: "the key removes the trigger",
@@ -2677,6 +2773,16 @@ const tests = (engine: Engine) => {
         const run = { target: "#actions", input: "Enter" };
         const checked = { ...run, status: "checked" };
         const skipped = (reason: string) => ({ ...run, status: "skipped", reason });
+
+        // Draws the bar in a box of a shadow root.
+        const slotted = (role: string, script: string) => `
+          const shell = document.createElement("div");
+          shell.attachShadow({ mode: "open" }).innerHTML = "<div role='${role}'><slot></slot></div>";
+          const box = shell.shadowRoot.firstElementChild;
+          document.querySelector("main").append(shell);
+          shell.append(window.bar);
+          ${script}`;
+
         const held = [checked, skipped("Nothing scrolls the trigger out of the window")];
 
         for (const [change, expected, open] of [
@@ -2739,6 +2845,12 @@ const tests = (engine: Engine) => {
             [skipped("The trigger is inside an open menu")],
             ["menu"],
           ],
+          [
+            { script: slotted("menu", `box.popover = "auto"; box.showPopover();`) },
+            [skipped("The trigger is inside an open menu")],
+            [],
+          ],
+          [{ script: slotted("toolbar", "actions.tabIndex = -1;") }, [checked, checked], []],
         ] as const) {
           yield* popup(page, change);
 
@@ -2754,6 +2866,11 @@ const tests = (engine: Engine) => {
           ).toEqual(expected);
           // The audit closes no popup that was open before it, nor one of an open menu.
           expect((yield* left(page)).open, JSON.stringify(change)).toEqual(open);
+          // The menu around a trigger draws it only while it is open.
+          expect(
+            yield* Effect.promise(() => page.locator("#actions").isVisible()),
+            JSON.stringify(change),
+          ).toBe(true);
         }
       }),
     );

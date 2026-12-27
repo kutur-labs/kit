@@ -1363,7 +1363,14 @@ const invalidGeometry = (issue: string) =>
     }),
   });
 
-const popupOps: ReadonlySet<string> = new Set(["place", "attend", "settle", "refocus", "popup"]);
+const popupOps: ReadonlySet<string> = new Set([
+  "place",
+  "attend",
+  "settle",
+  "refocus",
+  "popup",
+  "release",
+]);
 
 // What the page could not do, less the name its error gives as text.
 const refusal = (op: (typeof Command.Type)["op"], error: string) => {
@@ -1712,16 +1719,17 @@ const popupKeys = (page: InteractionPage, target: string) => {
     return open === false;
   });
 
-  const restore = requestGeometry({ op: "restore", id });
+  // Restores the scroll and the focus, and waits until the group rests where it was.
+  const release = requestGeometry({ op: "release", id });
 
   // The focus may open another popup than the one the trigger names, such as a card, which most
   // hide once the focus has left. Answers whether none is open.
-  const leave = restore.pipe(
+  const leave = release.pipe(
     Effect.flatMap(({ opened }) =>
       opened?.open
         ? learn(undefined).pipe(
             Effect.andThen(close),
-            Effect.tap(() => restore),
+            Effect.tap(() => release),
           )
         : Effect.succeed(true),
     ),
@@ -1733,7 +1741,7 @@ const popupKeys = (page: InteractionPage, target: string) => {
     settle,
     close,
     learn,
-    restore,
+    release,
     leave,
   };
 };
@@ -1755,7 +1763,13 @@ const visitPopup = (
     let declared = true;
 
     const visit = Effect.gen(function* () {
-      const { opening } = yield* requestGeometry({ op: "place", id: popup.id, target, away });
+      const { opening } = yield* requestGeometry({
+        op: "place",
+        id: popup.id,
+        target,
+        away,
+        options: watchOptions(options),
+      });
 
       if (!opening) {
         declared = false;
@@ -1801,25 +1815,25 @@ const visitPopup = (
       return closed.issues;
     });
 
-    const end = (exit: Exit.Exit<Findings | undefined, AuditError>) =>
-      Effect.gen(function* () {
-        const closed = yield* popup.close;
-        // What `close` has failed to close keeps nothing back.
-        const left = yield* closed ? popup.leave : Effect.as(popup.restore, true);
+    const end = Effect.gen(function* () {
+      const closed = yield* popup.close;
+      // What `close` has failed to close keeps nothing back.
+      const left = yield* closed ? popup.leave : Effect.as(popup.release, true);
 
-        // After a failure the group may be gone, and Playwright would wait for it.
-        if (Exit.isFailure(exit)) return;
-        yield* drive(() => settleGroup(page, options));
-        // A finding says more than that its popup stays open.
-        yield* closed || exit.value?.length
-          ? Effect.void
-          : stuck(`${target} did not close its popup on Escape`);
-        yield* left || exit.value?.length
-          ? Effect.void
-          : stuck(`${target} did not close on Escape each popup that its focus or key opened`);
-      });
+      yield* closed ? Effect.void : stuck(`${target} did not close its popup on Escape`);
+      yield* left
+        ? Effect.void
+        : stuck(`${target} did not close on Escape each popup that its focus or key opened`);
+    });
 
-    return visit.pipe(Effect.onExit((exit) => (declared ? end(exit) : Effect.void)));
+    return visit.pipe(
+      Effect.onExit((exit) => {
+        if (!declared) return Effect.void;
+
+        // A finding or a failure says more than that its popup stays open.
+        return Exit.isSuccess(exit) && !exit.value?.length ? end : Effect.ignore(end);
+      }),
+    );
   });
 
 /**
@@ -1837,23 +1851,25 @@ const closingPopup = <A>(
 
     const end = Effect.gen(function* () {
       const closed = yield* popup.close;
-      yield* popup.restore;
-      yield* drive(() => settleGroup(page, options));
+      yield* popup.release;
       yield* closed
         ? Effect.void
         : stuck(`${target} did not close on Escape the popup that the mouse or focus opened`);
     });
 
-    return requestGeometry({ op: "attend", id: popup.id, target }).pipe(
+    return requestGeometry({
+      op: "attend",
+      id: popup.id,
+      target,
+      options: watchOptions(options),
+    }).pipe(
       Effect.flatMap(({ opened }) =>
         opened
           ? during.pipe(
               Effect.tap(() => popup.settle),
               Effect.onExit((exit) =>
                 // The failure of the state says more than that its popup stays open.
-                Exit.isSuccess(exit)
-                  ? end
-                  : popup.close.pipe(Effect.andThen(popup.restore), Effect.ignore),
+                Exit.isSuccess(exit) ? end : Effect.ignore(end),
               ),
             )
           : during,

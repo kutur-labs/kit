@@ -154,7 +154,10 @@ const Group: Schema.Union<readonly [typeof row, typeof free]> = Schema.Union([ro
 
 export type GeometryOptions = typeof Group.Type;
 
-const Watch: Schema.Struct<typeof scope> = Schema.Struct(scope);
+// An interface has a name in the declarations, where each command that holds it would else print it.
+interface Watch extends Schema.Struct<typeof scope> {}
+
+const Watch: Watch = Schema.Struct(scope);
 
 export type StabilityOptions = typeof Watch.Type;
 
@@ -240,11 +243,17 @@ const place = Schema.Struct({
   id: selector,
   target: selector,
   away: Schema.Boolean,
+  options: Watch,
 });
 
 const refocus = Schema.Struct({ op: Schema.Literal("refocus"), id: selector });
 
-const attend = Schema.Struct({ op: Schema.Literal("attend"), id: selector, target: selector });
+const attend = Schema.Struct({
+  op: Schema.Literal("attend"),
+  id: selector,
+  target: selector,
+  options: Watch,
+});
 
 const settle = Schema.Struct({ op: Schema.Literal("settle"), id: selector });
 
@@ -254,7 +263,9 @@ export type PopupKey = typeof popupKey.Type;
 
 const popup = Schema.Struct({ op: Schema.Literal("popup"), id: selector, key: popupKey });
 
-export type Restore = typeof restore.Type;
+const release = Schema.Struct({ op: Schema.Literal("release"), id: selector });
+
+export type Release = typeof release.Type;
 
 export type Place = typeof place.Type;
 
@@ -263,6 +274,7 @@ export type Attend = typeof attend.Type;
 export type PopupVisit =
   | Place
   | Attend
+  | Release
   | typeof settle.Type
   | typeof refocus.Type
   | typeof popup.Type;
@@ -291,7 +303,7 @@ type Request =
       readonly attribute: typeof attribute.Type;
     }
   | typeof resize.Type
-  | Restore
+  | typeof restore.Type
   | PopupVisit
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
@@ -323,6 +335,7 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     settle,
     refocus,
     popup,
+    release,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),
     Schema.Struct({
