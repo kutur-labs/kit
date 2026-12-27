@@ -963,11 +963,6 @@ const fade = Motion.keyframes({ from: { opacity: 0 } });
 
 const appear = Motion.keyframes({ from: { opacity: 0, scale: 0.96 } }, { reduced: fade });
 
-const positioned = Cond.mark("popupPositioner", Facts.positioner);
-
-// Inside a positioner whose trigger is out of sight.
-const adrift = Cond.within(positioned, Facts.positioner.states["anchor-hidden"]);
-
 export const popup = {
   // A tooltip's label and a date picker's popup play this as their popover shows; `gone` is
   // the exit.
@@ -1022,31 +1017,20 @@ export const popup = {
         y: Css.times(device.hair, -1),
         color: color.edge,
       }),
-      // A popup past the edge of the box its trigger is in points at nothing.
-      visibility: { [forced]: "hidden", [adrift]: "hidden" },
+      visibility: { [forced]: "hidden" },
       pointerEvents: "none",
     }),
   ),
 };
 
-/** On the positioner of a popup with an arrow, which reads there whether its trigger shows. */
-export const pointing = Look.make({ mark: positioned });
-
 /**
- * On the positioner of a popup that only shows something, as a tooltip or a preview card. The one
- * state its parts object does not carry: effect/ui/kit learns from its mount that the trigger is
- * scrolled out of view and says so with this attribute alone. The popup would otherwise point at
- * nothing. What is hidden loses the focus for good, so one that holds it stays, and a popup that
- * takes it as it opens is never drawn with this.
+ * On a positioner. The one state its parts object does not carry: effect/ui/kit learns from its
+ * mount that the trigger is scrolled out of view and says so with this attribute alone. The
+ * popup would otherwise point at nothing.
  */
-export const anchored = Look.merge(
-  pointing,
-  Look.make({
-    visibility: {
-      [Cond.and(Facts.positioner.states["anchor-hidden"], Cond.not(Cond.focusWithin))]: "hidden",
-    },
-  }),
-);
+export const anchored = Look.make({
+  visibility: { [Facts.positioner.states["anchor-hidden"]]: "hidden" },
+});
 
 // effect/ui/kit names physical sides. `left` and `right` are written for both directions: the
 // start in a left-to-right page and the end in a right-to-left one. The sides are two tables,

@@ -7,7 +7,7 @@ import type * as UiPopover from "effect/ui/kit/Popover";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
-import { OpenInSight, seekFor } from "../design/open-in-sight.ts";
+import { OpenInSight } from "../design/open-in-sight.ts";
 import {
   arrowBlock,
   arrowInline,
@@ -37,24 +37,16 @@ export const PopoverBackdrop = <Msg>(
 ) => Style.on(h, "div", backdrop, { override: options.style, part: popover.backdrop });
 
 /**
- * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
- * can see, unless the parts it is given leave out `open`.
+ * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. A key
+ * on the trigger brings it into view as the popover opens, unless the parts leave out `openMethod`.
  */
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
-  popover: Pick<PopoverParts, "positioner"> &
-    Partial<Pick<PopoverParts, "open" | "openMethod" | "openReason">>,
+  popover: Pick<PopoverParts, "positioner"> & Partial<Pick<PopoverParts, "openMethod">>,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: popover.positioner }).children(
-    // effect/ui/kit gives a popover that hovering opened no method.
-    OpenInSight(h, {
-      props: {
-        open: popover.open === true,
-        seek: popover.openReason === "trigger-hover" ? "part" : seekFor(popover.openMethod),
-      },
-    }),
+    OpenInSight(h, { props: { openMethod: popover.openMethod } }),
   );
 
 /** What `PopoverPopup` and `PopoverContent` take: an override of the panel. */
@@ -128,7 +120,7 @@ export const PopoverDescription = <Msg>(
 export const PopoverContent = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "portal" | "positioner" | "popup" | "transitionStatus" | "instant"> &
-    Partial<Pick<PopoverParts, "open" | "openMethod" | "openReason">>,
+    Partial<Pick<PopoverParts, "openMethod">>,
   options: PopoverPopupOptions = {},
 ) => {
   const portal = popover.portal(h.div);

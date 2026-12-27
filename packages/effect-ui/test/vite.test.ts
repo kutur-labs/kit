@@ -140,7 +140,7 @@ describe("effectUi", () => {
         "@kutur-kit/strict-css/effect-ui/Style",
         "effect/Effect",
         "effect/Schema",
-        "effect/Stream",
+        "effect/ui/Component",
         "effect/ui/Mount",
         "effect/ui/html/Html",
         "effect/ui/kit",
@@ -152,7 +152,7 @@ describe("effectUi", () => {
       linked: [
         "effect/Effect",
         "effect/Schema",
-        "effect/Stream",
+        "effect/ui/Component",
         "effect/ui/Mount",
         "effect/ui/html/Html",
         "effect/ui/kit",
@@ -665,7 +665,7 @@ describe("what the preset pre-bundles for an installed package", () => {
       "@kutur-kit/strict-css/effect-ui/Style",
       "effect/Effect",
       "effect/Schema",
-      "effect/Stream",
+      "effect/ui/Component",
       "effect/ui/Mount",
       "effect/ui/html/Html",
     ]);

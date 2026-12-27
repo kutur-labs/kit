@@ -66,7 +66,7 @@ const uiKitModules = (root: string) => {
 const linkedRuntime = [
   "effect/Effect",
   "effect/Schema",
-  "effect/Stream",
+  "effect/ui/Component",
   "effect/ui/Mount",
   "effect/ui/html/Html",
 ];

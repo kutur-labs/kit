@@ -9,7 +9,7 @@ import type * as UiMenu from "effect/ui/kit/Menu";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, ChevronRight, Cross, Dot } from "../design/icons.ts";
-import { OpenInSight, seekFor } from "../design/open-in-sight.ts";
+import { OpenInSight, showsAfresh } from "../design/open-in-sight.ts";
 import {
   backdrop,
   chevron,
@@ -50,20 +50,22 @@ export const MenuBackdrop = <Msg>(
 ) => Style.on(h, "div", backdrop, { override: options.style, part: menu.backdrop });
 
 /**
- * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
- * can see, unless the parts it is given leave out `open`.
+ * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. A key
+ * on the trigger brings it into view as the menu opens, unless the parts leave out `openMethod`.
  */
 export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "positioner"> & Partial<Pick<MenuParts, "open" | "openMethod">>,
+  menu: Pick<MenuParts, "positioner"> & Partial<Pick<MenuParts, "openMethod" | "transitionStatus">>,
   options: Recipe.Options<typeof positioner> = {},
 ) =>
-  Style.on(h, "div", positioner, { override: options.style, part: menu.positioner }).children(
-    OpenInSight(h, {
-      props: { open: menu.open === true, seek: seekFor(menu.openMethod) },
-    }),
-  );
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: (element) => {
+      const placed = menu.positioner(element);
+
+      return showsAfresh(menu) ? placed.attr("data-anchor-hidden", undefined) : placed;
+    },
+  }).children(OpenInSight(h, { props: { openMethod: menu.openMethod } }));
 
 /**
  * What `MenuPopup` and `MenuContent` take: the `size` of the items and an override. The popup
@@ -101,7 +103,7 @@ export const MenuPopup = <Msg>(
 export const MenuContent = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus"> &
-    Partial<Pick<MenuParts, "open" | "openMethod">>,
+    Partial<Pick<MenuParts, "openMethod">>,
   options: MenuPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

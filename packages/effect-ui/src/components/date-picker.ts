@@ -8,7 +8,6 @@ import type * as UiDatePicker from "effect/ui/kit/DatePicker";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { CalendarIcon } from "../design/icons.ts";
-import { OpenInSight } from "../design/open-in-sight.ts";
 import { button } from "./button.css.ts";
 import { CalendarContent, type CalendarContentOptions } from "./calendar.ts";
 import { PatternInput, type DateInputOptions } from "./date-field.ts";
@@ -54,20 +53,12 @@ export const DatePickerTrigger = <Msg>(
     .attr("aria-label", options.label ?? "Choose a date")
     .children(CalendarIcon(h));
 
-/**
- * The popover effect/ui/kit places under the input. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
- * can see, unless the parts it is given leave out `open`.
- */
+/** The popover effect/ui/kit places under the input. Its place is not an override's to set. */
 export const DatePickerPositioner = <Msg>(
   h: Html.H<Msg>,
-  picker: Pick<DatePickerParts, "positioner"> & Partial<Pick<DatePickerParts, "open">>,
+  picker: Pick<DatePickerParts, "positioner">,
   options: Recipe.Options<typeof positioner> = {},
-) =>
-  Style.on(h, "div", positioner, { override: options.style, part: picker.positioner }).children(
-    // Also for a pointer: effect/ui/kit does not say what opened a date picker.
-    OpenInSight(h, { props: { open: picker.open === true, seek: "whole" } }),
-  );
+) => Style.on(h, "div", positioner, { override: options.style, part: picker.positioner });
 
 /**
  * The raised `<div role="dialog">` around the calendar. effect/ui/kit gives a date picker no

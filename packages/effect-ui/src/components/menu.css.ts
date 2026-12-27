@@ -12,6 +12,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import { rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
+  anchored,
   disabled,
   field,
   focus,
@@ -84,7 +85,9 @@ export const parts = {
 export const backdrop = Recipe.make(parts.backdrop, { base: surface.topLayer });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
-export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer });
+export const positioner = Recipe.make(parts.positioner, {
+  base: Look.merge(surface.topLayer, anchored),
+});
 
 /**
  * The raised list of actions, its padding hanging out of both sides of the trigger. It is as

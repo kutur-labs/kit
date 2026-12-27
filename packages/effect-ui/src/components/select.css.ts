@@ -9,6 +9,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
 import {
+  anchored,
   disabled,
   field,
   focus,
@@ -100,7 +101,9 @@ export const icon = Recipe.make(parts.icon, {
   variants: { open: Recipe.flag(motion.turned) },
 });
 
-export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer });
+export const positioner = Recipe.make(parts.positioner, {
+  base: Look.merge(surface.topLayer, anchored),
+});
 
 // A transition of the fade alone, for a list laid over its trigger.
 const fading = (duration: Css.Value<"time", Css.TokenRead<"scale">>) =>

@@ -11,7 +11,6 @@ import type * as UiCombobox from "effect/ui/kit/Combobox";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, Cross } from "../design/icons.ts";
-import { OpenInSight } from "../design/open-in-sight.ts";
 import {
   chip,
   chipRemove,
@@ -176,21 +175,12 @@ export const ComboboxChip = <Msg>(
     part: (element) => combobox.chip({ element, value: option.value }),
   }).children(option.label, ComboboxChipRemove(h, combobox, option));
 
-/**
- * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
- * can see, unless the parts it is given leave out `open`.
- */
+/** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner"> & Partial<Pick<ComboboxParts, "open">>,
+  combobox: Pick<ComboboxParts, "positioner">,
   options: Recipe.Options<typeof positioner> = {},
-) =>
-  Style.on(h, "div", positioner, { override: options.style, part: combobox.positioner }).children(
-    // Also for a pointer: a combobox's `openMethod` is the last one it was opened by, and says
-    // "mouse" of one a message of the app's opens later.
-    OpenInSight(h, { props: { open: combobox.open === true, seek: "whole" } }),
-  );
+) => Style.on(h, "div", positioner, { override: options.style, part: combobox.positioner });
 
 /**
  * What `ComboboxPopup` and `ComboboxContent` take: the field's `size`, where the field was
@@ -222,8 +212,7 @@ export const ComboboxPopup = <Msg>(
 /** The popup in its positioner: chain `ComboboxEmpty`, `ComboboxList` and `ComboboxStatus` on it. */
 export const ComboboxContent = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus"> &
-    Partial<Pick<ComboboxParts, "open">>,
+  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus">,
   options: ComboboxPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {
