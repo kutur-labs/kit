@@ -363,11 +363,11 @@ jobs:
       # enough either. A part whose runner is lost sets no output, and GitHub then keeps the id of
       # its earlier attempt, whose report may be of the tests that attempt failed. So a part's id
       # counts only where this attempt's one job of that part, run in this attempt or kept from an
-      # earlier one, lists its upload as a success, and the artifact is that upload's: of this run
-      # and commit, of the part's name, not expired, and made after the job started. Any other is
-      # left out with a warning that says why, and the step that joins the parts says which part
-      # gave none. A list of the jobs that fails or misses a page fails this step, which leaves
-      # the join undone.
+      # earlier one, lists its upload as a success, and the artifact is that upload's: the one the
+      # id names, of this run and of the commit the job names, of the part's name, not expired, and
+      # made after the job started. Any other is left out with a warning that says why, and the
+      # step that joins the parts says which part gave none. A list of the jobs that fails or
+      # misses a page fails this step, which leaves the join undone.
       #
       # Here, and not in a script of the repository: this step has the token, and the first
       # step's comment says why no code of the repository runs beside it.
@@ -429,12 +429,16 @@ jobs:
                         "Its upload in this attempt is \($uploads[0].status), \($uploads[0].conclusion // "with no conclusion")."
                       elif $artifact == null then
                         "Its artifact \($id) could not be looked up."
+                      elif $artifact.id != ($id | tonumber) then
+                        "The lookup of its artifact \($id) gave artifact \($artifact.id)."
                       elif $artifact.name != "gallery-audit-\($part)" then
                         "Its artifact \($id) is named \($artifact.name)."
                       elif $artifact.expired != false then
                         "Its artifact \($id) has expired."
                       elif $artifact.workflow_run.id != ($run | tonumber) then
                         "Its artifact \($id) is of run \($artifact.workflow_run.id)."
+                      elif ($job.head_sha | type) != "string" then
+                        "Its job in this attempt gives no commit."
                       elif $artifact.workflow_run.head_sha != $job.head_sha then
                         "Its artifact \($id) is of commit \($artifact.workflow_run.head_sha), and its job of \($job.head_sha)."
                       elif ($artifact.created_at | fromdateiso8601) < ($job.started_at | fromdateiso8601) then

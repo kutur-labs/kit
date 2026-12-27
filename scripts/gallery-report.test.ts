@@ -80,7 +80,7 @@ type Job = Readonly<{
   name: string;
   status: string;
   conclusion: string | null;
-  head_sha: string;
+  head_sha: string | null;
   started_at: string;
   steps: ReadonlyArray<JobStep>;
 }>;
@@ -90,7 +90,7 @@ type Artifact = Readonly<{
   name: string;
   expired: boolean;
   created_at: string;
-  workflow_run: Readonly<{ id: number; head_sha: string }>;
+  workflow_run: Readonly<{ id: number; head_sha: string | null }>;
 }>;
 
 let jobIds = 161035440636;
@@ -151,6 +151,8 @@ type Listing = Readonly<{
   artifacts?: ReadonlyArray<Artifact>;
   /** The ids of artifacts that the API answers with a page that is no JSON. */
   unreadable?: ReadonlyArray<number>;
+  /** Ids that the API answers with another artifact. */
+  answers?: ReadonlyArray<readonly [number, Artifact]>;
   parts?: readonly [string, string];
 }>;
 
@@ -202,6 +204,7 @@ const listParts = async (t: TestContext, listing: Listing) => {
   const bodies = [
     ...(listing.artifacts ?? artifacts).map((body) => [body.id, JSON.stringify(body)] as const),
     ...(listing.unreadable ?? []).map((id) => [id, "<html>"] as const),
+    ...(listing.answers ?? []).map(([id, body]) => [id, JSON.stringify(body)] as const),
   ];
 
   for (const [id, body] of bodies) {
@@ -358,6 +361,27 @@ await test("a part's id is left out where this attempt does not show its upload 
         ],
       },
       /is of commit b, and its job of a434bd/,
+    ],
+    [
+      "the lookup gives another artifact",
+      {
+        pages: [[kept, job("gallery (part-2)")]],
+        artifacts: [keptArtifact],
+        answers: [[part2, artifact(1, "part-2")]],
+      },
+      /lookup of its artifact 17964328929 gave artifact 1\./,
+    ],
+    [
+      // Where neither names one, the two would be equal.
+      "the job names no commit",
+      {
+        pages: [[kept, { ...job("gallery (part-2)"), head_sha: null }]],
+        artifacts: [
+          keptArtifact,
+          artifact(part2, "part-2", { workflow_run: { id: runId, head_sha: null } }),
+        ],
+      },
+      /job in this attempt gives no commit/,
     ],
     [
       "the artifact cannot be read",
