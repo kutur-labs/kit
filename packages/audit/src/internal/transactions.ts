@@ -1,4 +1,6 @@
+import type { Entry } from "../Audit.ts";
 import type * as PgClient from "@effect/sql-pg/PgClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -7,15 +9,25 @@ import * as Option from "effect/Option";
 
 type Client = (typeof PgClient.PgClient)["Service"];
 
+/** Has the entries of one log last. */
+export interface Keeper {
+  /**
+   * Writes the entries that the transaction it is run in has no more, and answers whether there were
+   * any. It dies of one that it cannot write, and fails where the app is to run the transaction again.
+   */
+  readonly repair: (entries: ReadonlyArray<Entry>) => Effect.Effect<boolean, SqlError.SqlError>;
+  /** Changes nothing, and ends as `repair` does unless the transaction has every entry. */
+  readonly verify: (entries: ReadonlyArray<Entry>) => Effect.Effect<void, SqlError.SqlError>;
+  /** Writes an entry in what is around the level that lost it: a transaction, or none. */
+  readonly writeAgain: (entry: Entry) => Effect.Effect<void>;
+  /** Whether a write ended so for want of the database, as the next one would. */
+  readonly isOutOfReach: (exit: Exit.Exit<void>) => boolean;
+}
+
 /** What a transaction is to have, and what is to be there also if that is rolled back. */
 export interface Lasting {
-  /**
-   * Makes sure that the transaction it is run in has it, just before that commits. It dies where the
-   * transaction does not and could commit something.
-   */
-  readonly keep: Effect.Effect<void>;
-  /** Writes it in what is around the level that lost it: a transaction, or none. */
-  readonly writeAgain: Effect.Effect<void>;
+  readonly keeper: Keeper;
+  readonly entry: Entry;
 }
 
 /** A transaction or a savepoint in it. */
@@ -63,16 +75,54 @@ export const writeLasting = (
     );
   });
 
+const byKeeper = (lasting: ReadonlyArray<Lasting>) => {
+  const kept = new Map<Keeper, Array<Entry>>();
+
+  for (const { keeper, entry } of lasting) {
+    const entries = kept.get(keeper) ?? [];
+
+    entries.push(entry);
+    kept.set(keeper, entries);
+  }
+
+  return [...kept];
+};
+
 /**
  * Asks for what a transaction is to have, as it is about to commit. Its own statements can have
  * undone that, such as with a savepoint that code made itself. A savepoint commits nothing.
+ *
+ * To write one entry can undo another, as a trigger of the table can do anything. So nothing is
+ * written after the last look, which is at all of them.
  */
-const keepLasting = (level: Level) =>
-  Effect.suspend(() =>
-    level.parent === undefined
-      ? Effect.forEach(level.lasting, ({ keep }) => keep, { discard: true })
-      : Effect.void,
-  );
+const keepLasting = Effect.fnUntraced(function* (level: Level) {
+  if (level.parent !== undefined) return;
+
+  const kept = byKeeper(level.lasting);
+  const repaired = yield* Effect.forEach(kept, ([{ repair }, entries]) => repair(entries));
+
+  yield* repaired.includes(true)
+    ? Effect.forEach(kept, ([{ verify }, entries]) => verify(entries), { discard: true })
+    : Effect.void;
+});
+
+/**
+ * Writes again what a level lost, one after another. The first that ends for want of the database
+ * ends them all: each of the others could wait as long, and nobody can interrupt them.
+ */
+const writeLost = Effect.fnUntraced(function* (lost: ReadonlyArray<Lasting>) {
+  const written: Array<Exit.Exit<void>> = [];
+
+  for (const { keeper, entry } of lost) {
+    const exit = yield* Effect.exit(keeper.writeAgain(entry));
+
+    written.push(exit);
+
+    if (keeper.isOutOfReach(exit)) break;
+  }
+
+  return written;
+});
 
 /**
  * How a transaction ends that something could not outlast: with that alone where it had only
@@ -131,10 +181,7 @@ export const follow = <C extends Client>(client: C): C => {
         // what it has.
         if (Exit.isSuccess(exit)) parent?.lasting.push(...level.lasting);
 
-        const lost = Exit.isFailure(exit) ? level.lasting : [];
-        const written = yield* Effect.forEach(lost, ({ writeAgain }) => Effect.exit(writeAgain));
-
-        return yield* endingWith(exit, written);
+        return yield* endingWith(exit, Exit.isFailure(exit) ? yield* writeLost(level.lasting) : []);
       }),
     );
 

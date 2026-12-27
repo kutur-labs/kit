@@ -1,3 +1,5 @@
+import type * as SqlError from "effect/sql/SqlError";
+
 import * as Net from "node:net";
 import { Duplex } from "node:stream";
 import { inspect } from "node:util";
@@ -23,6 +25,7 @@ import {
   Layer,
   Logger,
   Option,
+  Predicate,
   Queue,
   Redacted,
   Ref,
@@ -47,7 +50,11 @@ import { AuditLogContract, TestAuditLog } from "../../src/testing/index.ts";
 const name = "audit_entries";
 
 // Each test gets its own database, with the table apps migrate from its definition.
-const setup = (config: PgClient.PgPoolConfig = {}, options?: Postgres.Options) =>
+const setup = (
+  config: PgClient.PgPoolConfig = {},
+  options?: Postgres.Options,
+  server: typeof postgres = postgres,
+) =>
   Effect.gen(function* () {
     const made = yield* PgClient.make({ ...config, url: yield* PostgresContainer.database });
 
@@ -111,7 +118,7 @@ const setup = (config: PgClient.PgPoolConfig = {}, options?: Postgres.Options) =
       log: yield* Postgres.make(database, table, options),
       reader: TestAuditLog.TestAuditLog.of({ entries }),
     };
-  }).pipe(Effect.provide([Reactivity.layer, postgres]));
+  }).pipe(Effect.provide([Reactivity.layer, server]));
 
 const fields = {
   id: "0190a5e2-0000-7000-8000-000000000001",
@@ -465,6 +472,25 @@ const stallingAt = (statement: string) =>
     });
 
     return { stream, restore };
+  });
+
+/** Connections that keep what they send, and hold back a statement until they are told to send it. */
+const holdingBack = (statement: string) =>
+  Effect.map(relay, (connect) => {
+    const sent: Array<string> = [];
+    let held: (() => void) | undefined;
+
+    const stream = () =>
+      connect({
+        send: (chunk, sendOn) => {
+          sent.push(chunk.toString("latin1"));
+
+          if (held === undefined && chunk.includes(statement)) held = sendOn;
+          else sendOn();
+        },
+      });
+
+    return { stream, sent, sendOn: Effect.sync(() => held?.()) };
   });
 
 // On the live clock, as the client waits for a cancelled statement on the clock of the system.
@@ -1804,6 +1830,155 @@ for (const { change, statement } of [
     }).pipe(Effect.scoped),
   );
 
+// As one that keeps the last entry of a kind alone.
+it.effect("commits nothing where to write an entry again removes one that was there", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const [first, second] = [numbered(0), numbered(1)];
+
+    const deduplicating = trigger(
+      `DELETE FROM "${name}" WHERE id <> NEW.id AND action = NEW.action; RETURN NULL;`,
+      "AFTER",
+    );
+
+    yield* Effect.forEach([...deduplicating, invoices], (statement) => client.unsafe(statement));
+
+    const { defects } = yield* report(
+      log
+        .record(first, { isolated: true })
+        .pipe(
+          Effect.andThen(log.record(second, { isolated: true })),
+          Effect.andThen(approve(client, 1)),
+          client.withTransaction,
+        ),
+    );
+
+    expect(defects).toEqual([new Postgres.EntryNotStored({ table: name, reason: "MissingRow" })]);
+    expect(yield* approved(client)).toEqual([]);
+    // Each was committed by itself after that, and the trigger is no part of the promise then.
+    expect(yield* reader.entries).toEqual([second]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("commits nothing where one log undoes the entry of another as it writes again", () =>
+  Effect.gen(function* () {
+    const { client, database, log, table } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const other = yield* Postgres.make(database, table, afterRollback);
+    const [first, second] = [numbered(0), numbered(1, { ...fields, action: "invoice.refused" })];
+
+    yield* Effect.forEach(
+      [
+        invoices,
+        ...trigger(
+          `IF NEW.action = 'invoice.refused' AND current_setting('app.again', true) = 'yes' THEN
+             DELETE FROM "${name}" WHERE id <> NEW.id;
+           END IF;
+           RETURN NULL;`,
+          "AFTER",
+        ),
+      ],
+      (statement) => client.unsafe(statement),
+    );
+
+    const { defects } = yield* report(
+      log
+        .record(first, { isolated: true })
+        .pipe(
+          Effect.andThen(other.record(second, { isolated: true })),
+          Effect.andThen(client.unsafe(`DELETE FROM "${name}" WHERE id = '${second.id}'`)),
+          Effect.andThen(client.unsafe("SET LOCAL app.again = 'yes'")),
+          Effect.andThen(approve(client, 1)),
+          client.withTransaction,
+        ),
+    );
+
+    expect(defects).toEqual([new Postgres.EntryNotStored({ table: name, reason: "MissingRow" })]);
+    expect(yield* approved(client)).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("looks at any number of entries with one savepoint and one query", () =>
+  Effect.gen(function* () {
+    const { sent, stream } = yield* holdingBack("nothing of these transactions");
+    const { client, log, reader } = yield* setup({ maxConnections: 1, stream }, afterRollback);
+
+    for (const count of [1, 5]) {
+      yield* client.withTransaction(
+        Effect.gen(function* () {
+          yield* Effect.forEach(entries(count), (one) => log.record(one, { isolated: true }));
+          sent.length = 0;
+        }),
+      );
+
+      // Those of the look, and the commit.
+      expect(sent).toHaveLength(4);
+      expect(yield* reader.entries).toEqual(entries(count));
+    }
+  }).pipe(Effect.scoped),
+);
+
+/** What a trigger does as the transaction commits, to an entry that the app touched last. */
+const atCommit = (body: string) => [
+  `CREATE FUNCTION intercept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} END $$`,
+  `CREATE CONSTRAINT TRIGGER intercept AFTER UPDATE ON "${name}"
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION intercept()`,
+];
+
+// The limits that the README names: nothing of the package runs after the `COMMIT`.
+it.effect("does not see what a trigger that the app deferred does to an entry at the commit", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+    yield* Effect.forEach(atCommit(`${remove} RETURN NULL;`), (statement) =>
+      client.unsafe(statement),
+    );
+
+    const transaction = (then: string) =>
+      log
+        .record(entry, { isolated: true })
+        .pipe(
+          Effect.andThen(client.unsafe(then)),
+          Effect.andThen(client.unsafe(`UPDATE "${name}" SET action = action`)),
+          client.withTransaction,
+        );
+
+    yield* transaction("SET CONSTRAINTS ALL DEFERRED");
+
+    expect(yield* reader.entries).toEqual([]);
+
+    // It is as the log left it otherwise, and the look sees what the trigger did.
+    const { defects } = yield* report(transaction("SELECT 1"));
+
+    expect(defects).toEqual([]);
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("hands on what a trigger that the app deferred says of an entry at the commit", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const one = new Audit.Entry(personal);
+
+    yield* Effect.forEach(atCommit(`RAISE EXCEPTION 'error for %', NEW.reason;`), (statement) =>
+      client.unsafe(statement),
+    );
+
+    const { defects, text } = yield* report(
+      log
+        .record(one, { isolated: true })
+        .pipe(
+          Effect.andThen(client.unsafe("SET CONSTRAINTS ALL DEFERRED")),
+          Effect.andThen(client.unsafe(`UPDATE "${name}" SET action = action`)),
+          client.withTransaction,
+        ),
+    );
+
+    expect(defects).toEqual([]);
+    expect(text).toContain("error for grace asked");
+    expect(yield* reader.entries).toEqual([one]);
+  }).pipe(Effect.scoped),
+);
+
 // What the transaction did is then no part of the one that the client ends.
 for (const statement of ["COMMIT", "ROLLBACK"])
   it.effect(`does not end well where the app ends a transaction by ${statement} itself`, () =>
@@ -1826,31 +2001,180 @@ for (const statement of ["COMMIT", "ROLLBACK"])
     }).pipe(Effect.scoped),
   );
 
-// A server prepares none unless it is told to, and then this one fails for that.
-it.live("does not end well where the app prepares a transaction for a commit in two phases", () =>
-  Effect.gen(function* () {
-    const { client, log } = yield* setup(
-      { maxConnections: 1 },
-      { isolated: "afterRollback", isolatedTimeout: "500 millis" },
-    );
+// Not supported, and not seen: what the look finds is another transaction that is as good.
+for (const { statements, committed } of [
+  { statements: ["COMMIT AND CHAIN"], committed: [{ id: 1 }, { id: 2 }] },
+  { statements: ["ROLLBACK", "BEGIN"], committed: [{ id: 2 }] },
+])
+  it.effect(`takes a transaction for its own that the app began by ${statements.join("; ")}`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
 
-    const gid = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
-      Effect.provide(SecureRandom.layerWebCrypto),
-    );
+      yield* client.unsafe(invoices);
 
-    const outcome = yield* log
-      .record(entry, { isolated: true })
-      .pipe(
-        Effect.andThen(client.unsafe(`PREPARE TRANSACTION '${gid}'`)),
+      yield* approve(client, 1).pipe(
+        Effect.andThen(log.record(entry, { isolated: true })),
+        Effect.andThen(client.unsafe(`DELETE FROM "${name}"`)),
+        Effect.andThen(Effect.forEach(statements, (statement) => client.unsafe(statement))),
+        Effect.andThen(approve(client, 2)),
         client.withTransaction,
-        Effect.exit,
       );
 
-    yield* Effect.ignore(client.unsafe(`ROLLBACK PREPARED '${gid}'`));
+      expect(yield* approved(client)).toEqual(committed);
+      expect(yield* reader.entries).toEqual([entry]);
+    }).pipe(Effect.scoped),
+  );
 
-    expect(Exit.isFailure(outcome)).toBe(true);
+it.live(
+  "does not end well where the app prepares a transaction for a commit in two phases",
+  (context) =>
+    Effect.gen(function* () {
+      const server = yield* Effect.provide(PostgresContainer.preparing, postgres);
+
+      if (Option.isNone(server)) return context.skip("No server that prepares transactions");
+
+      const { client, log, reader } = yield* setup(
+        { maxConnections: 2 },
+        { isolated: "afterRollback", isolatedTimeout: "500 millis" },
+        Layer.succeed(PostgresContainer.PostgresContainer, server.value),
+      );
+
+      const gid = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
+        Effect.provide(SecureRandom.layerWebCrypto),
+      );
+
+      const { defects } = yield* report(
+        log
+          .record(entry, { isolated: true })
+          .pipe(
+            Effect.andThen(client.unsafe(`PREPARE TRANSACTION '${gid}'`)),
+            client.withTransaction,
+          ),
+      );
+
+      // The one that is prepared has the entry, and holds up the write that follows.
+      expect(defects).toEqual([timedOut, refusedWith("25P01", "UnknownError")]);
+      expect(yield* reader.entries).toEqual([]);
+
+      yield* client.unsafe(`COMMIT PREPARED '${gid}'`);
+
+      expect(yield* reader.entries).toEqual([entry]);
+    }).pipe(Effect.scoped),
+  60_000,
+);
+
+const serializable = Effect.provideService(
+  SqlClient.BeginTransaction,
+  "BEGIN ISOLATION LEVEL SERIALIZABLE",
+);
+
+// Each of two transactions reads what the other one changes, so one of them has to run again. The
+// look before the commit is the first statement that PostgreSQL refuses for it.
+it.effect("fails so that an app runs a transaction again that PostgreSQL could not serialize", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 2 }, afterRollback);
+
+    yield* Effect.forEach(
+      [
+        `CREATE TABLE "doctors" ("id" int PRIMARY KEY, "on_call" boolean)`,
+        `INSERT INTO "doctors" VALUES (1, true), (2, true)`,
+      ],
+      (statement) => client.unsafe(statement),
+    );
+
+    const leave = (id: number, before: Effect.Effect<unknown, SqlError.SqlError>) =>
+      client.unsafe<{ readonly id: number }>(`SELECT "id" FROM "doctors" WHERE "on_call"`).pipe(
+        Effect.tap(({ length }) =>
+          length < 2
+            ? Effect.void
+            : client.unsafe(`UPDATE "doctors" SET "on_call" = false WHERE "id" = ${id}`),
+        ),
+        Effect.tap(before),
+        client.withTransaction,
+        serializable,
+      );
+
+    let tries = 0;
+
+    const run = Effect.suspend(() => {
+      tries += 1;
+
+      const one = numbered(tries, personal);
+      const isFirst = tries === 1;
+
+      return leave(
+        1,
+        Effect.andThen(
+          log.record(one, { isolated: true }),
+          isFirst
+            ? leave(2, Effect.void).pipe(
+                Effect.updateContext((context: Context.Context<never>) =>
+                  Context.omit(client.transactionService)(context),
+                ),
+              )
+            : Effect.void,
+        ),
+      );
+    });
+
+    const { defects, text } = yield* report(run.pipe(Effect.tapError(Effect.logError)));
+
+    expect(defects).toEqual([]);
+    expect(text).toContain("SerializationError");
+    expect(text).not.toMatch(/could not serialize|pivot|severity/u);
+    expect(text).not.toMatch(recorded);
+
+    // The entry of a try that failed is there, as after any rollback.
+    expect(yield* reader.entries).toEqual([numbered(1, personal)]);
+
+    yield* client.unsafe(`UPDATE "doctors" SET "on_call" = true`);
+    tries = 0;
+    yield* Effect.retry(run, {
+      while: ({ reason }) => Predicate.isTagged(reason, "SerializationError"),
+      times: 3,
+    });
+
+    expect(tries).toBe(2);
+    expect(yield* reader.entries).toEqual([numbered(1, personal), numbered(2, personal)]);
   }).pipe(Effect.scoped),
 );
+
+// An entry that the app removed is written again, and only then is there a refusal.
+for (const { code, reason } of [
+  { code: "40001", reason: "SerializationError" },
+  { code: "40P01", reason: "DeadlockError" },
+] as const)
+  it.effect(`fails without what PostgreSQL wrote where an entry is refused with ${code}`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+      const one = new Audit.Entry(personal);
+
+      const refusing = trigger(`
+        IF current_setting('app.again', true) = 'yes' THEN
+          RAISE EXCEPTION USING ERRCODE = '${code}', MESSAGE = NEW.reason, DETAIL = NEW.target::text;
+        END IF;
+        RETURN NEW;
+      `);
+
+      yield* Effect.forEach([...refusing, invoices], (statement) => client.unsafe(statement));
+
+      const transaction = approve(client, 1).pipe(
+        Effect.andThen(log.record(one, { isolated: true })),
+        Effect.andThen(client.unsafe(`DELETE FROM "${name}"`)),
+        Effect.andThen(client.unsafe("SET LOCAL app.again = 'yes'")),
+        client.withTransaction,
+      );
+
+      const { defects, text } = yield* report(transaction);
+
+      expect(defects).toEqual([]);
+      expect(text).toContain(`Could not store an audit entry in ${name}: ${reason}`);
+      expect(text).not.toMatch(recorded);
+      expect(yield* Effect.flip(transaction)).toMatchObject({ reason: { _tag: reason } });
+      expect(yield* approved(client)).toEqual([]);
+      expect(yield* reader.entries).toEqual([one]);
+    }).pipe(Effect.scoped),
+  );
 
 it.effect("records an isolated entry whose transaction is refused as it commits", () =>
   Effect.gen(function* () {
@@ -1904,6 +2228,131 @@ it.effect("dies where an isolated entry cannot be written after the rollback eit
     expect(reported).toHaveLength(2);
     expect(yield* reader.entries).toEqual([]);
   }).pipe(Effect.scoped),
+);
+
+it.effect("writes the other entries after a rollback where one of them is refused", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+    const [first, second, third] = [numbered(0), numbered(1), numbered(2)];
+
+    yield* Effect.forEach(
+      trigger(`
+        IF NEW.id = '${second.id}' AND current_setting('app.inside', true) IS DISTINCT FROM 'yes' THEN
+          RAISE EXCEPTION 'refused' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+      `),
+      (statement) => client.unsafe(statement),
+    );
+
+    const { defects } = yield* report(
+      client
+        .unsafe("SET LOCAL app.inside = 'yes'")
+        .pipe(
+          Effect.andThen(
+            Effect.forEach([first, second, third], (one) => log.record(one, { isolated: true })),
+          ),
+          Effect.andThen(Effect.fail(new Rollback())),
+          client.withTransaction,
+        ),
+    );
+
+    expect(defects).toEqual([refusedWith("23514", "ConstraintError"), new Rollback()]);
+    expect(yield* reader.entries).toEqual([first, third]);
+  }).pipe(Effect.scoped),
+);
+
+// On the live clock, as the writes wait for the connection of another transaction.
+it.live("waits once for a connection after a rollback, whatever number of entries it lost", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup(
+      { maxConnections: 1 },
+      { isolated: "afterRollback", isolatedTimeout: "500 millis" },
+    );
+
+    const [asked, held, done] = [yield* Latch.make(), yield* Latch.make(), yield* Latch.make()];
+
+    // It gets the connection as soon as the transaction that is rolled back gives it up.
+    const holder = yield* Latch.await(asked).pipe(
+      Effect.andThen(
+        client.withTransaction(Latch.open(held).pipe(Effect.andThen(Latch.await(done)))),
+      ),
+      Effect.forkScoped,
+    );
+
+    const [waited, { defects }] = yield* Effect.timed(
+      report(
+        Effect.forEach(entries(4), (one) => log.record(one, { isolated: true })).pipe(
+          Effect.andThen(Latch.open(asked)),
+          Effect.andThen(Effect.sleep("50 millis")),
+          Effect.andThen(Effect.fail(new Rollback())),
+          client.withTransaction,
+        ),
+      ),
+    );
+
+    expect(held.isOpen()).toBe(true);
+    yield* Latch.open(done);
+    yield* Fiber.join(holder);
+
+    expect(Duration.toMillis(waited)).toBeLessThan(1000);
+    expect(defects).toEqual([timedOut, new Rollback()]);
+    expect(yield* reader.entries).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+it.live(
+  "asks once for a server that is gone after a rollback, whatever number of entries it lost",
+  () =>
+    Effect.gen(function* () {
+      const connect = yield* relay;
+
+      const asksAfter = (count: number) =>
+        Effect.gen(function* () {
+          const sessions: Array<Duplex> = [];
+          let [isGone, asked] = [false, 0];
+
+          const stream = () => {
+            if (isGone) {
+              asked += 1;
+
+              return new Duplex({ read: () => {}, write: () => {} }).destroy(new Error("refused"));
+            }
+
+            const session = connect({ send: (_, sendOn) => sendOn() });
+
+            sessions.push(session);
+
+            return session;
+          };
+
+          const { client, log } = yield* setup({ maxConnections: 1, stream }, afterRollback);
+
+          const { defects } = yield* report(
+            Effect.forEach(entries(count), (one) => log.record(one, { isolated: true })).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  isGone = true;
+                  sessions.forEach((session) => session.destroy());
+                }),
+              ),
+              Effect.andThen(Effect.fail(new Rollback())),
+              client.withTransaction,
+            ),
+          );
+
+          expect(defects.filter((defect) => defect instanceof Postgres.EntryNotStored)).toEqual([
+            expect.objectContaining({ reason: "ConnectionError" }),
+          ]);
+
+          return asked;
+        });
+
+      const once = yield* asksAfter(1);
+
+      expect(once).toBeGreaterThan(0);
+      expect(yield* asksAfter(4)).toBe(once);
+    }).pipe(Effect.scoped),
 );
 
 it.effect("does not record an entry whose log died and whose transaction went on", () =>
@@ -1980,6 +2429,36 @@ it.live(
       expect(yield* reader.entries).toEqual([]);
     }).pipe(Effect.scoped),
   20_000,
+);
+
+// Effect SQL waits for a savepoint and for its end, whatever interrupts it, as the README says.
+it.live("waits for a savepoint that stalls in the caller's transaction past the limit", () =>
+  Effect.gen(function* () {
+    const { sendOn, stream } = yield* holdingBack("SAVEPOINT");
+
+    const { client, log, reader } = yield* setup(
+      { stream },
+      { isolated: "afterRollback", isolatedTimeout: "100 millis" },
+    );
+
+    const after = yield* client.withTransaction(
+      Effect.gen(function* () {
+        const write = yield* Effect.forkChild(report(log.record(entry, { isolated: true })));
+
+        yield* Effect.sleep("1 second");
+        expect(write.pollUnsafe()).toBeUndefined();
+
+        yield* sendOn;
+        expect((yield* Fiber.join(write)).defects).toEqual([timedOut]);
+
+        // The transaction goes on once the savepoint is undone, and has no entry.
+        return yield* client.unsafe("SELECT 1 AS one");
+      }),
+    );
+
+    expect(after).toEqual([{ one: 1 }]);
+    expect(yield* reader.entries).toEqual([]);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("records an isolated entry of a fiber that outlived its transaction", () =>
