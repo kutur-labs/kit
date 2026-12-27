@@ -2028,12 +2028,13 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
     let isOpened = false;
 
-    const press = (name: string) =>
+    // The key that opens the popup may be Escape too.
+    const press = (isClosing: boolean) =>
       Effect.tryPromise({
         try: () => {
-          isOpened = name !== "Escape";
+          isOpened = !isClosing;
 
-          return keyboard.press(name);
+          return keyboard.press(isClosing ? "Escape" : key);
         },
         catch: hostFailed("playwright"),
       });
@@ -2041,11 +2042,11 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
     const visit = Effect.fn("Audit.popup.visit")(function* (away: boolean) {
       const { targets } = yield* ask({ to: "place", away });
 
-      for (const name of targets.length > 0 ? [key, "Escape"] : []) {
+      for (const isClosing of targets.length > 0 ? [false, true] : []) {
         // The reading waits for a popup that opens or closes late. An interruption between the
         // two would leave that to happen after the check.
-        const { issues } = yield* press(name).pipe(
-          Effect.andThen(ask({ to: "read", key: name, away })),
+        const { issues } = yield* press(isClosing).pipe(
+          Effect.andThen(ask({ to: "read", key: isClosing ? "Escape" : key, isClosing, away })),
           Effect.uninterruptible,
         );
 
@@ -2070,7 +2071,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
             ? ask({ to: "leave" }).pipe(Effect.map(({ targets }) => targets.length > 0))
             : Effect.succeed(false),
         ).pipe(
-          Effect.tap((isClosing) => (isClosing ? press("Escape") : Effect.void)),
+          Effect.tap((isClosing) => (isClosing ? press(true) : Effect.void)),
           Effect.orElseSucceed(() => false),
           Effect.flatMap((isClosing) => ask({ to: "finish", isClosing })),
           Effect.ignore,

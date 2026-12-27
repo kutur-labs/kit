@@ -1516,11 +1516,12 @@ Both functions run on the page of `Audit.layerPlaywright` and need no build stat
 - The check scrolls down only.
 - `trigger` and `popup` find elements of the document. They do not reach into a shadow root, whose content counts as part of an element that `popup` matches.
 - A popup that shows in part passes. One behind another element passes too. The check does not reliably notice a popup that `clip-path`, `mask` or `filter` hides, and engines differ.
+- A popup that the browser hides through `position-visibility` does not show. By default Chromium and WebKit hide one that way once a scroller clips its CSS anchor away. The check cannot tell this for a popup that takes no pointer, which passes. It counts the focus inside a popup hidden this way as drawn.
 - A transparent layer around the popup counts by its box. Pass the selector of the element that is drawn.
 - A focused `input`, `select` or `textarea` may have an `opacity` of 0 itself, as a native control behind a drawn mark has. Any other focused element may not, and neither may an element around the focused one.
 - Opening a native `popover="auto"` closes the other auto popovers of the page. The check does not open them again. It also cannot close a popup that ignores Escape.
 - After a finding or an error the check presses Escape only if the key moved the focus or changed what `popup` matches. That Escape, like the one of the check itself, can also close a dialog around the trigger if the page does not prevent it. A popup left open that changed neither stays open.
-- The wait needs a page whose animation frames and clock run. It ends once no finite animation runs and the popup, the trigger and the focus stay the same for six frames. A popup gets up to a second to open or close. After five seconds the check fails with an `AuditError`.
+- The wait needs a page whose animation frames and clock run. It ends once no finite animation runs and the popup, the trigger and the focus stay the same for six frames. It does not follow motion inside the popup's own box. A popup gets up to a second to open or close. After five seconds the check fails with an `AuditError`.
 - A check that passes takes about a second, and one with a finding up to two seconds longer. It takes longer if the popup animates.
 
 The check also fails with an `AuditError` if `trigger` does not match exactly one element, the trigger does not take the focus or the key opens another page.

@@ -664,7 +664,8 @@ export const geometryTools = () => {
 
     if (!visit) throw new Error("The document changed during the popup check");
 
-    if (step.to === "read") return { ...none, issues: await visit.read(step.key, step.away) };
+    if (step.to === "read")
+      return { ...none, issues: await visit.read(step.key, step.isClosing, step.away) };
 
     if (step.to === "leave") return { ...none, targets: visit.leave() };
 

@@ -263,7 +263,12 @@ const popup = Schema.Struct({
   step: Schema.Union([
     Schema.Struct({ to: Schema.Literal("start"), options: Popup }),
     Schema.Struct({ to: Schema.Literal("place"), away: Schema.Boolean }),
-    Schema.Struct({ to: Schema.Literal("read"), key: Schema.NonEmptyString, away: Schema.Boolean }),
+    Schema.Struct({
+      to: Schema.Literal("read"),
+      key: Schema.NonEmptyString,
+      isClosing: Schema.Boolean,
+      away: Schema.Boolean,
+    }),
     Schema.Struct({ to: Schema.Literal("leave") }),
     Schema.Struct({ to: Schema.Literal("finish"), isClosing: Schema.Boolean }),
   ]),

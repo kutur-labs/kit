@@ -2,7 +2,7 @@
 // the focus, and what the check changed, to put it back.
 
 import { focusLost, type GeometryFinding, type PopupOptions } from "../geometry.ts";
-import { describe, flatTree, located, style } from "./dom.ts";
+import { childrenOf, describe, flatTree, located, style } from "./dom.ts";
 import { isRunning } from "./settle.ts";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -18,16 +18,63 @@ const lineage = (node: Element): ReadonlyArray<Element> => {
 };
 
 // An element of the top layer is painted beside the page, so the opacity of what holds it in the
-// document does not count. `checkVisibility` counts it.
+// document does not count. `checkVisibility` counts it, and the one of an element without a box.
 const isOpaque = (nodes: ReadonlyArray<Element>) => {
   const top = nodes.findIndex((node) => node.matches(":popover-open, :modal"));
 
-  return nodes.every((node, index) => style(node).opacity !== "0" || (top >= 0 && index > top));
+  return nodes.every((node, index) => {
+    const { opacity, display } = style(node);
+
+    return opacity !== "0" || display === "contents" || (top >= 0 && index > top);
+  });
 };
+
+const hasArea = ({ width, height }: DOMRectReadOnly) => width >= 1 && height >= 1;
 
 const isVisible = (node: Element) => node.checkVisibility({ visibilityProperty: true });
 
 const isDrawn = (node: Element) => isVisible(node) && isOpaque(lineage(node));
+
+// Whether `position-visibility` may hide an element: by default with an anchor that a scroller clips
+// away, and with `no-overflow` where it does not fit.
+const isHideable = (node: Element) =>
+  lineage(node).some((holder) => {
+    const read = (property: string) => style(holder).getPropertyValue(property);
+    const visibility = read("position-visibility");
+
+    return (
+      visibility.includes("no-overflow") ||
+      (!["", "always"].includes(visibility) &&
+        (read("position-area") !== "none" || !["normal", "none"].includes(read("position-anchor"))))
+    );
+  });
+
+const takesPointer = (node: Element) => {
+  const around = lineage(node);
+
+  return (
+    style(node).pointerEvents !== "none" &&
+    !around.some((holder) => holder.matches("[inert]")) &&
+    [...document.querySelectorAll(":modal")].every((modal) => around.includes(modal))
+  );
+};
+
+const isHit = ({ target, intersectionRect: rect }: IntersectionObserverEntry) => {
+  const root = target.getRootNode();
+
+  return (root instanceof ShadowRoot ? root : document)
+    .elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    .includes(target);
+};
+
+// What `position-visibility` hides keeps its box and its computed styles. Only a hit test misses
+// it, as it misses all that takes no pointer: that shows, unless the rest of the popup is hidden.
+const isPainted = (seen: ReadonlyArray<IntersectionObserverEntry>) => {
+  if (seen.some(({ target }) => !isHideable(target))) return true;
+  const told = seen.filter(({ target }) => takesPointer(target));
+
+  return told.length > 0 ? told.some(isHit) : seen.length > 0;
+};
 
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It reports
 // all the nodes of one observer in its first callback, and never without a node.
@@ -37,9 +84,7 @@ const isSeen = (nodes: ReadonlyArray<Element>) =>
     : new Promise<boolean>((resolve) => {
         const observer = new IntersectionObserver((entries) => {
           observer.disconnect();
-          resolve(
-            entries.some(({ intersectionRect: { width, height } }) => width >= 1 && height >= 1),
-          );
+          resolve(isPainted(entries.filter((entry) => hasArea(entry.intersectionRect))));
         });
 
         for (const node of nodes) observer.observe(node);
@@ -153,10 +198,16 @@ const animated = () => {
   return undefined;
 };
 
-const box = (node: Element): ReadonlyArray<unknown> => {
-  const { left, top, width, height } = node.getBoundingClientRect();
+// What shows of an element and where. One without a box of its own, such as the holder of a portal,
+// is where its children are. Inside a box that shows, something may turn for ever.
+const outline = (node: Element): ReadonlyArray<unknown> => {
+  const rect = node.getBoundingClientRect();
+  const { left, top, width, height } = rect;
+  const drawn = isDrawn(node);
 
-  return [node, isDrawn(node), ...[left, top, width, height].map(Math.round)];
+  return drawn && hasArea(rect)
+    ? [node, drawn, ...[left, top, width, height].map(Math.round)]
+    : [node, drawn, ...childrenOf(node).flatMap(outline)];
 };
 
 const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
@@ -172,13 +223,12 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
   const room = document.createElement("div");
   const putBack = keep();
   // What a key that opens the popup changes, and what it was before the key.
-  const state = () => [innermost(), ...matches().flatMap(box)];
+  const state = () => [innermost(), ...matches().flatMap(outline)];
   let before: ReadonlyArray<unknown> = [];
   let isUnseen = false;
 
-  const read = async (key: string, away: boolean) => {
+  const read = async (key: string, isClosing: boolean, away: boolean) => {
     const issues: GeometryFinding[] = [];
-    const isClosing = key === "Escape";
     const where = away ? ", with the trigger scrolled out" : "";
 
     const report = (_tag: GeometryFinding["_tag"], property: string, expected: 0 | 1) => {
@@ -188,7 +238,7 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
     const isShown = await shows();
 
     if (isClosing && isShown)
-      report("PopupVisibility", `${popup} still shows after Escape${where}`, 0);
+      report("PopupVisibility", `${popup} still shows after ${key}${where}`, 0);
 
     if (!isClosing && !isShown)
       report("PopupVisibility", `no part of ${popup} shows in the window after ${key}${where}`, 1);
@@ -208,7 +258,7 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
   };
 
   // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const reading = () => [...state(), ...[...document.querySelectorAll(target)].flatMap(box)];
+  const reading = () => [...state(), ...[...document.querySelectorAll(target)].flatMap(outline)];
 
   // Gives the page up to a second to bring about what `isDue` waits for. Then no finite animation
   // may run, and six frames in a row have to read the same: a component places a popup, hides it
@@ -274,10 +324,10 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
       return document.activeElement === trigger && !(await isSeen([trigger])) ? [target] : [];
     },
     /** What is wrong once the page rests after the key. */
-    read: async (key: string, away: boolean) => {
-      await rest(key, async () => (await read(key, away)).length === 0);
+    read: async (key: string, isClosing: boolean, away: boolean) => {
+      await rest(key, async () => (await read(key, isClosing, away)).length === 0);
 
-      return read(key, away);
+      return read(key, isClosing, away);
     },
     /**
      * Gets the page ready for the Escape that closes what the key opened, and answers the trigger.

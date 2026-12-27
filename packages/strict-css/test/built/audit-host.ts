@@ -2734,6 +2734,43 @@ const tests = (engine: Engine) => {
       options: { popup: "#list" },
     };
 
+    // A menu that CSS places by its trigger, in the window however far the trigger is scrolled.
+    const anchored = "#actions{anchor-name:--a} #menu{position-anchor:--a;left:anchor(left)}";
+
+    const anchoredList =
+      "#field{anchor-name:--a} #list{position:fixed;margin:0;top:0;position-anchor:--a;left:anchor(left)}";
+
+    const scrolledBox =
+      "main{height:100px;overflow:auto} main::after{content:'';display:block;height:300vh}";
+
+    // Firefox 162 neither hides a popup with its anchor nor one that does not fit.
+    const hides = engine !== "firefox";
+
+    // A wrapper without a box, in which a script draws a list at the trigger.
+    const wrapped = {
+      markup: `<div id="wrap"></div>`,
+      around: () =>
+        inMain(
+          `<button id="actions" hidden>Actions</button><input id="field" role="combobox" aria-label="Fruit">`,
+        ),
+      script: `
+        const { field, wrap } = window;
+        field.onkeydown = (event) => {
+          const { key } = event;
+          if (key === "Escape") {
+            wrap.replaceChildren();
+            count("closed");
+          }
+          if (key !== "ArrowDown") return;
+          // The caret keeps the field where the audit scrolled it.
+          event.preventDefault();
+          count();
+          wrap.innerHTML = '<div style="position:fixed">Plum</div>';
+          wrap.firstChild.style.top = field.getBoundingClientRect().bottom + "px";
+        };`,
+      own: { trigger: "#field", popup: "#wrap", key: "ArrowDown" },
+    };
+
     const sticky = "header{position:sticky;top:0}";
 
     const headed = (trigger: string) => `<header>${trigger}</header><main></main>`;
@@ -3095,6 +3132,108 @@ const tests = (engine: Engine) => {
         far: 10,
       },
       {
+        name: "a menu that the browser hides once a scroller clips its anchor away",
+        css: `${anchored} ${scrolledBox}`,
+        findings: hides ? [hidden(`Enter${scrolledOut}`)] : [],
+      },
+      {
+        name: "a menu hidden with its anchor whose item takes no pointer",
+        css: `${anchored} ${scrolledBox} #item{pointer-events:none}`,
+        findings: hides ? [hidden(`Enter${scrolledOut}`)] : [],
+      },
+      {
+        name: "a menu that stays in the window without its anchor",
+        css: `${anchored} ${scrolledBox} #menu{position-visibility:always}`,
+      },
+      {
+        name: "a menu that the browser hides because it does not fit",
+        css: "#menu{height:3000px;position-visibility:no-overflow}",
+        script: "place = () => {};",
+        opened: hides ? 1 : 2,
+        findings: hides ? [hidden("Enter")] : [],
+      },
+      {
+        name: "an anchored menu under a layer",
+        css: `${anchored} #layer{width:100vw;height:100vh}`,
+        markup: `<div id="layer" popover="manual">Saved</div>`,
+        script: "opened = () => { window.layer.hidePopover(); window.layer.showPopover(); };",
+      },
+      {
+        name: "an anchored menu that takes no pointer",
+        css: `${anchored} #menu{pointer-events:none}`,
+      },
+      {
+        name: "an anchored list that is inert",
+        ...combobox,
+        css: anchoredList,
+        script: `${combobox.script} list.inert = true;`,
+        options: { ...listed, key: "ArrowDown" },
+      },
+      {
+        name: "an anchored list above the modal dialog of its trigger",
+        css: anchoredList,
+        around: () =>
+          `<main><button id="actions" hidden>Actions</button><dialog id="sheet"><input id="field" role="combobox" aria-label="Fruit"></dialog></main>`,
+        markup: `<div id="list" popover="manual">Plum</div>`,
+        script: `
+          const { field, list, sheet } = window;
+          sheet.showModal();
+          field.onkeydown = (event) => {
+            if (event.key === "ArrowDown") { count(); list.showPopover(); }
+            if (event.key === "Escape") { event.preventDefault(); list.hidePopover(); }
+          };`,
+        options: { ...listed, key: "ArrowDown" },
+        opened: 1,
+      },
+      {
+        name: "a list in a shadow root that the browser hides where it does not fit",
+        ...combobox,
+        css: "",
+        script: `${combobox.script}
+          list.attachShadow({ mode: "open" }).innerHTML =
+            '<div style="position:fixed;top:0;position-visibility:no-overflow">Plum</div>';`,
+        options: { ...listed, key: "ArrowDown" },
+      },
+      {
+        name: "a panel in a transparent wrapper that has no box",
+        ...panel,
+        css: "#box{display:contents;opacity:0} #list{position:fixed;top:0}",
+      },
+      {
+        name: "a list that a script moves out of the window in a wrapper that has no box",
+        ...wrapped,
+        script: `${wrapped.script}
+          field.addEventListener("keydown", ({ key }) => {
+            const { firstChild } = wrap;
+            const move = (top) => {
+              firstChild.style.top = top + "px";
+              if (top > -50) requestAnimationFrame(() => move(top - 2));
+            };
+            if (key === "ArrowDown") move(150);
+          });`,
+        options: wrapped.own,
+        opened: 1,
+        findings: [hidden("ArrowDown", "#wrap")],
+      },
+      {
+        name: "a menu with a mark that turns for ever",
+        css: "@keyframes turn{to{transform:rotate(1turn)}} #mark{width:20px;height:10px;animation:turn 1s linear infinite}",
+        script: `item.innerHTML = '<div id="mark"></div>';`,
+      },
+      {
+        name: "a menu that opens with Escape and closes with it",
+        script: `actions.addEventListener("keydown", ({ key }) => {
+          if (key === "Escape") show();
+        });`,
+        options: { key: "Escape" },
+      },
+      {
+        name: "a menu button that does not open with Escape",
+        options: { key: "Escape" },
+        opened: 0,
+        findings: [hidden("Escape")],
+      },
+      {
         name: "a menu whose trigger loses the focus when the page scrolls",
         script: `${follows} addEventListener("scroll", () => actions.blur());`,
         opened: 1,
@@ -3224,6 +3363,9 @@ const tests = (engine: Engine) => {
     it.effect.each<{
       readonly name: string;
       readonly script: string;
+      readonly markup?: string;
+      readonly around?: Fixture["around"];
+      readonly own?: Partial<Audit.PopupOptions>;
       readonly findings?: number;
       /** The key at whose press the test interrupts the check. */
       readonly interrupted?: string;
@@ -3243,6 +3385,24 @@ const tests = (engine: Engine) => {
         script: "opened = () => item.blur();",
         findings: 1,
       },
+      { name: "a finding, from a wrapper that has no box", ...wrapped, findings: 1 },
+      {
+        name: "a finding, from a list that opens at no size",
+        ...combobox,
+        script: `${combobox.script}
+          list.style.cssText = "position:fixed;transform:scale(0)";
+          field.addEventListener("keydown", ({ key }) => { if (key === "Escape") count("closed"); });`,
+        own: { ...listed, key: "ArrowDown" },
+        findings: 1,
+      },
+      {
+        name: "a finding, from a menu that opens with Escape",
+        script: `${follows} actions.addEventListener("keydown", ({ key }) => {
+          if (key === "Escape") show();
+        });`,
+        own: { key: "Escape" },
+        findings: 1,
+      },
       {
         name: "an interruption at the opening of a menu that closes late",
         script: late,
@@ -3258,10 +3418,14 @@ const tests = (engine: Engine) => {
         script: late,
         interrupted: "Escape",
       },
-    ])("leaves nothing to come after $name", ({ script, findings, interrupted }) =>
+    ])("leaves nothing to come after $name", ({ findings, interrupted, own, ...fixture }) =>
       Effect.gen(function* () {
         const page = yield* opened();
-        yield* menuPage(page, { ...scroller, script: scroller.script + script });
+        yield* menuPage(page, {
+          ...fixture,
+          markup: `${scroller.markup}${fixture.markup ?? ""}`,
+          script: scroller.script + fixture.script,
+        });
         const before = yield* left(page);
         const pressing = yield* Deferred.make<void>();
 
@@ -3278,7 +3442,7 @@ const tests = (engine: Engine) => {
           },
         };
 
-        const fiber = yield* Audit.popup(options).pipe(
+        const fiber = yield* Audit.popup({ ...options, ...own }).pipe(
           Effect.provide(hosted(watched)),
           Effect.forkChild,
         );

@@ -256,7 +256,12 @@ const unparsed = (options: Options): AuditError | undefined => {
 // in one, out of the flow, so that its host's box has no area.
 export const flatTree = (element: Element): ReadonlyArray<Element> => [
   element,
-  ...[...element.children, ...(element.shadowRoot?.children ?? [])].flatMap(flatTree),
+  ...childrenOf(element).flatMap(flatTree),
+];
+
+export const childrenOf = (element: Element): ReadonlyArray<Element> => [
+  ...element.children,
+  ...(element.shadowRoot?.children ?? []),
 ];
 
 // What draws itself with no element inside: a field, a picture, a frame.
