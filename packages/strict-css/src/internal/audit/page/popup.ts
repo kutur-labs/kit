@@ -253,7 +253,7 @@ const isAtEnd = (box: Element) => {
 // The boxes that scroll around a trigger, from the inside out. They are read anew each time: a
 // scroll may make a box longer, or make one scroll that did not.
 const scrollersOf = (trigger: Element) => {
-  const root = document.scrollingElement ?? document.documentElement;
+  const root = document.scrollingElement;
   const around = lineage(trigger);
   // The length at which a box did not scroll, and what the others did to the trigger.
   const stuck = new Map<Element, number>();
@@ -327,7 +327,7 @@ const scrollersOf = (trigger: Element) => {
   };
 };
 
-// Down, as the wheel does: the innermost box that can scroll first, until the trigger is a window
+// Down: the innermost box that can scroll first, until the trigger is a window
 // above the window. One pixel above it, a popup below the trigger would still show. Answers the
 // distance that is missing, where that is all.
 const scrollPast = async (
@@ -362,7 +362,8 @@ const keep = () => {
     return () => unshadowed(node).scrollTo({ left, top, behavior: "instant" });
   });
 
-  const focus = innermost();
+  // A body or html that a script focused, and not one that stands for no focus.
+  const focus = innermost() ?? document.querySelector("html:focus, body:focus");
   const focusVisible = focus !== null && matches(focus, ":focus-visible");
 
   const refocus = () => {
@@ -423,6 +424,9 @@ const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   one.length === other.length && one.every((value, index) => value === other[index]);
 
 export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOptions) => {
+  // Body then scrolls beside the window, whose offset no element has.
+  if (document.scrollingElement === null)
+    throw new Error("The document has no scrolling element. Start it with <!doctype html>.");
   const at = located(only(target));
   // Each reading finds the popup anew: a key may replace it.
   const popups = () => [...document.querySelectorAll(popup)];

@@ -1550,7 +1550,12 @@ export const checkStability = <A, E, R>(
 ) => record(options, "rest", during).pipe(Effect.flatMap(assertGeometry));
 
 export interface InteractionPage {
-  readonly keyboard?: { readonly press: (key: string) => Promise<void> } | undefined;
+  readonly keyboard?:
+    | {
+        readonly press: (key: string) => Promise<void>;
+        readonly up?: (key: string) => Promise<void>;
+      }
+    | undefined;
   readonly locator: (selector: string) => {
     readonly click?: () => Promise<void>;
     readonly tap?: () => Promise<void>;
@@ -1999,7 +2004,7 @@ const driver = Effect.gen(function* () {
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
 });
 
-/** A trigger, the popup its key opens, the key and whether the trigger can be scrolled away. */
+/** A trigger, the popup its key opens, the key and whether the check can scroll the trigger away. */
 export interface PopupOptions {
   /** The selector of the one element that takes the focus and the key. */
   readonly trigger: string;
@@ -2008,9 +2013,10 @@ export interface PopupOptions {
   /** A key as Playwright's `keyboard.press` names it, such as `ArrowDown`. `Enter` by default. */
   readonly key?: string | undefined;
   /**
-   * Whether the page can be scrolled until the trigger is out of the window, `true` by default.
-   * The check fails with an AuditError where the page says otherwise. Pass `false` for a trigger
-   * that the layout keeps in the window, as a sticky header does.
+   * Whether the check can scroll the trigger out of the window, down and by script, while the
+   * trigger keeps the focus. `true` by default. The check tries it before it presses a key, and
+   * fails with an AuditError where the page says otherwise. Pass `false` for a trigger that the
+   * layout keeps in the window, as a sticky header does.
    */
   readonly scrolled?: boolean | undefined;
 }
@@ -2021,20 +2027,34 @@ export interface PopupOptions {
  * after Escape, or either key leaves the focus on nothing or on an element that is not drawn. It
  * reads once with the trigger where the focus puts it and, unless `scrolled` is `false`, once with
  * the trigger scrolled out of the window.
- * Runs on the page of `Audit.layerPlaywright` and puts back its scroll offsets and focus.
+ * Runs on the page of `Audit.layerPlaywright`. It puts back the scroll offsets and the focus, and
+ * not what the keys changed on the page.
  */
 export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host> =>
   Effect.gen(function* () {
-    const page = yield* browserPage;
+    const { page } = yield* Host;
 
-    const keyboard = yield* page.keyboard
+    const keyboard = yield* page?.keyboard
       ? Effect.succeed(page.keyboard)
-      : Effect.fail(popupFailed("It requires Playwright keyboard.press"));
+      : Effect.fail(
+          popupFailed(
+            page
+              ? "It requires Playwright keyboard.press."
+              : "It requires Audit.layerPlaywright(page).",
+          ),
+        );
 
     const { key = "Enter", scrolled = true } = options;
     const id = String(++recording);
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
     let isOpened = false;
+
+    // Playwright leaves the keys before the last one down where it does not know the last.
+    const release = Effect.forEach(
+      [...key.matchAll(/(.[^+]*)\+/g)].reverse(),
+      ([, held = ""]) => Effect.ignore(Effect.tryPromise(async () => keyboard.up?.(held))),
+      { discard: true },
+    );
 
     // The key that opens the popup may be Escape too.
     const press = (isClosing: boolean) =>
@@ -2045,7 +2065,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
           return keyboard.press(isClosing ? "Escape" : key);
         },
         catch: hostFailed("playwright"),
-      });
+      }).pipe(Effect.tapError(() => (isClosing ? Effect.void : release)));
 
     const visit = Effect.fn("Audit.popup.visit")(function* (away: boolean) {
       yield* ask({ to: "place", away });
