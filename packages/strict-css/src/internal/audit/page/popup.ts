@@ -130,42 +130,37 @@ const isLocked = () => {
 const scrolls = (node: Element) =>
   ["auto", "scroll"].includes(style(node).overflowY) && node.scrollHeight > node.clientHeight;
 
-// A page takes room to scroll only where it does not scroll and more content would have made it
-// scroll: nothing on it reaches the end of the window, as the box of an app with scrollers of its
-// own does, and body does not cut it off. A fixed box, such as a region for toasts, is no part of
-// that. A fixed or sticky trigger stays where it is on a longer page, and room would push a sticky
-// one out of the box that holds it.
-const isExtensible = (root: Element, around: ReadonlyArray<Element>) =>
-  root.scrollHeight <= root.clientHeight &&
-  !isHidden(document.body) &&
-  !around.some((node) => ["fixed", "sticky"].includes(style(node).position)) &&
-  flatTree(document.body).every(
-    (node) =>
-      node.getBoundingClientRect().bottom < innerHeight ||
-      lineage(node).some((holder) => style(holder).position === "fixed"),
-  );
-
-// Out of flow and beside body, the room moves nothing and leaves the app's child indices alone.
-const addRoom = (room: HTMLElement) => {
-  room.dataset["kuturAuditRoom"] = "";
-  room.style.cssText = `all:initial;position:absolute;left:0;top:0;width:1px;height:${3 * innerHeight}px;visibility:hidden`;
-  document.body.after(room);
-};
-
 // Down, as the wheel does: the innermost scroller first, until the trigger is a window above the
-// window. One pixel above it, a popup below the trigger would still show.
-const scrollPast = (trigger: Element, room: HTMLElement) => {
+// window. One pixel above it, a popup below the trigger would still show. Answers what a trigger
+// that still shows then was measured to lack.
+const scrollPast = (trigger: Element) => {
   const root = document.scrollingElement ?? document.documentElement;
   const around = lineage(trigger);
+  const bottom = () => trigger.getBoundingClientRect().bottom;
+  const scrollers = around.slice(1).filter((node) => (node === root ? !isLocked() : scrolls(node)));
 
-  if (isExtensible(root, around)) addRoom(room);
+  const last = scrollers.at(-1);
+  let moving = 0;
 
-  for (const node of around)
-    if (node === root ? !isLocked() : scrolls(node))
-      node.scrollBy({
-        top: Math.max(0, trigger.getBoundingClientRect().bottom + innerHeight),
-        behavior: "instant",
-      });
+  for (const node of scrollers) {
+    moving = bottom() + node.scrollTop;
+    node.scrollBy({ top: Math.max(0, bottom() + innerHeight), behavior: "instant" });
+  }
+
+  return () => {
+    const inside = last ? around.slice(0, around.indexOf(last)) : around;
+    const holder = inside.find((node) => ["fixed", "sticky"].includes(style(node).position));
+
+    if (holder) return `, and ${located(holder)} has position: ${style(holder).position}`;
+
+    if (!last) return ", and the page does not scroll, as html or body hides its overflow";
+    const edge = last === root ? 0 : last.getBoundingClientRect().top + last.clientTop;
+
+    // A script may have moved the trigger back, so that no length of the page takes it out.
+    return Math.abs(bottom() + last.scrollTop - moving) < 1
+      ? `, and ${last === root ? "the page" : located(last)} would have to scroll ${Math.ceil(bottom() - Math.max(0, edge))}px further`
+      : "";
+  };
 };
 
 // Any box may scroll when the focus moves into a popup, so every offset is kept.
@@ -216,15 +211,14 @@ const outline = (node: Element): ReadonlyArray<unknown> => {
 const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   one.length === other.length && one.every((value, index) => value === other[index]);
 
-export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
+export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOptions) => {
   const at = located(only(target));
   // Each reading finds the popup anew: a key may replace it.
   const matches = () => [...document.querySelectorAll(popup)];
   const shows = () => isSeen(matches().flatMap(flatTree).filter(isDrawn));
 
   matches();
-  const room = document.createElement("div");
-  const putBack = keep();
+  const restore = keep();
   // What a key that opens the popup changes, and what it was before the key.
   const state = () => [innermost(), ...matches().flatMap(outline)];
   let before: ReadonlyArray<unknown> = [];
@@ -291,40 +285,66 @@ export const watchPopup = ({ trigger: target, popup }: PopupOptions) => {
     }
   };
 
-  const restore = () => {
-    room.remove();
-    putBack();
+  // Focuses the trigger as Tab does.
+  const enter = async () => {
+    const trigger = only(target);
+
+    if (trigger instanceof HTMLElement || trigger instanceof SVGElement) {
+      // An element that has the focus is not scrolled into the window by another call.
+      if (trigger === innermost()) trigger.blur();
+      trigger.focus({ focusVisible: true });
+    }
+
+    await rest("the focus");
+
+    if (document.activeElement !== trigger) throw new Error(`${at} did not take the focus`);
+
+    return trigger;
+  };
+
+  // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
+  const leaveWindow = async (away: boolean) => {
+    const trigger = await enter();
+    const measured = scrollPast(trigger);
+    await rest("the scroll");
+    const isShown = await isSeen([trigger]);
+    const isOut = !isShown && document.activeElement === trigger;
+
+    if (isOut === scrolled) return;
+
+    if (isOut)
+      throw new Error(
+        `${at} can be scrolled out of the window, where a reader can still press the key. Remove "scrolled: false".`,
+      );
+
+    const [failure, remedy] = isShown
+      ? [
+          `cannot be scrolled out of the window: it still shows after the scroll${measured()}`,
+          'Put content below it, or pass "scrolled: false" if the layout keeps it in the window',
+        ]
+      : [
+          "loses the focus when it is scrolled out of the window",
+          'Keep the focus on it, or pass "scrolled: false"',
+        ];
+
+    throw new Error(`${at} ${failure}. ${away ? "The first visit changed that" : remedy}.`);
   };
 
   return {
     /**
-     * Focuses the trigger as Tab does and, for `away`, scrolls the page past it. Answers the
-     * trigger to press the key on, and none where it still shows or lost the focus: no reader
-     * presses such a trigger out of the window.
+     * Focuses the trigger and, for `away`, scrolls it out of the window. In place it tries the
+     * scroll too, so that a wrong `scrolled` fails before any key is pressed.
      */
     place: async (away: boolean) => {
-      const trigger = only(target);
+      await leaveWindow(away);
 
-      if (trigger instanceof HTMLElement || trigger instanceof SVGElement) {
-        // An element that has the focus is not scrolled into the window by another call.
-        if (trigger === innermost()) trigger.blur();
-        trigger.focus({ focusVisible: true });
-      }
-
-      await rest("the focus");
-
-      if (document.activeElement !== trigger) throw new Error(`${at} did not take the focus`);
-
-      if (away) {
-        scrollPast(trigger, room);
-        await rest("the scroll");
+      if (!away) {
+        restore();
+        await rest("the scroll back");
+        await enter();
       }
 
       before = state();
-
-      if (!away) return [target];
-
-      return document.activeElement === trigger && !(await isSeen([trigger])) ? [target] : [];
     },
     /** What is wrong once the page rests after the key. */
     read: async (key: string, isClosing: boolean, away: boolean) => {

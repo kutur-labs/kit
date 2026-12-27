@@ -669,7 +669,9 @@ export const geometryTools = () => {
 
     if (step.to === "leave") return { ...none, targets: visit.leave() };
 
-    return { ...none, targets: await visit.place(step.away) };
+    await visit.place(step.away);
+
+    return none;
   };
 
   const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {

@@ -226,6 +226,19 @@ export const opensPopup: Effect.Effect<void, Audit.GeometryFailed | Audit.AuditE
 // @ts-expect-error -- The audit guesses no popup from the trigger.
 export const unnamedPopup = Audit.checkPopup({ trigger: "#actions" });
 
+export const popupOfHeader = Audit.checkPopup({
+  trigger: "#actions",
+  popup: "#menu",
+  scrolled: false,
+});
+
+export const popupOfWord = Audit.checkPopup({
+  trigger: "#actions",
+  popup: "#menu",
+  // @ts-expect-error -- Whether the trigger can be scrolled out is a yes or a no.
+  scrolled: "yes",
+});
+
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
   Audit.snapshot("account", { level: "AA" });

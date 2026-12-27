@@ -253,6 +253,7 @@ const Popup = Schema.Struct({
   trigger: selector,
   popup: selector,
   key: Schema.optional(Schema.NonEmptyString),
+  scrolled: Schema.optional(Schema.Boolean),
 });
 
 export type PopupOptions = typeof Popup.Type;

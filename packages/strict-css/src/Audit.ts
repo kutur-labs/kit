@@ -1998,21 +1998,28 @@ const driver = Effect.gen(function* () {
     : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
 });
 
-/** A trigger, the popup its key opens and the key, `Enter` where none is given. */
+/** A trigger, the popup its key opens, the key and whether the trigger can be scrolled away. */
 export interface PopupOptions {
   /** The selector of the one element that takes the focus and the key. */
   readonly trigger: string;
   /** The selector of what the key opens, found anew at each reading. It may match nothing yet. */
   readonly popup: string;
-  /** A key as Playwright's `keyboard.press` names it, such as `ArrowDown`. */
+  /** A key as Playwright's `keyboard.press` names it, such as `ArrowDown`. `Enter` by default. */
   readonly key?: string | undefined;
+  /**
+   * Whether the page can be scrolled until the trigger is out of the window, `true` by default.
+   * The check fails with an AuditError where the page says otherwise. Pass `false` for a trigger
+   * that the layout keeps in the window, as a sticky header does.
+   */
+  readonly scrolled?: boolean | undefined;
 }
 
 /**
  * Opens a popup by the key of its trigger, closes it with Escape and gives the first reading that
  * finds something wrong: the popup does not show in the window after the key, or still shows
  * after Escape, or either key leaves the focus on nothing or on an element that is not drawn. It
- * reads once with the trigger where the focus puts it and once with the page scrolled past it.
+ * reads once with the trigger where the focus puts it and, unless `scrolled` is `false`, once with
+ * the trigger scrolled out of the window.
  * Runs on the page of `Audit.layerPlaywright` and puts back its scroll offsets and focus.
  */
 export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host> =>
@@ -2023,7 +2030,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
       ? Effect.succeed(page.keyboard)
       : Effect.fail(popupFailed("It requires Playwright keyboard.press"));
 
-    const { key = "Enter" } = options;
+    const { key = "Enter", scrolled = true } = options;
     const id = String(++recording);
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
     let isOpened = false;
@@ -2040,9 +2047,9 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
       });
 
     const visit = Effect.fn("Audit.popup.visit")(function* (away: boolean) {
-      const { targets } = yield* ask({ to: "place", away });
+      yield* ask({ to: "place", away });
 
-      for (const isClosing of targets.length > 0 ? [false, true] : []) {
+      for (const isClosing of [false, true]) {
         // The reading waits for a popup that opens or closes late. An interruption between the
         // two would leave that to happen after the check.
         const { issues } = yield* press(isClosing).pipe(
@@ -2061,7 +2068,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
       () =>
         visit(false).pipe(
           Effect.filterOrElse(
-            (issues) => issues.length > 0,
+            (issues) => issues.length > 0 || !scrolled,
             () => visit(true),
           ),
         ),
