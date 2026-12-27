@@ -359,16 +359,94 @@ jobs:
           esac
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
       # By the ids that the parts gave, and not by name: where a part is run again and stops before
-      # it has a report, the run still holds the one of its earlier attempt. The step that joins the
-      # parts says which gave none.
+      # it has a report, the run still holds the one of its earlier attempt. An id alone is not
+      # enough either. A part whose runner is lost sets no output, and GitHub then keeps the id of
+      # its earlier attempt, whose report may be of the tests that attempt failed. So a part's id
+      # counts only where this attempt's one job of that part, run in this attempt or kept from an
+      # earlier one, lists its upload as a success, and the artifact is that upload's: of this run
+      # and commit, of the part's name, not expired, and made after the job started. Any other is
+      # left out with a warning that says why, and the step that joins the parts says which part
+      # gave none. A list of the jobs that fails or misses a page fails this step, which leaves
+      # the join undone.
+      #
+      # Here, and not in a script of the repository: this step has the token, and the first
+      # step's comment says why no code of the repository runs beside it.
+      # scripts/gallery-report.test.ts runs this script on the jobs and artifacts it may be given.
+      # The attempt's own list and not `filter=latest`: while this job runs the two are the same,
+      # and the attempt's stays so. Called from release.yml, a job of this workflow is named after
+      # the caller's, as in `verify / gallery (part-1)`, and github.run_id is the caller's run.
       - name: List the parts' audit reports
         id: parts
         env:
-          PARTS: ${{ needs.gallery.outputs.part-1 }} ${{ needs.gallery.outputs.part-2 }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PART_1: ${{ needs.gallery.outputs.part-1 }}
+          PART_2: ${{ needs.gallery.outputs.part-2 }}
+          # The name of the step of `gallery` that uploads the part's report.
+          UPLOAD: Upload the part's audit report
         run: |
+          if ! pages=$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100"); then
+            echo "::error title=The parts' audit reports were not checked::The jobs of this run's attempt $RUN_ATTEMPT could not be listed."
+            exit 1
+          fi
+          # Every page's jobs, as many as each page says the attempt has, and none twice.
+          if ! jobs=$(jq -ce '
+              [.[].jobs[]] as $jobs
+              | if (map(.total_count) | unique) == [$jobs | length]
+                  and ($jobs | map(.id) | unique | length) == ($jobs | length)
+                then $jobs
+                else error("the pages disagree")
+                end' <<< "$pages"); then
+            echo "::error title=The parts' audit reports were not checked::The list of the jobs of this run's attempt $RUN_ATTEMPT is incomplete."
+            exit 1
+          fi
           ids=()
-          for id in $PARTS; do
-            if [ "$id" != none ]; then ids+=("$id"); fi
+          for part in part-1 part-2; do
+            case $part in
+              part-1) id=$PART_1 ;;
+              part-2) id=$PART_2 ;;
+            esac
+            if [ -z "$id" ] || [ "$id" = none ]; then continue; fi
+            if [[ ! $id =~ ^[0-9]+$ ]]; then
+              echo "::warning title=The audit report of $part was left out::Its job gave \"$id\" as the id of its artifact."
+              continue
+            fi
+            artifact=$(gh api "repos/$GH_REPO/actions/artifacts/$id") || artifact=null
+            # Prints why the part's id does not count, or nothing where it does.
+            if reason=$(jq -r --arg part "$part" --arg id "$id" --arg run "$RUN_ID" --arg upload "$UPLOAD" --argjson artifact "$artifact" '
+                "gallery (\($part))" as $name
+                | [.[] | select(.name == $name or (.name | endswith(" / " + $name)))] as $named
+                | if ($named | length) != 1 then
+                    "This attempt has \($named | length) jobs named \($name)."
+                  else
+                    $named[0] as $job
+                    | [$job.steps // [] | .[] | select(.name == $upload)] as $uploads
+                    | if ($uploads | length) != 1 then
+                        "Its job in this attempt lists \($uploads | length) steps named \($upload)."
+                      elif $uploads[0].status != "completed" or $uploads[0].conclusion != "success" then
+                        "Its upload in this attempt is \($uploads[0].status), \($uploads[0].conclusion // "with no conclusion")."
+                      elif $artifact == null then
+                        "Its artifact \($id) could not be looked up."
+                      elif $artifact.name != "gallery-audit-\($part)" then
+                        "Its artifact \($id) is named \($artifact.name)."
+                      elif $artifact.expired != false then
+                        "Its artifact \($id) has expired."
+                      elif $artifact.workflow_run.id != ($run | tonumber) then
+                        "Its artifact \($id) is of run \($artifact.workflow_run.id)."
+                      elif $artifact.workflow_run.head_sha != $job.head_sha then
+                        "Its artifact \($id) is of commit \($artifact.workflow_run.head_sha), and its job of \($job.head_sha)."
+                      elif ($artifact.created_at | fromdateiso8601) < ($job.started_at | fromdateiso8601) then
+                        "Its artifact \($id) was made at \($artifact.created_at), before its job started at \($job.started_at)."
+                      else
+                        empty
+                      end
+                  end' <<< "$jobs") && [ -z "$reason" ]; then
+              ids+=("$id")
+            else
+              echo "::warning title=The audit report of $part was left out::${reason:-Its job and artifact could not be checked.}"
+            fi
           done
           (IFS=,; echo "ids=${ids[*]}") >> "$GITHUB_OUTPUT"
       # The parts are of this run, which the action reads without the token of the first step.
