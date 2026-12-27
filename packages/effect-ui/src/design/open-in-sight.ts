@@ -149,7 +149,7 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
   const findTrigger = () =>
     Array.from(tree.querySelectorAll(openers)).find((element) => isOpenerOf(element, positioner));
 
-  const trigger = findTrigger();
+  let trigger = findTrigger();
   // The modal dialog that the popup would open over, from behind it.
   let modal: Element | undefined;
   let focusedInModal: Element | null = null;
@@ -168,6 +168,17 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
     if (trigger !== undefined && modal === undefined) bring(tree, trigger, sought());
 
     measure();
+  };
+
+  // The popup moved to another trigger while it is open, as a menu that rows share, or its trigger
+  // was drawn anew.
+  const follow = () => {
+    const next = findTrigger();
+
+    if (next === undefined || next === trigger) return;
+
+    trigger = next;
+    seek();
   };
 
   const shares = (element: Element) => shown.get(element) ?? 0;
@@ -208,6 +219,8 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
   };
 
   const settle = () => {
+    if (trigger?.isConnected === false) follow();
+
     if (isKept()) {
       misses = 0;
 
@@ -262,11 +275,18 @@ const keepInSight = (positioner: Element, sought: () => Seek) => {
     measure();
   };
 
+  const triggers = new MutationObserver(follow);
+
   tree.addEventListener("focusin", onFocus);
+  triggers.observe(tree, {
+    subtree: true,
+    attributeFilter: ["aria-expanded", "aria-controls", "data-popup-open"],
+  });
   seek();
 
   return () => {
     observer.disconnect();
+    triggers.disconnect();
     tree.removeEventListener("focusin", onFocus);
 
     if (modal !== undefined) giveBack(focusedInModal);

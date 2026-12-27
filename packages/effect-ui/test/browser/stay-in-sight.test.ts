@@ -12,7 +12,7 @@ import { Document } from "../app/document.ts";
 import { Profile } from "../app/profile.ts";
 import { Message as Asked, Project } from "../app/project.ts";
 import { Message, Rows } from "../app/rows.ts";
-import { container, eventually, focusByKeyboard, settle } from "./page.ts";
+import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
 import {
   far,
   focused,
@@ -417,6 +417,59 @@ describe.each(kinds)("a $popup the app opens inside a modal", ({ popup }) => {
   );
 });
 
+describe.each(kinds)("a $popup that rows share", ({ popup }) => {
+  const role = popup === "menu" ? "menu" : "dialog";
+
+  // The rows lie a window apart, so only one of them shows.
+  const apart = Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+
+    const block = tall(root);
+
+    const rows = yield* BrowserHost.mountEffect(Rows, { popup }, block);
+    const gap = row("second").closest("p");
+
+    if (gap !== null) gap.style.marginBlockStart = `${far}px`;
+
+    return rows;
+  });
+
+  it.live("brings a row into view as the app moves the open popup to it", () =>
+    Effect.gen(function* () {
+      const rows = yield* apart;
+
+      yield* focusByKeyboard(row("first"));
+      yield* press("{Enter}");
+      yield* eventually(() => isSeen(page.getByRole(role).query()), true);
+      expect(isInWindow(row("second"))).toBe(false);
+
+      rows.send(Message.Opened({ row: "second" }));
+      yield* eventually(() => isInWindow(row("second")), true);
+      yield* eventually(() => isSeen(page.getByRole(role).query()) && isSeen(focused()), true);
+      expect(row("second").getAttribute("aria-expanded")).toBe("true");
+      expect(rows.model()?.asked).toBe(0);
+    }),
+  );
+
+  // effect/ui/kit goes on saying that a pointer opened it.
+  it.live("brings it into view also after a pointer opened the popup", () =>
+    Effect.gen(function* () {
+      const rows = yield* apart;
+
+      row("first").scrollIntoView({ block: "center" });
+      yield* Effect.promise(() => userEvent.click(row("first")));
+      yield* eventually(() => isSeen(page.getByRole(role).query()), true);
+
+      rows.send(Message.Opened({ row: "second" }));
+      yield* eventually(() => isInWindow(row("second")), true);
+      yield* eventually(() => isSeen(page.getByRole(role).query()), true);
+      expect(rows.model()?.row).toBe("second");
+    }),
+  );
+});
+
 it.live.each(kinds)("leaves a $popup that is `sticky` open at the window's edge", ({ popup }) =>
   Effect.gen(function* () {
     const root = yield* container();
@@ -435,6 +488,37 @@ it.live.each(kinds)("leaves a $popup that is `sticky` open at the window's edge"
     expect(isInWindow(row("first"))).toBe(false);
     expect(isSeen(focused())).toBe(true);
     expect(rows.model()).toMatchObject({ row: "first", asked: 0 });
+  }),
+);
+
+it.live("shows a popover's arrow while there is a trigger to point at", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+
+    const box = scrollbox(root);
+    box.style.marginBlockStart = "8rem";
+
+    yield* BrowserHost.mountEffect(Rows, { popup: "popover" }, tall(box));
+
+    const arrow = () =>
+      page.getByRole("dialog").element().querySelector("[aria-hidden][data-side]");
+
+    row("first").scrollIntoView({ block: "start" });
+    scrollTo({ top: 0, behavior: "instant" });
+    yield* focusByKeyboard(row("first"));
+    yield* press("{Enter}");
+    // Forced colors draw no fill for it, so it is never drawn there.
+    yield* eventually(() => isDrawn(arrow()), !media.forcedColors);
+    box.scrollBy({
+      top: row("first").getBoundingClientRect().height + 10,
+      behavior: "instant",
+    });
+    yield* eventually(() => isDrawn(arrow()), false);
+    expect(isSeen(page.getByRole("dialog").element())).toBe(true);
+    row("first").scrollIntoView({ block: "start" });
+    yield* eventually(() => isDrawn(arrow()), !media.forcedColors);
   }),
 );
 
