@@ -19,3 +19,5 @@ Preserve the author's meaning, facts and voice. Edit only the requested text.
 - Use examples only when they resolve a likely misunderstanding. Keep identifiers, commands, URLs and quoted text intact unless their correction is requested.
 
 Reread the result for lost meaning and unsupported claims. Return the edited text or a brief change summary as appropriate. Do not add scores, mandatory reports or a new explanation of the cleanup process.
+
+Measure.
