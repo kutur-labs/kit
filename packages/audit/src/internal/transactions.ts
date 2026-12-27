@@ -129,7 +129,7 @@ const keepLasting = Effect.fnUntraced(function* (level: Level) {
 
   const [first] = unfinished;
 
-  if (first !== undefined) return yield* first.keeper.refuseUnfinished;
+  yield* first === undefined ? Effect.void : first.keeper.refuseUnfinished;
 
   const kept = byKeeper(level.lasting);
   const repaired = yield* Effect.forEach(kept, ([{ repair }, entries]) => repair(entries));

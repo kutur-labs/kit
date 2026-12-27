@@ -1571,8 +1571,8 @@ for (const { place, run } of [
   {
     place: "in a scope of its own in the transaction",
     run: ({ client, database, table }) =>
-      Postgres.make(database, table, afterRollback).pipe(
-        Effect.flatMap((log) => Effect.provideService(refusal, Audit.AuditLog, log)),
+      refusal.pipe(
+        Effect.provideServiceEffect(Audit.AuditLog, Postgres.make(database, table, afterRollback)),
         Effect.scoped,
         client.withTransaction,
       ),
@@ -2551,7 +2551,7 @@ for (const isolated of ["ownConnection", "afterRollback"] as const)
             const { client, log, reader } = yield* setup({ maxConnections: 1 }, { isolated });
             const ends = yield* Latch.make();
             const record = (one: Audit.Entry) => log.record(one, { isolated: true });
-            const fibers = yield* FiberSet.make<void>();
+            const fibers = yield* FiberSet.make<void, never>();
 
             yield* Effect.forEach(entries(prior), record).pipe(
               Effect.andThen(
@@ -2702,6 +2702,7 @@ it.live("stores an entry by itself that comes while the transaction looks at its
       yield* Latch.make(),
       yield* Latch.make(),
     ];
+
     const [first, second] = [numbered(0), numbered(1)];
 
     const holder = client.withTransaction(Effect.andThen(Latch.open(holding), Latch.await(stored)));
