@@ -254,6 +254,8 @@ jobs:
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull request's merge commit and its parents, to list what the pull request changes.
+          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/setup
         id: setup
@@ -261,26 +263,28 @@ jobs:
           cache-scope: ${{ matrix.suite }}
           turbo-cache: ${{ !inputs.release }}
       # Installing the browsers takes 12 to 72 seconds, and a leg whose every task Turbo restores
-      # starts none. This asks Turbo with the arguments of the command that runs the suite, which
-      # runs all the same and decides the job. Where the answer is wrong, that command starts
-      # tests that find no browser and fail: it cannot pass a suite that did not run. An error
-      # here installs the browsers, as does a run that is not a pull request's, where Turbo
-      # reuses nothing.
-      - name: Ask Turbo whether the suite is cached
+      # starts none. So a pull request's leg asks Turbo first, with the arguments of the command
+      # that runs the suite. It installs them all the same where the pull request changes one of
+      # the files the install is made of. The suites' hashes leave most of those out, so a cached
+      # suite would otherwise hide an install that no longer works until it reached main. An error
+      # installs them too, as does a run that is not a pull request's, where Turbo reuses nothing.
+      #
+      # The command that runs the suite decides the job. Were the answer wrong, it would start
+      # tests that find no browser and fail: it cannot pass a suite that did not run.
+      - name: Ask whether the suite needs browsers
         id: suite
         if: github.event_name == 'pull_request'
         shell: bash
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          cached=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts restores-suite) || cached=false
-          echo "cached=$cached" >> "$GITHUB_OUTPUT"
+          browsers=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
+          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/browsers
-        if: steps.suite.outputs.cached != 'true'
+        if: steps.suite.outputs.browsers != 'false'
         with:
           browsers: ${{ matrix.browsers }}
       - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
-      - uses: ./.github/actions/save-turbo-cache
-        with:
-          key: ${{ steps.setup.outputs.turbo-cache-key }}
 
       # The gallery's steps from here run whether or not the tests passed: a page that fails the audit
       # is in the report, with each finding boxed on its screenshot. Those that read the report
@@ -405,6 +409,10 @@ jobs:
           name: gallery-audit-report
           path: apps/effect-ui-gallery/audit-out
           retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
+      # Last, so a leg that failed or was cancelled in any step above saves nothing.
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
