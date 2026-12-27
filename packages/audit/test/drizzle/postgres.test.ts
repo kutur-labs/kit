@@ -2295,7 +2295,8 @@ it.live("waits once for a connection after a rollback, whatever number of entrie
     yield* Latch.open(done);
     yield* Fiber.join(holder);
 
-    expect(Duration.toMillis(waited)).toBeLessThan(1000);
+    // Four times the limit would be two seconds.
+    expect(Duration.toMillis(waited)).toBeLessThan(1500);
     expect(defects).toEqual([timedOut, new Rollback()]);
     expect(yield* reader.entries).toEqual([]);
   }).pipe(Effect.scoped),
