@@ -21,14 +21,24 @@ await test("the root depends on the presets alone, so an edit to another package
   const pending = [rootPackage.packageJson];
 
   for (const manifest of pending) {
-    const names = Object.keys({
+    const ranges = Object.entries({
       ...manifest.dependencies,
       ...manifest.devDependencies,
       ...manifest.optionalDependencies,
       ...manifest.peerDependencies,
     });
 
-    for (const name of names) {
+    for (const [name, range] of ranges) {
+      // `workspace:@kutur-kit/ui@*` under another name, or `workspace:../effect-ui`, reaches a
+      // workspace package that its key does not name. Turbo follows it; this walk could not.
+      if (range.startsWith("workspace:")) {
+        assert.match(
+          range,
+          /^workspace:[*^~]$/u,
+          `${manifest.name} names ${name} as ${range}. Use workspace:* or workspace:^, so the key names the package.`,
+        );
+      }
+
       const dependency = manifests.get(name);
 
       if (dependency === undefined || reached.has(name)) continue;
