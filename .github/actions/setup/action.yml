@@ -6,8 +6,17 @@ inputs:
     description: Names the Turbo cache of one leg of a matrix job, whose legs share github.job.
     default: ""
   turbo-cache:
-    description: Restores and saves Turbo's cache. A job that publishes its build sets "false".
+    description: >-
+      Restores Turbo's cache. The job then gives this step an id and ends with the
+      save-turbo-cache action, which takes the turbo-cache-key output: nothing is saved without
+      it, and scripts/turbo-cache.test.ts fails. A job that publishes its build or runs no Turbo
+      command sets "false".
     default: "true"
+
+outputs:
+  turbo-cache-key:
+    description: The key for the save-turbo-cache action. Empty where Turbo's cache is off.
+    value: ${{ steps.entry.outputs.key }}
 
 runs:
   using: composite
@@ -22,20 +31,69 @@ runs:
     - shell: bash
       run: pnpm install --frozen-lockfile
     # A cache entry cannot be overwritten and jobs run different tasks, so each
-    # job saves its own entry per commit and restores its latest one before it;
-    # Turbo then skips unchanged tasks. github.job names the calling job, and
-    # cache-scope the leg of a matrix job: its legs would otherwise reserve the
-    # same key, and all but the first would fail to save. The commit follows
-    # an `@`, which no job id has and no scope should: a restore key matches
-    # by prefix and takes the newest match, so after a `-` the entries of a
-    # job or leg whose name continues this one's would match too. Pull
-    # requests read their base branch's entries but save only their own.
-    - if: inputs.turbo-cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # job saves its own entries and restores its latest one before it; Turbo
+    # then skips unchanged tasks. github.job names the calling job, and
+    # cache-scope the leg of a matrix job: its legs would otherwise restore each
+    # other's. The commit follows an `@`, which no job id has and no scope
+    # should: a restore key matches by prefix and takes the newest match, so
+    # after a `-` the entries of a job or leg whose name continues this one's
+    # would match too. The run and its attempt end the key, since one commit can
+    # have more than one entry to save: the canary tests the same commit with a
+    # newer effect, or runs again what expired. Pull requests read their base
+    # branch's entries but save only their own.
+    #
+    # Turbo leaves a summary of each run, which names the entries the run used,
+    # for the save-turbo-cache action.
+    - id: entry
+      if: inputs.turbo-cache == 'true'
+      shell: bash
+      env:
+        PREFIX: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
+      run: |
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        echo "key=$PREFIX$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        echo "TURBO_RUN_SUMMARY=true" >> "$GITHUB_ENV"
+    # Finds the entry to restore, this commit's or else the newest, and downloads nothing yet. The
+    # key itself matches none: this run has not saved it. A run that forces every task would read
+    # nothing Turbo kept, so it restores nothing.
+    - id: newest
+      if: inputs.turbo-cache == 'true' && env.TURBO_FORCE != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@${{ github.sha }}
-        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@
-    # Restored entries would otherwise accumulate from run to run.
-    - shell: bash
-      run: echo "TURBO_CACHE_MAX_AGE=7d" >> "$GITHUB_ENV"
+        key: ${{ steps.entry.outputs.key }}
+        restore-keys: |
+          ${{ steps.entry.outputs.prefix }}${{ github.sha }}
+          ${{ steps.entry.outputs.prefix }}
+        lookup-only: true
+    # An entry holds what one run used, and GitHub looks among a pull request's own before its
+    # base branch's. So the base commit's is restored too: a task whose files a later commit put
+    # back, or that changed on the base branch alone, can be found there. It adds nothing to an
+    # entry of this very commit, and where no entry was found there is none of the base's either.
+    #
+    # It comes first, so that the newest entry's files replace its files of the same names. The
+    # other way round, a result that expired and was run again would be replaced by the old one.
+    - if: steps.newest.outputs.cache-matched-key != '' && github.event_name == 'pull_request' && !startsWith(steps.newest.outputs.cache-matched-key, format('{0}{1}', steps.entry.outputs.prefix, github.sha)) && !startsWith(steps.newest.outputs.cache-matched-key, format('{0}{1}', steps.entry.outputs.prefix, github.event.pull_request.base.sha))
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: ${{ steps.entry.outputs.prefix }}${{ github.event.pull_request.base.sha }}
+        restore-keys: ${{ steps.entry.outputs.prefix }}${{ github.event.pull_request.base.sha }}
+    - if: steps.newest.outputs.cache-matched-key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: ${{ steps.newest.outputs.cache-matched-key }}
+    # Deletes the entries that Turbo should not or cannot reuse, before it first looks.
+    #
+    # No result older than a week is reused, however often an entry that holds it was restored. A
+    # hit makes Turbo write the entry's -manifest.json again, with the time of the hit, but the
+    # -meta.json and .tar.zst keep the time they were created, so the oldest of the three is the
+    # entry's age. The age is measured here alone: an entry can pass seven days during a long job
+    # and still be reused, so the dry run of ci.yml's browser legs and the run after it agree.
+    #
+    # A restore above that fails halfway passes with a warning, and leaves part of an entry. The
+    # dry run would call it a hit, and the suite would then run with no browsers installed.
+    - if: steps.newest.outputs.cache-matched-key != ''
+      shell: bash
+      run: node scripts/turbo-cache.ts clean
