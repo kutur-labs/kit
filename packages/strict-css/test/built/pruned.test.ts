@@ -38,6 +38,12 @@ export const box = Look.make({ paddingInlineStart: gap });
 
 const gap = (value: string): string => `export const gap = ${JSON.stringify(value)};\n`;
 
+const taking = `import "./first.ts";
+import "./second.ts";
+
+if (import.meta.hot) import.meta.hot.accept();
+`;
+
 // One page of the app, in a folder of its own: two modules import one style module, and the
 // probe keeps the class the first of them gave it, so it shows whether the rules are there.
 const pageOf = (name: string, more: Readonly<Record<string, string>> = {}) =>
@@ -55,11 +61,7 @@ const pageOf = (name: string, more: Readonly<Record<string, string>> = {}) =>
   </body>
 </html>
 `,
-      "main.ts": `import "./first.ts";
-import "./second.ts";
-
-if (import.meta.hot) import.meta.hot.accept();
-`,
+      "main.ts": taking,
       "probe.ts": `export const wear = (classes: string): void => {
   const probe = document.querySelector('[data-probe="box"]');
 
@@ -293,6 +295,32 @@ export const drawn = () => box;
     "box.css.ts": boxFrom("./gap.ts"),
     "gap.ts": gap("32px"),
   }),
+  // A style module made from a file that takes its own update, and that the page reads as well.
+  ...Object.fromEntries(
+    Object.entries({
+      "read-queried": { "first.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2") },
+      "read-twice": { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2") },
+      "read-beside": { "second.ts": importing.replace("./box.css.ts", "./box.css.ts?x=1") },
+      "read-fragment": { "first.ts": importing.replace("./box.css.ts", "./box.css.ts?v=2#icon") },
+      "read-computed": {
+        "first.ts": computing.replace("./box.css.ts", "./box.css.ts?x=1"),
+        "second.ts": `import { box } from "./box.css.ts";
+
+export const drawn = () => box;
+`,
+      },
+    }).flatMap(([folder, more]) =>
+      Object.entries(
+        pageOf(folder, {
+          "main.ts": `import "./reading.ts";\n${taking}`,
+          "reading.ts": reading,
+          "box.css.ts": boxFrom("./gap.ts"),
+          "gap.ts": invalidating("32px"),
+          ...more,
+        }),
+      ),
+    ),
+  ),
   ...pageOf("together", {
     "first.ts": `import * as Drawing from "@kutur-kit/strict-css/Drawing";
 
@@ -928,6 +956,36 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
 
     expect(await kept()).toBe(true);
   });
+
+  // Vite stops at a file that takes its own update, so the style module's comes from the plugin.
+  it.each([
+    ["read-queried", undefined],
+    ["read-twice", "second.ts"],
+    ["read-beside", "first.ts"],
+  ] as const)(
+    "draws an edit of a file that takes its own update, under each address of a style module, with no reload (%s)",
+    async (folder, dropped) => {
+      await opened(`${folder}/`);
+      if (dropped !== undefined) await settled(`${folder}/${dropped}`);
+      await written(`${folder}/gap.ts`, invalidating("48px"));
+      await padded("48px");
+      // A reload the edit asked for would come with the messages before this update.
+      await settled(`${folder}/reading.ts`, reading);
+      await padded("48px");
+
+      expect(await kept()).toBe(true);
+    },
+  );
+
+  // Nothing the server knows of takes the update of the address, so the page loads again.
+  it.each(["read-fragment", "read-computed"])(
+    "draws an edit of a file that takes its own update where Vite sees no import of the address (%s)",
+    async (folder) => {
+      await opened(`${folder}/`);
+      await written(`${folder}/gap.ts`, invalidating("48px"));
+      await padded("48px");
+    },
+  );
 
   it("draws the edits of two modules written at once, each in its style module", async () => {
     await opened("together/");

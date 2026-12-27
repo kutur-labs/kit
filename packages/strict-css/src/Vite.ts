@@ -1592,7 +1592,22 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       const { moduleGraph } = this.environment;
 
-      const made = (affected.get(file) ?? []).flatMap((id) => moduleGraph.getModuleById(id) ?? []);
+      // Vite has a module for each address the page imports a style module under. One under `?v=`
+      // that nothing imports is left out beside one that is imported: it would find no importer to
+      // update and reload the page. An import under a fragment has no update of its own.
+      const made = (affected.get(file) ?? []).flatMap((each) => {
+        const all = [...(moduleGraph.getModulesByFile(each) ?? [])].filter(
+          ({ id }) => id !== null && !id.endsWith(watchedQuery),
+        );
+
+        const isImported = all.some(
+          ({ id, importers }) => importers.size > 0 && id?.includes("#") === false,
+        );
+
+        return all.filter(
+          ({ id, importers }) => importers.size > 0 || !isImported || !/[?&]v=/.test(id ?? ""),
+        );
+      });
 
       const watched = modules.filter((module) => module.id?.endsWith(watchedQuery) === true);
 
