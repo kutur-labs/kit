@@ -6,7 +6,7 @@ import type * as Look from "@kutur-kit/strict-css/Look";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Effect } from "effect";
 import { expect } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { page as pageLook } from "../../src/design/looks.css.ts";
 import { knobs, swatches, weights } from "./page.css.ts";
@@ -42,6 +42,14 @@ export const container = (dir: "ltr" | "rtl" = "ltr") =>
     }),
     (element) => Effect.sync(() => element.remove()),
   );
+
+/**
+ * The button of a day in a calendar, by its name as Chromium formats it in `en-GB`, such as
+ * `Tuesday, 10 November 2026`. WebKit formats dates with the ICU of the system it runs on, and
+ * the one in Ubuntu 24.04 leaves out the comma, so a name matches without it too.
+ */
+export const dayButton = (name: string) =>
+  page.getByRole("button", { name: new RegExp(`^${name.replace(",", ",?")}$`) });
 
 export type Token = keyof typeof swatches;
 

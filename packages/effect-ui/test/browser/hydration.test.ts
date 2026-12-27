@@ -36,7 +36,7 @@ import { Trip } from "../app/trip.ts";
 import { Upload } from "../app/upload.ts";
 import { Usage } from "../app/usage.ts";
 import { Visit } from "../app/visit.ts";
-import { container, eventually } from "./page.ts";
+import { container, dayButton, eventually } from "./page.ts";
 
 // Puts the server's HTML in the page, and returns what became of its elements once `adopted`
 // has run: the ones that left the page, and the ones in the page that the server did not send.
@@ -252,9 +252,7 @@ it.live(
       expect(changes()).toEqual({ discarded: [], created: [] });
 
       yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), true);
-      yield* Effect.promise(() =>
-        page.getByRole("button", { name: "Tuesday, 24 November 2026", exact: true }).click(),
-      );
+      yield* Effect.promise(() => dayButton("Tuesday, 24 November 2026").click());
       yield* eventually(() => root.querySelector("output")?.textContent, "2026-11-24");
       yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
       yield* Effect.promise(() => userEvent.keyboard("{Escape}"));

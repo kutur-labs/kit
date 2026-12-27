@@ -11,6 +11,7 @@ import { Stay } from "../app/stay.ts";
 import {
   colorOf,
   container,
+  dayButton,
   eventually,
   focusByKeyboard,
   isClear,
@@ -20,7 +21,7 @@ import {
 
 type Props = typeof Stay.props.Type;
 
-const day = (name: string) => page.getByRole("button", { name, exact: true }).element();
+const day = (name: string) => dayButton(name).element();
 
 const output = (root: Element) => root.querySelector("output")?.textContent;
 
