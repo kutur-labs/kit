@@ -200,7 +200,7 @@ it.live("lists the keys that the API of R2 answers with, without the size of its
   }),
 );
 
-const envelope = (fields: Readonly<Record<string, Schema.Json>>) =>
+const envelope = (fields: Readonly<Record<string, Schema.Json | undefined>>) =>
   JSON.stringify({ success: true, errors: [], messages: [], ...fields });
 
 const objects = [{ key: "a/1" }, { key: "a/2" }];
@@ -214,9 +214,16 @@ it.live.each([
   },
   { answer: "ends, and says where it goes on", info: { is_truncated: false, cursor: "more" } },
   { answer: "says where it goes on, and not whether", info: { cursor: "more" } },
-  { answer: "does not say whether it goes on", info: { per_page: 2 } },
-  { answer: "says nothing of its end", info: undefined },
   { answer: "has a word for whether it goes on", info: { is_truncated: "false" } },
+  { answer: "has nothing for whether it goes on", info: { is_truncated: null } },
+  { answer: "has no word for where it goes on", info: { cursor: 1 } },
+  {
+    answer: "has the start of some keys, and does not say whether it goes on",
+    info: { delimited: ["a/b/"] },
+  },
+  { answer: "does not say that it succeeded", success: undefined, info: { is_truncated: false } },
+  { answer: "has nothing for its success", success: null, info: { is_truncated: false } },
+  { answer: "has a word for its success", success: "true", info: { is_truncated: false } },
   {
     answer: "has the start of some keys in place of the keys",
     info: { is_truncated: false, delimited: ["a/b/"] },
@@ -233,7 +240,7 @@ it.live.each([
     result: [{ key: "" }],
     info: { is_truncated: true, cursor: "more" },
   },
-])("proves nothing if the API of R2 $answer", ({ result = objects, info }) =>
+])("proves nothing if the API of R2 $answer", ({ result = objects, info, ...fields }) =>
   Effect.gen(function* () {
     let requests = 0;
 
@@ -245,14 +252,32 @@ it.live.each([
       Effect.provideService(FetchHttpClient.Fetch, () => {
         requests += 1;
 
-        return Promise.resolve(
-          new Response(envelope({ result, ...(info !== undefined && { result_info: info }) })),
-        );
+        return Promise.resolve(new Response(envelope({ result, result_info: info, ...fields })));
       }),
     );
 
     expect(error).toMatchObject({ operation: "list", reason: "IncompleteListing" });
     expect(requests).toBe(1);
+  }),
+);
+
+// Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
+it.live.each([
+  { answer: "nothing of its page", info: undefined },
+  { answer: "null of its page", info: null },
+  { answer: "only how many keys it has", info: { per_page: 2 } },
+  { answer: "no cursor", info: { cursor: null } },
+  { answer: "an empty cursor", info: { cursor: "" } },
+  { answer: "that it ends", info: { is_truncated: false } },
+])("takes a listing of the API of R2 that says $answer for one that ends", ({ info }) =>
+  Effect.gen(function* () {
+    const listed = yield* Effect.flatMap(r2, (bucket) => bucket.list()).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, () =>
+        Promise.resolve(new Response(envelope({ result: objects, result_info: info }))),
+      ),
+    );
+
+    expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
   }),
 );
 

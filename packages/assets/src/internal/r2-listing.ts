@@ -46,24 +46,29 @@ export const listedObjects = (answer: Objects): Effect.Effect<ListedKeys, Incomp
     Effect.mapError(() => new IncompleteListing()),
   );
 
+// Its schema has the info, and each field in it, as optional, and the clients of Cloudflare go on
+// for as long as there is a cursor. So an answer without a cursor ends, unless it says otherwise.
 // https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
+const Info = Schema.Union([
+  Schema.Struct({
+    is_truncated: Schema.Literal(true),
+    cursor: Schema.NonEmptyString,
+    delimited: NoPrefixes,
+  }),
+  Schema.Struct({
+    is_truncated: Schema.optional(Schema.Literal(false)),
+    cursor: nowhere,
+    delimited: NoPrefixes,
+  }),
+]);
+
 const Answer = Schema.Union([
   // The client says what an error of the API is.
   Schema.Struct({ success: Schema.Literal(false) }),
   Schema.Struct({
+    success: Schema.Literal(true),
     result: Keys,
-    result_info: Schema.Union([
-      Schema.Struct({
-        is_truncated: Schema.Literal(true),
-        cursor: Schema.NonEmptyString,
-        delimited: NoPrefixes,
-      }),
-      Schema.Struct({
-        is_truncated: Schema.Literal(false),
-        cursor: nowhere,
-        delimited: NoPrefixes,
-      }),
-    ]),
+    result_info: Schema.optional(Schema.NullOr(Info)),
   }),
 ]);
 

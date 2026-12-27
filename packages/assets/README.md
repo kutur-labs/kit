@@ -117,6 +117,8 @@ Where the answer of the storage does not show as much as this, the call fails, w
 | `UnexpectedListing` | Is about another bucket, prefix or place, or has keys that were not asked for.                                                                                                                                                                            |
 | `UnorderedListing`  | Has its keys in no order or in another, so the next page could leave some out. Directory buckets of AWS do that.                                                                                                                                          |
 
+Over the API of R2, which `ReadWriteBucketHttp` of alchemy uses, an answer that has no cursor and does not say whether it goes on is the last page. Cloudflare documents that field as optional, and its own clients go on for as long as there is a cursor. So a missing cursor is not told from the end there, unless the answer says that it goes on.
+
 The memory layer sorts its keys for each page. The filesystem layer also reads the record of every object, which is enough for development.
 
 ## Errors

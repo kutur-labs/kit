@@ -1,8 +1,15 @@
+import type * as AssetBucket from "../src/AssetBucket.ts";
+
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
-import { Data, Effect, Schedule, Schema } from "effect";
-import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
+import { Data, Effect, Match, Option, Result, Schedule, Schema, Stream } from "effect";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  type HttpClientResponse,
+} from "effect/http";
 import { expect, inject } from "vitest";
 
 import * as AssetSigning from "../src/AssetSigning.ts";
@@ -10,6 +17,7 @@ import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
 import AssetsFixture from "./alchemy/worker.ts";
 import { Shown } from "./hostile.ts";
+import { bucketOver, r2ClientOf } from "./r2-http.ts";
 
 // Locally by default: alchemy's local providers run the Worker in workerd
 // with an emulated bucket, without a Cloudflare account. `TEST_R2_LIVE=1`
@@ -37,7 +45,11 @@ const Stack = Alchemy.Stack(
     const worker = yield* AssetsFixture;
     const bucket = yield* Assets;
 
-    return { url: worker.url.as<string>(), publicDomain: bucket.publicDomain };
+    return {
+      url: worker.url.as<string>(),
+      publicDomain: bucket.publicDomain,
+      bucketName: bucket.bucketName,
+    };
   }),
 );
 
@@ -212,6 +224,77 @@ test.skipIf(!live)(
 
     expect(response.status).toBe(200);
     expect(response.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+  }),
+  { timeout },
+);
+
+/** The account that the stack is deployed to, and a token for its API. */
+const account = Effect.flatten(Cloudflare.CloudflareEnvironment).pipe(
+  Effect.map(({ accountId, ...credentials }) => ({
+    accountId,
+    token: Match.value(credentials).pipe(
+      Match.when({ type: "apiToken" }, ({ apiToken }) => apiToken),
+      Match.when({ type: "oauth" }, ({ accessToken }) => accessToken),
+      Match.orElse(() => {
+        throw new Error("The API of R2 is asked with a token here, and not with a key");
+      }),
+    ),
+  })),
+  Effect.provide(Cloudflare.CloudflareApiLive()),
+);
+
+// The emulated bucket has no such API. What R2 says of a page there is documented as optional, so
+// the pages are read from R2 itself, and a failure shows what it said.
+test.skipIf(!live)(
+  "lists an empty prefix, a page that is cut and the last ones over the API of R2",
+  Effect.gen(function* () {
+    const { bucketName } = yield* stack;
+    const { accountId, token } = yield* account;
+    const bucket = yield* bucketOver(r2ClientOf(token, accountId, bucketName));
+    const fetch = yield* FetchHttpClient.Fetch;
+
+    const [prefix, keys] = ["over-http/", ["over-http/a", "over-http/b", "over-http/c"]];
+
+    const listed = (options: AssetBucket.ListOptions) =>
+      Effect.gen(function* () {
+        const answers: Array<string> = [];
+
+        const page = yield* bucket.list({ prefix, ...options }).pipe(
+          Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
+            const response = await fetch(input, init);
+
+            answers.push(await response.clone().text());
+
+            return response;
+          }),
+          Effect.result,
+        );
+
+        return { page, answers: answers.join("\n") };
+      });
+
+    const pages = [
+      { options: { prefix: `${prefix}none/` }, expected: { keys: [], next: Option.none() } },
+      {
+        options: { limit: 2 },
+        expected: { keys: keys.slice(0, 2), next: Option.some("over-http/b") },
+      },
+      {
+        options: { limit: 2, after: "over-http/b" },
+        expected: { keys: keys.slice(2), next: Option.none() },
+      },
+      { options: { limit: 3 }, expected: { keys, next: Option.none() } },
+    ];
+
+    yield* Effect.forEach(keys, (key) =>
+      bucket.put({ key, contentType: "text/plain", body: Stream.make(new Uint8Array([1])) }),
+    );
+
+    for (const { options, expected } of pages) {
+      const { page, answers } = yield* listed(options);
+
+      expect(page, answers).toEqual(Result.succeed(expected));
+    }
   }),
   { timeout },
 );
