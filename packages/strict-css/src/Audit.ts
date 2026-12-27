@@ -32,6 +32,7 @@ import type { Box as Rect, Registry } from "./internal/audit/protocol.ts";
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
@@ -2072,8 +2073,8 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
             () => visit(true),
           ),
         ),
-      () =>
-        Effect.suspend(() =>
+      (_, exit) => {
+        const cleanup = Effect.suspend(() =>
           isOpened
             ? ask({ to: "leave" }).pipe(Effect.map(({ targets }) => targets.length > 0))
             : Effect.succeed(false),
@@ -2081,8 +2082,11 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
           Effect.tap((isClosing) => (isClosing ? press(true) : Effect.void)),
           Effect.orElseSucceed(() => false),
           Effect.flatMap((isClosing) => ask({ to: "finish", isClosing })),
-          Effect.ignore,
-        ),
+        );
+
+        // A finding, an error or an interruption says more than a page that was not put back.
+        return Exit.isSuccess(exit) && exit.value.length === 0 ? cleanup : Effect.ignore(cleanup);
+      },
     );
   });
 

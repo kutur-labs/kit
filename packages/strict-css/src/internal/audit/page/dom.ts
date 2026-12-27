@@ -6,6 +6,7 @@ import type { Options } from "../options.ts";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import { hex as hexOf, ratio as ratioOf } from "../../color.ts";
 import { AuditError, AuditErrorReason } from "../error.ts";
@@ -48,6 +49,26 @@ export class Dom extends Context.Service<Dom, Page>()("@kutur-kit/strict-css/Aud
 export const style = (element: Element, pseudo?: string): CSSStyleDeclaration =>
   getComputedStyle(element, pseudo);
 
+/**
+ * An element whose members are those of the DOM. A form gives the field `<input name="children">`
+ * in place of its own `children`, and so for every other member.
+ */
+export const unshadowed = <E extends Element>(element: E): E =>
+  element instanceof HTMLFormElement
+    ? new Proxy(element, {
+        get: (form, key) => {
+          const found = [HTMLElement.prototype, Element.prototype, Node.prototype]
+            .map((prototype) => Object.getOwnPropertyDescriptor(prototype, key))
+            .find((descriptor) => descriptor !== undefined);
+
+          const member: unknown = found?.get ? found.get.call(form) : found?.value;
+          const bound: unknown = Predicate.isFunction(member) ? member.bind(form) : member;
+
+          return bound;
+        },
+      })
+    : element;
+
 export const ancestry = (element: Element): ReadonlyArray<Element> =>
   element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
 
@@ -60,7 +81,8 @@ export const zoomOf = (element: Element) => {
 };
 
 /** An element as `button#save "Save"`: its tag, its id or role, and its name. */
-export const describe = (element: Element): string => {
+export const describe = (node: Element): string => {
+  const element = unshadowed(node);
   const role = element.getAttribute("role");
   const tag = element.tagName.toLowerCase();
   const id = element.id === "" ? "" : `#${element.id}`;
@@ -76,8 +98,10 @@ export const describe = (element: Element): string => {
 };
 
 const hasUniqueId = (element: Element): boolean => {
-  if (element.id === "") return false;
-  const matches = document.querySelectorAll(`#${CSS.escape(element.id)}`);
+  const { id } = unshadowed(element);
+
+  if (id === "") return false;
+  const matches = document.querySelectorAll(`#${CSS.escape(id)}`);
 
   return matches.length === 1 && matches[0] === element;
 };
@@ -89,12 +113,13 @@ export const sharesId = (element: Element): boolean => element.id !== "" && !has
 // A selector that finds the element again: its id, or the path to it from the nearest ancestor
 // with one, or from the body, by each step's tag and place among its siblings.
 export const selectorOf = (element: Element): string => {
-  if (hasUniqueId(element)) return `#${CSS.escape(element.id)}`;
-  const parent = element.parentElement;
-  const tag = CSS.escape(element.localName);
+  const { id, localName, parentElement: parent } = unshadowed(element);
+
+  if (hasUniqueId(element)) return `#${CSS.escape(id)}`;
+  const tag = CSS.escape(localName);
 
   if (parent === null || element === document.body) return tag;
-  const place = [...parent.children].indexOf(element) + 1;
+  const place = [...unshadowed(parent).children].indexOf(element) + 1;
 
   return `${selectorOf(parent)} > ${tag}:nth-child(${place})`;
 };
@@ -132,7 +157,7 @@ export const observe = (element: Element, finding: Finding): LocatedObservation 
 export const located = (element: Element): string => {
   const described = describe(element);
 
-  return described === element.tagName.toLowerCase()
+  return described === unshadowed(element).tagName.toLowerCase()
     ? `${described} at ${selectorOf(element)}`
     : described;
 };
@@ -259,10 +284,11 @@ export const flatTree = (element: Element): ReadonlyArray<Element> => [
   ...childrenOf(element).flatMap(flatTree),
 ];
 
-export const childrenOf = (element: Element): ReadonlyArray<Element> => [
-  ...element.children,
-  ...(element.shadowRoot?.children ?? []),
-];
+export const childrenOf = (element: Element): ReadonlyArray<Element> => {
+  const { children, shadowRoot } = unshadowed(element);
+
+  return [...children, ...(shadowRoot?.children ?? [])];
+};
 
 // What draws itself with no element inside: a field, a picture, a frame.
 const drawsItself =
@@ -587,4 +613,22 @@ export const scrollport = (root: Element, axis: "x" | "y" | "both" | undefined) 
     top,
     bottom: top + root.clientHeight + (endY ? rounding : 0),
   };
+};
+
+// How far past its padding box a box clips what it holds: its overflow-clip-margin, where it
+// clips by `overflow: clip` on an axis or by paint containment, and 0 where it scrolls or
+// hides. An engine without the property clips at the padding box.
+export const clipMarginOf = (clipper: Element): number => {
+  const { overflowX, overflowY, contain } = style(clipper);
+  const margin = style(clipper).getPropertyValue("overflow-clip-margin");
+
+  const isClip =
+    ((overflowX === "clip" || overflowX === "visible") &&
+      (overflowY === "clip" || overflowY === "visible") &&
+      (overflowX === "clip" || overflowY === "clip")) ||
+    (overflowX === "visible" &&
+      overflowY === "visible" &&
+      /\b(?:paint|strict|content)\b/.test(contain));
+
+  return isClip ? Math.max(0, Number.parseFloat(/-?[\d.]+px/.exec(margin)?.[0] ?? "0")) : 0;
 };
