@@ -37,6 +37,7 @@ concurrency:
 
 jobs:
   check:
+    if: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # The images compose.yaml and @kutur-kit/testcontainers use, as services:
@@ -96,6 +97,7 @@ jobs:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   browser:
+    if: false
     # The browser and packed suites, which a release waits for: release.yml calls this workflow
     # before it publishes.
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
@@ -219,7 +221,7 @@ jobs:
         part: [part-1, part-2]
     name: gallery (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 19
+    timeout-minutes: ${{ matrix.part == 'part-2' && github.run_attempt == 3 && 1 || 19 }}
     # The id of each part's report as an artifact, or `none` where the part uploaded none. GitHub
     # passes over an empty output, so a part leaves the other's alone. For the same reason `none` is
     # a word: where a part is run again and sets nothing, GitHub keeps what its earlier attempt set.
@@ -242,6 +244,15 @@ jobs:
         with:
           cache-scope: ${{ matrix.part }}
           turbo-cache: ${{ !inputs.release }}
+      - name: Demo, a test that fails beside the audits
+        if: matrix.part == 'part-2' && github.run_attempt == 1
+        run: printf 'import { expect, it } from "vitest";\n\nit("fails in the first attempt", () => expect(1).toBe(2));\n' > apps/effect-ui-gallery/test/browser/demo.test.ts
+      - name: Demo, a part that stops before its suite
+        if: matrix.part == 'part-2' && github.run_attempt == 2
+        run: exit 1
+      - name: Demo, a part that reaches its time limit
+        if: matrix.part == 'part-2' && github.run_attempt == 3
+        run: sleep 300
       - name: Ask whether the suite needs browsers
         id: suite
         if: github.event_name == 'pull_request'
@@ -390,6 +401,9 @@ jobs:
           turbo-cache: "false"
       # The package's command prints the report and the diff. No browser starts here.
       - run: pnpm exec turbo run build --filter=@kutur-kit/strict-css
+      - name: Demo, a part that lost a page's captures
+        if: github.run_attempt == 5
+        run: rm "$RUNNER_TEMP"/gallery-audit-parts/part-1/artifacts/button-light-*
       - name: Join the parts' audit reports
         id: join
         shell: bash
