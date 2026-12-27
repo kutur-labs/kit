@@ -786,7 +786,7 @@ export const geometryTools = () => {
       for (const container of containers.values()) container.restore();
       containers.clear();
 
-      for (const visit of popups.values()) visit.restore();
+      for (const visit of popups.values()) visit.putBack();
       popups.clear();
     },
   };

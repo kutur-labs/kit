@@ -8,6 +8,11 @@ import { childrenOf, clipMarginOf, describe, flatTree, located, style, unshadowe
 import { meet } from "./pixels.ts";
 import { isRunning } from "./settle.ts";
 
+const doc = () => unshadowed(document);
+
+const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
+  one.length === other.length && one.every((value, index) => value === other[index]);
+
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 // An element and those around it as the page is drawn, out through slots and shadow hosts.
@@ -21,7 +26,9 @@ const lineage = (node: Element): ReadonlyArray<Element> => {
 
 const matches = (node: Element, selector: string) => unshadowed(node).matches(selector);
 
-const isTop = (node: Element) => matches(node, ":popover-open, :modal");
+const isModal = (node: Element) => matches(node, ":modal");
+
+const isTop = (node: Element) => isModal(node) || matches(node, ":popover-open");
 
 const rectOf = (node: Element) => unshadowed(node).getBoundingClientRect();
 
@@ -58,13 +65,35 @@ const isHideable = (node: Element) =>
     );
   });
 
-const takesPointer = (node: Element, modals: ReadonlyArray<Element>) => {
+const innermost = () => {
+  const { activeElement, documentElement, body } = doc();
+  let node = activeElement;
+
+  for (let next = node; next; next = unshadowed(next).shadowRoot?.activeElement ?? null)
+    node = next;
+
+  return node === body || node === documentElement ? null : node;
+};
+
+// The modal dialog that makes all beside it inert, also from a shadow root. Of several open ones
+// it is the one with the focus or the trigger. No property tells the order of the others.
+const activeModal = (trigger: Element | null) => {
+  for (const node of [innermost(), trigger]) {
+    const modal = node && lineage(node).find(isModal);
+
+    if (modal) return modal;
+  }
+
+  return flatTree(doc().documentElement).filter(isModal).at(-1);
+};
+
+const takesPointer = (node: Element, modal: Element | undefined) => {
   const around = lineage(node);
 
   return (
     style(node).pointerEvents !== "none" &&
     !around.some((holder) => matches(holder, "[inert]")) &&
-    modals.every((modal) => around.includes(modal))
+    (!modal || around.includes(modal))
   );
 };
 
@@ -84,7 +113,7 @@ const across = (start: number, end: number) => {
 // Each line of a text and each side of a ring may be all that is painted there.
 const isHit = ({ target, box }: Part) => {
   const root = unshadowed(target).getRootNode();
-  const tree = root instanceof ShadowRoot ? root : document;
+  const tree = root instanceof ShadowRoot ? root : doc();
 
   return [...unshadowed(target).getClientRects()].some((rect) => {
     const line = meet(rect, box);
@@ -100,11 +129,10 @@ const isHit = ({ target, box }: Part) => {
 
 // What `position-visibility` hides keeps its box and its computed styles. Only a hit test misses
 // it, as it misses all that takes no pointer: that shows, unless the rest of the popup is hidden.
-const isPainted = (seen: ReadonlyArray<Part>) => {
+const isPainted = (seen: ReadonlyArray<Part>, trigger: Element | null) => {
   if (seen.some(({ target }) => !isHideable(target))) return true;
-  // A modal dialog makes the page around it inert, also from a shadow root.
-  const modals = flatTree(document.documentElement).filter((node) => matches(node, ":modal"));
-  const told = seen.filter(({ target }) => takesPointer(target, modals));
+  const modal = activeModal(trigger);
+  const told = seen.filter(({ target }) => takesPointer(target, modal));
 
   return told.length > 0 ? told.some(isHit) : seen.length > 0;
 };
@@ -121,26 +149,34 @@ const shownIn = (nodes: ReadonlyArray<Element>, options?: IntersectionObserverIn
     for (const node of nodes) observer.observe(node);
   });
 
+const transforms =
+  "transform translate rotate scale perspective filter backdrop-filter offset-path".split(" ");
+
 // Whether a box holds the fixed boxes in it, as one that is transformed or contained does.
+// `will-change` holds them for each property of which some value would.
 const holdsFixed = (box: Element) => {
   const read = (property: string) => style(box).getPropertyValue(property);
-  const announced = read("will-change").split(/,\s*/);
+  const announced = read("will-change").replaceAll("-webkit-", "").split(/,\s*/);
 
   return (
-    ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"].some(
-      (property) => !["", "none"].includes(read(property)) || announced.includes(property),
-    ) ||
+    transforms.some((property) => !["", "none"].includes(read(property))) ||
     /\b(?:layout|paint|strict|content)\b/.test(read("contain")) ||
     read("content-visibility") === "auto" ||
-    read("transform-style") === "preserve-3d"
+    read("transform-style") === "preserve-3d" ||
+    [...transforms, "contain", "transform-style"].some((property) => announced.includes(property))
   );
 };
 
-// A form or an image named body takes the place of `document.body`.
-const isBody = (node: Element) => node === document.querySelector("body");
+// The box whose overflow is that of the window: body only where html is visible on both axes.
+const windowBox = () => {
+  const { documentElement, body } = doc();
+  const { overflowX, overflowY } = style(documentElement);
+
+  return overflowX === "visible" && overflowY === "visible" ? body : documentElement;
+};
 
 // The fixed boxes that clip an element. Firefox 162 takes an element in one as clipped by the window
-// alone. The overflow of body may be that of the window.
+// alone.
 const fixedClippers = (node: Element): ReadonlyArray<Element> => {
   const found: Element[] = [];
   let escapes = false;
@@ -152,7 +188,7 @@ const fixedClippers = (node: Element): ReadonlyArray<Element> => {
     if (box === node || !escapes || holdsFixed(box)) {
       if (
         box !== node &&
-        !isBody(box) &&
+        box !== windowBox() &&
         isFixed &&
         (overflowX !== "visible" || overflowY !== "visible")
       )
@@ -174,8 +210,8 @@ const clipOf = (box: Element): IntersectionObserverInit => {
   return { root: box, rootMargin: `${margin(overflowY)}px ${margin(overflowX)}px` };
 };
 
-const isSeen = async (nodes: ReadonlyArray<Element>) => {
-  if (nodes.length === 0) return false;
+const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part>> => {
+  if (nodes.length === 0) return [];
   const clippers = new Map(nodes.map((node) => [node, fixedClippers(node)]));
   const fixed = [...new Set([...clippers.values()].flat())];
 
@@ -194,23 +230,14 @@ const isSeen = async (nodes: ReadonlyArray<Element>) => {
     }, shown),
   }));
 
-  return isPainted(seen.filter(({ box }) => hasArea(box)));
-};
-
-const innermost = () => {
-  let node = document.activeElement;
-
-  for (let next = node; next; next = unshadowed(next).shadowRoot?.activeElement ?? null)
-    node = next;
-
-  return node === null || isBody(node) || node === document.documentElement ? null : node;
+  return seen.filter(({ box }) => hasArea(box));
 };
 
 const focusable = (node: Element | null) =>
   node instanceof HTMLElement || node instanceof SVGElement ? unshadowed(node) : undefined;
 
 const only = (selector: string) => {
-  const found = document.querySelectorAll(selector);
+  const found = doc().querySelectorAll(selector);
   const node = found[0];
 
   if (!node || found.length !== 1)
@@ -219,36 +246,38 @@ const only = (selector: string) => {
   return node;
 };
 
-const isHidden = (node: Element) => ["hidden", "clip"].includes(style(node).overflowY);
+// Whether a reader cannot scroll the window. Engines disagree where html or body is contained, and
+// WebKit scrolls where html alone clips. No measure tells them apart, so the reference states both
+// as limits.
+const isLocked = () => ["hidden", "clip"].includes(style(windowBox()).overflowY);
 
-// Whether a reader cannot scroll the window. It takes its overflow from body only where html is
-// visible on both axes. Engines disagree where html or body is contained, and WebKit scrolls where
-// html alone clips. No measure tells them apart, so the reference states both as limits.
-const isLocked = () => {
-  const html = document.documentElement;
-  const { overflowX, overflowY } = style(html);
+const isClipping = (node: Element) => {
+  const { overflowX, overflowY, contain, contentVisibility } = style(node);
 
-  return isHidden(
-    (overflowX === "visible" && overflowY === "visible" && document.querySelector("body")) || html,
+  return (
+    overflowX !== "visible" ||
+    overflowY !== "visible" ||
+    contentVisibility !== "visible" ||
+    /\b(?:paint|strict|content)\b/.test(contain)
   );
 };
 
 const within = (node: Element): ReadonlyArray<Element> =>
-  style(node).overflowY === "visible"
-    ? childrenOf(node).flatMap((child) => [child, ...within(child)])
-    : [];
+  isClipping(node) ? [] : childrenOf(node).flatMap((child) => [child, ...within(child)]);
 
-// An element and what it draws, which may lie beyond its box where it does not clip. Its own opacity
-// does not count: a native control behind a drawn mark is where the mark is.
+// An element and what it draws, which may lie beyond its box where it does not clip.
 const partsOf = (node: Element) => [node, ...within(node).filter(isDrawn)];
 
+const isField = (node: Element) => matches(node, "input, select, textarea");
+
 // A native field at opacity 0 behind a mark drawn in its place is common, so its own opacity does
-// not count, and neither does its size. The opacity around it does, as a mark there is transparent
-// too.
+// not count. The opacity around it does, as a mark there is transparent too.
+const isOpaqueControl = (node: Element) => isOpaque(lineage(node).slice(isField(node) ? 1 : 0));
+
 const isFocusDrawn = (node: Element) =>
-  matches(node, "input, select, textarea")
-    ? isVisible(node) && isOpaque(lineage(node).slice(1))
-    : isDrawn(node) && partsOf(node).some((part) => hasArea(rectOf(part)));
+  isVisible(node) &&
+  isOpaqueControl(node) &&
+  (isField(node) || partsOf(node).some((part) => hasArea(rectOf(part))));
 
 const bottomOf = (trigger: Element) =>
   Math.max(
@@ -258,154 +287,128 @@ const bottomOf = (trigger: Element) =>
       .map(({ bottom }) => bottom),
   );
 
-const isAtEnd = (box: Element) => {
-  const { scrollTop, clientHeight, scrollHeight } = unshadowed(box);
-
-  return scrollTop + clientHeight >= scrollHeight - 1;
-};
-
-// The boxes that scroll around a trigger, from the inside out. They are read anew each time: a
-// scroll may make a box longer, or make one scroll that did not.
+// The boxes that scroll around a trigger, from the inside out.
 const scrollersOf = (trigger: Element) => {
-  const root = document.scrollingElement;
-  const around = lineage(trigger);
-  // The length at which a box did not scroll, and what the others did to the trigger.
-  const stuck = new Map<Element, number>();
-  const moving = new Set<Element>();
-  const holding = new Set<Element>();
+  const root = doc().scrollingElement;
 
-  const holds = (box: Element, isHolder: (css: CSSStyleDeclaration) => boolean) =>
-    around.slice(0, around.indexOf(box)).some((inner) => isHolder(style(inner)));
-
-  // A trigger that is fixed in a transformed box moves with it, which only a scroll tells.
-  const isBound = (box: Element) =>
-    !moving.has(box) && holds(box, ({ position }) => position === "fixed");
-
-  const boxes = () =>
-    around
-      .slice(1)
-      .filter((box) =>
-        box === root ? !isLocked() : ["auto", "scroll"].includes(style(box).overflowY),
-      );
-
-  const next = () =>
-    boxes().find(
-      (box) =>
-        !isAtEnd(box) &&
-        stuck.get(box) !== unshadowed(box).scrollHeight &&
-        !(holding.has(box) && isBound(box)),
+  return lineage(trigger)
+    .slice(1)
+    .filter((box) =>
+      box === root ? !isLocked() : ["auto", "scroll"].includes(style(box).overflowY),
     );
-
-  return {
-    next,
-    /** Whether more content could make a box scroll the trigger further. */
-    canGrow: () => boxes().some((box) => isAtEnd(box) && !isBound(box)),
-    scroll: async (box: Element, distance: number, rest: () => Promise<void>) => {
-      const { scrollTop, scrollHeight } = unshadowed(box);
-      const place = bottomOf(trigger);
-
-      // The trigger may stick until its box ends, or move by less than its box scrolls.
-      unshadowed(box).scrollBy({
-        top: holding.has(box) ? scrollHeight : distance,
-        behavior: "instant",
-      });
-      await rest();
-      const by = unshadowed(box).scrollTop - scrollTop;
-      const moved = place - bottomOf(trigger);
-
-      if (by <= 0) stuck.set(box, scrollHeight);
-
-      if (Math.abs(moved) >= 1) moving.add(box);
-
-      if (Math.abs(moved - by) >= 1) holding.add(box);
-    },
-    /**
-     * The distance that the last box lacks, where its length is all that keeps the trigger in the
-     * window, and not a script, a snap or a box that is sticky downwards.
-     */
-    lack: () => {
-      const last = boxes()
-        .filter((box) => !isBound(box))
-        .at(-1);
-
-      if (!last || !isAtEnd(last) || holding.has(last)) return "";
-
-      if (holds(last, ({ position, top }) => position === "sticky" && top !== "auto")) return "";
-      const edge = last === root ? 0 : rectOf(last).top + unshadowed(last).clientTop;
-      const distance = Math.ceil(bottomOf(trigger) - Math.max(0, edge));
-
-      return distance > 0
-        ? `, and ${last === root ? "the page" : located(last)} would have to scroll ${distance}px further`
-        : "";
-    },
-  };
 };
 
 // Down: the innermost box that can scroll first, until the trigger is a window above the window.
-// One pixel above it, a popup below the trigger would still show. Answers the distance that is
-// missing, where that is all.
+// One pixel above it, a popup below the trigger would still show. A scroll may move the trigger to
+// other boxes or make one scroll that did not, so each turn finds them anew and tries them.
 const scrollPast = async (
   trigger: Element,
   rest: (isDue?: () => Promise<boolean>) => Promise<void>,
 ) => {
-  const scrollers = scrollersOf(trigger);
   const deadline = performance.now() + 5000;
   const missing = () => bottomOf(trigger) + innerHeight;
+  // The length of each box at which the page took a scroll of it back, as by a script or a snap.
+  const returned = new Map<Element, number>();
+  let covered = 0;
+
+  const push = () => {
+    for (const box of scrollersOf(trigger)) {
+      const { scrollTop: from, scrollHeight } = unshadowed(box);
+
+      if (returned.get(box) === scrollHeight) continue;
+      // The trigger may stick for a hundred windows, so each scroll is as long as all before it.
+      unshadowed(box).scrollBy({ top: Math.max(missing(), covered), behavior: "instant" });
+
+      if (unshadowed(box).scrollTop > from) return { box, from };
+    }
+
+    return undefined;
+  };
+
+  const lengths = () =>
+    scrollersOf(trigger).flatMap((box) => [
+      box,
+      unshadowed(box).clientHeight,
+      unshadowed(box).scrollHeight,
+    ]);
 
   while (missing() >= 1 && performance.now() < deadline) {
-    const box = scrollers.next();
+    const pushed = push();
 
-    if (box) await scrollers.scroll(box, missing(), rest);
-    else {
-      if (!scrollers.canGrow()) break;
-      // A list may add rows at its end, for ever where the trigger is in a sticky header.
-      await rest(() => Promise.resolve(scrollers.next() !== undefined));
+    if (pushed) {
+      await rest();
+      const { scrollTop, scrollHeight } = unshadowed(pushed.box);
 
-      if (!scrollers.next()) break;
+      if (scrollTop > pushed.from) {
+        covered += scrollTop - pushed.from;
+        returned.clear();
+      } else returned.set(pushed.box, scrollHeight);
+    } else {
+      // A list may add rows at its end, and only once it has drawn the end.
+      const before = lengths();
+      await rest(() => Promise.resolve(!isSame(lengths(), before)));
+
+      if (isSame(lengths(), before)) return;
     }
   }
-
-  return scrollers.lack();
 };
 
-// Any box may scroll when the focus moves into a popup, so every offset is kept.
+// A body or html that a script focused has the focus too, and not one that stands for no focus.
+const focused = () => innermost() ?? doc().querySelector("html:focus, body:focus");
+
+const named = (node: Element | null) => (node ? located(node) : "nothing");
+
+// Any box may scroll when the focus moves into a popup, so every offset is kept. Answers how to put
+// them back, which tells what is not as before.
 const keep = () => {
-  const offsets = flatTree(document.documentElement).map((node) => {
+  const boxes = flatTree(doc().documentElement).map((node) => {
     const { scrollLeft: left, scrollTop: top } = unshadowed(node);
 
-    return () => unshadowed(node).scrollTo({ left, top, behavior: "instant" });
+    return { node, left, top };
   });
 
-  // A body or html that a script focused, and not one that stands for no focus.
-  const focus = innermost() ?? document.querySelector("html:focus, body:focus");
+  const focus = focused();
   const focusVisible = focus !== null && matches(focus, ":focus-visible");
 
   const refocus = () => {
     if (focus && unshadowed(focus).isConnected)
       focusable(focus)?.focus({ preventScroll: true, focusVisible });
-    else focusable(innermost())?.blur();
+    else focusable(focused())?.blur();
   };
 
-  // A page may replace what one of these calls, and the rest are put back all the same.
+  const offsets = boxes.map(
+    ({ node, left, top }) =>
+      () =>
+        unshadowed(node).scrollTo({ left, top, behavior: "instant" }),
+  );
+
   return () => {
-    const failures = [refocus, ...offsets].flatMap((putBack) => {
+    for (const putBack of [refocus, ...offsets]) {
       try {
         putBack();
-
-        return [];
-      } catch (cause) {
-        return [String(cause)];
+      } catch {
+        // A page may replace what one of these calls. What it left undone is read below.
       }
-    });
+    }
 
-    if (failures[0] !== undefined)
-      throw new Error(`The page could not be put back: ${failures[0]}`);
+    const now = focused();
+
+    if (now !== focus) return `the focus is on ${named(now)} instead of ${named(focus)}`;
+
+    for (const { node, left, top } of boxes) {
+      const { scrollLeft, scrollTop } = unshadowed(node);
+
+      if (scrollLeft !== left || scrollTop !== top)
+        return `${located(node)} is scrolled to ${scrollLeft}, ${scrollTop} instead of ${left}, ${top}`;
+    }
+
+    return undefined;
   };
 };
 
 // What a finite animation still moves. One of a script runs on in a popup that has closed.
 const animated = () => {
-  for (const animation of document.getAnimations()) {
+  for (const animation of doc().getAnimations()) {
     const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
     if (isRunning(animation) && target && isVisible(target)) return target;
@@ -413,6 +416,13 @@ const animated = () => {
 
   return undefined;
 };
+
+// One that is open and out of sight has to be closed too.
+const visibility = (node: Element) => [
+  isTop(node),
+  unshadowed(node).checkVisibility(),
+  isVisible(node),
+];
 
 // What shows of an element and where. One without a box of its own, such as the holder of a portal,
 // is where its children are. Inside a box that shows, something may turn for ever.
@@ -422,34 +432,43 @@ const outline = (node: Element): ReadonlyArray<unknown> => {
 
   if (isDrawn(node) && hasArea(rect))
     return [node, true, ...[left, top, width, height].map(Math.round)];
-  // One that is open and out of sight has to be closed too.
-  const isOpen = matches(node, ":popover-open, [open]");
 
-  return [
-    node,
-    false,
-    isOpen,
-    unshadowed(node).checkVisibility(),
-    ...childrenOf(node).flatMap(outline),
-  ];
+  return [node, false, ...visibility(node), ...childrenOf(node).flatMap(outline)];
 };
 
-const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
-  one.length === other.length && one.every((value, index) => value === other[index]);
+// All that a key may change on an element itself. The order of its attributes tells nothing.
+const signature = (node: Element): ReadonlyArray<unknown> => [
+  node,
+  ...visibility(node),
+  ...[...unshadowed(node).attributes].map(({ name, value }) => `${name}=${value}`).sort(),
+];
 
 export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOptions) => {
   // Body then scrolls beside the window, whose offset no element has.
-  if (document.scrollingElement === null)
+  if (doc().scrollingElement === null)
     throw new Error("The document has no scrolling element. Start it with <!doctype html>.");
   const at = located(only(target));
   // Each reading finds the popup anew: a key may replace it.
-  const popups = () => [...document.querySelectorAll(popup)];
+  const popups = () => [...doc().querySelectorAll(popup)];
+  const triggers = () => [...doc().querySelectorAll(target)];
+
+  const isSeen = async (nodes: ReadonlyArray<Element>) =>
+    isPainted(await seenOf(nodes), triggers()[0] ?? null);
+
   const shows = () => isSeen(popups().flatMap(flatTree).filter(isDrawn));
 
   popups();
-  const restore = keep();
+  const putBack = keep();
+
+  const restore = () => {
+    const left = putBack();
+
+    if (left !== undefined) throw new Error(`The page could not be put back: ${left}`);
+  };
+
+  const shown = () => [innermost(), ...popups().flatMap(outline)];
   // What a key that opens the popup changes, and what it was before the key.
-  const state = () => [innermost(), ...popups().flatMap(outline)];
+  const state = () => [...shown(), ...[...triggers(), ...popups()].flatMap(signature)];
   let before: ReadonlyArray<unknown> = [];
   let isUnseen = false;
 
@@ -484,7 +503,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   };
 
   // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const reading = () => [...state(), ...[...document.querySelectorAll(target)].flatMap(outline)];
+  const reading = () => [...shown(), ...triggers().flatMap(outline)];
 
   // Gives the page up to a second to bring about what `isDue` waits for. Then no finite animation
   // may run, and six frames in a row have to read the same: a component places a popup, hides it
@@ -520,7 +539,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
     // An element that has the focus is not scrolled into the window by another call, nor in WebKit
     // one whose shadow root has lost it in the same frame.
-    if (trigger === document.activeElement) {
+    if (trigger === doc().activeElement) {
       focusable(innermost())?.blur();
       await frame();
     }
@@ -529,7 +548,12 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
     await rest("the focus");
 
-    if (document.activeElement !== trigger) throw new Error(`${at} did not take the focus`);
+    if (doc().activeElement !== trigger) throw new Error(`${at} did not take the focus`);
+
+    if (!isOpaqueControl(trigger) || !(await isSeen(partsOf(trigger))))
+      throw new Error(
+        `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.`,
+      );
 
     return trigger;
   };
@@ -538,14 +562,10 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   const leaveWindow = async (away: boolean) => {
     const trigger = await enter();
 
-    if (!(await isSeen(partsOf(trigger))))
-      throw new Error(
-        `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Give it a box, or draw an element in it that has one.`,
-      );
-
-    const lack = await scrollPast(trigger, (isDue) => rest("the scroll", isDue));
-    const isShown = await isSeen(partsOf(trigger));
-    const isOut = !isShown && document.activeElement === trigger;
+    await scrollPast(trigger, (isDue) => rest("the scroll", isDue));
+    const parts = await seenOf(partsOf(trigger));
+    const isShown = isPainted(parts, trigger);
+    const isOut = !isShown && doc().activeElement === trigger;
 
     if (isOut === scrolled) return;
 
@@ -556,7 +576,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
     const [failure, remedy] = isShown
       ? [
-          `cannot be scrolled out of the window: it still shows after the scroll${lack}`,
+          `cannot be scrolled out of the window: after the scroll it still shows, down to ${Math.round(Math.max(...parts.map(({ box }) => box.bottom)))}px below the top of the window`,
           'Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window',
         ]
       : [
@@ -568,10 +588,8 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   };
 
   return {
-    /**
-     * Focuses the trigger and, for `away`, scrolls it out of the window. In place it tries the
-     * scroll too, so that a wrong `scrolled` fails before any key is pressed.
-     */
+    // Focuses the trigger and, for `away`, scrolls it out of the window. In place it tries the
+    // scroll too, so that a wrong `scrolled` fails before any key is pressed.
     place: async (away: boolean) => {
       await leaveWindow(away);
 
@@ -583,20 +601,18 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
       before = state();
     },
-    /** What is wrong once the page rests after the key. */
+    // What is wrong once the page rests after the key.
     read: async (key: string, isClosing: boolean, away: boolean) => {
       await rest(key, async () => (await read(key, isClosing, away)).length === 0);
 
       return read(key, isClosing, away);
     },
-    /**
-     * Gets the page ready for the Escape that closes what the key opened, and answers the trigger.
-     * Answers none where the key changed nothing: that Escape would close a dialog around it.
-     */
+    // Gets the page ready for the Escape that closes what the key opened, and answers the trigger.
+    // Answers none where the key changed nothing: that Escape would close a dialog around it.
     leave: () => {
       if (isSame(state(), before)) return [];
 
-      const trigger = document.querySelector(target);
+      const trigger = triggers()[0] ?? null;
 
       // An Escape on nothing reaches no handler of the popup or its trigger.
       if (innermost() === null) focusable(trigger)?.focus({ preventScroll: true });
@@ -604,17 +620,21 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
       return [target];
     },
-    restore,
-    /** Puts the page back, once it has closed the popup where it `isClosing`. */
+    // Puts the page back and answers what it could not.
+    putBack,
+    // Puts the page back, once it has closed the popup where it `isClosing`.
     finish: async (isClosing: boolean) => {
       try {
         // A popup that closes late moves the focus late. One that is out of sight while it is open
         // gives no sign of its end, so it gets all the time there is.
         if (isClosing)
           await rest("Escape", () => Promise.resolve(!isUnseen && isSame(state(), before)));
-      } finally {
-        restore();
+      } catch (cause) {
+        putBack();
+        throw cause;
       }
+
+      restore();
     },
   };
 };
