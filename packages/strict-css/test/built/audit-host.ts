@@ -2740,6 +2740,20 @@ const tests = (engine: Engine) => {
     const anchoredList =
       "#field{anchor-name:--a} #list{position:fixed;margin:0;top:0;position-anchor:--a;left:anchor(left)}";
 
+    // A field in a dialog, whose list opens in the top layer beside it.
+    const modal = {
+      css: anchoredList,
+      around: () =>
+        `<main><button id="actions" hidden>Actions</button><dialog id="sheet"><input id="field" role="combobox" aria-label="Fruit"></dialog></main>`,
+      markup: `<div id="list" popover="manual">Plum</div>`,
+      script: `
+        const { field, list, sheet } = window;
+        field.onkeydown = (event) => {
+          if (event.key === "ArrowDown") { count(); list.showPopover(); }
+          if (event.key === "Escape") { event.preventDefault(); list.hidePopover(); }
+        };`,
+    };
+
     const scrolledBox =
       "main{height:100px;overflow:auto} main::after{content:'';display:block;height:300vh}";
 
@@ -2961,6 +2975,25 @@ const tests = (engine: Engine) => {
         css: "#menu{width:0;height:0;border:0;padding:0;overflow:visible} #item{width:80px}",
       },
       {
+        name: "text directly in a wrapper that has no box, which does not count",
+        ...wrapped,
+        script: `${wrapped.script}
+          field.addEventListener("keydown", ({ key }) => {
+            if (key === "ArrowDown") wrap.replaceChildren("Plum");
+          });`,
+        css: "#wrap{display:contents}",
+        options: wrapped.own,
+        opened: 1,
+        findings: [hidden("ArrowDown", "#wrap")],
+      },
+      {
+        name: "text directly in a panel that has no height, which does not count",
+        ...panel,
+        css: "#list{position:fixed;top:0;height:0}",
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
+      },
+      {
         name: "a menu named with a sheet that stays closed",
         markup: `<div id="sheet" popover>Sheet</div>`,
         options: { popup: "#sheet, #menu" },
@@ -3153,6 +3186,16 @@ const tests = (engine: Engine) => {
         findings: hides ? [hidden("Enter")] : [],
       },
       {
+        name: "a menu that the browser hides because the anchor it names is missing",
+        css: "#menu{left:anchor(--absent left,0px);position-visibility:anchors-valid}",
+        opened: engine === "webkit" ? 1 : 2,
+        findings: engine === "webkit" ? [hidden("Enter")] : [],
+      },
+      {
+        name: "a menu that stays in the window though the anchor it names is missing",
+        css: "#menu{left:anchor(--absent left,0px);position-visibility:always}",
+      },
+      {
         name: "an anchored menu under a layer",
         css: `${anchored} #layer{width:100vw;height:100vh}`,
         markup: `<div id="layer" popover="manual">Saved</div>`,
@@ -3170,18 +3213,22 @@ const tests = (engine: Engine) => {
         options: { ...listed, key: "ArrowDown" },
       },
       {
+        ...modal,
         name: "an anchored list above the modal dialog of its trigger",
-        css: anchoredList,
-        around: () =>
-          `<main><button id="actions" hidden>Actions</button><dialog id="sheet"><input id="field" role="combobox" aria-label="Fruit"></dialog></main>`,
-        markup: `<div id="list" popover="manual">Plum</div>`,
-        script: `
-          const { field, list, sheet } = window;
-          sheet.showModal();
-          field.onkeydown = (event) => {
-            if (event.key === "ArrowDown") { count(); list.showPopover(); }
-            if (event.key === "Escape") { event.preventDefault(); list.hidePopover(); }
-          };`,
+        script: `${modal.script} sheet.showModal();`,
+        options: { ...listed, key: "ArrowDown" },
+        opened: 1,
+      },
+      {
+        ...modal,
+        name: "an anchored list above a modal dialog in a shadow root",
+        script: `${modal.script}
+          const host = document.createElement("div");
+          const root = host.attachShadow({ mode: "open" });
+          sheet.replaceWith(host);
+          host.append(field);
+          root.innerHTML = "<dialog><slot></slot></dialog>";
+          root.firstChild.showModal();`,
         options: { ...listed, key: "ArrowDown" },
         opened: 1,
       },

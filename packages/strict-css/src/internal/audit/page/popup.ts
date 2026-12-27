@@ -36,26 +36,27 @@ const isVisible = (node: Element) => node.checkVisibility({ visibilityProperty: 
 const isDrawn = (node: Element) => isVisible(node) && isOpaque(lineage(node));
 
 // Whether `position-visibility` may hide an element: by default with an anchor that a scroller clips
-// away, and with `no-overflow` where it does not fit.
+// away, with `no-overflow` where it does not fit, and with `anchors-valid`, which Firefox computes as
+// `anchor-valid`, where any anchor it names is missing.
 const isHideable = (node: Element) =>
   lineage(node).some((holder) => {
     const read = (property: string) => style(holder).getPropertyValue(property);
     const visibility = read("position-visibility");
 
     return (
-      visibility.includes("no-overflow") ||
+      /no-overflow|anchors?-valid/.test(visibility) ||
       (!["", "always"].includes(visibility) &&
         (read("position-area") !== "none" || !["normal", "none"].includes(read("position-anchor"))))
     );
   });
 
-const takesPointer = (node: Element) => {
+const takesPointer = (node: Element, modals: ReadonlyArray<Element>) => {
   const around = lineage(node);
 
   return (
     style(node).pointerEvents !== "none" &&
     !around.some((holder) => holder.matches("[inert]")) &&
-    [...document.querySelectorAll(":modal")].every((modal) => around.includes(modal))
+    modals.every((modal) => around.includes(modal))
   );
 };
 
@@ -71,7 +72,9 @@ const isHit = ({ target, intersectionRect: rect }: IntersectionObserverEntry) =>
 // it, as it misses all that takes no pointer: that shows, unless the rest of the popup is hidden.
 const isPainted = (seen: ReadonlyArray<IntersectionObserverEntry>) => {
   if (seen.some(({ target }) => !isHideable(target))) return true;
-  const told = seen.filter(({ target }) => takesPointer(target));
+  // A modal dialog makes the page around it inert, also from a shadow root.
+  const modals = flatTree(document.documentElement).filter((node) => node.matches(":modal"));
+  const told = seen.filter(({ target }) => takesPointer(target, modals));
 
   return told.length > 0 ? told.some(isHit) : seen.length > 0;
 };

@@ -1517,6 +1517,7 @@ Both functions run on the page of `Audit.layerPlaywright` and need no build stat
 - `trigger` and `popup` find elements of the document. They do not reach into a shadow root, whose content counts as part of an element that `popup` matches.
 - A popup that shows in part passes. One behind another element passes too. The check does not reliably notice a popup that `clip-path`, `mask` or `filter` hides, and engines differ.
 - A popup that the browser hides through `position-visibility` does not show. By default Chromium and WebKit hide one that way once a scroller clips its CSS anchor away. The check cannot tell this for a popup that takes no pointer, which passes. It counts the focus inside a popup hidden this way as drawn.
+- The check measures the boxes of elements, not their text. Text directly in an element with `display: contents` or without a height does not count. Put it in an element that has a box.
 - A transparent layer around the popup counts by its box. Pass the selector of the element that is drawn.
 - A focused `input`, `select` or `textarea` may have an `opacity` of 0 itself, as a native control behind a drawn mark has. Any other focused element may not, and neither may an element around the focused one.
 - Opening a native `popover="auto"` closes the other auto popovers of the page. The check does not open them again. It also cannot close a popup that ignores Escape.
