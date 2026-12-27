@@ -28,6 +28,7 @@ import {
   isFollowed,
   type Keeper,
   type Lasting,
+  lastingOf,
   type Level,
   levelOf,
   outcomeOf,
@@ -671,25 +672,15 @@ export const make = Effect.fnUntraced(function* (
       ),
   };
 
-  /** Leaves an entry to the transaction that has it, and ends as its write does there. */
-  const storeByOther = (level: Level, one: Lasting) =>
-    Effect.flatMap(
-      limited(outcomeOf(level, one)),
-      Option.getOrElse(() => storeIsolated(one.entry)),
-    );
-
   /**
-   * Writes an entry in a level of the caller's transaction, or leaves it to what is around that
-   * where it ended meanwhile, as while the write waited for a savepoint of another fiber.
+   * Writes an entry in a level of the caller's transaction, unless that ended meanwhile, as while the
+   * write waited for a savepoint of another fiber.
    */
-  const storeIn = (level: Level, one: Lasting) =>
-    writeJoined(one.entry).pipe(
-      Effect.as(true),
-      Effect.catchTag("SqlError", (error) =>
-        hasEnded(level) ? Effect.succeed(false) : Effect.fail(error),
-      ),
-      (writing) => limited(store(unlessFailed(writing, true))),
-      Effect.flatMap((isDone) => (isDone ? Effect.void : storeByOther(level, one))),
+  const storeIn = (level: Level, entry: Entry) =>
+    unlessFailed(writeJoined(entry), undefined).pipe(
+      Effect.catchTag("SqlError", (error) => (hasEnded(level) ? Effect.void : Effect.fail(error))),
+      store,
+      limited,
     );
 
   const storeAfterRollback = (one: Lasting): Effect.Effect<void> =>
@@ -702,16 +693,19 @@ export const make = Effect.fnUntraced(function* (
             onNone: () => Effect.die(notStored("UnfollowedTransaction")),
             onSome: (level) =>
               writeLasting(level, one, {
-                inLevel: storeIn(level, one),
+                inLevel: storeIn(level, one.entry),
                 byItself: storeIsolated(one.entry),
-                byOther: storeByOther(level, one),
+                byOther: limited(outcomeOf(one)),
               }),
           }),
       }),
     );
 
+  // Another one for each run, as an app can run the effect again after it failed.
   const recordIsolated = (entry: Entry) =>
-    isAfterRollback ? storeAfterRollback({ keeper, entry, isTaken: false }) : storeIsolated(entry);
+    isAfterRollback
+      ? Effect.suspend(() => storeAfterRollback(lastingOf(keeper, entry)))
+      : storeIsolated(entry);
 
   return AuditLog.of({
     record: (entry, { isolated }) =>

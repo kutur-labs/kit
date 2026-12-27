@@ -31,21 +31,29 @@ export interface Keeper {
 export interface Lasting {
   readonly keeper: Keeper;
   readonly entry: Entry;
-  /** Whether a transaction took it on, which alone writes it again then. */
-  isTaken: boolean;
+  /**
+   * The one level that has it, or how its write ended once none has it any more. None before a level
+   * took it on, and after a log that failed took it back.
+   */
+  state: Level | Exit.Exit<void> | undefined;
+  /** Done as the state changes, and another one then. */
+  changed: Deferred.Deferred<void>;
 }
 
-/** How each write ended that a transaction had taken on, once that is over. */
-type Outcomes = ReadonlyMap<Lasting, Exit.Exit<void>>;
+export const lastingOf = (keeper: Keeper, entry: Entry): Lasting => ({
+  keeper,
+  entry,
+  state: undefined,
+  changed: Deferred.makeUnsafe(),
+});
 
 /** A transaction or a savepoint in it. */
 export interface Level {
   readonly parent: Level | undefined;
   /** The savepoints in it that have not finished. One in a fiber of its own can outlive it. */
   readonly unfinished: Set<Level>;
-  /** Of the outermost level, which its savepoints share. */
-  readonly outcomes: Deferred.Deferred<Outcomes>;
-  lasting: Array<Lasting>;
+  /** What it has. Its `state` says the same, so only `change` changes this. */
+  readonly lasting: Set<Lasting>;
   isOpen: boolean;
 }
 
@@ -70,75 +78,83 @@ export const levelOf = (transaction: Transaction) =>
 export const hasEnded = ({ isOpen, parent }: Level): boolean =>
   !isOpen || (parent !== undefined && hasEnded(parent));
 
-const outermostOf = (level: Level): Level =>
-  level.parent === undefined ? level : outermostOf(level.parent);
+const change = (one: Lasting, state: Lasting["state"]) => {
+  const { changed, state: before } = one;
+
+  if (before !== undefined && !Exit.isExit(before)) before.lasting.delete(one);
+
+  if (state !== undefined && !Exit.isExit(state)) state.lasting.add(one);
+
+  one.state = state;
+  one.changed = Deferred.makeUnsafe();
+  Deferred.doneUnsafe(changed, Exit.void);
+};
 
 /**
- * How something ends that a level had taken on and that was not written before the level ended. While
- * the outermost one goes on, it has it and looks at it before it commits. It can be waiting for this
- * fiber, so this does not wait for it. None if it does not have it, as where a savepoint could not
- * write it again and the app handled that.
+ * Ends as the write of something does that a level took on. A level that goes on commits nothing
+ * without what it has, and can be waiting for this fiber, so this does not wait for it. One that is
+ * over waits for no log, but may not be able to hand on what it has.
  */
-export const outcomeOf = (
-  level: Level,
-  one: Lasting,
-): Effect.Effect<Option.Option<Exit.Exit<void>>> =>
-  Effect.suspend(() =>
-    outermostOf(level).isOpen
-      ? Effect.succeedSome(Exit.void)
-      : Effect.map(Deferred.await(level.outcomes), (outcomes) =>
-          Option.fromUndefinedOr(outcomes.get(one)),
-        ),
-  );
+export const outcomeOf = (one: Lasting): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    const { changed, state } = one;
+
+    if (Exit.isExit(state)) return state;
+
+    if (state !== undefined && !hasEnded(state)) return Effect.void;
+
+    return Effect.andThen(Deferred.await(changed), outcomeOf(one));
+  });
 
 /**
  * Writes something that has to last in a level. If that has ended, it is written by itself, or by
- * the transaction that took it on before. If the write in the level fails or is interrupted, nobody
- * was told that it lasts, so it does not.
+ * what is around the level that took it on before. If the write in the level fails or is interrupted
+ * while that goes on, nobody was told that it lasts, so it does not.
  */
 export const writeLasting = (
   level: Level,
   one: Lasting,
   write: {
+    /** Ends well too where the level ended meanwhile. */
     readonly inLevel: Effect.Effect<void>;
     readonly byItself: Effect.Effect<void>;
     readonly byOther: Effect.Effect<void>;
   },
 ): Effect.Effect<void> =>
   Effect.suspend(() => {
-    if (hasEnded(level) && !one.isTaken) return write.byItself;
+    const isAgain = one.state !== undefined;
 
-    // Before it is written, and at once: a level that ends meanwhile has to find it. So has one that
-    // ended and did not hand over yet what it has.
-    one.isTaken = true;
-    level.lasting.push(one);
+    if (hasEnded(level)) return isAgain ? write.byOther : write.byItself;
 
-    if (hasEnded(level)) return write.byOther;
+    // What was written in a level is undone if that is rolled back.
+    const writing = Effect.andThen(
+      write.inLevel,
+      Effect.suspend(() => (hasEnded(level) ? write.byOther : Effect.void)),
+    );
 
-    return Effect.onError(write.inLevel, () =>
+    // The savepoint that lost it goes on to have it until it is written here.
+    if (isAgain) return writing;
+
+    // Before it is written, and at once: a level that ends meanwhile has to find it.
+    change(one, level);
+
+    return Effect.onError(writing, () =>
       Effect.sync(() => {
-        const index = level.lasting.indexOf(one);
-
-        // Once, as the level can have it from an unfinished one too, whose log had returned.
-        if (index !== -1) level.lasting.splice(index, 1);
+        if (!hasEnded(level)) change(one, undefined);
       }),
     );
   });
 
 /**
- * Takes over what a level and the unfinished ones in it are to have. Those could end after the
- * transaction did, and nobody would write their entries until then. One that a savepoint was writing
- * again is in both.
+ * What a level and the unfinished ones in it have. Those could end after the transaction did, and
+ * nobody would write their entries until then.
  */
-const takeLasting = (level: Level): ReadonlyArray<Lasting> => {
-  const { lasting, unfinished } = level;
+const heldBy = ({ lasting, unfinished }: Level): ReadonlyArray<Lasting> => [
+  ...lasting,
+  ...[...unfinished].flatMap(heldBy),
+];
 
-  level.lasting = [];
-
-  return [...new Set([...lasting, ...[...unfinished].flatMap(takeLasting)])];
-};
-
-const byKeeper = (lasting: ReadonlyArray<Lasting>) => {
+const byKeeper = (lasting: Iterable<Lasting>) => {
   const kept = new Map<Keeper, Array<Entry>>();
 
   for (const { keeper, entry } of lasting) {
@@ -165,9 +181,9 @@ const byKeeper = (lasting: ReadonlyArray<Lasting>) => {
 const keepLasting = Effect.fnUntraced(function* (level: Level) {
   if (level.parent !== undefined) return;
 
-  const unfinished = [...level.unfinished].flatMap(takeLasting);
+  const unfinished = [...level.unfinished].flatMap(heldBy);
 
-  level.lasting.push(...unfinished);
+  unfinished.forEach((one) => change(one, level));
 
   const [first] = unfinished;
 
@@ -182,18 +198,39 @@ const keepLasting = Effect.fnUntraced(function* (level: Level) {
 });
 
 /**
+ * Gives away what a level has whose write ended. What is around it has it then, also where it could
+ * not be written there because that is over too. One that lost it for good says so in its own end.
+ */
+const handOver = (level: Level, one: Lasting, exit: Exit.Exit<void>) => {
+  const { parent } = level;
+
+  // One around it that ended meanwhile took it over.
+  if (one.state !== level) return;
+
+  change(one, parent !== undefined && (Exit.isSuccess(exit) || hasEnded(parent)) ? parent : exit);
+};
+
+/**
  * Writes again what a level lost, one after another. The first that ends for want of the database
  * ends them all: each of the others could wait as long, and nobody can interrupt them.
  */
-const writeLost = Effect.fnUntraced(function* (lost: ReadonlyArray<Lasting>) {
+const writeLost = Effect.fnUntraced(function* (level: Level) {
+  // All of them, as one around it that ends meanwhile takes them over and this waits for that.
+  const lost = [...level.lasting];
   const written: Array<Exit.Exit<void>> = [];
 
   for (const one of lost) {
     const exit = yield* Effect.exit(one.keeper.writeAgain(one));
 
     written.push(exit);
+    handOver(level, one, exit);
 
-    if (one.keeper.isOutOfReach(exit)) break;
+    if (!one.keeper.isOutOfReach(exit)) continue;
+
+    // Those that were not tried end as this one did.
+    [...level.lasting].forEach((other) => handOver(level, other, exit));
+
+    break;
   }
 
   return written;
@@ -236,8 +273,7 @@ export const follow = <C extends Client>(client: C): C => {
         const level: Level = {
           parent,
           unfinished: new Set(),
-          outcomes: parent?.outcomes ?? Deferred.makeUnsafe(),
-          lasting: [],
+          lasting: new Set(),
           isOpen: true,
         };
 
@@ -261,25 +297,14 @@ export const follow = <C extends Client>(client: C): C => {
         );
 
         // A savepoint that ended well is a part of the transaction around it, which can still lose
-        // what it has.
-        const lasting = takeLasting(level);
+        // what it has. Until it is written again, one around it that ends finds it here.
+        const next = Exit.isFailure(exit) ? level : (parent ?? Exit.void);
 
-        if (Exit.isSuccess(exit)) parent?.lasting.push(...lasting);
-        // Until they are written, a transaction around it that ends finds them here.
-        else level.lasting.push(...lasting);
+        heldBy(level).forEach((one) => change(one, next));
 
-        const written = Exit.isFailure(exit) ? yield* writeLost(lasting) : [];
+        const written = Exit.isFailure(exit) ? yield* writeLost(level) : [];
 
         parent?.unfinished.delete(level);
-
-        // Those that were not tried end as the one did that ended them all.
-        const outcomes = lasting.map(
-          (one, index) => [one, written[index] ?? written.at(-1) ?? Exit.void] as const,
-        );
-
-        yield* parent === undefined
-          ? Deferred.succeed(level.outcomes, new Map(outcomes))
-          : Effect.void;
 
         return yield* endingWith(exit, written);
       }),
