@@ -33,15 +33,26 @@ const Step = Schema.Struct({
   "working-directory": Schema.optional(Schema.String),
 });
 
+// What a job or the workflow gives each `run` step that sets none of its own.
+const Defaults = Schema.Struct({
+  run: Schema.optional(
+    Schema.Struct({
+      shell: Schema.optional(Schema.String),
+      "working-directory": Schema.optional(Schema.String),
+    }),
+  ),
+});
+
 const Job = <Matrix extends Schema.Top>(matrix: Matrix) =>
   Schema.Struct({
     env: Schema.optional(Variables),
-    defaults: Schema.optional(Schema.Unknown),
+    defaults: Schema.optional(Defaults),
     strategy: Schema.Struct({ matrix }),
     steps: Schema.Array(Step),
   });
 
 const Workflow = Schema.Struct({
+  defaults: Schema.optional(Defaults),
   jobs: Schema.Struct({
     browser: Job(Schema.Struct({ include: Schema.Array(Leg) })),
     gallery: Job(Schema.Struct({ part: Schema.Array(Schema.String) })),
@@ -55,7 +66,8 @@ const Manifest = Schema.fromJsonString(
   }),
 );
 
-const { browser, gallery } = (await readWorkflow(".github/workflows/ci.yml", Workflow)).jobs;
+const workflow = await readWorkflow(".github/workflows/ci.yml", Workflow);
+const { browser, gallery } = workflow.jobs;
 
 const legs = browser.strategy.matrix.include;
 
@@ -192,14 +204,18 @@ const plans = combinations.map(({ name, job, matrix }) => {
         // The dry run's command starts the line that keeps its answer: nothing wraps it.
         kept: resolve(step.run ?? "", matrix)
           .split("\n")
-          .some((line) =>
-            line.trim().startsWith(`browsers=$(pnpm exec turbo run ${args.join(" ")} |`),
+          .some(
+            (line) =>
+              /^browsers="?\$\(pnpm exec turbo run /.test(line.trim()) &&
+              line.includes(`$(pnpm exec turbo run ${args.join(" ")} |`),
           ),
-        // A shell or a directory of the step's or the job's own could change what Turbo is given.
-        plain:
-          (step.shell === undefined || step.shell === "bash") &&
-          step["working-directory"] === undefined &&
-          job.defaults === undefined,
+        // A shell other than Bash, or a directory, of the step, the job or the workflow could change
+        // what Turbo is given.
+        plain: [step, job.defaults?.run, workflow.defaults?.run].every(
+          (each) =>
+            (each?.shell === undefined || each.shell === "bash") &&
+            each?.["working-directory"] === undefined,
+        ),
         engines: environmentOf(job, step, matrix)[variable],
       })),
     ),
