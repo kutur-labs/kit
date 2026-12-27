@@ -280,8 +280,10 @@ export interface OwnConnection extends Limited {
  * Nobody waits for a connection who holds one, so this is the way behind a pooler whose connections
  * all processes share. The database needs a client from `followTransactions`.
  *
- * The entry is committed with a transaction that commits. One that is rolled back answers once the
- * entry is stored, over a connection of the same pool, or dies. PostgreSQL has no way to keep an entry
+ * A transaction commits with the entry, or dies and commits nothing. One that is rolled back answers
+ * once the entry is stored, over a connection of the same pool, or dies. A read-only one can have no
+ * entry, so the log dies in it. A transaction that SQL of the app ends, such as with `COMMIT` or
+ * `PREPARE TRANSACTION`, is not supported, and `withTransaction` dies after it. PostgreSQL has no way to keep an entry
  * from within a transaction that it undoes, so one is lost if the process ends between the two.
  */
 export interface AfterRollback extends Limited {
@@ -302,15 +304,6 @@ export type Options = OwnConnection | AfterRollback;
  */
 export const followTransactions: <Client extends Database["$client"]>(client: Client) => Client =
   follow;
-
-/**
- * Whether the transaction is read-only and changed nothing before. It stays so to its end, as it can
- * be made writable only before its first query. One that changed something commits that.
- */
-const canChangeNothing = `select (
-  pg_catalog.current_setting('transaction_read_only')::boolean
-  and pg_catalog.pg_current_xact_id_if_assigned() is null
-)::text`;
 
 /** What PostgreSQL answers every statement with in a transaction that can only be rolled back. */
 const failedTransaction = "25P02";
@@ -376,15 +369,37 @@ export const make = Effect.fnUntraced(function* (
   const expect = (holds: boolean, reason: Reason) =>
     holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
 
+  // As text, which no type parser or name transform of the app's client changes.
+  const runOn =
+    (client: Database["$client"]) =>
+    ({ sql, params }: Pick<Query, "sql" | "params">) =>
+      client.queryTextValues(sql, params);
+
+  /** Whether the table has the entry. Fails if it has something else under its id. */
+  const isStored = Effect.fnUntraced(function* (client: Database["$client"], entry: Entry) {
+    const jsons = jsonsOf(entry);
+
+    const { fields, values } = yield* runOn(client)(
+      drizzle.select(readable(table, jsons)).from(table).where(eq(table.id, entry.id)).toSQL(),
+    );
+
+    const [row] = values;
+
+    if (row === undefined) return false;
+
+    const stored = new Map(fields.map(({ name }, index) => [name, row[index] ?? null]));
+
+    yield* expect(isStoredAs(entry, jsons, stored), "DifferentRow");
+
+    return true;
+  });
+
   const write = Effect.fnUntraced(function* (
     client: Database["$client"],
     entry: Entry,
     isJoining: boolean,
   ) {
-    // As text, which no type parser or name transform of the app's client changes.
-    const run = ({ sql, params }: Pick<Query, "sql" | "params">) =>
-      client.queryTextValues(sql, params);
-
+    const run = runOn(client);
     const jsons = jsonsOf(entry);
     const { source, isEntries, ...catalog } = catalogOf(table);
 
@@ -425,16 +440,7 @@ export const make = Effect.fnUntraced(function* (
       ? Effect.void
       : run({ sql: `SET CONSTRAINTS ${constraints} IMMEDIATE`, params: [] });
 
-    const { fields, values } = yield* run(
-      drizzle.select(readable(table, jsons)).from(table).where(eq(table.id, entry.id)).toSQL(),
-    );
-
-    yield* expect(values.length > 0, "MissingRow");
-
-    const [row = []] = values;
-    const stored = new Map(fields.map(({ name }, index) => [name, row[index] ?? null]));
-
-    yield* expect(isStoredAs(entry, jsons, stored), "DifferentRow");
+    yield* expect(yield* isStored(client, entry), "MissingRow");
   });
 
   /**
@@ -511,29 +517,37 @@ export const make = Effect.fnUntraced(function* (
     );
 
   /**
-   * Whether the caller's transaction can commit no change as it is. PostgreSQL is asked in the
-   * transaction itself, since the error of a write proves nothing: a trigger can raise any code.
+   * Whether the caller's transaction failed, so that PostgreSQL rolls it back whatever ends it. It is
+   * asked in the transaction itself, since the error of a write proves nothing: a trigger can raise
+   * any code. A read-only transaction has not failed. It cannot have the entry, and commits what is
+   * no change of a table, such as a notification.
    */
-  const commitsNothing = $client.queryTextValues(canChangeNothing).pipe(
-    Effect.map(({ values: [row] }) => row?.[0] === "true"),
+  const hasFailed = $client.queryTextValues("SELECT 1").pipe(
+    Effect.as(false),
     Effect.catchTag("SqlError", ({ reason }) =>
       Effect.succeed(codeOf(reason) === failedTransaction),
     ),
   );
 
-  /** Writes in the caller's transaction, and says whether that could where it commits nothing. */
-  const storeIfWritable = (entry: Entry) =>
+  /**
+   * Runs statements of the log in the caller's transaction, and dies if they fail. In one that failed
+   * before, they are left out: it commits nothing, so its entries are written after it.
+   */
+  const inTransaction = (writing: Effect.Effect<void, SqlError.SqlError | EntryNotStored>) =>
     limited(
       store(
-        writeJoined(entry).pipe(
-          Effect.as(true),
-          Effect.catchTag("SqlError", (error) =>
-            Effect.flatMap(commitsNothing, (isLeftForLater) =>
-              isLeftForLater ? Effect.succeed(false) : Effect.fail(error),
-            ),
-          ),
+        Effect.catchTag(writing, "SqlError", (error) =>
+          Effect.flatMap(hasFailed, (failed) => (failed ? Effect.void : Effect.fail(error))),
         ),
       ),
+    );
+
+  /** Writes the entry again if the transaction has it no more. In a savepoint, as a write is. */
+  const keep = (entry: Entry) =>
+    isStored($client, entry).pipe(
+      Effect.flatMap((stored) => (stored ? Effect.void : write($client, entry, true))),
+      $client.withTransaction,
+      inTransaction,
     );
 
   const storeAfterRollback = (entry: Entry): Effect.Effect<void> =>
@@ -547,12 +561,10 @@ export const make = Effect.fnUntraced(function* (
             onSome: (level) =>
               hasEnded(level)
                 ? storeIsolated(entry)
-                : storeIfWritable(entry).pipe((write) =>
-                    writeLasting(level, write, {
-                      write: recorded(true)(write),
-                      writeAgain: recorded(true)(Effect.suspend(() => storeAfterRollback(entry))),
-                    }),
-                  ),
+                : writeLasting(level, inTransaction(writeJoined(entry)), {
+                    keep: keep(entry),
+                    writeAgain: recorded(true)(Effect.suspend(() => storeAfterRollback(entry))),
+                  }),
           }),
       }),
     );

@@ -115,15 +115,15 @@ The table has a column for each field, with `jsonb` for the target and details. 
 
 A refusal rolls back the transaction it is logged in and has to stay recorded, so its event is `isolated`. The entry can reach the table in two ways:
 
-|                                      | `isolated: "ownConnection"`, the default                                                                  | `isolated: "afterRollback"`                                                                                   |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Written                              | In a transaction of its own, over a second connection, while yours waits.                                 | In your transaction, and again after it if that is rolled back.                                               |
-| Connections                          | A second pool of `isolatedConnections`.                                                                   | Those of your pool. Nothing waits for a connection while it holds one.                                        |
-| Behind a pooler that processes share | Transactions can hold every connection, until `isolatedTimeout` ends their wait and the entries are lost. | Safe.                                                                                                         |
-| Once `log` returns                   | The entry is committed.                                                                                   | The entry is in your transaction. It is committed once the outermost `withTransaction` ends, however it ends. |
-| If the process ends before that      | The entry is there.                                                                                       | The entry is lost, and so is everything the transaction did.                                                  |
-| Role and settings                    | Those of the config.                                                                                      | Those of your transaction, and those of the config after a rollback.                                          |
-| Client                               | Any.                                                                                                      | One given to `followTransactions`.                                                                            |
+|                                      | `isolated: "ownConnection"`, the default                                                                  | `isolated: "afterRollback"`                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Written                              | In a transaction of its own, over a second connection, while yours waits.                                 | In your transaction, and again after it if that is rolled back.                                                                          |
+| Connections                          | A second pool of `isolatedConnections`.                                                                   | Those of your pool. Nothing waits for a connection while it holds one.                                                                   |
+| Behind a pooler that processes share | Transactions can hold every connection, until `isolatedTimeout` ends their wait and the entries are lost. | Safe.                                                                                                                                    |
+| Once `log` returns                   | The entry is committed.                                                                                   | The entry is in your transaction, unless that failed before. It is committed once the outermost `withTransaction` ends, however it ends. |
+| If the process ends before that      | The entry is there.                                                                                       | The entry is lost, and so is everything the transaction did.                                                                             |
+| Role and settings                    | Those of the config.                                                                                      | Those of your transaction, and those of the config after a rollback.                                                                     |
+| Client                               | Any.                                                                                                      | One given to `followTransactions`.                                                                                                       |
 
 #### After a rollback
 
@@ -141,14 +141,14 @@ const AuditLogLive = AuditPostgres.layer(database, auditEntries, { isolated: "af
 
 `followTransactions` changes `withTransaction` of the client it is given, which Drizzle's `transaction` uses too, so the log knows how a transaction ends. Give it a new client, before anything uses it. The layer dies when it is built for a client that is not followed.
 
-- **A transaction that commits** has the entry in it. No change is committed without its entry, as long as all savepoints are those of `withTransaction`, and no second write follows.
+- **A transaction that commits** has the entry in it, and commits nothing without it, a `NOTIFY` included. `log` writes the entry, and `withTransaction` looks for it again just before the `COMMIT`. An entry that your later statements undid, as with a savepoint of your own, is written again. If that fails or your statements changed the entry, `withTransaction` dies with `EntryNotStored` in place of the commit. The look takes 3 round trips for each isolated entry.
 - **A transaction that is rolled back**, by a failure, a defect, an interruption or a refused `COMMIT`, gives its connection back. Then the entry is written over a connection of the pool, and `withTransaction` ends as it would have. This write is not interrupted, and `isolatedTimeout` limits it.
 - **A savepoint that is rolled back** has its entry written in the transaction around it at once.
-- **A transaction that cannot write**, because a statement failed in it or it is read-only and changed nothing, has its entry written once it is over, also if it commits. The log asks PostgreSQL for the state of the transaction and does not go by the error, which a trigger can raise as well. If the transaction can write again by the time it ends, the entry is written before the commit.
-- **A transaction that made changes and is read-only by then** is rolled back: `log` dies with `EntryNotStored`, as the commit would keep the changes without the entry.
-- **A savepoint that you make with SQL of your own** is not seen. An entry logged in one is lost if you roll that savepoint back and commit. Use `withTransaction`.
+- **A transaction in which a statement failed** has its entry written once it is over. PostgreSQL commits nothing of it. The log asks PostgreSQL for that state and does not go by the error of a write, which a trigger can raise as well.
+- **A read-only transaction** cannot have an entry: `log` dies in it with `EntryNotStored` and the code `25006`. It is not left for later, as such a transaction still commits what is no change of a table, such as a `NOTIFY`, and PostgreSQL does not tell whether there is any. Log outside of it, or use `"ownConnection"`.
+- **A transaction that you end with SQL of your own**, by `COMMIT`, `ROLLBACK` or `PREPARE TRANSACTION`, is not supported. `withTransaction` dies with `EntryNotStored` and the code `25P01`, and what you committed or prepared stays. A prepared transaction has the entry and ends with it, and until then it blocks the write that follows, which ends after `isolatedTimeout`.
 - **If the second write fails**, `withTransaction` dies with `EntryNotStored`, and what the transaction failed with follows as a defect. So code that handles the failure does not take the refusal for recorded.
-- **If the write in your transaction fails**, `log` dies with `EntryNotStored`, and nothing is written later. Your role needs `INSERT` and `SELECT` on the table there.
+- **If the write in your transaction fails**, `log` dies with `EntryNotStored`, and nothing is written later. Your role needs `INSERT` and `SELECT` on the table there, up to the commit.
 - **A fiber that outlives its transaction** writes the entry by itself.
 
 PostgreSQL has no transaction within a transaction: an entry that has to outlast one is committed over a second connection, or after it. So an entry that is durable when `log` returns needs `"ownConnection"`, with as many connections as can be held at a time. `"afterRollback"` can lose the entry of a refusal if the process or the database ends between the rollback and the write.
@@ -175,7 +175,7 @@ A second pool does not help behind a pooler such as PgBouncer, which gives all y
 AuditPostgres.layer(database, auditEntries, { isolatedTimeout: "2 seconds" });
 ```
 
-It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit. With `"afterRollback"`, it limits the write in your transaction and the one after it, each by itself.
+It takes a `Duration` and covers the whole write: the wait for a connection, the statements and the commit. When it passes, `log` dies with `EntryNotStored` and the reason `IsolatedTimeout`. Set it below the time your callers wait for an answer and above the time of a slow write. `"Infinity"` removes the limit. With `"afterRollback"`, it limits the write in your transaction, the look before the commit and the write after a rollback, each by itself.
 
 The rest of this section is about an entry with a connection of its own:
 
@@ -226,7 +226,7 @@ What holds once `log` returns depends on whose transaction the entry is in:
 | In its own transaction: with its own connection, after a rollback or without yours. | The entry is committed as given. Every deferred constraint and trigger ran before the comparison.                                                                                                                                                    |
 | In your transaction.                                                                | The transaction sees the entry as given. It commits or rolls back with the transaction, unless an earlier try committed it. The deferred constraints and triggers of the entries table ran before the comparison and stay `IMMEDIATE` until it ends. |
 
-The adapter cannot see what your transaction does after `log` returns. Its later statements, and the deferred constraints and triggers of other tables that run as it commits, can still change or delete the entry. An error they raise at the commit is PostgreSQL's own and can quote the entry if they do.
+The adapter does not see what your transaction does after `log` returns, except that `"afterRollback"` looks for an isolated entry again before the commit. Its later statements can still change or delete any other entry, and the deferred constraints and triggers of other tables that run as it commits every one. An error they raise at the commit is PostgreSQL's own and can quote the entry if they do.
 
 `EntryNotStored` is a defect and not a typed error because no caller can answer it, and one that caught it would complete an action without its entry:
 

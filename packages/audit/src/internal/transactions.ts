@@ -7,12 +7,13 @@ import * as Option from "effect/Option";
 
 type Client = (typeof PgClient.PgClient)["Service"];
 
-/** What is written in a transaction and has to be there also if that is rolled back. */
-interface Lasting {
-  /** Whether the transaction has it, so that it needs no more than a commit. */
-  isWritten: boolean;
-  /** Writes it in the transaction it is run in, and says whether that could. */
-  readonly write: Effect.Effect<boolean>;
+/** What a transaction is to have, and what is to be there also if that is rolled back. */
+export interface Lasting {
+  /**
+   * Makes sure that the transaction it is run in has it, just before that commits. It dies where the
+   * transaction does not and could commit something.
+   */
+  readonly keep: Effect.Effect<void>;
   /** Writes it in what is around the level that lost it: a transaction, or none. */
   readonly writeAgain: Effect.Effect<void>;
 }
@@ -42,30 +43,20 @@ export const levelOf = (transaction: Transaction) =>
 export const hasEnded = ({ isOpen, parent }: Level): boolean =>
   !isOpen || (parent !== undefined && hasEnded(parent));
 
-/** Runs a write and keeps whether the transaction has it since. */
-const keeping = (one: Lasting, write: Effect.Effect<boolean>) =>
-  Effect.map(write, (isWritten) => {
-    one.isWritten = isWritten;
-  });
-
 /**
- * Writes something in a level that has not ended, and that has to last. `write` says whether it is
- * written, and answers with false only where the level could commit no change as it is: then it is
- * written once that is over. If `write` fails or is interrupted, nobody was told that it lasts, so
- * it does not.
+ * Writes something in a level that has not ended, and that has to last. If `write` fails or is
+ * interrupted, nobody was told that it lasts, so it does not.
  */
 export const writeLasting = (
   level: Level,
-  write: Effect.Effect<boolean>,
-  later: Pick<Lasting, "write" | "writeAgain">,
+  write: Effect.Effect<void>,
+  one: Lasting,
 ): Effect.Effect<void> =>
   Effect.suspend(() => {
-    const one: Lasting = { isWritten: false, ...later };
-
     // Before it is written, as the level can end meanwhile if this is not its own fiber.
     level.lasting.push(one);
 
-    return Effect.onError(keeping(one, write), () =>
+    return Effect.onError(write, () =>
       Effect.sync(() => {
         level.lasting = level.lasting.filter((other) => other !== one);
       }),
@@ -73,16 +64,14 @@ export const writeLasting = (
   });
 
 /**
- * Writes what a level could not, as it is about to end well. It can have gone on since, such as from
- * a savepoint that code made itself, and then it commits changes. Where this fails, it does not.
+ * Asks for what a transaction is to have, as it is about to commit. Its own statements can have
+ * undone that, such as with a savepoint that code made itself. A savepoint commits nothing.
  */
-const writeLeft = (level: Level) =>
+const keepLasting = (level: Level) =>
   Effect.suspend(() =>
-    Effect.forEach(
-      level.lasting.filter(({ isWritten }) => !isWritten),
-      (one) => keeping(one, one.write),
-      { discard: true },
-    ),
+    level.parent === undefined
+      ? Effect.forEach(level.lasting, ({ keep }) => keep, { discard: true })
+      : Effect.void,
   );
 
 /**
@@ -127,7 +116,7 @@ export const follow = <C extends Client>(client: C): C => {
 
             return self;
           }),
-          Effect.tap(() => writeLeft(level)),
+          Effect.tap(() => keepLasting(level)),
           Effect.onExit(() =>
             Effect.sync(() => {
               level.isOpen = false;
@@ -140,15 +129,9 @@ export const follow = <C extends Client>(client: C): C => {
 
         // A savepoint that ended well is a part of the transaction around it, which can still lose
         // what it has.
-        const kept = Exit.isSuccess(exit) ? parent : undefined;
+        if (Exit.isSuccess(exit)) parent?.lasting.push(...level.lasting);
 
-        kept?.lasting.push(...level.lasting);
-
-        const lost =
-          kept === undefined
-            ? level.lasting.filter(({ isWritten }) => Exit.isFailure(exit) || !isWritten)
-            : [];
-
+        const lost = Exit.isFailure(exit) ? level.lasting : [];
         const written = yield* Effect.forEach(lost, ({ writeAgain }) => Effect.exit(writeAgain));
 
         return yield* endingWith(exit, written);

@@ -22,6 +22,7 @@ import {
   Layer,
   Logger,
   Option,
+  Queue,
   Redacted,
   Ref,
   References,
@@ -30,6 +31,7 @@ import {
   Scope,
   Tracer,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
@@ -1629,30 +1631,50 @@ it.effect("moves an isolated entry of a savepoint that is undone to what is arou
   }).pipe(Effect.scoped),
 );
 
-it.effect("records an isolated entry after a transaction that could not write it", () =>
+it.effect("records an isolated entry after a transaction that failed before it", () =>
   Effect.gen(function* () {
     const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
-    const [readOnly, failed] = [numbered(0), numbered(1)];
-
-    yield* log
-      .record(readOnly, { isolated: true })
-      .pipe(
-        client.withTransaction,
-        Effect.provideService(SqlClient.BeginTransaction, "BEGIN READ ONLY"),
-      );
 
     const refused = yield* client
       .unsafe("SELECT 1 / 0")
       .pipe(
         Effect.ignore,
-        Effect.andThen(log.record(failed, { isolated: true })),
+        Effect.andThen(log.record(entry, { isolated: true })),
         client.withTransaction,
         Effect.flip,
       );
 
     // PostgreSQL rolls back what was to be committed.
     expect(refused.reason.operation).toBe("commit");
-    expect(yield* reader.entries).toEqual([readOnly, failed]);
+    expect(yield* reader.entries).toEqual([entry]);
+  }).pipe(Effect.scoped),
+);
+
+it.live("commits no notification of a read-only transaction that cannot have the entry", () =>
+  Effect.gen(function* () {
+    const { client, log, reader } = yield* setup({}, afterRollback);
+    const notified = yield* client.listen("sent");
+
+    const notifying = (after: Effect.Effect<void>) =>
+      client
+        .unsafe("NOTIFY sent, 'a'")
+        .pipe(
+          Effect.andThen(after),
+          client.withTransaction,
+          Effect.provideService(SqlClient.BeginTransaction, "BEGIN READ ONLY"),
+        );
+
+    const { defects } = yield* report(notifying(log.record(entry, { isolated: true })));
+
+    expect(defects).toEqual([refusedWith("25006", "UnknownError")]);
+    expect(yield* reader.entries).toEqual([]);
+
+    // The first one there is that of a transaction without an entry.
+    yield* client.unsafe("NOTIFY sent, 'b'");
+    expect(yield* Queue.take(notified)).toMatchObject({ payload: "b" });
+
+    yield* notifying(Effect.void);
+    expect(yield* Queue.take(notified)).toMatchObject({ payload: "a" });
   }).pipe(Effect.scoped),
 );
 
@@ -1698,26 +1720,21 @@ it.effect("commits nothing of a transaction that wrote and was made read-only th
   }).pipe(Effect.scoped),
 );
 
-// Each can write no entry as it is logged, and commits a change all the same.
+// Each has no entry any more once it was logged, and goes on.
 for (const { state, transaction } of [
   {
     state: "goes on from a savepoint of its own after a statement failed",
     transaction: (client: PgClient.PgClient, log: Effect.Effect<void>) =>
-      client
-        .unsafe("SAVEPOINT own")
-        .pipe(
-          Effect.andThen(Effect.ignore(client.unsafe("SELECT 1 / 0"))),
-          Effect.andThen(log),
-          Effect.andThen(client.unsafe("ROLLBACK TO SAVEPOINT own")),
-          Effect.andThen(approve(client, 1)),
-        ),
+      Effect.ignore(client.unsafe("SELECT 1 / 0")).pipe(Effect.andThen(log)),
   },
   {
-    state: "is read-only for a part of it",
+    state: "goes back to a savepoint of its own",
+    transaction: (_: PgClient.PgClient, log: Effect.Effect<void>) => log,
+  },
+  {
+    state: "goes back to a savepoint of its own with one of the client",
     transaction: (client: PgClient.PgClient, log: Effect.Effect<void>) =>
-      client
-        .unsafe("SET TRANSACTION READ ONLY")
-        .pipe(Effect.andThen(log), client.withTransaction, Effect.andThen(approve(client, 1))),
+      Effect.orDie(client.withTransaction(log)),
   },
 ])
   it.effect(`commits an isolated entry with a transaction that ${state}, or neither`, () =>
@@ -1730,9 +1747,13 @@ for (const { state, transaction } of [
 
       const run = (inside: string) =>
         client
-          .unsafe(`SET LOCAL app.inside = '${inside}'`)
+          .unsafe("SET LOCAL app.inside = 'yes'")
           .pipe(
+            Effect.andThen(client.unsafe("SAVEPOINT own")),
             Effect.andThen(transaction(client, log.record(entry, { isolated: true }))),
+            Effect.andThen(client.unsafe("ROLLBACK TO SAVEPOINT own")),
+            Effect.andThen(client.unsafe(`SET LOCAL app.inside = '${inside}'`)),
+            Effect.andThen(approve(client, 1)),
             client.withTransaction,
           );
 
@@ -1751,6 +1772,84 @@ for (const { state, transaction } of [
       expect(yield* reader.entries).toEqual([entry]);
     }).pipe(Effect.scoped),
   );
+
+for (const { change, statement } of [
+  { change: "deletes", statement: `DELETE FROM "${name}"` },
+  { change: "changes", statement: `UPDATE "${name}" SET "outcome" = 'other'` },
+])
+  it.effect(`commits no transaction without the isolated entry that it ${change} later`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+      yield* client.unsafe(invoices);
+
+      const { defects } = yield* report(
+        log
+          .record(entry, { isolated: true })
+          .pipe(
+            Effect.andThen(client.unsafe(statement)),
+            Effect.andThen(approve(client, 1)),
+            client.withTransaction,
+          ),
+      );
+
+      const isChanged = change === "changes";
+
+      expect(defects).toEqual(
+        isChanged ? [new Postgres.EntryNotStored({ table: name, reason: "DifferentRow" })] : [],
+      );
+      expect(yield* approved(client)).toEqual(isChanged ? [] : [{ id: 1 }]);
+      expect(yield* reader.entries).toEqual([entry]);
+    }).pipe(Effect.scoped),
+  );
+
+// What the transaction did is then no part of the one that the client ends.
+for (const statement of ["COMMIT", "ROLLBACK"])
+  it.effect(`does not end well where the app ends a transaction by ${statement} itself`, () =>
+    Effect.gen(function* () {
+      const { client, log, reader } = yield* setup({ maxConnections: 1 }, afterRollback);
+
+      yield* client.unsafe(invoices);
+
+      const { defects } = yield* report(
+        approve(client, 1).pipe(
+          Effect.andThen(log.record(entry, { isolated: true })),
+          Effect.andThen(client.unsafe(statement)),
+          client.withTransaction,
+        ),
+      );
+
+      expect(defects).toEqual([refusedWith("25P01", "UnknownError")]);
+      expect(yield* approved(client)).toEqual(statement === "COMMIT" ? [{ id: 1 }] : []);
+      expect(yield* reader.entries).toEqual([entry]);
+    }).pipe(Effect.scoped),
+  );
+
+// A server prepares none unless it is told to, and then this one fails for that.
+it.live("does not end well where the app prepares a transaction for a commit in two phases", () =>
+  Effect.gen(function* () {
+    const { client, log } = yield* setup(
+      { maxConnections: 1 },
+      { isolated: "afterRollback", isolatedTimeout: "500 millis" },
+    );
+
+    const gid = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
+      Effect.provide(SecureRandom.layerWebCrypto),
+    );
+
+    const outcome = yield* log
+      .record(entry, { isolated: true })
+      .pipe(
+        Effect.andThen(client.unsafe(`PREPARE TRANSACTION '${gid}'`)),
+        client.withTransaction,
+        Effect.exit,
+      );
+
+    yield* Effect.ignore(client.unsafe(`ROLLBACK PREPARED '${gid}'`));
+
+    expect(Exit.isFailure(outcome)).toBe(true);
+  }).pipe(Effect.scoped),
+);
 
 it.effect("records an isolated entry whose transaction is refused as it commits", () =>
   Effect.gen(function* () {
