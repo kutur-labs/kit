@@ -1363,6 +1363,8 @@ const invalidGeometry = (issue: string) =>
     }),
   });
 
+const popupOps: ReadonlySet<string> = new Set(["place", "attend", "settle", "refocus", "popup"]);
+
 // What the page could not do, less the name its error gives as text.
 const refusal = (op: (typeof Command.Type)["op"], error: string) => {
   const issue = error.replace(/^Error: /, "");
@@ -1372,9 +1374,7 @@ const refusal = (op: (typeof Command.Type)["op"], error: string) => {
       reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({ issue }),
     });
 
-  return op === "place" || op === "refocus" || op === "popup"
-    ? hostFailed("playwright")(new Error(issue))
-    : invalidGeometry(error);
+  return popupOps.has(op) ? hostFailed("playwright")(new Error(issue)) : invalidGeometry(error);
 };
 
 const Measurements = Context.Reference<Measurement[] | undefined>(
@@ -1654,6 +1654,65 @@ const issueOf = ({ reason, message }: AuditError) =>
     ? reason.cause.message
     : message;
 
+/** The keys of one visit to the popup of `target`, and whether they have left it open. */
+const popupKeys = (page: InteractionPage, target: string) => {
+  const id = String(++recording);
+  // Not known until the page is asked, such as after a visit that failed on the way to its key.
+  let open: boolean | undefined;
+
+  const learn = ({ opened }: { readonly opened?: { readonly open: boolean } | undefined }) =>
+    Effect.sync(() => {
+      open = opened?.open === true;
+    });
+
+  // One step with its reading, so that an interruption finds `open` known.
+  const press = (key: "Enter" | "ArrowDown" | "Escape") =>
+    drive(async () => {
+      if (!page.keyboard) throw new Error("Popup checks require Playwright keyboard.press");
+      open = true;
+      await page.keyboard.press(key);
+    }).pipe(
+      Effect.andThen(
+        requestGeometry({ op: "popup", id, key }).pipe(
+          Effect.catch((error) =>
+            unreachable(`The popup of ${target} could not be read after ${key}. ${issueOf(error)}`),
+          ),
+        ),
+      ),
+      Effect.tap(learn),
+      Effect.uninterruptible,
+    );
+
+  const settle = requestGeometry({ op: "settle", id }).pipe(
+    Effect.catch((error) =>
+      unreachable(`The popup of ${target} could not be read. ${issueOf(error)}`),
+    ),
+    Effect.tap(learn),
+    Effect.uninterruptible,
+  );
+
+  // A popup may hear Escape on itself alone, or on its trigger alone once it has lost the focus.
+  // Answers whether the popup has closed: some exits follow a failure that says more.
+  const close = Effect.gen(function* () {
+    yield* open === undefined ? Effect.ignore(settle) : Effect.void;
+    yield* open === false ? Effect.void : Effect.ignore(press("Escape"));
+    yield* open === false
+      ? Effect.void
+      : requestGeometry({ op: "refocus", id }).pipe(Effect.andThen(press("Escape")), Effect.ignore);
+
+    return open === false;
+  });
+
+  return {
+    id,
+    press,
+    settle,
+    close,
+    learn,
+    restore: requestGeometry({ op: "restore", id }),
+  };
+};
+
 /**
  * Opens the popup of an item that declares one by its key and closes it with Escape, with the
  * trigger in the window or scrolled `away`. Answers nothing where no popup was read. The
@@ -1667,48 +1726,11 @@ const visitPopup = (
   log?: Observation[],
 ): Effect.Effect<Findings | undefined, AuditError, Host> =>
   Effect.suspend(() => {
-    const id = String(++recording);
+    const popup = popupKeys(page, target);
     let declared = true;
-    let open = false;
-
-    // One step with its reading, so that an interruption finds `open` known.
-    const press = (key: "Enter" | "ArrowDown" | "Escape") =>
-      drive(async () => {
-        if (!page.keyboard) throw new Error("Popup checks require Playwright keyboard.press");
-        open = true;
-        await page.keyboard.press(key);
-      }).pipe(
-        Effect.andThen(
-          requestGeometry({ op: "popup", id, key }).pipe(
-            Effect.catch((error) =>
-              unreachable(
-                `The popup of ${target} could not be read after ${key}. ${issueOf(error)}`,
-              ),
-            ),
-          ),
-        ),
-        Effect.tap(({ opened }) =>
-          Effect.sync(() => {
-            open = opened?.open === true;
-          }),
-        ),
-        Effect.uninterruptible,
-      );
-
-    // A popup may hear Escape on itself alone, or on its trigger alone once it has lost the focus.
-    // One that stays open is not reported here: the exit follows a failure that says more.
-    const close = Effect.gen(function* () {
-      yield* open ? Effect.ignore(press("Escape")) : Effect.void;
-      yield* open
-        ? requestGeometry({ op: "refocus", id }).pipe(
-            Effect.andThen(press("Escape")),
-            Effect.ignore,
-          )
-        : Effect.void;
-    });
 
     const visit = Effect.gen(function* () {
-      const { opening } = yield* requestGeometry({ op: "place", id, target, away });
+      const { opening } = yield* requestGeometry({ op: "place", id: popup.id, target, away });
 
       if (!opening) {
         declared = false;
@@ -1716,6 +1738,7 @@ const visitPopup = (
         return undefined;
       }
 
+      yield* popup.learn({ opened: opening });
       const { key: input, skipped } = opening;
 
       if (skipped) {
@@ -1724,7 +1747,7 @@ const visitPopup = (
         return undefined;
       }
 
-      const { issues, opened } = yield* press(input);
+      const { issues, opened } = yield* popup.press(input);
 
       if (issues.length > 0) return issues;
 
@@ -1743,7 +1766,7 @@ const visitPopup = (
         : unreachable(
             `${target} names no popup in the page after ${input}, and states aria-expanded="true". Name the popup with aria-controls`,
           );
-      const closed = yield* press("Escape");
+      const closed = yield* popup.press("Escape");
 
       yield* closed.opened?.open && closed.issues.length === 0
         ? unreachable(`${target} did not close its popup on Escape`)
@@ -1756,14 +1779,53 @@ const visitPopup = (
     return visit.pipe(
       Effect.onExit((exit) =>
         declared
-          ? close.pipe(
-              Effect.andThen(requestGeometry({ op: "restore", id })),
+          ? popup.close.pipe(
+              Effect.andThen(popup.restore),
               // After a failure the group may be gone, and Playwright would wait for it.
               Effect.andThen(
                 Exit.isSuccess(exit) ? drive(() => settleGroup(page, options)) : Effect.void,
               ),
             )
           : Effect.void,
+      ),
+    );
+  });
+
+/**
+ * Closes the popup that the mouse or the focus opens during a state of `target`, once the state is
+ * over: the next state and the next item would be read under it. The visits by key have judged it.
+ */
+const closingPopup = <A>(
+  page: InteractionPage,
+  options: GeometryOptions,
+  target: string,
+  during: Effect.Effect<A, AuditError, Host>,
+): Effect.Effect<A, AuditError, Host> =>
+  Effect.suspend(() => {
+    const popup = popupKeys(page, target);
+
+    const end = Effect.gen(function* () {
+      const closed = yield* popup.close;
+      yield* popup.restore;
+      yield* drive(() => settleGroup(page, options));
+      yield* closed
+        ? Effect.void
+        : unreachable(`${target} did not close on Escape the popup that the mouse or focus opened`);
+    });
+
+    return requestGeometry({ op: "attend", id: popup.id, target }).pipe(
+      Effect.flatMap(({ opened }) =>
+        opened
+          ? during.pipe(
+              Effect.tap(() => popup.settle),
+              Effect.onExit((exit) =>
+                // The failure of the state says more than that its popup stays open.
+                Exit.isSuccess(exit)
+                  ? end
+                  : popup.close.pipe(Effect.andThen(popup.restore), Effect.ignore),
+              ),
+            )
+          : during,
       ),
     );
   });
@@ -1872,14 +1934,19 @@ const visitStates = (
 
         const cleanup = reset(state === "press");
 
-        const changes = yield* record(
-          watchOptions(options),
-          state,
-          action.pipe(Effect.andThen(measure)),
-          state === "hover" && options.hoverContrast
-            ? { target, minimum: options.hoverContrast }
-            : undefined,
-        ).pipe(Effect.onExit(() => cleanup));
+        const changes = yield* closingPopup(
+          page,
+          options,
+          target,
+          record(
+            watchOptions(options),
+            state,
+            action.pipe(Effect.andThen(measure)),
+            state === "hover" && options.hoverContrast
+              ? { target, minimum: options.hoverContrast }
+              : undefined,
+          ).pipe(Effect.onExit(() => cleanup)),
+        );
 
         log?.push({ target, input: state, status: "checked" });
         findings.push(...changes.issues);

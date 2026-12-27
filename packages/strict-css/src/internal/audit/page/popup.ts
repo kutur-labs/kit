@@ -1,7 +1,7 @@
 // The popup of a trigger that the audit opens by key: where the trigger stands when the key goes
 // down, which element it opened, and what the window shows of it once the page rests.
 
-import type { GeometryFinding, Opening, Place, PopupKey } from "../geometry.ts";
+import type { GeometryFinding, Opened, Opening, PopupKey } from "../geometry.ts";
 
 import * as Effect from "effect/Effect";
 
@@ -32,6 +32,18 @@ const lineage = (node: Element): ReadonlyArray<Element> => {
 
   return parent === null ? [node] : [node, ...lineage(parent)];
 };
+
+// These move the focus among their items by arrow keys, and keep all but one out of the tab order.
+const roving = ["toolbar", "menubar", "tablist", "radiogroup", "grid", "treegrid", "tree"]
+  .map((role) => `[role="${role}"]`)
+  .join(", ");
+
+// The button beside a combobox is for the pointer alone: the keyboard opens the list in the field,
+// and Escape closes it there.
+const isForPointer = (trigger: HTMLElement) =>
+  trigger.hasAttribute("tabindex") && trigger.tabIndex < 0 && trigger.closest(roving) === null;
+
+const isInMenu = (trigger: Element) => trigger.closest('[role="menu"]') !== null;
 
 const isWithin = (node: Element, around: Element) => lineage(node).includes(around);
 
@@ -211,11 +223,13 @@ const keepOffsets = () => {
 };
 
 /**
- * One visit to the popup of a trigger. It keeps the trigger itself: what the key inserts before a
- * trigger without an id makes the selector of its place find another element.
+ * One visit to the popup of a trigger, which its key, the mouse or the focus opens. It keeps the
+ * trigger itself: what opens before a trigger without an id makes the selector of its place find
+ * another element.
  */
-export const visitPopup = ({ target, away }: Place) => {
+export const visitPopup = (target: string, away = false) => {
   let trigger = only(target);
+  const room = document.createElement("div");
   let popups: ReadonlyArray<Element> = [];
   let restore = () => {};
 
@@ -228,7 +242,7 @@ export const visitPopup = ({ target, away }: Place) => {
   };
 
   // The focus leaves a popup that closes, so the popup that opened is read again after Escape.
-  const resolve = (key: PopupKey) => {
+  const resolve = (key?: PopupKey) => {
     popups =
       key === "Escape" ? [...new Set([...ownPopups(trigger), ...popups])] : popupsOf(trigger);
 
@@ -241,15 +255,16 @@ export const visitPopup = ({ target, away }: Place) => {
   };
 
   /**
-   * Waits up to a second for the popup to take room on the page, or to close after Escape, and
-   * then until six frames in a row read the same: a component places a popup, hides it and loses
-   * the focus in frames of their own. Answers whether the popup came to rest within five seconds.
+   * Waits up to a second for the popup to take room on the page, or to close after Escape, but not
+   * without a key: the mouse and the focus need not open one. It then waits until six frames in a
+   * row read the same: a component places a popup, hides it and loses the focus in frames of their
+   * own. Answers whether the popup came to rest within five seconds.
    */
-  const rest = Effect.fn("Audit.popup.rest")(function* (key: PopupKey) {
+  const rest = Effect.fn("Audit.popup.rest")(function* (key?: PopupKey) {
     const started = performance.now();
     let last: ReadonlyArray<unknown> = [];
     let equal = 0;
-    let hasTurned = false;
+    let hasTurned = key === undefined;
 
     while (equal < 6) {
       yield* nextFrame;
@@ -277,6 +292,39 @@ export const visitPopup = ({ target, away }: Place) => {
 
     return true;
   });
+
+  /** Whether a popup is open that the trigger declares. */
+  const state = async (): Promise<Opened> => {
+    if (!follow()) return { open: false, named: false };
+    const found = resolve();
+
+    return { open: await isOpen(trigger, found), named: found.length > 0 };
+  };
+
+  // Called before anything scrolls or takes the focus.
+  const keep = () => {
+    const restoreOffsets = keepOffsets();
+
+    restore = () => {
+      const last = innermost();
+
+      if (last instanceof HTMLElement || last instanceof SVGElement) last.blur();
+      room.remove();
+      restoreOffsets();
+    };
+  };
+
+  /**
+   * Prepares to close a popup that the mouse or the focus will open. Answers whether there is one
+   * to look for: the element declares it, it is closed now and it is no part of an open menu,
+   * which Escape could close whole.
+   */
+  const attend = async () => {
+    if (!trigger.matches(declares) || isInMenu(trigger) || (await state()).open) return false;
+    keep();
+
+    return true;
+  };
 
   /** What the window shows of the popup after a key, and whether the focus is on something. */
   const read = async (key: PopupKey) => {
@@ -320,22 +368,15 @@ export const visitPopup = ({ target, away }: Place) => {
     if (!(trigger instanceof HTMLElement) || !trigger.matches(declares)) return undefined;
     const key = isField(trigger) ? "ArrowDown" : "Enter";
 
-    if (trigger.closest('[role="menu"]'))
-      return { key, skipped: "The trigger is inside an open menu" };
+    if (isInMenu(trigger))
+      return { key, open: false, skipped: "The trigger is inside an open menu" };
 
-    const isOpenBefore = () => isOpen(trigger, popupsOf(trigger));
+    if (isForPointer(trigger))
+      return { key, open: false, skipped: "The trigger is out of the tab order" };
 
-    if (await isOpenBefore()) return { key, skipped: "The popup is open before the key" };
-    const restoreOffsets = keepOffsets();
-    const room = document.createElement("div");
-
-    restore = () => {
-      const last = innermost();
-
-      if (last instanceof HTMLElement || last instanceof SVGElement) last.blur();
-      room.remove();
-      restoreOffsets();
-    };
+    if ((await state()).open)
+      return { key, open: false, skipped: "The popup is open before the key" };
+    keep();
 
     // A page may scroll smoothly to what takes the focus, and would still scroll at the key.
     focus();
@@ -347,15 +388,21 @@ export const visitPopup = ({ target, away }: Place) => {
     if (document.activeElement !== trigger)
       throw new Error(target + " did not keep the focus before the key");
 
-    if (await isOpenBefore()) return { key, skipped: "The popup is open before the key" };
+    const { open } = await state();
+
+    // Enter would close it. ArrowDown moves in a list that is open, which is read as any other.
+    if (open && key === "Enter")
+      return { key, open, skipped: "The focus opens the popup before the key" };
 
     return away && inWindow
-      ? { key, skipped: "Nothing scrolls the trigger out of the window" }
-      : { key };
+      ? { key, open, skipped: "Nothing scrolls the trigger out of the window" }
+      : { key, open };
   };
 
   return {
     place,
+    attend,
+    state,
     focus,
     rest,
     read,

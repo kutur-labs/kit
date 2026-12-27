@@ -9,6 +9,7 @@ import {
   type GeometryOptions,
   type StabilityOptions,
   type Measurement as Reading,
+  type Attend,
   type Place,
   type PopupVisit,
 } from "../geometry.ts";
@@ -647,7 +648,7 @@ export const geometryTools = () => {
 
   const place = (command: Place) =>
     Effect.tryPromise(async () => {
-      const visit = visitPopup(command);
+      const visit = visitPopup(command.target, command.away);
       visits.set(command.id, visit);
       const opening = await visit.place();
 
@@ -657,9 +658,30 @@ export const geometryTools = () => {
       return encode({ issues: [], targets: [], opening, error: null });
     });
 
-  const popup = Effect.fn("Audit.geometry.popup")(function* (command: Exclude<PopupVisit, Place>) {
+  const attend = (command: Attend) =>
+    Effect.tryPromise(async () => {
+      const visit = visitPopup(command.target);
+      const attended = await visit.attend();
+
+      if (attended) visits.set(command.id, visit);
+
+      return encode({
+        issues: [],
+        targets: [],
+        opened: attended ? { open: false, named: false } : undefined,
+        error: null,
+      });
+    });
+
+  const popup = Effect.fn("Audit.geometry.popup")(function* (
+    command: Exclude<PopupVisit, Place | Attend>,
+  ) {
     const visit = visits.get(command.id);
-    const rested = command.op === "refocus" || !visit || (yield* visit.rest(command.key));
+
+    const rested =
+      command.op === "refocus" ||
+      !visit ||
+      (yield* visit.rest(command.op === "popup" ? command.key : undefined));
 
     return yield* Effect.tryPromise(async () => {
       if (!visit) throw new Error("The page opened another document");
@@ -668,6 +690,9 @@ export const geometryTools = () => {
 
       if (command.op === "popup")
         return encode({ ...(await visit.read(command.key)), targets: [], error: null });
+
+      if (command.op === "settle")
+        return encode({ issues: [], targets: [], opened: await visit.state(), error: null });
       visit.focus();
 
       return encode({ issues: [], targets: [], error: null });
@@ -770,7 +795,10 @@ export const geometryTools = () => {
   const reply = (command: typeof Command.Type, capture: Capture) => {
     if (command.op === "place") return place(command);
 
-    if (command.op === "refocus" || command.op === "popup") return popup(command);
+    if (command.op === "attend") return attend(command);
+
+    if (command.op === "settle" || command.op === "refocus" || command.op === "popup")
+      return popup(command);
 
     return answer(command, capture);
   };

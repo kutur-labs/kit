@@ -244,6 +244,10 @@ const place = Schema.Struct({
 
 const refocus = Schema.Struct({ op: Schema.Literal("refocus"), id: selector });
 
+const attend = Schema.Struct({ op: Schema.Literal("attend"), id: selector, target: selector });
+
+const settle = Schema.Struct({ op: Schema.Literal("settle"), id: selector });
+
 const popupKey = Schema.Literals(["Enter", "ArrowDown", "Escape"]);
 
 export type PopupKey = typeof popupKey.Type;
@@ -252,7 +256,14 @@ const popup = Schema.Struct({ op: Schema.Literal("popup"), id: selector, key: po
 
 export type Place = typeof place.Type;
 
-export type PopupVisit = Place | typeof refocus.Type | typeof popup.Type;
+export type Attend = typeof attend.Type;
+
+export type PopupVisit =
+  | Place
+  | Attend
+  | typeof settle.Type
+  | typeof refocus.Type
+  | typeof popup.Type;
 
 const discovery = Schema.Struct({
   op: Schema.Literal("controls"),
@@ -306,6 +317,8 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     resize,
     restore,
     place,
+    attend,
+    settle,
     refocus,
     popup,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
@@ -353,6 +366,8 @@ export type Measurement = typeof measurement.Type;
 /** The key that opens the popup a target declares, and why this run leaves it unpressed. */
 const opening = Schema.Struct({
   key: Schema.Literals(["Enter", "ArrowDown"]),
+  /** Whether the focus alone has opened the popup. */
+  open: Schema.Boolean,
   skipped: Schema.optional(Schema.NonEmptyString),
 });
 
@@ -360,6 +375,8 @@ export type Opening = typeof opening.Type;
 
 /** Whether a popup is open after a key, and whether the page says which element it is. */
 const opened = Schema.Struct({ open: Schema.Boolean, named: Schema.Boolean });
+
+export type Opened = typeof opened.Type;
 
 export const Reply: Schema.Codec<
   {

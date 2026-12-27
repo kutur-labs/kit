@@ -1973,6 +1973,13 @@ const tests = (engine: Engine) => {
         findings: ["PopupVisibility: ArrowDown opens div#list inside the window"],
       },
       {
+        name: "a list out of the window that the focus opens and leaves open",
+        ...combobox("#list{position:fixed;top:-500px}"),
+        script: `${combobox("").script} field.onfocus = () => expand(true);`,
+        times: 1,
+        findings: ["PopupVisibility: ArrowDown opens div#list inside the window"],
+      },
+      {
         name: "a list without an option until the key, whose empty box is always drawn",
         ...combobox("#list{position:fixed;top:0}"),
         script: `
@@ -2126,9 +2133,24 @@ const tests = (engine: Engine) => {
         open: ["menu"],
       },
       {
+        name: "Escape takes the focus out of a popup that nothing else names, and leaves it drawn",
+        script: `actions.removeAttribute("aria-controls");
+          escape = () => { actions.setAttribute("aria-expanded", "false"); closed(); };`,
+        message: "#actions did not close its popup on Escape",
+        open: ["menu"],
+      },
+      {
         name: "nothing names the open popup",
         script: `actions.removeAttribute("aria-controls"); opened = () => actions.focus();`,
         message: "#actions names no popup in the page",
+      },
+      {
+        name: "Escape does not close the popup that the mouse button opened",
+        script: `let hasPressed = false;
+          actions.onmousedown = () => { hasPressed = true; show(); };
+          escape = () => { if (!hasPressed) hide(); };`,
+        message: "#actions did not close on Escape the popup that the mouse or focus opened",
+        open: ["menu"],
       },
       {
         name: "the popup moves for longer than the audit waits",
@@ -2168,6 +2190,60 @@ const tests = (engine: Engine) => {
 
         expect(error.message).toContain("The popup of #actions could not be read after Enter");
       }),
+    );
+
+    it.effect.each([
+      // `times` counts the visits by key and the states that open the popup.
+      { name: "the mouse button", script: "actions.onmousedown = show;", times: 3 },
+      {
+        name: "the mouse button, on a trigger out of the tab order,",
+        script: "actions.tabIndex = -1; actions.onmousedown = show;",
+        times: 1,
+        observed: { status: "skipped", reason: "The trigger is out of the tab order" },
+      },
+      { name: "the mouse over it", script: "actions.onmouseenter = show;", times: 4 },
+      {
+        name: "the focus",
+        script: `actions.onfocus = () => {
+          if (!menu.matches(":popover-open")) menu.showPopover();
+          place();
+          actions.setAttribute("aria-expanded", "true");
+        };`,
+        // A press on a button does not focus it in WebKit.
+        times: engine === "webkit" ? 2 : 3,
+        observed: { status: "skipped", reason: "The focus opens the popup before the key" },
+      },
+    ])(
+      "closes a popup that $name opens before it reads the next item",
+      ({ script, times, observed = { status: "checked" } }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* popup(page, {
+            markup: `<button id="next">Next</button>`,
+            // A press with the mouse is no click by key.
+            script: `actions.onclick = ({ detail }) => { if (detail === 0) show(); };
+              let toggled = 0;
+              menu.ontoggle = ({ newState }) => { if (newState === "open") document.body.dataset.toggled = ++toggled; };
+              window.next.onmouseenter = () => { document.body.dataset.next = menu.matches(":popover-open") ? "under a menu" : "alone"; };
+              ${script}`,
+          });
+
+          const { observations } = yield* Audit.auditGroup({
+            ...actions,
+            items: "button",
+            states: "all",
+          }).pipe(Effect.provide(hosted(page)));
+
+          expect(observations.find(({ input }) => input === "Enter")).toMatchObject(observed);
+          expect(yield* Effect.promise(() => page.locator("body").getAttribute("data-next"))).toBe(
+            "alone",
+          );
+          const { scrolled: _, ...after } = yield* left(page);
+          expect(after).toEqual({ open: [], room: 0, focus: "body" });
+          expect(
+            yield* Effect.promise(() => page.locator("body").getAttribute("data-toggled")),
+          ).toBe(String(times));
+        }),
     );
 
     it.effect("presses keys on the items that declare a popup, and needs a keyboard for them", () =>
@@ -2230,6 +2306,13 @@ const tests = (engine: Engine) => {
             [checked, checked],
           ],
           [{ script: "show();" }, [skipped("The popup is open before the key")]],
+          [{ script: "actions.tabIndex = -1;" }, [skipped("The trigger is out of the tab order")]],
+          [
+            {
+              script: `actions.tabIndex = -1; actions.parentElement.setAttribute("role", "toolbar");`,
+            },
+            [checked, checked],
+          ],
           [
             { script: `actions.parentElement.setAttribute("role", "menu");` },
             [skipped("The trigger is inside an open menu")],
@@ -2307,6 +2390,16 @@ const tests = (engine: Engine) => {
           }),
         );
         yield* Fiber.interrupt(fiber);
+        yield* restored;
+
+        yield* render("actions.onmousedown = () => { show(); actions.dataset.pressed = ''; };");
+        const pressing = yield* Effect.forkChild(check);
+        yield* Effect.promise(() =>
+          page.waitForFunction(() => document.querySelector("#actions[data-pressed]"), undefined, {
+            timeout: 20_000,
+          }),
+        );
+        yield* Fiber.interrupt(pressing);
         yield* restored;
       }),
     );
