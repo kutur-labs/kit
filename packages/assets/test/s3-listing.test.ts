@@ -178,7 +178,10 @@ describe("a listing of S3", () => {
     ["is of another prefix", "<Prefix>video/</Prefix>"],
     ["begins after another key", "<StartAfter>audio/</StartAfter>"],
     ["goes on with another one", "<ContinuationToken>YQ==</ContinuationToken>"],
-    ["goes on with the key it begins after", "<ContinuationToken>audio/b</ContinuationToken>"],
+    [
+      "goes on with the key it begins after",
+      "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>",
+    ],
     ["leaves out what has a delimiter", "<Delimiter>/</Delimiter>"],
     ["has its keys in another form", "<EncodingType>url</EncodingType>"],
     ["is of the older kind", "<Marker>audio/b</Marker>"],
