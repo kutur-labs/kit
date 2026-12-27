@@ -14,7 +14,7 @@ import { Filters } from "../app/filters.ts";
 import { Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
-import { container, eventually, focusByKeyboard, settle } from "./page.ts";
+import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
 import { far, focused, isSeen, popupOf, restPointer, tall } from "./popups.ts";
 
 const press = (key: string) => Effect.promise(() => userEvent.keyboard(key));
@@ -137,6 +137,10 @@ describe.each([
   const slidingIn = Effect.gen(function* () {
     const root = yield* container();
 
+    // Slow enough that a busy machine finds the panel on its way.
+    const slow = root.appendChild(document.createElement("style"));
+    slow.textContent = "[role=dialog] { transition-duration: 1s !important }";
+
     yield* restPointer;
     yield* BrowserHost.mountEffect(Filters, { open: null }, root, { key: "drawers" });
     yield* Effect.promise(() => page.getByRole("button", { name: drawer }).click());
@@ -159,7 +163,8 @@ describe.each([
     Effect.gen(function* () {
       const { panel, block } = yield* slidingIn;
 
-      expect(hasArrived(panel)()).toBe(false);
+      // Under reduced motion it fades in where it is.
+      expect(hasArrived(panel)()).toBe(media.reducedMotion);
       yield* mount(block);
       yield* eventually(hasArrived(panel), true);
       yield* eventually(() => isSeen(popupIn(block)), true);

@@ -1,4 +1,4 @@
-// What an app's own code sees of the element that brings a popup's trigger into sight: nothing. A
+// What an app's own code sees of the element that brings a popup's trigger into view: nothing. A
 // scene of the app's component names no mount of the package's, and the popup's and the
 // positioner's one `onMount` stay the app's.
 import { it } from "@effect/vitest";
@@ -26,7 +26,8 @@ const Note = Html.component({
     h.div.children(
       h.button.on("click", Message.Pressed()).children("Note"),
       Popover(h, {
-        props: { open },
+        // As a key on a trigger drawn elsewhere has it: the one that scrolls.
+        props: { open, openMethod: "keyboard" },
         onEmit: {
           RequestedOpen: () => undefined,
           RequestedClose: () => undefined,
