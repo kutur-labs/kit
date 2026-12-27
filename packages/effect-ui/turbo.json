@@ -11,18 +11,22 @@
     },
     "test:browser:dev": {
       "dependsOn": ["^build"],
+      "env": ["INSTALLED_BROWSERS"],
       "outputs": []
     },
     "test:browser:part-1": {
       "dependsOn": ["^build"],
+      "env": ["INSTALLED_BROWSERS"],
       "outputs": []
     },
     "test:browser:part-2": {
       "dependsOn": ["^build"],
+      "env": ["INSTALLED_BROWSERS"],
       "outputs": []
     },
     "test:packed": {
       "dependsOn": ["build"],
+      "env": ["INSTALLED_BROWSERS"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/pnpm-workspace.yaml",

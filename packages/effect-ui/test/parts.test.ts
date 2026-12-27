@@ -57,7 +57,7 @@ const runsOf = async (script: string): Promise<ReadonlyArray<string>> => {
 
 const parts = Object.keys(scripts).filter((script) => /^test:browser:part-\d+$/.test(script));
 
-// Four starts of Vitest, which take a CI runner more than the default five seconds while it also
+// Five starts of Vitest, which take a CI runner more than the default five seconds while it also
 // lints and tests the other packages.
 it(
   "runs each file of the browser suite in each of its projects once, in one part",

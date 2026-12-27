@@ -8,12 +8,12 @@
     },
     "test:browser:part-1": {
       "dependsOn": ["build"],
-      "env": ["STRICT_CSS_AUDIT_OUT"],
+      "env": ["STRICT_CSS_AUDIT_OUT", "INSTALLED_BROWSERS"],
       "outputs": ["audit-parts/part-1/**"]
     },
     "test:browser:part-2": {
       "dependsOn": ["build"],
-      "env": ["STRICT_CSS_AUDIT_OUT"],
+      "env": ["STRICT_CSS_AUDIT_OUT", "INSTALLED_BROWSERS"],
       "outputs": ["audit-parts/part-2/**"]
     }
   }

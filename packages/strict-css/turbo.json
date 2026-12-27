@@ -7,15 +7,18 @@
     },
     "test:browser:built": {
       "dependsOn": ["^build", "build"],
+      "env": ["INSTALLED_BROWSERS"],
       "outputs": []
     },
     "test:browser:drawn": {
       "dependsOn": ["^build", "build"],
+      "env": ["INSTALLED_BROWSERS"],
       "outputs": []
     },
-    "test:mutation": { "outputs": [] },
+    "test:mutation": { "env": ["$TURBO_EXTENDS$", "INSTALLED_BROWSERS"], "outputs": [] },
     "test:packed": {
       "dependsOn": ["build"],
+      "env": ["INSTALLED_BROWSERS"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
