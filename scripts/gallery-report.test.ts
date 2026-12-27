@@ -7,9 +7,9 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import * as Yaml from "effect/encoding/Yaml";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+
+import { readWorkflow } from "./workflow-yaml.ts";
 
 const Step = Schema.Struct({
   id: Schema.optional(Schema.String),
@@ -35,9 +35,7 @@ const Workflow = Schema.Struct({
   ),
 });
 
-// oxlint-disable-next-line effecttsgo/unstable-api-usage -- effect is pinned, so its parser changes only in a pull request that runs this test.
-const parsed = Yaml.parse(await readFile(".github/workflows/ci.yml", "utf8"));
-const { jobs: workflowJobs } = Schema.decodeUnknownSync(Workflow)(Result.getOrThrow(parsed));
+const { jobs: workflowJobs } = await readWorkflow(".github/workflows/ci.yml", Workflow);
 
 const stepsOf = (job: string) => workflowJobs[job]?.steps ?? [];
 const reportSteps = stepsOf("gallery-report");
