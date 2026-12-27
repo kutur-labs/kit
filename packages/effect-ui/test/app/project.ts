@@ -17,7 +17,7 @@ import { Html } from "effect/ui/html";
 
 import { s } from "./project.css.ts";
 
-const Message = UiSchema.TaggedEnum({ Asked: {}, Dismissed: {}, Confirmed: {} });
+export const Message = UiSchema.TaggedEnum({ Asked: {}, Dismissed: {}, Confirmed: {} });
 
 const widths = ["sm", "md", "lg"] as const satisfies ReadonlyArray<DialogWidth>;
 

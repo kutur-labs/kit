@@ -7,8 +7,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { coarse } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { popup as popups, reachable, surface, themes } from "../design/looks.css.ts";
-import { stray } from "../design/open-in-sight.css.ts";
+import { popup as popups, surface, themes } from "../design/looks.css.ts";
 import { space } from "../design/tokens.css.ts";
 
 export const parts = {
@@ -40,13 +39,7 @@ export const positioner = Recipe.make(parts.positioner, {
 export const popup = Recipe.make(parts.popup, {
   base: Look.merge(
     surface.raised,
-    reachable,
-    Look.make({
-      transformOrigin: { rest: Facts.datePopup.vars.transformOrigin, [stray]: "center" },
-      position: { [stray]: "fixed" },
-      inlineSize: { [stray]: "fit-content" },
-      marginInline: { [stray]: "auto" },
-    }),
+    Look.make({ transformOrigin: Facts.datePopup.vars.transformOrigin }),
     popups.appears,
     Look.make({
       paddingBlock: space.x1,

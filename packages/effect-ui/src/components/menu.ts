@@ -9,7 +9,7 @@ import type * as UiMenu from "effect/ui/kit/Menu";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, ChevronRight, Cross, Dot } from "../design/icons.ts";
-import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
+import { OpenInSight, seekFor } from "../design/open-in-sight.ts";
 import {
   backdrop,
   chevron,
@@ -51,8 +51,8 @@ export const MenuBackdrop = <Msg>(
 
 /**
  * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -61,7 +61,7 @@ export const MenuPositioner = <Msg>(
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: menu.positioner }).children(
     OpenInSight(h, {
-      props: { open: menu.open === true, scroll: isOpenedUnseen(menu.openMethod) },
+      props: { open: menu.open === true, seek: seekFor(menu.openMethod) },
     }),
   );
 

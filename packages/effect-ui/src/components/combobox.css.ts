@@ -23,7 +23,6 @@ import {
   listText,
   motion,
   origin,
-  reachable,
   segments,
   sizes,
   surface,
@@ -231,7 +230,7 @@ export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer
  * lies under the input's. It fades and grows from the field and leaves faster.
  */
 export const popup = Recipe.make(parts.popup, {
-  base: Look.merge(surface.raised, origin, motion.pop, listBox, reachable),
+  base: Look.merge(surface.raised, origin, motion.pop, listBox),
   variants: {
     /** The field's size, where the field was given one: an item is as tall as it inside. */
     size: Recipe.optional(sizes),

@@ -31,7 +31,6 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { segmentLayout } from "../segment-layout.ts";
 import { coarse, focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
 import * as Facts from "./facts.css.ts";
-import { stray } from "./open-in-sight.css.ts";
 import {
   box,
   color,
@@ -500,22 +499,7 @@ const pop = Motion.transitions(
  * For a popup a positioner holds: it grows from the point effect/ui/kit names. A look that reads
  * what a part writes is drawn by a recipe made for that part.
  */
-export const origin = Look.make({
-  transformOrigin: { rest: placed.transformOrigin, [stray]: "center" },
-});
-
-/**
- * For a popup that takes the focus: in the middle of the window while its trigger is out of it.
- * effect/ui/kit places a positioner beside the trigger wherever that is, and this takes the popup
- * out of it. The popup's own look adds `position: fixed`, its width and its inline margins, which
- * it also sets at rest.
- */
-export const reachable = Look.make({
-  insetBlock: { [stray]: 0 },
-  insetInline: { [stray]: 0 },
-  marginBlock: { [stray]: "auto" },
-  blockSize: { [stray]: "fit-content" },
-});
+export const origin = Look.make({ transformOrigin: placed.transformOrigin });
 
 export const motion = {
   // An element that fades and grows in, and leaves faster than it came: a transition takes the
@@ -554,10 +538,8 @@ export const listBox = Look.make({
   display: "flex",
   flexDirection: "column",
   minInlineSize: Css.plus(placed.anchorWidth, Css.times(space.x1, 2)),
-  position: { [stray]: "fixed" },
-  inlineSize: { [stray]: "fit-content" },
-  maxBlockSize: { rest: placed.availableHeight, [stray]: Css.minus("100dvh", "2rem") },
-  marginInline: { rest: outdent, [stray]: "auto" },
+  maxBlockSize: placed.availableHeight,
+  marginInline: outdent,
   paddingBlock: space.x1,
   paddingInline: space.x1,
   overflowBlock: "auto",

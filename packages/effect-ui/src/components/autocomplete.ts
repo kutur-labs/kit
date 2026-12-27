@@ -135,8 +135,8 @@ export const AutocompleteTrigger = <Msg>(
 
 /**
  * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
@@ -148,7 +148,7 @@ export const AutocompletePositioner = <Msg>(
     part: autocomplete.positioner,
   }).children(
     // Also for a pointer, as in `ComboboxPositioner`.
-    OpenInSight(h, { props: { open: autocomplete.open === true, scroll: true } }),
+    OpenInSight(h, { props: { open: autocomplete.open === true, seek: "whole" } }),
   );
 
 /**

@@ -56,8 +56,8 @@ export const DatePickerTrigger = <Msg>(
 
 /**
  * The popover effect/ui/kit places under the input. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const DatePickerPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -66,7 +66,7 @@ export const DatePickerPositioner = <Msg>(
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: picker.positioner }).children(
     // Also for a pointer: effect/ui/kit does not say what opened a date picker.
-    OpenInSight(h, { props: { open: picker.open === true, scroll: true } }),
+    OpenInSight(h, { props: { open: picker.open === true, seek: "whole" } }),
   );
 
 /**

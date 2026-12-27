@@ -19,14 +19,12 @@ import {
   listBox,
   motion,
   origin,
-  reachable,
   sizes,
   surface,
   surfaces,
   themes,
   tones,
 } from "../design/looks.css.ts";
-import { stray } from "../design/open-in-sight.css.ts";
 import { color, layers, moves, size, space, time, type } from "../design/tokens.css.ts";
 
 const placed = Facts.menuPopup.vars;
@@ -95,7 +93,7 @@ export const positioner = Recipe.make(parts.positioner, { base: surface.topLayer
  */
 export const popup = Recipe.make(parts.popup, {
   base: Look.replace(
-    Look.merge(surface.raised, origin, motion.pop, listBox, reachable),
+    Look.merge(surface.raised, origin, motion.pop, listBox),
     Look.merge(
       Look.make({
         minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
@@ -124,10 +122,7 @@ export const popup = Recipe.make(parts.popup, {
 });
 
 /** The override that positions a popup for `MenuClear`: `MenuPopup(h, menu, { style })`. */
-export const holdsClear = Part.override(
-  parts.popup,
-  Look.make({ position: { rest: "relative", [stray]: "fixed" } }),
-);
+export const holdsClear = Part.override(parts.popup, Look.make({ position: "relative" }));
 
 /** A chevron for the end of a trigger's label, which turns over while the menu is open. */
 export const chevron = Recipe.make(parts.chevron, {

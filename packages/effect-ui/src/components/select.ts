@@ -9,7 +9,7 @@ import type * as UiSelect from "effect/ui/kit/Select";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron } from "../design/icons.ts";
-import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
+import { OpenInSight, seekFor } from "../design/open-in-sight.ts";
 import {
   group,
   groupLabel,
@@ -70,8 +70,8 @@ export const SelectTrigger = <Msg>(
 
 /**
  * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const SelectPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -80,7 +80,7 @@ export const SelectPositioner = <Msg>(
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: select.positioner }).children(
     OpenInSight(h, {
-      props: { open: select.open === true, scroll: isOpenedUnseen(select.openMethod) },
+      props: { open: select.open === true, seek: seekFor(select.openMethod) },
     }),
   );
 

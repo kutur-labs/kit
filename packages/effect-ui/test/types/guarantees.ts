@@ -72,6 +72,11 @@ import {
   PopoverPositioner,
   type PopoverParts,
 } from "../../src/components/popover.ts";
+import {
+  PreviewCardContent,
+  PreviewCardPositioner,
+  type PreviewCardParts,
+} from "../../src/components/preview-card.ts";
 import * as scrollArea from "../../src/components/scroll-area.css.ts";
 import * as selectLooks from "../../src/components/select.css.ts";
 import {
@@ -531,6 +536,10 @@ declare const bare: {
     "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
   >;
   readonly picker: Pick<DatePickerParts, "positioner">;
+  readonly card: Pick<
+    PreviewCardParts,
+    "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
+  >;
 };
 
 export const ok63 = [
@@ -545,6 +554,8 @@ export const ok63 = [
   PopoverPositioner(h, bare.popover),
   PopoverContent(h, bare.popover),
   DatePickerPositioner(h, bare.picker),
+  PreviewCardPositioner(h, bare.card),
+  PreviewCardContent(h, bare.card),
 ];
 
 // @ts-expect-error -- a part the function draws is not

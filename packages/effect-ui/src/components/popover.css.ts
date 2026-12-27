@@ -5,8 +5,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import { arrows, motion, origin, popup, reachable, surface, themes } from "../design/looks.css.ts";
-import { stray } from "../design/open-in-sight.css.ts";
+import { arrows, motion, origin, popup, surface, themes } from "../design/looks.css.ts";
 import { ground } from "../design/tokens.css.ts";
 
 // The arrow on a block side. Its contract on an inline side is made of it (\`Part.also\`): one
@@ -53,14 +52,7 @@ export const positioner = Recipe.make(parts.positioner, { base: Look.empty });
  * and leaves faster.
  */
 export const panel = Recipe.make(parts.popup, {
-  base: Look.merge(
-    surface.raised,
-    Look.replace(popup.panel, Look.make({ position: { rest: "relative", [stray]: "fixed" } })),
-    Look.make({ marginInline: { [stray]: "auto" } }),
-    origin,
-    motion.pop,
-    reachable,
-  ),
+  base: Look.merge(surface.raised, popup.panel, origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk)),

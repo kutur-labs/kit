@@ -17,7 +17,6 @@ import {
   listBox,
   motion,
   origin,
-  reachable,
   sizes,
   surface,
   surfaces,
@@ -108,7 +107,7 @@ const fading = (duration: Css.Value<"time", Css.TokenRead<"scale">>) =>
   Motion.transitions(Motion.fade("opacity", duration));
 
 export const popup = Recipe.make(parts.popup, {
-  base: Look.merge(surface.raised, origin, motion.pop, listBox, reachable),
+  base: Look.merge(surface.raised, origin, motion.pop, listBox),
   variants: {
     size: Recipe.optional(sizes),
     /** Leaving, or not yet in. */

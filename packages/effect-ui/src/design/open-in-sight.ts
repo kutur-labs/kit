@@ -1,40 +1,56 @@
-// Opens a popup where whoever opened it sees it. Its trigger may be scrolled out of sight, as when
+// Keeps a popup where whoever opened it sees it. Its trigger may be scrolled out of sight, as when
 // someone tabs to a button, scrolls on and presses Enter: the trigger scrolls back first, as a
-// native `<select>` does. Where nothing brings it into the window, the popup shows in the middle
-// of it. A popup out of sight would hold the focus, and a modal one the page, for nobody to see.
-import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+// native `<select>` does. The popup then stays beside its trigger, where effect/ui/kit puts it.
+// One that nobody can see there closes: it would hold the focus, and a modal one the page.
+//
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
-import * as UiSchema from "effect/ui/UiSchema";
 
-import { strayed } from "./open-in-sight.css.ts";
+const isTree = (node: Node): node is Document | ShadowRoot => "activeElement" in node;
 
-const isParent = (node: Node): node is Node & ParentNode => "querySelectorAll" in node;
+// What effect/ui/kit marks as the opener of the popup that shows: a trigger, the area of a context
+// menu and the link of a preview card.
+const openers = [
+  '[aria-expanded="true"][aria-controls]',
+  "[data-popup-open][data-menu-context]",
+  "[data-popup-open][data-preview-card-trigger]",
+].join();
 
-// What opened the popup `positioner` holds: a trigger, which names the popup or the list in it in
-// `aria-controls` while it shows, as a filter in the popup does, or the area of a context menu,
-// which effect/ui/kit marks with the popup's id.
-const triggerOf = (positioner: Element): Element | undefined => {
-  const page = positioner.getRootNode();
+// Whether `element` opened the popup in `positioner`. It names the popup, or the list in it, as a
+// combobox's input does. A preview card's link names the layer around the positioner instead.
+const isOpenerOf = (element: Element, positioner: Element) =>
+  element.matches(openers) &&
+  !positioner.contains(element) &&
+  (["aria-controls", "data-menu-context"]
+    .flatMap((name) => element.getAttribute(name)?.split(" ") ?? [])
+    .some((id) => positioner.querySelector(`[id="${CSS.escape(id)}"]`) !== null) ||
+    element.getAttribute("data-preview-card-trigger") === positioner.parentElement?.id);
 
-  const isHeld = (id: string) => positioner.querySelector(`[id="${CSS.escape(id)}"]`) !== null;
+const modals = 'dialog:modal, [aria-modal="true"]:not([inert])';
 
-  return isParent(page)
-    ? Array.from(
-        page.querySelectorAll(
-          '[aria-expanded="true"][aria-controls], [data-menu-active][data-menu-context]',
-        ),
-      ).find(
-        (trigger) =>
-          !positioner.contains(trigger) &&
-          ["aria-controls", "data-menu-context"]
-            .flatMap((name) => trigger.getAttribute(name)?.split(" ") ?? [])
-            .some(isHeld),
-      )
-    : undefined;
+// The modal dialog that has the page while the popup's trigger lies behind it, if there is one. A
+// Dialog of effect/ui/kit is inert once it closes.
+const modalOver = (positioner: Element, trigger: Element | undefined) => {
+  const { activeElement } = positioner.ownerDocument;
+
+  if (trigger === undefined || positioner.contains(activeElement)) return undefined;
+
+  const modal =
+    activeElement?.closest(modals) ??
+    Array.from(positioner.ownerDocument.querySelectorAll("dialog:modal")).at(-1);
+
+  return modal === undefined || modal.contains(positioner) || modal.contains(trigger)
+    ? undefined
+    : modal;
 };
+
+/** What a popup's trigger is scrolled for as the popup opens: to show all of it, or for nothing. */
+const Seek = Schema.Literals(["whole", "nothing"]);
+
+type Seek = typeof Seek.Type;
 
 /** A stretch of one axis of the window, in its pixels. */
 interface Span {
@@ -127,68 +143,227 @@ const show = (trigger: Element) => {
   }
 };
 
-// Whether an element has no part in the window: it is past an edge of it, or not drawn at all.
-const isStray = (element: Element) => {
-  const { top, bottom, left, right } = element.getBoundingClientRect();
-  const { clientHeight, clientWidth } = element.ownerDocument.documentElement;
+// The key that closes every popup of effect/ui/kit, which then emits its own `RequestedClose` and
+// gives the focus back. No part or prop of 4.2.2 asks for that.
+const pressEscape = (target: Element) => {
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }),
+  );
+};
 
-  return bottom <= 0 || right <= 0 || top >= clientHeight || left >= clientWidth;
+// A Menu that closes behind a Dialog gives the focus to its trigger, and the Dialog takes it from
+// there to nothing. It goes back to where it was in the dialog.
+const giveBack = (element: Element | null) => {
+  requestAnimationFrame(() => {
+    if (
+      element instanceof HTMLElement &&
+      element.ownerDocument.activeElement === element.ownerDocument.body
+    ) {
+      element.focus({ preventScroll: true });
+    }
+  });
+};
+
+/** Watches the popup `positioner` holds while it is open. */
+const keepInSight = (positioner: Element, sought: () => Seek) => {
+  const tree = positioner.getRootNode();
+
+  // A page without layout, as some tests have, shows nothing to keep in sight.
+  if (!isTree(tree) || !("IntersectionObserver" in globalThis)) return () => undefined;
+
+  const findTrigger = () =>
+    Array.from(tree.querySelectorAll(openers)).find((element) => isOpenerOf(element, positioner));
+
+  const trigger = findTrigger();
+  // The modal dialog that the popup would open over, from behind it.
+  let modal: Element | undefined;
+  let focusedInModal: Element | null = null;
+  // How many reports in a row had the popup out of sight.
+  let misses = 0;
+  // What the window shows of each element, as the browser last reported it: 0 for no part of it,
+  // and 1 for all. One that has no box has yet to show, as in a view transition.
+  let shown = new Map<Element, number>();
+
+  const seek = () => {
+    modal = modalOver(positioner, trigger);
+    focusedInModal = positioner.ownerDocument.activeElement;
+    // Behind a dialog there is no place to wait for.
+    misses = modal === undefined ? 0 : 1;
+
+    if (trigger !== undefined && modal === undefined && sought() === "whole") show(trigger);
+
+    measure();
+  };
+
+  const shares = (element: Element) => shown.get(element) ?? 0;
+
+  // The element the keys go to now, where they go to this popup: what is focused in it, or a
+  // trigger that keeps the focus while its popup shows.
+  const holder = () => {
+    const focused = tree.activeElement;
+
+    return focused !== null && (positioner.contains(focused) || isOpenerOf(focused, positioner))
+      ? focused
+      : undefined;
+  };
+
+  const isKept = () => {
+    // Unless the dialog closed as the popup opened.
+    if (modal?.matches(modals) === true) return false;
+
+    modal = undefined;
+
+    // A popup whose trigger is not found has none to lose.
+    if (trigger === undefined || shares(trigger) > 0) return shares(positioner) > 0;
+
+    // A Select laid over its trigger stays where it opened, and lies over nothing now.
+    if (positioner.querySelector('[data-side="none"]') !== null) return false;
+
+    const focused = holder();
+
+    // Past the edge of a box, the popup goes on beside its trigger while all of it shows. Of one
+    // larger than the window, what holds the focus has to show, which is the popup itself where
+    // nothing in it takes the focus.
+    return (
+      shares(positioner) === 1 ||
+      (focused !== undefined &&
+        positioner.contains(focused) &&
+        shares(focused) > (focused.matches("[data-side]") ? 0 : 0.99))
+    );
+  };
+
+  const settle = () => {
+    if (isKept()) {
+      misses = 0;
+
+      return;
+    }
+
+    const target = modal === undefined ? holder() : positioner.querySelector("[data-side]");
+
+    // effect/ui/kit may place the popup a frame after it shows or its trigger moves, so the first
+    // report is taken again. A tooltip in the popup takes the first Escape, so the popup is asked
+    // twice, and an app that keeps it open no more than that.
+    if (target === null || target === undefined || misses === 3) return;
+
+    misses += 1;
+    // Before the key: the popup may be closed after it, and this with it.
+    measure();
+
+    if (misses > 1) pressEscape(target);
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting, intersectionRatio, boundingClientRect } of entries) {
+        const isUndrawn = boundingClientRect.width === 0 && target === positioner;
+
+        // An edge that only touches the window's is a part of nothing, and yet in sight.
+        const share = isIntersecting ? Math.max(intersectionRatio, Number.MIN_VALUE) : 0;
+        shown.set(target, isUndrawn ? 1 : share);
+      }
+
+      settle();
+    },
+    // The window of a page in a frame is the frame's.
+    { root: positioner.ownerDocument, threshold: [0, 1] },
+  );
+
+  // The browser reports what it observes anew before the next paint, also where nothing changed.
+  const measure = () => {
+    observer.disconnect();
+    shown = new Map();
+
+    for (const element of [positioner, trigger, holder()]) {
+      if (element !== undefined) observer.observe(element);
+    }
+  };
+
+  // The focus may come to a popup out of sight, as when a dialog that lay over it closes.
+  const onFocus = () => {
+    if (holder() === undefined) return;
+
+    misses = 0;
+    measure();
+  };
+
+  tree.addEventListener("focusin", onFocus);
+  seek();
+
+  return () => {
+    observer.disconnect();
+    tree.removeEventListener("focusin", onFocus);
+
+    if (modal !== undefined) giveBack(focusedInModal);
+  };
 };
 
 // Before the commit that shows the popup: effect/ui/kit places it and moves the focus right after,
 // and both must meet the trigger in sight.
-const SeekTrigger = Mount.make(
-  "SeekTrigger",
-  { args: { scroll: Schema.Boolean }, beforeCommit: true },
-  (node: HTMLElement, { scroll }) =>
-    Effect.sync(() => {
-      const trigger = node.parentElement === null ? undefined : triggerOf(node.parentElement);
+const KeepInSight = Mount.makeStream(
+  "KeepInSight",
+  { args: { seek: Seek }, beforeCommit: true },
+  (node: HTMLElement, args, changes) =>
+    Stream.callback<never>(() => {
+      let sought = args.seek;
 
-      if (trigger === undefined) return false;
-
-      if (scroll) show(trigger);
-
-      return isStray(trigger);
+      return Effect.acquireRelease(
+        Effect.sync(() =>
+          node.parentElement === null
+            ? () => undefined
+            : keepInSight(node.parentElement, () => sought),
+        ),
+        (stop) => Effect.sync(stop),
+      ).pipe(
+        Effect.andThen(
+          Effect.forkScoped(
+            Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                sought = next.seek;
+              }),
+            ),
+          ),
+        ),
+      );
     }),
 );
 
-const Message = UiSchema.TaggedEnum({ Sought: { stray: Schema.Boolean } });
-
 /**
- * The first child of a positioner, which draws nothing. Its mount runs each time `open` turns
- * true. It is an element and a component of its own, so the positioner's `onMount` stays its
- * caller's, and a `Scene` of the caller's component has no mount to account for.
+ * The first child of a positioner, which draws nothing. Its mount runs while `open` is true. It is
+ * an element and a component of its own, so the positioner's `onMount` stays its caller's, and a
+ * `Scene` of the caller's component has no mount to account for.
  */
 export const OpenInSight = Html.component({
   name: "OpenInSight",
   props: Schema.Struct({
     open: Schema.Boolean,
-    /** Whether the page may scroll to the trigger. */
-    scroll: Schema.Boolean,
+    seek: Seek,
   }),
-  model: Schema.Struct({ stray: Schema.Boolean }),
-  message: Message,
+  model: Schema.Struct({}),
+  message: Schema.Never,
   restore: false,
 }).make({
-  init: () => ({ stray: false }),
-  update: { Sought: ($, { stray }) => $.evolve({ stray }) },
-  view: (h, { stray }) => {
-    // It says so through the popup's exit too, until the popup opens again.
-    const marker = (stray ? Style.on(h, "span", strayed) : h.span).attr("hidden", "");
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    const marker = h.span.attr("hidden", "");
 
-    return h.props.open
-      ? marker.onMount(
-          SeekTrigger({ scroll: h.props.scroll }).pipe(
-            Mount.map((found) => Message.Sought({ stray: found })),
-          ),
-        )
-      : marker;
+    return h.props.open ? marker.onMount(KeepInSight({ seek: h.props.seek })) : marker;
   },
 });
 
 /**
- * Whether a popup was opened by other than a pointer: a key, or a message of the app's. A pointer
- * is on the trigger, whose visible part must not move from under it.
+ * What to show of the trigger of a popup that `openMethod` opened. A pointer is on the trigger,
+ * whose visible part must not move from under it. A key or a message of the app's may come while
+ * the trigger is anywhere.
  */
-export const isOpenedUnseen = (openMethod: string | null | undefined) =>
-  openMethod === undefined || openMethod === null || openMethod === "keyboard";
+export const seekFor = (openMethod: string | null | undefined): Seek =>
+  openMethod === undefined || openMethod === null || openMethod === "keyboard"
+    ? "whole"
+    : "nothing";

@@ -7,7 +7,7 @@ import type * as UiPopover from "effect/ui/kit/Popover";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
-import { isOpenedUnseen, OpenInSight } from "../design/open-in-sight.ts";
+import { OpenInSight, seekFor } from "../design/open-in-sight.ts";
 import {
   arrowBlock,
   arrowInline,
@@ -38,8 +38,8 @@ export const PopoverBackdrop = <Msg>(
 
 /**
  * The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -52,7 +52,7 @@ export const PopoverPositioner = <Msg>(
     OpenInSight(h, {
       props: {
         open: popover.open === true,
-        scroll: isOpenedUnseen(popover.openMethod) && popover.openReason !== "trigger-hover",
+        seek: popover.openReason === "trigger-hover" ? "nothing" : seekFor(popover.openMethod),
       },
     }),
   );

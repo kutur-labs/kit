@@ -178,8 +178,8 @@ export const ComboboxChip = <Msg>(
 
 /**
  * The layer effect/ui/kit places under the field. Its place is not an override's to set. It
- * brings a trigger that is out of sight back as the popup opens, unless the parts it is given
- * leave out `open`.
+ * brings a trigger that is out of sight back as the popup opens, and closes a popup that nobody
+ * can see, unless the parts it is given leave out `open`.
  */
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -189,7 +189,7 @@ export const ComboboxPositioner = <Msg>(
   Style.on(h, "div", positioner, { override: options.style, part: combobox.positioner }).children(
     // Also for a pointer: a combobox's `openMethod` is the last one it was opened by, and says
     // "mouse" of one a message of the app's opens later.
-    OpenInSight(h, { props: { open: combobox.open === true, scroll: true } }),
+    OpenInSight(h, { props: { open: combobox.open === true, seek: "whole" } }),
   );
 
 /**

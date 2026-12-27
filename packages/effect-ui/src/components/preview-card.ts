@@ -8,6 +8,7 @@ import type * as UiPreviewCard from "effect/ui/kit/PreviewCard";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
+import { OpenInSight } from "../design/open-in-sight.ts";
 import { arrowBlock, arrowInline, card, link, positioner } from "./preview-card.css.ts";
 
 // The component itself is effect/ui/kit's, and so is the trigger of a card drawn elsewhere.
@@ -37,12 +38,22 @@ export const PreviewCardLink = <Msg>(
       }),
   });
 
-/** The layer effect/ui/kit places beside the link. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places beside the link. Its place is not an override's to set. A card
+ * that holds the focus out of sight closes, unless the parts it is given leave out `open`.
+ */
 export const PreviewCardPositioner = <Msg>(
   h: Html.H<Msg>,
-  previewCard: Pick<PreviewCardParts, "positioner">,
+  previewCard: Pick<PreviewCardParts, "positioner"> & Partial<Pick<PreviewCardParts, "open">>,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: previewCard.positioner });
+) =>
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: previewCard.positioner,
+  }).children(
+    // A card that shows a while after its link took the focus must not move the page.
+    OpenInSight(h, { props: { open: previewCard.open === true, seek: "nothing" } }),
+  );
 
 /** What `PreviewCardPopup` and `PreviewCardContent` take: an override of the card. */
 export type PreviewCardPopupOptions = Recipe.Options<typeof card, "away" | "instant">;
@@ -102,7 +113,8 @@ export const PreviewCardContent = <Msg>(
   previewCard: Pick<
     PreviewCardParts,
     "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
-  >,
+  > &
+    Partial<Pick<PreviewCardParts, "open">>,
   options: PreviewCardPopupOptions = {},
 ) => {
   const portal = previewCard.portal(h.div);
