@@ -8,7 +8,6 @@ Use the Node.js version in `.node-version` and pnpm version in `package.json`.
 
 ```sh
 pnpm install
-pnpm build
 pnpm check
 ```
 
