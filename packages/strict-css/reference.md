@@ -1507,37 +1507,37 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 ### Check a popup that a key opens
 
-`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of an element that `popup` matches must then show in the window, and after an Escape none may, or the check reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It does this where the focus puts the trigger, and again with it scrolled out of the window. The first reading with findings ends the check, and `Audit.popup` returns them.
+`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of an element that `popup` matches must then show in the window, and none after Escape, or the check reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It does this where the focus puts the trigger, and again with it scrolled out. The first reading with findings ends the check, and `Audit.popup` returns them.
 
-Both run on the page of `Audit.layerPlaywright` and need no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
+Both need `Audit.layerPlaywright` and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
 
-`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls down by script, the innermost box around the trigger first, until the trigger is a window above the window or nothing scrolls further, and waits a second for rows added at an end. Where the page goes on adding rows, a trigger that never leaves costs five seconds, and the rows stay. The check tries this before any key and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls down by script, the innermost box around the trigger first, until the trigger is a window above the window or nothing scrolls, and waits a second for rows added at an end. Where the page goes on adding rows or takes scrolls back, a trigger that never leaves costs five seconds. Added rows stay. The check tries this before any key and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
-- "cannot be scrolled out of the window". Put content below the trigger. If a sticky header or another layout keeps it there, pass `scrolled: false`, which skips the second visit.
+- "cannot be scrolled out of the window". Put content below the trigger. If the layout keeps it there, as a sticky header does, pass `scrolled: false`, which skips the second visit.
 - "loses the focus when it is scrolled out of the window".
 - "can be scrolled out of the window", with `scrolled: false`.
 
 The first two come after keys if the first visit locks the page or makes a scroll take the focus.
 
-The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds, if the scroll offsets or the focus cannot be put back, or if a missing doctype leaves no scrolling element. A key that navigates the document also gives an `AuditError`. The wait needs running animation frames and a running clock.
+The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or cannot be put back, or if a missing doctype leaves no scrolling element. A key that navigates the document gives an `AuditError`. The wait needs animation frames and a running clock.
 
 - A part shows if 1x1 CSS pixel of its box is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The `opacity` around an open popover or modal dialog does not count. Neither does text directly in an element without a box or a height.
 - A focused element must have a box of that size or hold a drawn element that has one, also outside the window. An `input`, `select` or `textarea` may have no size or an `opacity` of 0, as behind a drawn mark. The focus on `body` or `html` counts as on nothing, also with a `tabindex`.
-- At its end, also after a failure, the check closes with Escape what the key left open and puts back the scroll offsets and the focus. Other changes stay, and a key that types does so twice: open a combobox with `"ArrowDown"`.
+- At its end or after a failure, the check closes with Escape what the key left open and puts back the focus and the scroll offsets of elements still on the page. A focus inside a frame counts as on the frame. Other changes stay, and a key that types does so twice: open a combobox with `"ArrowDown"`.
 
 Limits:
 
-- Readers scroll differently than the script where the page snaps or handles the wheel.
+- Readers scroll differently where the page snaps or handles the wheel.
 - The check never scrolls up: a trigger near the end of a page stays, and one below the window is not tried.
 - If the page ends less than a window further, part of a popup that follows its trigger may still show and pass.
 - Set `overflow: hidden` on `html` to lock the window in every engine. The check also takes as locked a window whose `body` hides its overflow while `html` or `body` is contained, as by `container-type`, and in WebKit one whose `html` sets only `overflow-y: clip`.
-- A popup passes if it shows in part, lies behind another element or is a transparent layer: name the drawn element. A turned or rounded box can pass by an empty corner, and one that `clip`, `clip-path`, `mask` or `filter` hides may pass.
+- A popup passes if it shows in part, lies behind another element or is a transparent layer: name the drawn element. A turned or rounded box can pass by an empty corner, as can one that `clip`, `clip-path`, `mask`, `filter` or `backface-visibility` hides.
 - A child that escapes a clipping trigger or focused element, as a fixed one does, is not followed.
-- A popup that the browser hides through `position-visibility`, as with a CSS anchor that a scroller clips away, does not show. The check tests nine points of a box and also reports one painted at none of them. It passes a hidden one that takes no pointer or is inert, as outside an open modal dialog, and counts the focus in a hidden one as drawn.
+- A popup that the browser hides through `position-visibility`, as with an anchor scrolled away, does not show. The check tests nine points of a box and reports one painted at none. It passes a hidden one that takes no pointer or is inert, as outside an open modal dialog, and counts the focus in it as drawn.
 - `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
 - The rest of the audit reads the page through names such as `document.body`, which a form named `body` replaces.
-- The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed no focus, attribute, visibility or box that the check compares.
-- The check misses a window that the key opens, and a focus that moves well after the popup closed.
+- The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed no focus, attribute, visibility or box.
+- After a scroll or a closing, six frames without a change count as rest. The check misses what a debounced handler or a late focus does later, and a window that the key opens.
 
 ### Group options
 
