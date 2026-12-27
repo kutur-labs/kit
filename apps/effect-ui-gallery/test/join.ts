@@ -26,7 +26,11 @@ type Part = Readonly<{
   artifacts: string;
   /** The names of the screenshot files in `artifacts`. */
   files: ReadonlyArray<string>;
+  /** The audits of `snapshots` whose page has no screenshot in `artifacts`. */
+  unshown: ReadonlyArray<string>;
 }>;
+
+const label = (name: string, variation: string | undefined) => `${name} (${variation})`;
 
 const readPart = Effect.fn(function* (directory: string, name: string) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -38,17 +42,22 @@ const readPart = Effect.fn(function* (directory: string, name: string) {
       ({ reason }) => Predicate.isTagged(reason, "Missing"),
       () =>
         refuse(
-          `${name} of the gallery's browser suite left no audit report: its job stopped before the suite ended, or the report it uploaded has expired`,
+          `${name} of the gallery's browser suite left no audit report: its job stopped before the suite ended, the report it uploaded has expired, or the step that lists the parts' reports left it out and says why`,
         ),
     ),
   );
 
   const files = yield* fileSystem.readDirectory(artifacts);
+  // Fails where a capture names a screenshot that is not there. A page whose capture is missing
+  // with its screenshot is left to `unshown`: the HTML report would show that page without one.
+  const captures = yield* Audit.readArtifacts(artifacts);
 
-  return { name, snapshots, artifacts, files } satisfies Part;
+  const unshown = snapshots
+    .filter(({ key }) => (captures.get(key)?.pagePng ?? null) === null)
+    .map(({ name, page }) => label(name, Audit.variationOf(page)));
+
+  return { name, snapshots, artifacts, files, unshown } satisfies Part;
 });
-
-const label = (name: string, variation: string | undefined) => `${name} (${variation})`;
 
 const auditsOf = ({ snapshots }: Part) =>
   snapshots.map(({ name, page }) => label(name, Audit.variationOf(page)));
@@ -89,17 +98,26 @@ const missingIn = (parts: ReadonlyArray<Part>, expected: typeof audits) => {
   return `${parts.map(({ name }) => name).join(" and ")} lack ${missing.length} of the suite's ${expected.length} audits, whose tests failed before they ended or did not run: ${listed}${rest}`;
 };
 
+const unshownIn = (parts: ReadonlyArray<Part>) => {
+  const part = parts.find(({ unshown }) => unshown.length > 0);
+
+  return part === undefined
+    ? undefined
+    : `${part.name} has no screenshot of the page of ${part.unshown.length} of its audits: ${part.unshown.slice(0, 10).join(", ")}`;
+};
+
 // Why the parts are not one whole report, where they are not.
 const issueOf = (parts: ReadonlyArray<Part>, expected: typeof audits) =>
   missingIn(parts, expected) ??
   sharedIn(parts, "audit", auditsOf) ??
-  sharedIn(parts, "screenshot file", ({ files }) => files);
+  sharedIn(parts, "screenshot file", ({ files }) => files) ??
+  unshownIn(parts);
 
 /**
  * Joins the reports of the parts named, each in a directory of `from`, into `to`, and gives the
  * number of audits in it. Fails, and leaves `to` as it was, where a part left none, where two
- * parts hold one audit or one screenshot file, where none holds one of `expected`, or where a
- * screenshot is missing.
+ * parts hold one audit or one screenshot file, where none holds one of `expected`, where an
+ * audit's page has no screenshot, or where a capture names a screenshot that is missing.
  */
 export const joinReports = Effect.fn("joinReports")(function* (
   from: string,

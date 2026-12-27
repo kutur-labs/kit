@@ -80,7 +80,9 @@ export const writeReport = Effect.fn("writeReport")(function* (
 
 /**
  * Puts the report that `write` leaves in the directory it is given in place of the one in `to`.
- * Where `write` fails, `to` stays as it was.
+ * Where `write` fails, `to` stays as it was. Where a move into `to` fails, the earlier report is
+ * moved back. Should that fail too, what was not moved back is left in a `.replaced-` directory
+ * beside it.
  */
 export const replaceReport = Effect.fn("replaceReport")(function* <A, E, R>(
   to: AuditReport,
@@ -102,12 +104,46 @@ export const replaceReport = Effect.fn("replaceReport")(function* <A, E, R>(
 
   const result = yield* write(written);
 
-  yield* removeReport(to);
+  // The earlier report is moved aside, and not removed, until the new one is in place: the
+  // directory holds more than the report, so no one rename replaces it.
+  const asideIn = yield* fileSystem.makeTempDirectory({ directory, prefix: ".replaced-" });
+  const aside = reportIn(asideIn);
+  // Each part moved, the latest first.
+  const moved: Array<keyof AuditReport> = [];
+  const placed: Array<keyof AuditReport> = [];
 
-  // The JSON last, as `writeReport` has it.
-  for (const part of ["artifacts", "html", "json"] as const) {
-    yield* fileSystem.rename(written[part], to[part]);
-  }
+  // The JSON first, and back last, as `writeReport` has it.
+  const swap = Effect.gen(function* () {
+    const earlier = yield* Effect.filter(
+      ["json", "html", "artifacts", "snapshots"] as const,
+      (part) => fileSystem.exists(to[part]),
+    );
+
+    for (const part of earlier) {
+      yield* fileSystem.rename(to[part], aside[part]);
+      moved.unshift(part);
+    }
+
+    for (const part of ["artifacts", "html", "json"] as const) {
+      yield* fileSystem.rename(written[part], to[part]);
+      placed.unshift(part);
+    }
+  });
+
+  const restore = Effect.gen(function* () {
+    for (const part of placed) {
+      yield* fileSystem.remove(to[part], { recursive: true });
+    }
+
+    for (const part of moved) {
+      yield* fileSystem.rename(aside[part], to[part]);
+    }
+
+    yield* fileSystem.remove(asideIn, { recursive: true });
+  });
+
+  yield* swap.pipe(Effect.onError(() => Effect.ignore(restore)));
+  yield* fileSystem.remove(asideIn, { recursive: true });
 
   return result;
 }, Effect.scoped);

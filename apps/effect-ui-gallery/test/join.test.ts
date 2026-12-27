@@ -225,6 +225,14 @@ layer(NodeServices.layer)("the joined report", (it) => {
       /Expected a PNG file in .*"button-light\.page\.png"/,
     ],
     [
+      "a page's screenshot is missing with its capture",
+      {
+        "part-1": without(without(light, "button-light.page.png"), "button-light.meta.json"),
+        "part-2": dark,
+      },
+      /^part-1 has no screenshot of the page of 1 of its audits: button \(light\)$/,
+    ],
+    [
       "a finding's screenshot is missing",
       { "part-1": without(light, "dialog-light.finding-0.png"), "part-2": dark },
       /Expected a PNG file in .*"dialog-light\.finding-0\.png"/,
