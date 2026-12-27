@@ -9,8 +9,8 @@ inputs:
     description: >-
       Restores Turbo's cache. The job then gives this step an id and ends with the
       save-turbo-cache action, which takes the turbo-cache-key output: nothing is saved without
-      it, and scripts/turbo-cache.test.ts fails. A job that publishes its build or runs no Turbo
-      command sets "false".
+      it, and scripts/turbo-cache.test.ts fails. A job that publishes its build, runs no Turbo
+      command or runs one that is as quick as a restore sets "false".
     default: "true"
 
 outputs:
