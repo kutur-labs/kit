@@ -27,6 +27,7 @@ import {
   hasEnded,
   isFollowed,
   type Keeper,
+  type Level,
   levelOf,
   writeLasting,
 } from "../internal/transactions.ts";
@@ -174,6 +175,7 @@ export const Reason = Schema.Literals([
   "IsolatedTimeout",
   "MissingRow",
   "SharedConstraint",
+  "UnfinishedTransaction",
   "UnfollowedTransaction",
   "UnsupportedTable",
 ]);
@@ -203,6 +205,8 @@ export class EntryNotStored extends Schema.TaggedError<
    *   schema have the same name;
    * - `IsolatedTimeout` if an isolated entry took longer than `isolatedTimeout`. It can still be
    *   stored, if its transaction was committing by then;
+   * - `UnfinishedTransaction` if a transaction was about to commit while a nested one, in a fiber of
+   *   its own, had an entry isolated by `afterRollback` and had not finished;
    * - `UnfollowedTransaction` if an entry isolated by `afterRollback` is of a transaction that
    *   `withTransaction` of the followed client did not start.
    */
@@ -415,8 +419,10 @@ export const make = Effect.fnUntraced(function* (
     Effect.provideService(PgClient.PgClient, $client),
   );
 
+  const notStored = (reason: Reason) => new EntryNotStored({ table: getTableName(table), reason });
+
   const expect = (holds: boolean, reason: Reason) =>
-    holds ? Effect.void : Effect.fail(new EntryNotStored({ table: getTableName(table), reason }));
+    holds ? Effect.void : Effect.fail(notStored(reason));
 
   // As text, which no type parser or name transform of the app's client changes.
   const runOn =
@@ -530,8 +536,7 @@ export const make = Effect.fnUntraced(function* (
   const limited = <A, E>(writing: Effect.Effect<A, E>) =>
     Effect.timeoutOrElse(writing, {
       duration: limit,
-      orElse: () =>
-        Effect.die(new EntryNotStored({ table: getTableName(table), reason: "IsolatedTimeout" })),
+      orElse: () => Effect.die(notStored("IsolatedTimeout")),
     });
 
   /** Writes in a transaction, or in a savepoint of the caller's. */
@@ -567,15 +572,22 @@ export const make = Effect.fnUntraced(function* (
   }, Effect.scoped);
 
   /**
+   * Ends with the scope of the log where that has the connections. After a rollback they are the
+   * app's, and the log can be made within the transaction that is rolled back, so the scope is over.
+   */
+  const fork = (running: Effect.Effect<void>) =>
+    isAfterRollback ? Effect.forkDetach(running) : Effect.forkIn(running, scope);
+
+  /**
    * Stores the entry in a fiber of its own, which a caller that stops waiting does not wait for. To
    * end a statement, the client asks the server to cancel it, for up to 5 seconds. A pooler with no
    * free connection does not answer, and the caller could hold the one it lacks.
    */
   const storeIsolated = (entry: Entry) =>
     Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(Effect.forkIn(store(writeIsolated(entry)), scope), (writing) =>
+      Effect.flatMap(fork(store(writeIsolated(entry))), (writing) =>
         restore(limited(Fiber.join(writing))).pipe(
-          Effect.onError(() => Effect.forkIn(Fiber.interrupt(writing), scope)),
+          Effect.onError(() => fork(Fiber.interrupt(writing))),
         ),
       ),
     );
@@ -637,7 +649,15 @@ export const make = Effect.fnUntraced(function* (
         false,
       ),
     verify: (entries) => looking(expectAll($client, entries), undefined),
-    writeAgain: (entry) => recorded(true)(storeAfterRollback(entry)),
+    refuseUnfinished: Effect.die(notStored("UnfinishedTransaction")),
+    // Nobody can interrupt the caller here, so it is the pool that was closed.
+    writeAgain: (entry) =>
+      storeAfterRollback(entry).pipe(
+        Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+          Effect.die(notStored("ConnectionError")),
+        ),
+        recorded(true),
+      ),
     isOutOfReach: (exit) =>
       Exit.isFailure(exit) &&
       exit.cause.reasons.some(
@@ -649,6 +669,20 @@ export const make = Effect.fnUntraced(function* (
       ),
   };
 
+  /**
+   * Writes an entry in a level of the caller's transaction, or by itself where that ended while the
+   * write waited for its turn, as for a savepoint of another fiber.
+   */
+  const storeIn = (level: Level, entry: Entry) =>
+    writeJoined(entry).pipe(
+      Effect.as(true),
+      Effect.catchTag("SqlError", (error) =>
+        hasEnded(level) ? Effect.succeed(false) : Effect.fail(error),
+      ),
+      (writing) => limited(store(unlessFailed(writing, true))),
+      Effect.flatMap((isDone) => (isDone ? Effect.void : storeIsolated(entry))),
+    );
+
   const storeAfterRollback = (entry: Entry): Effect.Effect<void> =>
     Effect.flatMap(
       Effect.serviceOption($client.transactionService),
@@ -656,14 +690,13 @@ export const make = Effect.fnUntraced(function* (
         onNone: () => storeIsolated(entry),
         onSome: (transaction) =>
           Option.match(levelOf(transaction), {
-            onNone: () => store(expect(false, "UnfollowedTransaction")),
+            onNone: () => Effect.die(notStored("UnfollowedTransaction")),
             onSome: (level) =>
-              hasEnded(level)
-                ? storeIsolated(entry)
-                : writeLasting(level, limited(store(unlessFailed(writeJoined(entry), undefined))), {
-                    keeper,
-                    entry,
-                  }),
+              writeLasting(
+                level,
+                { keeper, entry },
+                { inLevel: storeIn(level, entry), byItself: storeIsolated(entry) },
+              ),
           }),
       }),
     );

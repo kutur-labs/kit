@@ -18,6 +18,8 @@ export interface Keeper {
   readonly repair: (entries: ReadonlyArray<Entry>) => Effect.Effect<boolean, SqlError.SqlError>;
   /** Changes nothing, and ends as `repair` does unless the transaction has every entry. */
   readonly verify: (entries: ReadonlyArray<Entry>) => Effect.Effect<void, SqlError.SqlError>;
+  /** Ends a transaction that must not commit, as a savepoint with an entry of it has not finished. */
+  readonly refuseUnfinished: Effect.Effect<never>;
   /** Writes an entry in what is around the level that lost it: a transaction, or none. */
   readonly writeAgain: (entry: Entry) => Effect.Effect<void>;
   /** Whether a write ended so for want of the database, as the next one would. */
@@ -33,6 +35,8 @@ export interface Lasting {
 /** A transaction or a savepoint in it. */
 export interface Level {
   readonly parent: Level | undefined;
+  /** The savepoints in it that have not finished. One in a fiber of its own can outlive it. */
+  readonly unfinished: Set<Level>;
   lasting: Array<Lasting>;
   isOpen: boolean;
 }
@@ -51,29 +55,46 @@ export const isFollowed = (client: Client) => followed.has(client);
 export const levelOf = (transaction: Transaction) =>
   Option.fromUndefinedOr(levels.get(transaction));
 
-/** Whether a level is over, as it can be for a fiber that outlived it. */
+/**
+ * Whether a level is over, as it can be for a fiber that outlived it. A transaction is once it looks
+ * at its entries: one that came after that would not be looked at.
+ */
 export const hasEnded = ({ isOpen, parent }: Level): boolean =>
   !isOpen || (parent !== undefined && hasEnded(parent));
 
 /**
- * Writes something in a level that has not ended, and that has to last. If `write` fails or is
- * interrupted, nobody was told that it lasts, so it does not.
+ * Writes something that has to last in a level, or by itself if that has ended. If the write in the
+ * level fails or is interrupted, nobody was told that it lasts, so it does not.
  */
 export const writeLasting = (
   level: Level,
-  write: Effect.Effect<void>,
   one: Lasting,
+  write: { readonly inLevel: Effect.Effect<void>; readonly byItself: Effect.Effect<void> },
 ): Effect.Effect<void> =>
   Effect.suspend(() => {
-    // Before it is written, as the level can end meanwhile if this is not its own fiber.
+    if (hasEnded(level)) return write.byItself;
+
+    // Before it is written, and at once: a level that ends meanwhile has to find it.
     level.lasting.push(one);
 
-    return Effect.onError(write, () =>
+    return Effect.onError(write.inLevel, () =>
       Effect.sync(() => {
         level.lasting = level.lasting.filter((other) => other !== one);
       }),
     );
   });
+
+/**
+ * Takes over what a level and the unfinished ones in it are to have. Those could end after the
+ * transaction did, and nobody would write their entries until then.
+ */
+const takeLasting = (level: Level): ReadonlyArray<Lasting> => {
+  const { lasting, unfinished } = level;
+
+  level.lasting = [];
+
+  return [...lasting, ...[...unfinished].flatMap(takeLasting)];
+};
 
 const byKeeper = (lasting: ReadonlyArray<Lasting>) => {
   const kept = new Map<Keeper, Array<Entry>>();
@@ -94,9 +115,21 @@ const byKeeper = (lasting: ReadonlyArray<Lasting>) => {
  *
  * To write one entry can undo another, as a trigger of the table can do anything. So nothing is
  * written after the last look, which is at all of them.
+ *
+ * The code of a savepoint that has not finished can undo its entry between the look and the commit.
+ * So a transaction with such a one does not commit. No savepoint gets an entry once this began, as
+ * the transaction is over for the log then.
  */
 const keepLasting = Effect.fnUntraced(function* (level: Level) {
   if (level.parent !== undefined) return;
+
+  const unfinished = [...level.unfinished].flatMap(takeLasting);
+
+  level.lasting.push(...unfinished);
+
+  const [first] = unfinished;
+
+  if (first !== undefined) return yield* first.keeper.refuseUnfinished;
 
   const kept = byKeeper(level.lasting);
   const repaired = yield* Effect.forEach(kept, ([{ repair }, entries]) => repair(entries));
@@ -158,7 +191,13 @@ export const follow = <C extends Client>(client: C): C => {
   const followLevel = <A, E, R>(self: Effect.Effect<A, E, R>, parent: Level | undefined) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const level: Level = { parent, lasting: [], isOpen: true };
+        const level: Level = { parent, unfinished: new Set(), lasting: [], isOpen: true };
+
+        const close = Effect.sync(() => {
+          level.isOpen = false;
+        });
+
+        parent?.unfinished.add(level);
 
         const exit = yield* Effect.serviceOption(transactionService).pipe(
           Effect.flatMap((started) => {
@@ -166,12 +205,8 @@ export const follow = <C extends Client>(client: C): C => {
 
             return self;
           }),
+          Effect.onExit(() => close),
           Effect.tap(() => keepLasting(level)),
-          Effect.onExit(() =>
-            Effect.sync(() => {
-              level.isOpen = false;
-            }),
-          ),
           withTransaction,
           restore,
           Effect.exit,
@@ -179,9 +214,17 @@ export const follow = <C extends Client>(client: C): C => {
 
         // A savepoint that ended well is a part of the transaction around it, which can still lose
         // what it has.
-        if (Exit.isSuccess(exit)) parent?.lasting.push(...level.lasting);
+        const lasting = takeLasting(level);
 
-        return yield* endingWith(exit, Exit.isFailure(exit) ? yield* writeLost(level.lasting) : []);
+        if (Exit.isSuccess(exit)) parent?.lasting.push(...lasting);
+        // Until they are written, a transaction around it that ends finds them here.
+        else level.lasting.push(...lasting);
+
+        const written = Exit.isFailure(exit) ? yield* writeLost(lasting) : [];
+
+        parent?.unfinished.delete(level);
+
+        return yield* endingWith(exit, written);
       }),
     );
 
