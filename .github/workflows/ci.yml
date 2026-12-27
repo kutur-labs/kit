@@ -38,7 +38,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # Twice the longest the job took, rounded up, in the 40 runs from 52068333818 to 52099308695:
+    # 6.5 minutes (52091164011), a run that executed every task.
+    timeout-minutes: 13
     # The images compose.yaml and @kutur-kit/testcontainers use, as services:
     # tests reach them through TEST_POSTGRES_URL and TEST_S3_* instead of
     # starting containers.
