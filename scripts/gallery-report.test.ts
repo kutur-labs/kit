@@ -278,16 +278,14 @@ await test("a part's id is left out where this attempt does not show its upload 
   const cases: ReadonlyArray<readonly [string, Listing, RegExp]> = [
     ["a lost runner listed no steps", { pages: [[kept, lost]] }, /lists 0 steps named/],
     [
-      "a lost runner left the upload in progress",
+      // As GitHub listed it in 52085564858, attempt 2, once it had cancelled the job.
+      "a lost runner left the upload pending",
       {
         pages: [
-          [
-            kept,
-            job("gallery (part-2)", { uploaded: { status: "in_progress", conclusion: null } }),
-          ],
+          [kept, job("gallery (part-2)", { uploaded: { status: "pending", conclusion: null } })],
         ],
       },
-      /upload in this attempt is in_progress, with no conclusion/,
+      /upload in this attempt is pending, with no conclusion/,
     ],
     [
       "the upload was skipped",
