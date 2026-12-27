@@ -55,6 +55,42 @@ const isWithin = (node: Element, around: Element) => lineage(node).includes(arou
 const isDrawn = (node: Element) =>
   node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 
+const drawnParts = (popup: Element) => flatTree(popup).filter(isDrawn);
+
+const hasArea = (node: Element) => {
+  const { width, height } = node.getBoundingClientRect();
+
+  return width > 0 && height > 0;
+};
+
+// Follows the boxes that clip a node: an absolute or a fixed one leaves those around it that do
+// not place it. The overflow of body and html is the window's.
+const isCollapsed = (node: Element): boolean => {
+  if (node === document.body || node === document.documentElement) return false;
+  const { overflowX, overflowY, position } = style(node);
+
+  if (!hasArea(node) && !(overflowX === "visible" && overflowY === "visible")) return true;
+
+  if (position === "fixed") return false;
+
+  const around =
+    position === "absolute" && node instanceof HTMLElement ? node.offsetParent : parentOf(node);
+
+  return around !== null && isCollapsed(around);
+};
+
+// A popup is open when its trigger states `aria-expanded="true"` or when its element is open. A
+// popover or a `<dialog>` is open when the browser says so, even if it is not drawn. Any other
+// element is open when a part of it is drawn and has an area, unless the element or one around it
+// is `inert`. Where it is does not matter: an element out of the window or clipped by a box around
+// it is open, unless that box is collapsed to nothing. `aria-hidden` does not matter either, since
+// the mouse and Tab still reach the element.
+const isElementOpen = (popup: Element) =>
+  popup.matches("[popover], dialog")
+    ? popup.matches(":popover-open, dialog[open]")
+    : !lineage(popup).some((node) => node.matches("[inert]")) &&
+      drawnParts(popup).some((node) => hasArea(node) && !isCollapsed(node));
+
 const innermost = () => {
   let node = document.activeElement;
 
@@ -110,67 +146,29 @@ const popupsOf = (trigger: Element): ReadonlyArray<Element> => {
 };
 
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It
-// reports all the nodes of one observer in its first callback. The margin widens the window alone.
-const isSeen = (nodes: ReadonlyArray<Element>, rootMargin = "0px") =>
+// reports all the nodes of one observer in its first callback, and never without a node.
+const isSeen = (nodes: ReadonlyArray<Element>) =>
   new Promise<boolean>((resolve) => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        observer.disconnect();
-        resolve(
-          entries.some(({ intersectionRect: { width, height } }) => width >= 1 && height >= 1),
-        );
-      },
-      { rootMargin },
-    );
+    if (nodes.length === 0) resolve(false);
+
+    const observer = new IntersectionObserver((entries) => {
+      observer.disconnect();
+      resolve(entries.some(({ intersectionRect: { width, height } }) => width >= 1 && height >= 1));
+    });
 
     for (const node of nodes) observer.observe(node);
   });
 
-// Whether a popup takes room on the page, in the window or out of it. An empty box that waits for
-// its options takes none, nor does one its wrapper clips to nothing.
-const isOut = (popups: ReadonlyArray<Element>) => {
-  const parts = popups.flatMap(flatTree).filter(isDrawn);
-
-  return parts.length > 0 ? isSeen(parts, "100000px") : Promise.resolve(false);
-};
-
-// The browser knows a popover or a modal dialog as open when nothing of it is drawn.
-const isUp = (popups: ReadonlyArray<Element>) =>
-  popups.some((popup) => popup.matches(":popover-open, :modal"))
-    ? Promise.resolve(true)
-    : isOut(popups);
-
-// The attribute may be stale, and a popup may be open and hidden: either one tells of it.
-const isOpen = async (trigger: Element, popups: ReadonlyArray<Element>) =>
-  trigger.getAttribute("aria-expanded") === "true" || (await isUp(popups));
-
-// The surfaces open anywhere in the page, less those that were open before.
-const openSurfaces = async (before: ReadonlySet<Element>) => {
-  const closed = flatTree(document.documentElement).filter(
-    (node) => node.matches(surfaces) && !before.has(node),
-  );
-
-  const isNowUp = await Promise.all(closed.map((node) => isUp([node])));
-
-  return closed.filter((_, index) => isNowUp[index]);
-};
-
 // A list that is open and empty is drawn as the box around it, which may say so.
 const shows = async (popup: Element, trigger: Element): Promise<"shown" | "outside" | "hidden"> => {
-  const parts = flatTree(popup).filter(isDrawn);
+  const parts = drawnParts(popup);
 
   if (parts.length === 0) return "hidden";
 
   if (await isSeen(parts)) return "shown";
   const around = popup.parentElement;
 
-  const hasArea = parts.some((node) => {
-    const { width, height } = node.getBoundingClientRect();
-
-    return width > 0 && height > 0;
-  });
-
-  return hasArea || around === null || isWithin(trigger, around)
+  return parts.some(hasArea) || around === null || isWithin(trigger, around)
     ? "outside"
     : shows(around, trigger);
 };
@@ -251,8 +249,10 @@ export const visitPopup = (target: string, away = false) => {
   let trigger = only(target);
   const room = document.createElement("div");
   let popups: ReadonlyArray<Element> = [];
-  let before: ReadonlySet<Element> = new Set();
-  let restore = () => {};
+  // What was open when the visit began, and whether the window showed it.
+  let before: ReadonlyMap<Element, boolean> = new Map();
+  let wasExpanded = false;
+  let restoreOffsets = () => {};
 
   // An app may draw the trigger anew with its popup. An id finds the new one.
   const follow = () => {
@@ -262,21 +262,40 @@ export const visitPopup = (target: string, away = false) => {
     return trigger.isConnected;
   };
 
-  // The mouse button takes the focus out of the popup it opened, so without a key each surface
-  // that opened during the visit counts. The focus also leaves a popup that closes, so the popup
-  // that opened is read again after Escape.
-  const resolve = async (key?: PopupKey) => {
-    if (key === "Enter" || key === "ArrowDown") popups = popupsOf(trigger);
-    else {
-      const others = key === "Escape" ? popups : await openSurfaces(before);
+  const isExpanded = () => trigger.getAttribute("aria-expanded") === "true";
+  const isOpen = () => (isExpanded() && !wasExpanded) || popups.some(isElementOpen);
 
-      popups = [
-        ...new Set([
-          ...ownPopups(trigger),
-          ...others.filter((surface) => !isWithin(trigger, surface)),
-        ]),
-      ];
-    }
+  const openNow = () =>
+    [
+      ...new Set([
+        ...ownPopups(trigger),
+        ...flatTree(document.documentElement).filter(
+          (node) => node.matches(surfaces) && !isWithin(trigger, node),
+        ),
+      ]),
+    ].filter(isElementOpen);
+
+  // The mouse button takes the focus out of the popup it opened, so without a key each element
+  // that opened during the visit counts. One that waited out of the window with nothing to hide it
+  // was open by definition, and has opened when it shows at the same scroll offsets.
+  const openedSince = async () => {
+    const open = openNow();
+
+    const isNew = await Promise.all(
+      open.map(async (popup) => {
+        const wasSeen = before.get(popup);
+
+        return wasSeen === undefined || (!wasSeen && isSeen(drawnParts(popup)));
+      }),
+    );
+
+    return open.filter((_, index) => isNew[index]);
+  };
+
+  // The focus leaves a popup that closes, so after Escape the popup that opened is read again.
+  const resolve = async (key?: PopupKey) => {
+    if (key === undefined) popups = await openedSince();
+    else if (key !== "Escape") popups = popupsOf(trigger);
 
     return popups;
   };
@@ -287,7 +306,7 @@ export const visitPopup = (target: string, away = false) => {
   };
 
   /**
-   * Waits up to a second for the popup to take room on the page, or to close after Escape, but not
+   * Waits up to a second for an element to open, or for the popup to close after Escape, but not
    * without a key: the mouse and the focus need not open one. It then waits until six frames in a
    * row read the same: a component places a popup, hides it and loses the focus in frames of their
    * own. Answers whether the popup came to rest within five seconds.
@@ -297,6 +316,8 @@ export const visitPopup = (target: string, away = false) => {
     let last: ReadonlyArray<unknown> = [];
     let equal = 0;
     let hasTurned = key === undefined;
+
+    if (key === undefined) restoreOffsets();
 
     while (equal < 6) {
       yield* nextFrame;
@@ -308,11 +329,7 @@ export const visitPopup = (target: string, away = false) => {
       if (!follow()) return true;
       const found = yield* Effect.promise(() => resolve(key));
 
-      hasTurned ||=
-        elapsed >= 1000 ||
-        (yield* Effect.promise(async () =>
-          key === "Escape" ? !(await isOpen(trigger, found)) : isOut(found),
-        ));
+      hasTurned ||= elapsed >= 1000 || (key === "Escape" ? !isOpen() : found.some(isElementOpen));
       const next = reading(trigger, found);
 
       const isSame =
@@ -325,38 +342,34 @@ export const visitPopup = (target: string, away = false) => {
     return true;
   });
 
-  /** Whether a popup is open that the trigger names or that opened during the visit. */
+  /** Whether a popup opened during the visit and is still open. */
   const state = async (): Promise<Opened> => {
     if (!follow()) return { open: false, named: false };
     const found = await resolve();
 
-    return { open: await isOpen(trigger, found), named: found.length > 0 };
+    return { open: isOpen(), named: found.length > 0 };
   };
-
-  // The focus may be in a dialog beside the trigger, which tells nothing of the trigger's popup.
-  const wasOpen = () => isOpen(trigger, ownPopups(trigger));
 
   // Called before anything opens, scrolls or takes the focus.
   const keep = async () => {
-    before = new Set(await openSurfaces(before));
-    const restoreOffsets = keepOffsets();
+    const open = openNow();
 
-    restore = () => {
-      const last = innermost();
-
-      if (last instanceof HTMLElement || last instanceof SVGElement) last.blur();
-      room.remove();
-      restoreOffsets();
-    };
+    restoreOffsets = keepOffsets();
+    wasExpanded = isExpanded();
+    before = new Map(
+      await Promise.all(
+        open.map(async (popup) => [popup, await isSeen(drawnParts(popup))] as const),
+      ),
+    );
   };
 
   /**
    * Prepares to close a popup that the mouse or the focus will open. Answers whether there is one
-   * to look for: the element declares it, it is closed now and it is no part of an open menu,
-   * which Escape could close whole.
+   * to look for: the element declares it and is no part of an open menu, which Escape could close
+   * whole.
    */
   const attend = async () => {
-    if (!trigger.matches(declares) || isInMenu(trigger) || (await wasOpen())) return false;
+    if (!trigger.matches(declares) || isInMenu(trigger)) return false;
     await keep();
 
     return true;
@@ -367,7 +380,7 @@ export const visitPopup = (target: string, away = false) => {
     if (!follow())
       throw new Error("The trigger left the page. Give an id to a trigger that is drawn anew");
     const found = await resolve(key);
-    const open = await isOpen(trigger, found);
+    const open = isOpen();
     const issues: GeometryFinding[] = [];
 
     const report = (_tag: GeometryFinding["_tag"], outcome: string) => {
@@ -410,13 +423,17 @@ export const visitPopup = (target: string, away = false) => {
     if (isForPointer(trigger))
       return { key, open: false, skipped: "The trigger is out of the tab order" };
 
-    if (await wasOpen()) return { key, open: false, skipped: "The popup is open before the key" };
+    // The focus may be in a dialog beside the trigger, which tells nothing of the trigger's popup.
+    if (isExpanded() || ownPopups(trigger).some(isElementOpen))
+      return { key, open: false, skipped: "The popup is open before the key" };
     await keep();
-    const block = (await isSeen([trigger])) ? "nearest" : "center";
 
     // The focus brings a trigger from outside the window to its middle, and leaves another where it
     // is. A page may do so smoothly, and would still scroll at the key.
     focus();
+    const block = (await isSeen([trigger])) ? "nearest" : "center";
+    // Read before anything scrolls, as `openedSince` needs it.
+    const { open } = await state();
 
     if (away) await scrollOut(trigger, room);
     else trigger.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
@@ -424,8 +441,6 @@ export const visitPopup = (target: string, away = false) => {
 
     if (document.activeElement !== trigger)
       throw new Error(target + " did not keep the focus before the key");
-
-    const { open } = await state();
 
     // Enter would close it. ArrowDown moves in a list that is open, which is read as any other.
     if (open && key === "Enter")
@@ -445,7 +460,11 @@ export const visitPopup = (target: string, away = false) => {
     read,
     /** Takes the focus off the page and puts back what the visit scrolled. */
     restore: () => {
-      restore();
+      const last = innermost();
+
+      if (last instanceof HTMLElement || last instanceof SVGElement) last.blur();
+      room.remove();
+      restoreOffsets();
     },
   };
 };

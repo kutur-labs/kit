@@ -1654,6 +1654,9 @@ const issueOf = ({ reason, message }: AuditError) =>
     ? reason.cause.message
     : message;
 
+const stuck = (issue: string) =>
+  unreachable(`${issue}. A closed popup that is still drawn counts as open unless it is inert`);
+
 /** The keys of one visit to the popup of `target`, and whether they have left it open. */
 const popupKeys = (page: InteractionPage, target: string) => {
   const id = String(++recording);
@@ -1661,9 +1664,9 @@ const popupKeys = (page: InteractionPage, target: string) => {
   // a key that opened nothing the trigger names.
   let open: boolean | undefined;
 
-  const learn = ({ opened }: { readonly opened?: { readonly open: boolean } | undefined }) =>
+  const learn = (isOpen: boolean | undefined) =>
     Effect.sync(() => {
-      open = opened?.open === true;
+      open = isOpen;
     });
 
   // One step with its reading, so that an interruption finds `open` known.
@@ -1680,12 +1683,8 @@ const popupKeys = (page: InteractionPage, target: string) => {
           ),
         ),
       ),
-      Effect.tap((reply) =>
-        key === "Escape" || reply.opened?.open
-          ? learn(reply)
-          : Effect.sync(() => {
-              open = undefined;
-            }),
+      Effect.tap(({ opened }) =>
+        learn(key === "Escape" || opened?.open ? opened?.open : undefined),
       ),
       Effect.uninterruptible,
     );
@@ -1694,7 +1693,7 @@ const popupKeys = (page: InteractionPage, target: string) => {
     Effect.catch((error) =>
       unreachable(`The popup of ${target} could not be read. ${issueOf(error)}`),
     ),
-    Effect.tap(learn),
+    Effect.tap(({ opened }) => learn(opened?.open)),
     Effect.uninterruptible,
   );
 
@@ -1745,29 +1744,29 @@ const visitPopup = (
         return undefined;
       }
 
-      yield* popup.learn({ opened: opening });
+      yield* popup.learn(opening.open);
       const { key: input, skipped } = opening;
 
-      if (skipped) {
-        log?.push({ target, input, status: "skipped", reason: skipped });
+      const skip = (reason: string): undefined => {
+        log?.push({ target, input, status: "skipped", reason });
 
         return undefined;
-      }
+      };
+
+      if (skipped) return skip(skipped);
 
       const { issues, opened } = yield* popup.press(input);
 
       if (issues.length > 0) return issues;
 
       // A text field may open its popup on typing alone.
-      if (!opened?.open && input === "ArrowDown") {
-        log?.push({ target, input, status: "skipped", reason: "The key opened no popup" });
-
-        return undefined;
-      }
+      if (!opened?.open && input === "ArrowDown") return skip("The key opened no popup");
 
       yield* opened?.open
         ? Effect.void
-        : unreachable(`${target} did not open its popup on ${input}`);
+        : unreachable(
+            `${target} did not open its popup on ${input}. A popup does not count if it is inert, or if the trigger does not name it and the focus stays outside it`,
+          );
       yield* opened?.named
         ? Effect.void
         : unreachable(
@@ -1776,7 +1775,7 @@ const visitPopup = (
       const closed = yield* popup.press("Escape");
 
       yield* closed.opened?.open && closed.issues.length === 0
-        ? unreachable(`${target} did not close its popup on Escape`)
+        ? stuck(`${target} did not close its popup on Escape`)
         : Effect.void;
       log?.push({ target, input, status: "checked" });
 
@@ -1794,7 +1793,7 @@ const visitPopup = (
         // A finding says more than that its popup stays open.
         yield* closed || exit.value?.length
           ? Effect.void
-          : unreachable(`${target} did not close its popup on Escape`);
+          : stuck(`${target} did not close its popup on Escape`);
       });
 
     return visit.pipe(Effect.onExit((exit) => (declared ? end(exit) : Effect.void)));
@@ -1819,7 +1818,7 @@ const closingPopup = <A>(
       yield* drive(() => settleGroup(page, options));
       yield* closed
         ? Effect.void
-        : unreachable(`${target} did not close on Escape the popup that the mouse or focus opened`);
+        : stuck(`${target} did not close on Escape the popup that the mouse or focus opened`);
     });
 
     return requestGeometry({ op: "attend", id: popup.id, target }).pipe(
@@ -1972,7 +1971,8 @@ export const interactions = (page: InteractionPage, options: GeometryOptions) =>
 
 /**
  * Check enabled items on the same Playwright page as the host. Opens the popup of each item that
- * declares one, by key. Fails if a state is unreachable.
+ * declares one by key, with the item in the window and scrolled out of it, and closes it with
+ * Escape. Fails if a state is unreachable or a popup stays open.
  */
 export const checkInteractions = (page: InteractionPage, options: GeometryOptions) =>
   Effect.suspend(() => {

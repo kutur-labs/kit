@@ -1870,6 +1870,53 @@ const tests = (engine: Engine) => {
         };`,
     };
 
+    // A dialog that waits beside the window while it is closed. Its trigger names it nowhere, and
+    // the focus moves into it.
+    const drawer = ({ tag = "div", hides = "", shows = "" } = {}) => ({
+      css: `#drawer{display:block;position:fixed;inset:0 0 0 auto;width:300px;margin:0;translate:100% 0} #drawer.on{translate:0}`,
+      markup: `<${tag} id="drawer" role="dialog"><button id="done">Done</button></${tag}>`,
+      script: `
+        const { drawer, done } = window;
+        const slide = (open) => {
+          drawer.classList.toggle("on", open);
+          if (open) { ${shows} } else { ${hides} }
+          actions.setAttribute("aria-expanded", String(open));
+        };
+        slide(false);
+        actions.removeAttribute("aria-controls");
+        actions.onclick = ({ detail }) => {
+          if (detail !== 0) return;
+          document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+          slide(true);
+          done.focus();
+        };
+        document.addEventListener("keydown", ({ key }) => {
+          if (key !== "Escape" || !drawer.matches(".on")) return;
+          slide(false);
+          actions.focus({ preventScroll: true });
+        });`,
+    });
+
+    const inertDrawer = drawer({ hides: "drawer.inert = true;", shows: "drawer.inert = false;" });
+
+    // A list that its trigger names and states nothing of. `focusing` moves the focus into it.
+    const unstated = (key: string, focusing = "") => `
+      const { trigger, list } = window;
+      trigger.onkeydown = ({ key }) => {
+        if (key !== "${key}") return;
+        document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+        list.hidden = false;
+        ${focusing}
+      };
+      document.addEventListener("keydown", ({ key }) => {
+        if (key !== "Escape" || list.hidden) return;
+        list.hidden = true;
+        trigger.focus();
+      });`;
+
+    const clipped =
+      "#box{position:relative;height:30px;overflow:hidden} #list{position:absolute;top:40px}";
+
     const cases: ReadonlyArray<{
       readonly name: string;
       readonly items?: string;
@@ -1961,6 +2008,85 @@ const tests = (engine: Engine) => {
         times: 1,
         findings: ["PopupVisibility: Enter opens div#menu inside the window"],
         open: ["beside"],
+      },
+      {
+        name: "a menu that starts at the bottom edge of the window, where its trigger is",
+        css: "main{padding:690px 0 2000px}",
+        script: "place = () => at(Math.max(0, below() + 12));",
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#menu inside the window"],
+      },
+      {
+        name: "a menu beside a grid that hovering scrolls into the window",
+        css: "main{padding:1500px 0 100vh}",
+        markup: `<div id="grid" role="grid">Cells</div>`,
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu beside a popover that is open and hidden",
+        css: "#hidden{visibility:hidden}",
+        markup: `<div id="hidden" popover="manual">Hidden</div>`,
+        script: "window.hidden.showPopover();",
+        times: 2,
+        findings: [],
+        open: ["hidden"],
+      },
+      {
+        name: "a drawer that waits beside the window and is inert",
+        ...inertDrawer,
+        times: 2,
+        findings: [],
+        open: ["drawer"],
+      },
+      {
+        name: "a drawn dialog that waits beside the window and that the browser holds closed",
+        ...drawer({ tag: "dialog", hides: "drawer.close();", shows: "drawer.show();" }),
+        times: 2,
+        findings: [],
+        open: ["drawer"],
+      },
+      {
+        name: "a list that a box clips away, whose field states no aria-expanded",
+        items: "#trigger",
+        css: clipped,
+        markup: `<div id="box"><input id="trigger" role="combobox" aria-controls="list" aria-label="Fruit"><div id="list" role="listbox" hidden>Plum</div></div>`,
+        script: unstated("ArrowDown"),
+        times: 1,
+        findings: ["PopupVisibility: ArrowDown opens div#list inside the window"],
+      },
+      {
+        name: "a list that a box clips away with the focus, whose button states no aria-expanded",
+        items: "#trigger",
+        css: clipped,
+        markup: `<div id="box"><button id="trigger" aria-haspopup="listbox" aria-controls="list">Fruit</button><div id="list" role="listbox" tabindex="-1" hidden>Plum</div></div>`,
+        script: unstated("Enter", "list.focus({ preventScroll: true });"),
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#list inside the window"],
+      },
+      {
+        name: "a list that waits in a box collapsed to nothing",
+        items: "#trigger",
+        css: "#box{position:fixed;top:0;height:0;overflow:hidden} #box.on{height:auto} #list{position:relative}",
+        markup: `<input id="trigger" role="combobox" aria-controls="list" aria-label="Fruit"><div id="box"><div id="list" role="listbox">Plum</div></div>`,
+        script: `
+          const { trigger, box } = window;
+          trigger.onkeydown = ({ key }) => {
+            if (key === "ArrowDown") document.body.dataset.opened = Number(document.body.dataset.opened ?? 0) + 1;
+            box.classList.toggle("on", key === "ArrowDown");
+          };`,
+        times: 2,
+        findings: [],
+        open: ["list"],
+      },
+      {
+        name: "a list out of the window whose place leaves the collapsed box around it",
+        items: "#trigger",
+        css: "body{height:0;overflow:hidden} #box{height:0;overflow:hidden} #list{position:absolute;top:-500px}",
+        markup: `<input id="trigger" role="combobox" aria-controls="list" aria-label="Fruit"><div id="box"><div id="list" role="listbox" hidden>Plum</div></div>`,
+        script: unstated("ArrowDown"),
+        times: 1,
+        findings: ["PopupVisibility: ArrowDown opens div#list inside the window"],
       },
       {
         name: "a menu beside a tooltip that hovering leaves open",
@@ -2222,6 +2348,22 @@ const tests = (engine: Engine) => {
         open: ["menu"],
       },
       {
+        name: "a closed drawer beside the window is neither hidden nor inert",
+        ...drawer(),
+        message:
+          "#actions did not close its popup on Escape. A closed popup that is still drawn counts as open unless it is inert",
+        open: ["drawer"],
+      },
+      {
+        name: "the mouse button opens such a drawer, which has aria-hidden while it is closed",
+        ...drawer(),
+        script: `${drawer({ hides: `drawer.ariaHidden = "true";`, shows: `drawer.ariaHidden = "false";` }).script}
+          actions.tabIndex = -1;
+          actions.onmousedown = () => slide(true);`,
+        message: "#actions did not close on Escape the popup that the mouse or focus opened",
+        open: ["drawer"],
+      },
+      {
         name: "the popup moves for longer than the audit waits",
         script: "opened = () => item.animate([{ opacity: 0.5 }, { opacity: 1 }], 20000);",
         message: "The popup of #actions could not be read after Enter",
@@ -2233,7 +2375,7 @@ const tests = (engine: Engine) => {
       },
     ])(
       "fails as an unreachable state where $name",
-      ({ script, message, root = "#bar", open = [] }) =>
+      ({ message, root = "#bar", open = [], ...content }) =>
         Effect.gen(function* () {
           const page = yield* opened();
 
@@ -2241,7 +2383,7 @@ const tests = (engine: Engine) => {
             Effect.provide(hosted(page)),
           );
 
-          yield* popup(page, { script });
+          yield* popup(page, content);
           const error = yield* rejected(check, message);
           expect(error._tag).toBe("AuditError");
           expect(error.message).toContain(message);
@@ -2306,6 +2448,21 @@ const tests = (engine: Engine) => {
         // Its backdrop covers the items while the mouse button is down.
         group: { containment: false, focusObscured: false, hitOwnership: false },
       },
+      {
+        name: "the mouse button, as an inert drawer that the trigger does not name,",
+        css: inertDrawer.css,
+        markup: inertDrawer.markup,
+        script: `${inertDrawer.script}
+          actions.tabIndex = -1;
+          actions.onmousedown = () => {
+            menu.ontoggle({ newState: "open" });
+            slide(true);
+            actions.removeAttribute("aria-expanded");
+          };`,
+        times: 1,
+        open: ["drawer"],
+        observed: { status: "skipped", reason: "The trigger is out of the tab order" },
+      },
       { name: "the mouse over it", script: "actions.onmouseenter = show;", times: 4 },
       {
         name: "the mouse over it, on a page with the focus in another dialog,",
@@ -2335,23 +2492,32 @@ const tests = (engine: Engine) => {
       },
     ])(
       "closes a popup that $name opens before it reads the next item",
-      ({ script, times, group = {}, open = [], observed = { status: "checked" } }) =>
+      ({
+        css = "",
+        markup = "",
+        script,
+        times,
+        group = {},
+        open = [],
+        observed = { status: "checked" },
+      }) =>
         Effect.gen(function* () {
           const page = yield* opened();
           yield* popup(page, {
-            markup: `<button id="next">Next</button>`,
+            css,
+            markup: `<button id="next">Next</button>${markup}`,
             // A press with the mouse is no click by key.
             script: `actions.onclick = ({ detail }) => { if (detail === 0) show(); };
               let toggled = 0;
               menu.ontoggle = ({ newState }) => { if (newState === "open") document.body.dataset.toggled = ++toggled; };
-              window.next.onmouseenter = () => { document.body.dataset.next = document.querySelector(":popover-open, :modal") ? "under a popup" : "alone"; };
+              window.next.onmouseenter = () => { document.body.dataset.next = document.querySelector(":popover-open, :modal, .on") ? "under a popup" : "alone"; };
               ${script}`,
           });
 
           const { observations } = yield* Audit.auditGroup({
             ...actions,
             ...group,
-            items: "#bar button",
+            items: "#bar > button",
             states: "all",
           }).pipe(Effect.provide(hosted(page)));
 
@@ -2416,27 +2582,36 @@ const tests = (engine: Engine) => {
         const skipped = (reason: string) => ({ ...run, status: "skipped", reason });
         const held = [checked, skipped("Nothing scrolls the trigger out of the window")];
 
-        for (const [change, expected] of [
-          [{}, [checked, checked]],
-          [{ css: "#bar{position:fixed}" }, held],
-          [{ css: "html{overflow:hidden}" }, held],
+        for (const [change, expected, open] of [
+          [{}, [checked, checked], []],
+          [{ css: "#bar{position:fixed}" }, held, []],
+          [{ css: "html{overflow:hidden}" }, held, []],
           [
             {
               css: "html{overflow:hidden} main{height:100px;overflow:auto} main::after{content:'';display:block;height:300px}",
             },
             [checked, checked],
+            [],
           ],
-          [{ script: "show();" }, [skipped("The popup is open before the key")]],
-          [{ script: "actions.tabIndex = -1;" }, [skipped("The trigger is out of the tab order")]],
+          [{ script: "show();" }, [skipped("The popup is open before the key")], ["menu"]],
+          [
+            { script: "actions.tabIndex = -1;" },
+            [skipped("The trigger is out of the tab order")],
+            [],
+          ],
           [
             {
               script: `actions.tabIndex = -1; actions.parentElement.setAttribute("role", "toolbar");`,
             },
             [checked, checked],
+            [],
           ],
           [
-            { script: `actions.parentElement.setAttribute("role", "menu");` },
+            {
+              script: `actions.parentElement.setAttribute("role", "menu"); actions.onmouseenter = show;`,
+            },
             [skipped("The trigger is inside an open menu")],
+            ["menu"],
           ],
         ] as const) {
           yield* popup(page, change);
@@ -2451,6 +2626,8 @@ const tests = (engine: Engine) => {
             observations.filter(({ input }) => input === "Enter"),
             JSON.stringify(change),
           ).toEqual(expected);
+          // The audit closes no popup that was open before it, nor one of an open menu.
+          expect((yield* left(page)).open, JSON.stringify(change)).toEqual(open);
         }
       }),
     );
