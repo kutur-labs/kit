@@ -3030,6 +3030,60 @@ it.live("inserts an entry once whose log waited until its transaction was rolled
   }).pipe(Effect.scoped),
 );
 
+// Effect SQL runs these callbacks before `withTransaction` returns, and waits for them.
+for (const { waits, isNested, slow } of [
+  {
+    waits: "for its statement",
+    isNested: false,
+    slow: trigger("PERFORM pg_sleep(0.1); RETURN NEW;"),
+  },
+  { waits: "for its turn in a savepoint", isNested: true, slow: [] },
+])
+  for (const isolatedTimeout of ["2 seconds", "Infinity"] as const)
+    it.live(
+      `ends a log that waited ${waits} before the callbacks after the commit, with a limit of ${isolatedTimeout}`,
+      () =>
+        Effect.gen(function* () {
+          const { client, log, reader } = yield* setup(
+            { maxConnections: 2 },
+            { isolated: "afterRollback", isolatedTimeout },
+          );
+
+          const seen = yield* Deferred.make<Option.Option<Exit.Exit<void>>>();
+
+          yield* Effect.forEach([...slow, invoices], (statement) => client.unsafe(statement));
+
+          const inside = Effect.gen(function* () {
+            yield* approve(client, 1);
+
+            yield* Effect.forkScoped(
+              isNested ? client.withTransaction(Effect.sleep("100 millis")) : Effect.void,
+              { startImmediately: true },
+            );
+
+            const logging = yield* Effect.forkScoped(log.record(entry, { isolated: true }), {
+              startImmediately: true,
+            });
+
+            yield* Effect.sleep("20 millis");
+
+            // Nobody can interrupt a callback, so one that waits for ever has to end by itself.
+            yield* Fiber.await(logging).pipe(
+              Effect.timeoutOption("3 seconds"),
+              Effect.interruptible,
+              Effect.flatMap((ended) => Deferred.succeed(seen, ended)),
+              client.afterCommit,
+            );
+          });
+
+          yield* client.withTransaction(isNested ? client.withTransaction(inside) : inside);
+
+          expect(yield* Deferred.await(seen)).toEqual(Option.some(Exit.void));
+          expect(yield* approved(client)).toEqual([{ id: 1 }]);
+          expect(yield* reader.entries).toEqual([entry]);
+        }).pipe(Effect.scoped),
+    );
+
 // Nobody writes it again, so its log must not say that it is stored.
 it.live("dies in a log that waited where its entry is refused after the rollback", () =>
   Effect.gen(function* () {

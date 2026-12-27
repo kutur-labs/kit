@@ -265,7 +265,7 @@ const endingWith = <A, E>(
 export const follow = <C extends Client>(client: C): C => {
   if (followed.has(client)) return client;
 
-  const { transactionService, withTransaction } = client;
+  const { afterCommit, transactionService, withTransaction } = client;
 
   const followLevel = <A, E, R>(self: Effect.Effect<A, E, R>, parent: Level | undefined) =>
     Effect.uninterruptibleMask((restore) =>
@@ -281,14 +281,24 @@ export const follow = <C extends Client>(client: C): C => {
           level.isOpen = false;
         });
 
+        const settle = (state: Level | Exit.Exit<void>) =>
+          heldBy(level).forEach((one) => change(one, state));
+
+        // Once committed, the client runs these callbacks in order and waits for them before its
+        // `withTransaction` returns. Those of the app can wait for a log, so this one comes first.
+        // The ones of a savepoint run with those of the transaction.
+        const settleCommitted =
+          parent === undefined ? afterCommit(Effect.sync(() => settle(Exit.void))) : Effect.void;
+
         parent?.unfinished.add(level);
 
         const exit = yield* Effect.serviceOption(transactionService).pipe(
-          Effect.flatMap((started) => {
+          Effect.tap((started) => {
             if (Option.isSome(started)) levels.set(started.value, level);
 
-            return self;
+            return settleCommitted;
           }),
+          Effect.andThen(self),
           Effect.onExit(() => close),
           Effect.tap(() => keepLasting(level)),
           withTransaction,
@@ -298,9 +308,7 @@ export const follow = <C extends Client>(client: C): C => {
 
         // A savepoint that ended well is a part of the transaction around it, which can still lose
         // what it has. Until it is written again, one around it that ends finds it here.
-        const next = Exit.isFailure(exit) ? level : (parent ?? Exit.void);
-
-        heldBy(level).forEach((one) => change(one, next));
+        settle(Exit.isFailure(exit) ? level : (parent ?? Exit.void));
 
         const written = Exit.isFailure(exit) ? yield* writeLost(level) : [];
 
