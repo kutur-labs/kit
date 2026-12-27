@@ -1,10 +1,11 @@
 // The parts that CI runs the browser suite in, a runner for each. `test:browser` runs the suite
 // whole, and `test:browser:<part>` one part of it.
 //
-// Vitest gives a file to one worker, and a CI runner has three. The audits in a variation take
-// 93 to 161 seconds there and every other test of the suite 105, so the parts were made equal by
-// those times: about 505 seconds of work in the first and 520 in the second. Vitest's own
-// `--shard` divides files by a hash of their names, whatever they take.
+// Vitest gives a file to one worker, and a CI runner has three. So the parts are equal by the time
+// their files take: 532 seconds of tests in the first and 508 in the second, in run 52064546009.
+// The two variations with forced colors are the slowest and dark the fastest, and the tests that
+// audit no variation take about 90 seconds together. Vitest's own `--shard` divides files by a hash
+// of their names, whatever they take.
 const variations = ["light", "narrow", "reduced-motion", "touch"];
 
 const audits = variations.flatMap((name) => [

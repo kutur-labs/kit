@@ -8,8 +8,8 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
-  # release.yml runs every job but `r2` before it publishes. In a called workflow
-  # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
+  # release.yml runs every job but `r2` before it publishes. In a called workflow `github` is the
+  # caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
   # The steps for pull requests are skipped, every task runs, and the concurrency group, which is
   # named after the workflow, is the release's own. Turbo's cache is named after the workflow too,
   # so a release keeps none: only another release could restore it, and that runs every task.
@@ -114,20 +114,17 @@ jobs:
     # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
     # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations
-    # drive Chromium alone. `minutes` is twice the longest a leg took, rounded
-    # up, in the ten runs of this matrix from 51848313527 to 51866656713, the last a release's:
-    # the gallery 9.5 minutes (51866656713), effect-ui 9.0 (51864956321), strict-css-built 7.3
-    # (51853952095), strict-css-drawn 6.2 and the mutations 3.2 (both 51848313527) and the docs
-    # 5.7 (51866656713). One run is too few to set a limit from: effect-ui took 5.6 to 9.0
-    # minutes in them, the longer since its suite gained a run against a dev server. In those
-    # runs the packed test was strict-css-drawn's. The mutations' leg has it now, and took 3.1,
-    # 3.3 and 3.4 minutes in the three runs with it that restored nothing from a cache
-    # (52043260477, 52044437174, 52045364492). With its 20 seconds the leg's 3.2 above are 3.5,
-    # and twice that is 7 with nothing left over, so the limit is 8. strict-css-drawn took 5.0
-    # to 5.9 without it in the same three, too few to lower its limit from. The other
-    # half is the room for a slower runner and for a run that restores nothing from a cache,
-    # which builds the suite's dependencies and downloads its browsers. It is not room for a
-    # slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
+    # drive Chromium alone. `minutes` is twice the longest a leg took, rounded up, in the 39 runs
+    # that executed every task from 51848313527 to 52068333818: effect-ui 10.6 minutes
+    # (52043260477), strict-css-built 7.8 (51963488023), strict-css-drawn 7.0 (52031170111), the
+    # docs 6.5 (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit
+    # from: effect-ui took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
+    # strict-css-drawn's in the longest run of that leg and is the mutations' now. Few of the runs
+    # had it there, so that limit is a minute more than the 7 of the rule.
+    #
+    # The other half is the room for a slower runner and for a run that restores nothing from a
+    # cache, which builds the suite's dependencies and downloads its browsers. It is not room for
+    # a slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
     # download the browsers' libraries, 140 MB, and a leg was stopped at its limit of 15 minutes.
     # The browsers action has cached those archives since, so a slow mirror costs a leg the
     # package lists and the archives that changed since the set it restores was saved: all of
@@ -140,12 +137,12 @@ jobs:
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:drawn
             browsers: chromium firefox webkit
-            minutes: 13
+            minutes: 14
           - suite: strict-css-built
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:built
             browsers: chromium firefox webkit
-            minutes: 15
+            minutes: 16
           - suite: strict-css-mutation
             filter: --filter=@kutur-kit/strict-css
             tasks: test:mutation test:packed
@@ -155,12 +152,12 @@ jobs:
             filter: --filter=@kutur-kit/ui
             tasks: test:browser test:packed
             browsers: chromium firefox webkit
-            minutes: 18
+            minutes: 22
           - suite: docs
             filter: --filter=@kutur-kit/docs
             tasks: test:browser
             browsers: chromium firefox webkit
-            minutes: 12
+            minutes: 13
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
@@ -205,23 +202,24 @@ jobs:
 
   gallery:
     # The browser suite of the gallery, whose tests drive its production build in Chromium, in two
-    # parts on a runner each. The audit of every page is most of it, in fourteen files, and one
-    # runner's three workers took them for longer than any other suite: 6 to 10 minutes.
-    # apps/effect-ui-gallery/test/parts.ts divides the files and says by what. The first part is
-    # four of the seven variations and the second the other three with every other test, the one
-    # in a page and the build's budgets. `test:browser` still runs the suite whole, for
-    # `pnpm release:check`, the canary and a person.
+    # parts on a runner each. The audit of every page in seven variations is most of it, and on one
+    # runner it made the suite the workflow's longest job, at 6 to 10 minutes.
+    # apps/effect-ui-gallery/test/parts.ts says which files each part runs, and by what they were
+    # divided. `test:browser` still runs the whole suite, for `pnpm release:check`, the canary and
+    # a person.
     #
-    # Each part keeps what the audit measured of its pages as a report. The job after this one
-    # joins the two, and waits for no suite but this one, which is why the gallery is no leg of
-    # `browser`. The limit is set by the rule of that job's `minutes`: GALLERY_LIMIT
+    # Each part keeps what the audit measured of its pages as a report, and the job after this one
+    # joins the two. It waits for this job alone, so the gallery is no leg of `browser`: the report
+    # would come after the last of the suites. The limit follows the rule of that job's `minutes`:
+    # a part took 5.4 minutes at most in the first three runs that executed every task
+    # (52068333818).
     strategy:
       fail-fast: false
       matrix:
         part: [part-1, part-2]
     name: gallery (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 11
     env:
       # Where the part keeps its report, and Turbo restores it where the part is cached. It is in
       # the part's hash, so each Turbo command below needs it.
@@ -275,6 +273,7 @@ jobs:
     # main's in a diff it uploads beside it. It runs where a part failed too: a page that fails the
     # audit is in its part's report. Where a part left no report, or the two lack a page of a
     # variation, it fails and compares nothing, since the diff would call what is missing removed.
+    # The job takes less than a minute. Its limit is for a slow download of the reports.
     needs: gallery
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
