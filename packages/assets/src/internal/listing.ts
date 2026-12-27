@@ -75,9 +75,12 @@ export const keyOrder: Order.Order<string> = Order.make((one, other) => {
 
 const isAfter = Order.isGreaterThan(keyOrder);
 
+/** Whether a text has only whole characters, and no half of a pair, which UTF-8 has no bytes for. */
+export const isWellFormed = (text: string) => !/\p{Surrogate}/u.test(text);
+
 /** Whether a listing can be asked for the text: the bytes a key can have, and all of them characters. */
 export const isPartOfKey = (text: string) =>
-  !/\p{Surrogate}/u.test(text) && new TextEncoder().encode(text).length <= maxKeyBytes;
+  isWellFormed(text) && new TextEncoder().encode(text).length <= maxKeyBytes;
 
 /** The answer of a store that has all its keys at hand, such as one in memory. */
 export const listedFrom = (

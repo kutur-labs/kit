@@ -1,5 +1,3 @@
-import type * as AssetBucket from "../src/AssetBucket.ts";
-
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
@@ -12,12 +10,13 @@ import {
 } from "effect/http";
 import { expect, inject } from "vitest";
 
+import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
 import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.ts";
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
 import AssetsFixture from "./alchemy/worker.ts";
 import { Shown } from "./hostile.ts";
-import { bucketOver, r2ClientOf } from "./r2-http.ts";
+import { bucketOver, Private, r2ClientOf } from "./r2-http.ts";
 
 // Locally by default: alchemy's local providers run the Worker in workerd
 // with an emulated bucket, without a Cloudflare account. `TEST_R2_LIVE=1`
@@ -283,7 +282,6 @@ test.skipIf(!live)(
         options: { limit: 2, after: "over-http/b" },
         expected: { keys: keys.slice(2), next: Option.none() },
       },
-      { options: { limit: 3 }, expected: { keys, next: Option.none() } },
     ];
 
     yield* Effect.forEach(keys, (key) =>
@@ -295,6 +293,20 @@ test.skipIf(!live)(
 
       expect(page, answers).toEqual(Result.succeed(expected));
     }
+
+    // Of a full page, R2 can leave out that it is the last. The one after it is empty then.
+    const { page, answers } = yield* listed({ limit: 3 });
+
+    expect(
+      Result.map(page, (full) => full.keys),
+      answers,
+    ).toEqual(Result.succeed(keys));
+
+    const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 3 })).pipe(
+      Effect.provideService(Private, bucket),
+    );
+
+    expect(all, answers).toEqual(keys);
   }),
   { timeout },
 );

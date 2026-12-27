@@ -161,8 +161,8 @@ export interface Asked<E> {
    * @default true
    */
   readonly isOfObject?: boolean | undefined;
-  /** Why an answer with this text is not handed on, if it is not. Without it, no body is read. */
-  readonly refusalOfText?: ((text: string) => E | undefined) | undefined;
+  /** Why an answer with this body is not handed on, if it is not. Without it, no body is read. */
+  readonly refusalOfBody?: ((body: Uint8Array) => E | undefined) | undefined;
 }
 
 /**
@@ -173,7 +173,7 @@ export interface Asked<E> {
  */
 export const refusingFetch = <A, E, R, E2 = never>(
   effect: Effect.Effect<A, E, R>,
-  { isOfObject = true, refusalOfText }: Asked<E2> = {},
+  { isOfObject = true, refusalOfBody }: Asked<E2> = {},
 ): Effect.Effect<A, E | E2 | Refusal, R> =>
   Effect.gen(function* () {
     const refused = yield* Deferred.make<never, E2 | Refusal>();
@@ -212,12 +212,12 @@ export const refusingFetch = <A, E, R, E2 = never>(
         }
 
         // One of another status says why the storage refused.
-        if (refusalOfText === undefined || !response.ok) return response;
+        if (refusalOfBody === undefined || !response.ok) return response;
 
-        const text = await response.text();
-        const refusalOfBody = refusalOfText(text);
+        const body = await response.arrayBuffer();
+        const refusalOfIt = refusalOfBody(new Uint8Array(body));
 
-        return refusalOfBody === undefined ? new Response(text, response) : refuse(refusalOfBody);
+        return refusalOfIt === undefined ? new Response(body, response) : refuse(refusalOfIt);
       });
     });
 

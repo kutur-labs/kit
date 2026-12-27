@@ -261,42 +261,109 @@ it.live.each([
   }),
 );
 
-// Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
+const listing = (answer: () => Response, options?: AssetBucket.ListOptions) =>
+  Effect.flatMap(r2, (bucket) => bucket.list(options)).pipe(
+    Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(answer())),
+  );
+
 it.live.each([
+  { key: "with a byte that is no text", written: "a/*", byte: 255 },
+  { key: "with the first half of a pair alone", written: String.raw`a/\ud83d` },
+  { key: "with the second half of a pair alone", written: String.raw`a/\ude00` },
+])("lists no key $key from the API of R2", ({ written, byte }) =>
+  Effect.gen(function* () {
+    const answer = (key: string) =>
+      new TextEncoder().encode(
+        `{"success":true,"result":[{"key":"${key}"}],"result_info":{"is_truncated":false}}`,
+      );
+
+    const broken = answer(written);
+
+    if (byte !== undefined) broken[broken.indexOf(42)] = byte;
+
+    expect(yield* Effect.flip(listing(() => new Response(broken)))).toMatchObject({
+      operation: "list",
+      reason: "IncompleteListing",
+    });
+
+    // The whole pair, the mark that stands for a broken byte and what no address of this package has.
+    for (const [key, read] of [
+      [String.raw`a/\ud83d\ude00`, "a/😀"],
+      ["a/😀", "a/😀"],
+      ["a/\ufffd", "a/\ufffd"],
+      ["folder/", "folder/"],
+      [String.raw`a\u0000`, "a\u0000"],
+    ] as const)
+      expect((yield* listing(() => new Response(answer(key)))).keys).toEqual([read]);
+  }),
+);
+
+const silent = [
   { answer: "nothing of its page", info: undefined },
   { answer: "null of its page", info: null },
   { answer: "only how many keys it has", info: { per_page: 2 } },
   { answer: "no cursor", info: { cursor: null } },
   { answer: "an empty cursor", info: { cursor: "" } },
-  { answer: "that it ends", info: { is_truncated: false } },
-])("takes a listing of the API of R2 that says $answer for one that ends", ({ info }) =>
-  Effect.gen(function* () {
-    const listed = yield* Effect.flatMap(r2, (bucket) => bucket.list()).pipe(
-      Effect.provideService(FetchHttpClient.Fetch, () =>
-        Promise.resolve(new Response(envelope({ result: objects, result_info: info }))),
-      ),
-    );
+];
 
-    expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
-  }),
+it.live.each(silent)(
+  "asks the API of R2 for the keys after a full page that says $answer",
+  ({ info }) =>
+    Effect.gen(function* () {
+      const stored = ["a/1", "a/2", "a/3", "a/4"];
+      const asked: Array<string | null> = [];
+
+      const listed = yield* Stream.runCollect(AssetBucket.keys(Private, { limit: 2 })).pipe(
+        Effect.provideService(Private, yield* r2),
+        Effect.provideService(FetchHttpClient.Fetch, (input) => {
+          const { searchParams } = new URL(input instanceof Request ? input.url : input);
+          const after = searchParams.get("start_after");
+
+          asked.push(after);
+
+          const result = stored
+            .filter((key) => after === null || key > after)
+            .slice(0, 2)
+            .map((key) => ({ key }));
+
+          return Promise.resolve(new Response(envelope({ result, result_info: info })));
+        }),
+      );
+
+      expect(listed).toEqual(stored);
+      // The last one is empty, as nothing said that the second ends.
+      expect(asked).toEqual([null, "a/2", "a/4"]);
+    }),
+);
+
+// Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
+it.live.each([
+  ...silent.map((one) => ({ ...one, limit: 3 })),
+  { answer: "that it ends", info: { is_truncated: false }, limit: 2 },
+])(
+  "takes a listing of the API of R2 that has 2 of $limit keys and says $answer for one that ends",
+  ({ info, limit }) =>
+    Effect.gen(function* () {
+      const listed = yield* listing(
+        () => new Response(envelope({ result: objects, result_info: info })),
+        { limit },
+      );
+
+      expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
+    }),
 );
 
 it.live("fails a listing with what the API of R2 refused it for", () =>
   Effect.gen(function* () {
     const refusal = envelope({ success: false, errors: [{ code: 10_006, message: "none" }] });
 
-    const listing = (response: () => Response) =>
-      Effect.flatMap(r2, (bucket) => Effect.flip(bucket.list())).pipe(
-        Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(response())),
-      );
-
     for (const status of [200, 404])
-      expect(yield* listing(() => new Response(refusal, { status }))).toMatchObject({
+      expect(yield* Effect.flip(listing(() => new Response(refusal, { status })))).toMatchObject({
         operation: "list",
         reason: "10006",
       });
 
-    expect(yield* listing(() => new Response("Welcome"))).toMatchObject({
+    expect(yield* Effect.flip(listing(() => new Response("Welcome")))).toMatchObject({
       reason: "IncompleteListing",
     });
   }),
