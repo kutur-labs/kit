@@ -264,6 +264,7 @@ describe("a listing of S3", () => {
     Effect.gen(function* () {
       const field =
         "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+
       const document = listing(field, count(1), ends, contents("audio/c"));
 
       // What a configuration read from the environment can hold, which the types allow through `Options`.
@@ -292,6 +293,7 @@ describe("a listing of S3", () => {
 
       const field =
         "<ContinuationToken>audio/b</ContinuationToken><StartAfter>audio/b</StartAfter>";
+
       const document = listing(field, count(1), ends, contents("audio/c"));
 
       expect(yield* list(document, page, new Config())).toEqual({
