@@ -44,7 +44,7 @@ export const SeparatorPage = Html.component({
         },
         Style.on(h, "div", look.card).children(
           Style.on(h, "div", look.head).children(
-            Style.on(h, "p", look.title).children("spring-notes"),
+            Style.on(h, "p", look.title).children("autumn-notes"),
             Style.on(h, "p", text.muted).children("Deployed from main three minutes ago."),
           ),
           Separator(h),
