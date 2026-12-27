@@ -860,7 +860,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     const { ws } = server ?? expect.fail("No server.");
 
     await opened("bare/");
+
     for (const client of ws.clients) client.send({ type: "prune", paths: ["/bare/box.css.ts"] });
+
     // The page has had the prune once it has this update.
     await settled("bare/second.ts");
 
@@ -987,7 +989,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     "draws an edit of a file that takes its own update, under each address of a style module, with no reload (%s)",
     async (folder, dropped) => {
       await opened(`${folder}/`);
+
       if (dropped !== undefined) await settled(`${folder}/${dropped}`);
+
       await written(`${folder}/gap.ts`, invalidating("48px"));
       await padded("48px");
       // A reload the edit asked for would come with the messages before this update.
