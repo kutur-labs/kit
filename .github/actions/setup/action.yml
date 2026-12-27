@@ -84,9 +84,16 @@ runs:
       with:
         path: .turbo/cache
         key: ${{ steps.newest.outputs.cache-matched-key }}
-    # No result older than a week is reused, however often an entry that holds it was restored.
-    # The old ones are deleted before Turbo first looks, so all of the job's Turbo commands, the
-    # dry run of ci.yml's browser legs included, find the same entries.
+    # Deletes the entries that Turbo should not or cannot reuse, before it first looks.
+    #
+    # No result older than a week is reused, however often an entry that holds it was restored. A
+    # hit makes Turbo write the entry's -manifest.json again, with the time of the hit, but the
+    # -meta.json and .tar.zst keep the time they were created, so the oldest of the three is the
+    # entry's age. The age is measured here alone: an entry can pass seven days during a long job
+    # and still be reused, so the dry run of ci.yml's browser legs and the run after it agree.
+    #
+    # A restore above that fails halfway passes with a warning, and leaves part of an entry. The
+    # dry run would call it a hit, and the suite would then run with no browsers installed.
     - if: steps.newest.outputs.cache-matched-key != ''
       shell: bash
-      run: node scripts/turbo-cache.ts expire
+      run: node scripts/turbo-cache.ts clean

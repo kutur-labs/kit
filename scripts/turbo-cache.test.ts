@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import * as Yaml from "effect/encoding/Yaml";
@@ -11,6 +22,7 @@ import * as Schema from "effect/Schema";
 import {
   browserSetup,
   changedFiles,
+  discardDamagedEntries,
   expireEntries,
   needsBrowsers,
   pruneCache,
@@ -217,6 +229,83 @@ await test("nothing is deleted when a summary or an entry's files are missing", 
   assert.deepEqual(await cached(), [...files(stale), ...files(build), `${suite}.tar.gz`]);
 });
 
+// Turbo itself says which entries it can restore, so an upgrade that changes what it needs of one
+// fails here.
+await test("an entry is deleted exactly where Turbo would run its task instead", async (t) => {
+  const root = await directory(t);
+  const turbo = join(root, ".turbo");
+  const pristine = join(root, "pristine");
+  // Not pnpm, which adds itself to the lockfile, and that is part of the task's hash.
+  await writeFile(
+    join(root, "package.json"),
+    JSON.stringify({
+      name: "scratch",
+      packageManager: "npm@11.0.0",
+      scripts: { test: "node --print 1 > out.txt" },
+    }),
+  );
+  await writeFile(
+    join(root, "package-lock.json"),
+    JSON.stringify({ name: "scratch", lockfileVersion: 3, packages: {} }),
+  );
+  await writeFile(
+    join(root, "turbo.json"),
+    JSON.stringify({
+      agentGuidance: false,
+      // In a linked worktree Turbo would otherwise use the main one's cache.
+      cacheDir: ".turbo/cache",
+      tasks: { test: { inputs: ["package.json"], outputs: ["out.txt"] } },
+    }),
+  );
+
+  // Whether Turbo ran the task, rather than restore it.
+  const runs = async () => {
+    await rm(join(turbo, "runs"), { recursive: true, force: true });
+    execFileSync(
+      resolve("node_modules/.bin/turbo"),
+      ["run", "test", "--summarize", `--cwd=${root}`],
+      { env: { ...process.env, TURBO_FORCE: "false" }, stdio: "pipe" },
+    );
+
+    return (await pruneCache(turbo, 1)).changed;
+  };
+
+  assert.equal(await runs(), true);
+  await cp(join(turbo, "cache"), pristine, { recursive: true });
+  const names = (await readdir(pristine)).sort();
+  const [manifest = "", metadata = "", archive = ""] = names;
+  const hash = archive.replace(".tar.zst", "");
+  assert.deepEqual(names, files(hash));
+
+  const cut = (file: string, left: number) => (cache: string) => truncate(join(cache, file), left);
+  const { size } = await stat(join(pristine, archive));
+
+  for (const [damage, usable, apply] of [
+    ["nothing", true, async () => {}],
+    ["no manifest", true, (cache) => rm(join(cache, manifest))],
+    ["a manifest cut short", true, cut(manifest, 20)],
+    ["no metadata", false, (cache) => rm(join(cache, metadata))],
+    ["metadata cut short", false, cut(metadata, 20)],
+    ["an empty archive", false, cut(archive, 0)],
+    ["an archive that lacks its last byte", false, cut(archive, size - 1)],
+    ["no archive", false, (cache) => rm(join(cache, archive))],
+  ] satisfies ReadonlyArray<[string, boolean, (cache: string) => Promise<void>]>) {
+    const cache = join(turbo, "cache");
+    await rm(cache, { recursive: true });
+    await rm(join(root, "out.txt"));
+    await cp(pristine, cache, { recursive: true });
+    await apply(cache);
+
+    const restored = join(root, "restored");
+    await rm(restored, { recursive: true, force: true });
+    await cp(cache, join(restored, "cache"), { recursive: true });
+
+    assert.equal(await runs(), !usable, `Turbo, given ${damage}`);
+    assert.deepEqual(await discardDamagedEntries(restored), usable ? [] : [hash], damage);
+    assert.equal((await readdir(join(restored, "cache"))).includes(archive), usable, damage);
+  }
+});
+
 await test("an entry is reused for a week after it was written", async (t) => {
   const { root, cached } = await turboDirectory(t, stale, build);
   const now = 1_800_000_000_000;
@@ -227,9 +316,9 @@ await test("an entry is reused for a week after it was written", async (t) => {
     await utimes(join(root, "cache", file), daysAgo(6.9), daysAgo(6.9));
   }
 
-  // One file past its time takes the entry with it: Turbo reads the three together.
+  // Turbo wrote the manifest again when a job restored the entry.
   for (const [index, file] of files(stale).entries()) {
-    await utimes(join(root, "cache", file), daysAgo(6.9), daysAgo(index === 0 ? 7.1 : 6.9));
+    await utimes(join(root, "cache", file), daysAgo(7.1), daysAgo(index === 0 ? 0 : 7.1));
   }
 
   assert.deepEqual(await expireEntries(root, now), [stale]);

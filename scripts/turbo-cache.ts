@@ -1,12 +1,17 @@
 // What CI decides about Turbo's cache of a job: whether a browser suite can do without browsers,
-// which restored entries are too old to reuse, and which entries the job saves for the runs after
-// it.
+// which restored entries are damaged or too old to reuse, and which entries the job saves for the
+// runs after it.
 import { execFileSync } from "node:child_process";
+import { createReadStream } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 import { text } from "node:stream/consumers";
+import { pipeline } from "node:stream/promises";
+import { createZstdDecompress } from "node:zlib";
 
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 // What a leg of ci.yml's `browser` job needs to end up with the browsers its suite drives: the
@@ -132,10 +137,62 @@ async function readEntries(cache: string) {
 
 const remove = (files: ReadonlyArray<string>) => Promise.all(files.map((file) => rm(file)));
 
-// Deletes the entries written more than a week before `now` from Turbo's directory, and returns
-// their hashes. Restoring an archive keeps the time a file was written, and Turbo does not touch an
-// entry it reuses. Turbo can delete them itself, by TURBO_CACHE_MAX_AGE, but does so in the
-// background of each run, so a dry run could find an entry that the run after it does not.
+const readMetadata = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ hash: Schema.String, duration: Schema.Finite })),
+);
+
+// Whether Turbo could restore the entry that `files` are of.
+async function isRestorable(files: ReadonlyArray<string>) {
+  const metadata = files.find((file) => file.endsWith("-meta.json"));
+  const archive = files.find((file) => file.endsWith(".tar.zst"));
+
+  if (metadata === undefined || archive === undefined) return false;
+
+  if (Option.isNone(readMetadata(await readFile(metadata, "utf8")))) return false;
+
+  // The archive is one Zstandard frame, whose end the decoder misses where the file was cut.
+  return pipeline(
+    createReadStream(archive),
+    createZstdDecompress(),
+    new Writable({ write: (_chunk, _encoding, done) => done() }),
+  ).then(
+    () => true,
+    () => false,
+  );
+}
+
+// Deletes the entries that Turbo could not restore from its directory, and returns their hashes.
+// A restore by actions/cache that fails halfway passes with a warning, and leaves the files it
+// wrote, the last of them cut short. Turbo's dry run calls an entry a hit if its archive exists,
+// whatever is in it. The run after it reads the metadata and the whole archive, and where it
+// cannot, runs the task, for which no browser was installed. It does without the manifest, which
+// only tells it which of the files on disk it need not write.
+export async function discardDamagedEntries(directory: string) {
+  const cache = join(directory, "cache");
+  await mkdir(cache, { recursive: true });
+
+  const damaged = await Promise.all(
+    [...(await readEntries(cache))].map(async ([hash, files]) => {
+      if (await isRestorable(files)) return [];
+
+      await remove(files);
+
+      return [hash];
+    }),
+  );
+
+  return damaged.flat();
+}
+
+// Deletes the entries created more than a week before `now` from Turbo's directory, and returns
+// their hashes. Turbo writes an entry's manifest again when it restores the entry's files, so that
+// file's time becomes the time of the hit. The metadata and the archive keep the time they were
+// created, also through a save and a restore of the cache, so the oldest file's time is the
+// entry's.
+//
+// The age is measured once, when the job is set up. An entry that passes a week while the job runs
+// is still reused, so that ci.yml's dry run and the run after it find the same entries. Turbo's own
+// TURBO_CACHE_MAX_AGE deletes them in the background of each run instead, the dry run included.
 export async function expireEntries(directory: string, now: number) {
   const week = 7 * 24 * 60 * 60 * 1000;
   const cache = join(directory, "cache");
@@ -205,15 +262,18 @@ if (import.meta.main) {
     const { needed, reason } = needsBrowsers(await text(process.stdin), changedFiles(argument));
     console.error(`${needed ? "Installing" : "Not installing"} the browsers: ${reason}`);
     console.log(String(needed));
-  } else if (command === "expire") {
+  } else if (command === "clean") {
+    const damaged = await discardDamagedEntries(".turbo");
     const expired = await expireEntries(".turbo", DateTime.nowUnsafe().epochMilliseconds);
-    console.log(`Deleted ${expired.length} entries of Turbo's cache older than a week`);
+    console.log(
+      `Deleted ${damaged.length} damaged entries of Turbo's cache and ${expired.length} older than a week`,
+    );
   } else if (command === "prune" && argument !== undefined) {
     const { changed } = await pruneCache(".turbo", Number(argument));
     console.log(`changed=${String(changed)}`);
   } else {
     throw new Error(
-      "Expected needs-browsers with the pull request's head commit, expire, or prune with the number of Turbo runs",
+      "Expected needs-browsers with the pull request's head commit, clean, or prune with the number of Turbo runs",
     );
   }
 }
