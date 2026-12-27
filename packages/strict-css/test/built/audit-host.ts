@@ -3254,7 +3254,7 @@ const tests = (engine: Engine) => {
             const { firstChild } = wrap;
             const move = (top) => {
               firstChild.style.top = top + "px";
-              if (top > -50) requestAnimationFrame(() => move(top - 2));
+              if (top > -50) requestAnimationFrame(() => move(top - 5));
             };
             if (key === "ArrowDown") move(150);
           });`,
