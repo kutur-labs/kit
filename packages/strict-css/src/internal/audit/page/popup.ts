@@ -5,16 +5,24 @@ import type { GeometryFinding, Opened, Opening, PopupKey } from "../geometry.ts"
 
 import * as Effect from "effect/Effect";
 
-import { backdropName, flatTree, located, named, nextFrame, style } from "./dom.ts";
+import { backdropName, flatTree, located, named, nextFrame, parentOf, style } from "./dom.ts";
 import { isRunning, targetOf } from "./settle.ts";
 
 // `aria-expanded` alone is a disclosure, whose panel may open below the fold.
 const declares =
   ':is([aria-haspopup]:not([aria-haspopup=""], [aria-haspopup="false"]), [role="combobox"], :is(button, input)[popovertarget]:not([popovertargetaction="hide" i])):not(select)';
 
-const surfaces = `dialog, [popover], ${["menu", "listbox", "dialog", "alertdialog", "tree", "grid"]
+// A tooltip is no popup that a trigger declares, and need not close on Escape.
+const surfaces = `:is(dialog, [popover], ${[
+  "menu",
+  "listbox",
+  "dialog",
+  "alertdialog",
+  "tree",
+  "grid",
+]
   .map((role) => `[role="${role}"]`)
-  .join(", ")}`;
+  .join(", ")}):not([role="tooltip"], [popover="hint" i])`;
 
 // Enter in a text field may submit its form.
 const isField = (node: HTMLElement) =>
@@ -25,10 +33,7 @@ const isField = (node: HTMLElement) =>
 
 // An element and those around it as the page is drawn, out through slots and shadow hosts.
 const lineage = (node: Element): ReadonlyArray<Element> => {
-  const root = node.getRootNode();
-
-  const parent =
-    node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  const parent = parentOf(node);
 
   return parent === null ? [node] : [node, ...lineage(parent)];
 };
@@ -129,11 +134,26 @@ const isOut = (popups: ReadonlyArray<Element>) => {
   return parts.length > 0 ? isSeen(parts, "100000px") : Promise.resolve(false);
 };
 
+// The browser knows a popover or a modal dialog as open when nothing of it is drawn.
+const isUp = (popups: ReadonlyArray<Element>) =>
+  popups.some((popup) => popup.matches(":popover-open, :modal"))
+    ? Promise.resolve(true)
+    : isOut(popups);
+
 // The attribute may be stale, and a popup may be open and hidden: either one tells of it.
 const isOpen = async (trigger: Element, popups: ReadonlyArray<Element>) =>
-  trigger.getAttribute("aria-expanded") === "true" ||
-  popups.some((popup) => popup.matches(":popover-open, :modal")) ||
-  (await isOut(popups));
+  trigger.getAttribute("aria-expanded") === "true" || (await isUp(popups));
+
+// The surfaces open anywhere in the page, less those that were open before.
+const openSurfaces = async (before: ReadonlySet<Element>) => {
+  const closed = flatTree(document.documentElement).filter(
+    (node) => node.matches(surfaces) && !before.has(node),
+  );
+
+  const isNowUp = await Promise.all(closed.map((node) => isUp([node])));
+
+  return closed.filter((_, index) => isNowUp[index]);
+};
 
 // A list that is open and empty is drawn as the box around it, which may say so.
 const shows = async (popup: Element, trigger: Element): Promise<"shown" | "outside" | "hidden"> => {
@@ -231,6 +251,7 @@ export const visitPopup = (target: string, away = false) => {
   let trigger = only(target);
   const room = document.createElement("div");
   let popups: ReadonlyArray<Element> = [];
+  let before: ReadonlySet<Element> = new Set();
   let restore = () => {};
 
   // An app may draw the trigger anew with its popup. An id finds the new one.
@@ -241,10 +262,21 @@ export const visitPopup = (target: string, away = false) => {
     return trigger.isConnected;
   };
 
-  // The focus leaves a popup that closes, so the popup that opened is read again after Escape.
-  const resolve = (key?: PopupKey) => {
-    popups =
-      key === "Escape" ? [...new Set([...ownPopups(trigger), ...popups])] : popupsOf(trigger);
+  // The mouse button takes the focus out of the popup it opened, so without a key each surface
+  // that opened during the visit counts. The focus also leaves a popup that closes, so the popup
+  // that opened is read again after Escape.
+  const resolve = async (key?: PopupKey) => {
+    if (key === "Enter" || key === "ArrowDown") popups = popupsOf(trigger);
+    else {
+      const others = key === "Escape" ? popups : await openSurfaces(before);
+
+      popups = [
+        ...new Set([
+          ...ownPopups(trigger),
+          ...others.filter((surface) => !isWithin(trigger, surface)),
+        ]),
+      ];
+    }
 
     return popups;
   };
@@ -274,7 +306,7 @@ export const visitPopup = (target: string, away = false) => {
 
       // `read` tells of the trigger that is gone.
       if (!follow()) return true;
-      const found = resolve(key);
+      const found = yield* Effect.promise(() => resolve(key));
 
       hasTurned ||=
         elapsed >= 1000 ||
@@ -293,16 +325,20 @@ export const visitPopup = (target: string, away = false) => {
     return true;
   });
 
-  /** Whether a popup is open that the trigger declares. */
+  /** Whether a popup is open that the trigger names or that opened during the visit. */
   const state = async (): Promise<Opened> => {
     if (!follow()) return { open: false, named: false };
-    const found = resolve();
+    const found = await resolve();
 
     return { open: await isOpen(trigger, found), named: found.length > 0 };
   };
 
-  // Called before anything scrolls or takes the focus.
-  const keep = () => {
+  // The focus may be in a dialog beside the trigger, which tells nothing of the trigger's popup.
+  const wasOpen = () => isOpen(trigger, ownPopups(trigger));
+
+  // Called before anything opens, scrolls or takes the focus.
+  const keep = async () => {
+    before = new Set(await openSurfaces(before));
     const restoreOffsets = keepOffsets();
 
     restore = () => {
@@ -320,8 +356,8 @@ export const visitPopup = (target: string, away = false) => {
    * which Escape could close whole.
    */
   const attend = async () => {
-    if (!trigger.matches(declares) || isInMenu(trigger) || (await state()).open) return false;
-    keep();
+    if (!trigger.matches(declares) || isInMenu(trigger) || (await wasOpen())) return false;
+    await keep();
 
     return true;
   };
@@ -330,7 +366,7 @@ export const visitPopup = (target: string, away = false) => {
   const read = async (key: PopupKey) => {
     if (!follow())
       throw new Error("The trigger left the page. Give an id to a trigger that is drawn anew");
-    const found = resolve(key);
+    const found = await resolve(key);
     const open = await isOpen(trigger, found);
     const issues: GeometryFinding[] = [];
 
@@ -374,15 +410,16 @@ export const visitPopup = (target: string, away = false) => {
     if (isForPointer(trigger))
       return { key, open: false, skipped: "The trigger is out of the tab order" };
 
-    if ((await state()).open)
-      return { key, open: false, skipped: "The popup is open before the key" };
-    keep();
+    if (await wasOpen()) return { key, open: false, skipped: "The popup is open before the key" };
+    await keep();
+    const block = (await isSeen([trigger])) ? "nearest" : "center";
 
-    // A page may scroll smoothly to what takes the focus, and would still scroll at the key.
+    // The focus brings a trigger from outside the window to its middle, and leaves another where it
+    // is. A page may do so smoothly, and would still scroll at the key.
     focus();
 
     if (away) await scrollOut(trigger, room);
-    else trigger.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    else trigger.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
     const inWindow = await isSeen([trigger]);
 
     if (document.activeElement !== trigger)

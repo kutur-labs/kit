@@ -1932,6 +1932,45 @@ const tests = (engine: Engine) => {
         findings: ["PopupVisibility: Enter opens div#tip inside the window"],
       },
       {
+        name: "a native popover that is open and hidden, and states no aria-expanded",
+        items: "#native",
+        css: "#tip{visibility:hidden}",
+        markup: `<button id="native" popovertarget="tip">Tip</button><div id="tip" popover>Tip</div>`,
+        script: `window.tip.onbeforetoggle = ({ newState }) => { if (newState === "open") document.body.dataset.opened = 1; };`,
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#tip visibly"],
+      },
+      {
+        name: "a menu under a trigger below the fold, which the focus brings to the middle",
+        css: "main{padding:1500px 0 100vh}",
+        script: "place = () => at(Math.max(0, below()));",
+        times: 2,
+        findings: [],
+      },
+      {
+        name: "a menu out of the window, on a page with the focus in another dialog",
+        markup: `<div id="beside" role="dialog"><input id="other" aria-label="Other"></div>`,
+        script: `actions.removeAttribute("aria-controls");
+          opened = () => actions.setAttribute("aria-controls", "menu");
+          closed = () => {
+            actions.removeAttribute("aria-controls");
+            actions.focus({ preventScroll: true });
+          };
+          place = () => at(-900);
+          window.other.focus();`,
+        times: 1,
+        findings: ["PopupVisibility: Enter opens div#menu inside the window"],
+        open: ["beside"],
+      },
+      {
+        name: "a menu beside a tooltip that hovering leaves open",
+        markup: `<div id="tip" popover="manual" role="tooltip">Tip</div>`,
+        script: "actions.onmouseenter = () => window.tip.showPopover();",
+        times: 2,
+        findings: [],
+        open: ["tip"],
+      },
+      {
         name: "a menu found by the focus, taller than the window and faded in late",
         css: "#item{height:300vh}",
         script: `actions.removeAttribute("aria-controls");
@@ -2121,6 +2160,15 @@ const tests = (engine: Engine) => {
         message: "#actions did not open its popup on Enter",
       },
       {
+        name: "the key opens a popup that nothing tells of",
+        script: `actions.removeAttribute("aria-controls");
+          opened = () => {
+            actions.removeAttribute("aria-expanded");
+            actions.focus();
+          };`,
+        message: "#actions did not open its popup on Enter",
+      },
+      {
         name: "Escape does not close the popup",
         script: "escape = () => {};",
         message: "#actions did not close its popup on Escape",
@@ -2142,7 +2190,28 @@ const tests = (engine: Engine) => {
       {
         name: "nothing names the open popup",
         script: `actions.removeAttribute("aria-controls"); opened = () => actions.focus();`,
-        message: "#actions names no popup in the page",
+        message: `#actions states aria-expanded="true" after Enter and names no popup in the page`,
+      },
+      {
+        name: "the trigger names only the element around it",
+        script: `actions.removeAttribute("aria-controls");
+          actions.parentElement.id = "around";
+          actions.onclick = () => {
+            actions.setAttribute("aria-controls", "around");
+            actions.setAttribute("aria-expanded", "true");
+          };`,
+        root: "main",
+        message: "or only an element around itself",
+      },
+      {
+        name: "Escape does not close a popup that the focus opened before the key",
+        script: `actions.onfocus = () => {
+            menu.showPopover();
+            actions.setAttribute("aria-expanded", "true");
+          };
+          escape = () => {};`,
+        message: "#actions did not close its popup on Escape",
+        open: ["menu"],
       },
       {
         name: "Escape does not close the popup that the mouse button opened",
@@ -2162,18 +2231,24 @@ const tests = (engine: Engine) => {
         script: "opened = () => actions.remove();",
         message: "The popup of #actions could not be read after Enter",
       },
-    ])("fails as an unreachable state where $name", ({ script, message, open = [] }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        const check = Audit.checkInteractions(page, actions).pipe(Effect.provide(hosted(page)));
-        yield* popup(page, { script });
-        const error = yield* rejected(check, message);
-        expect(error._tag).toBe("AuditError");
-        expect(error.message).toContain(message);
-        expect(yield* left(page)).toEqual({ ...untouched, open });
-        yield* popup(page, {});
-        yield* check;
-      }),
+    ])(
+      "fails as an unreachable state where $name",
+      ({ script, message, root = "#bar", open = [] }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+
+          const check = Audit.checkInteractions(page, { ...actions, root }).pipe(
+            Effect.provide(hosted(page)),
+          );
+
+          yield* popup(page, { script });
+          const error = yield* rejected(check, message);
+          expect(error._tag).toBe("AuditError");
+          expect(error.message).toContain(message);
+          expect(yield* left(page)).toEqual({ ...untouched, open });
+          yield* popup(page, {});
+          yield* check;
+        }),
     );
 
     it.effect("fails as an unreachable state where the key opens another document", () =>
@@ -2201,7 +2276,52 @@ const tests = (engine: Engine) => {
         times: 1,
         observed: { status: "skipped", reason: "The trigger is out of the tab order" },
       },
+      {
+        name: "the mouse button, on a trigger that does not name it,",
+        script: `actions.removeAttribute("aria-controls");
+          opened = () => actions.removeAttribute("aria-expanded");
+          actions.onmousedown = show;`,
+        times: 3,
+      },
+      {
+        name: "the mouse button, some time after its trigger states that it is open,",
+        script: `actions.onmousedown = () => {
+            actions.setAttribute("aria-expanded", "true");
+            setTimeout(show, 300);
+          };`,
+        times: 3,
+      },
+      {
+        name: "the mouse button, as a modal dialog that the trigger does not name,",
+        script: `actions.removeAttribute("aria-controls");
+          actions.removeAttribute("aria-expanded");
+          const dialog = document.createElement("dialog");
+          dialog.innerHTML = "<button>Done</button>";
+          dialog.id = "dialog";
+          document.body.append(dialog);
+          actions.onclick = ({ detail }) => { if (detail === 0) dialog.showModal(); };
+          actions.onmousedown = () => dialog.showModal();
+          dialog.ontoggle = menu.ontoggle;`,
+        times: 3,
+        // Its backdrop covers the items while the mouse button is down.
+        group: { containment: false, focusObscured: false, hitOwnership: false },
+      },
       { name: "the mouse over it", script: "actions.onmouseenter = show;", times: 4 },
+      {
+        name: "the mouse over it, on a page with the focus in another dialog,",
+        script: `const beside = document.createElement("div");
+          beside.id = "beside";
+          beside.role = "dialog";
+          beside.innerHTML = "<input aria-label='Other'>";
+          document.body.append(beside);
+          actions.removeAttribute("aria-controls");
+          actions.tabIndex = -1;
+          actions.onmouseenter = show;
+          beside.firstElementChild.focus();`,
+        times: 2,
+        open: ["beside"],
+        observed: { status: "skipped", reason: "The trigger is out of the tab order" },
+      },
       {
         name: "the focus",
         script: `actions.onfocus = () => {
@@ -2215,7 +2335,7 @@ const tests = (engine: Engine) => {
       },
     ])(
       "closes a popup that $name opens before it reads the next item",
-      ({ script, times, observed = { status: "checked" } }) =>
+      ({ script, times, group = {}, open = [], observed = { status: "checked" } }) =>
         Effect.gen(function* () {
           const page = yield* opened();
           yield* popup(page, {
@@ -2224,13 +2344,14 @@ const tests = (engine: Engine) => {
             script: `actions.onclick = ({ detail }) => { if (detail === 0) show(); };
               let toggled = 0;
               menu.ontoggle = ({ newState }) => { if (newState === "open") document.body.dataset.toggled = ++toggled; };
-              window.next.onmouseenter = () => { document.body.dataset.next = menu.matches(":popover-open") ? "under a menu" : "alone"; };
+              window.next.onmouseenter = () => { document.body.dataset.next = document.querySelector(":popover-open, :modal") ? "under a popup" : "alone"; };
               ${script}`,
           });
 
           const { observations } = yield* Audit.auditGroup({
             ...actions,
-            items: "button",
+            ...group,
+            items: "#bar button",
             states: "all",
           }).pipe(Effect.provide(hosted(page)));
 
@@ -2239,7 +2360,7 @@ const tests = (engine: Engine) => {
             "alone",
           );
           const { scrolled: _, ...after } = yield* left(page);
-          expect(after).toEqual({ open: [], room: 0, focus: "body" });
+          expect(after).toEqual({ open, room: 0, focus: "body" });
           expect(
             yield* Effect.promise(() => page.locator("body").getAttribute("data-toggled")),
           ).toBe(String(times));

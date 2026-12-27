@@ -17,6 +17,7 @@ import { Nesting, NestingReason } from "../../finding.ts";
 import {
   observe,
   ancestry,
+  parentOf,
   backdropName,
   describe,
   Dom,
@@ -70,12 +71,6 @@ const isLayered = (element: Element): boolean => {
     element.matches(":popover-open, :modal, dialog[open]")
   );
 };
-
-// The parent in the flat tree: a shadow root's host is its children's parent.
-const parentOf = (element: Element): Element | null =>
-  element.assignedSlot ??
-  element.parentElement ??
-  (element.parentNode instanceof ShadowRoot ? element.parentNode.host : null);
 
 // What an element paints for text to lie on: a surface, a fill, a translucent one as it shows
 // over what is behind it, or the element whose background image makes it unknown; `undefined`

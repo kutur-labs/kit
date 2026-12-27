@@ -1657,7 +1657,8 @@ const issueOf = ({ reason, message }: AuditError) =>
 /** The keys of one visit to the popup of `target`, and whether they have left it open. */
 const popupKeys = (page: InteractionPage, target: string) => {
   const id = String(++recording);
-  // Not known until the page is asked, such as after a visit that failed on the way to its key.
+  // Not known until the page is asked, such as after a visit that failed on the way to its key or
+  // a key that opened nothing the trigger names.
   let open: boolean | undefined;
 
   const learn = ({ opened }: { readonly opened?: { readonly open: boolean } | undefined }) =>
@@ -1679,7 +1680,13 @@ const popupKeys = (page: InteractionPage, target: string) => {
           ),
         ),
       ),
-      Effect.tap(learn),
+      Effect.tap((reply) =>
+        key === "Escape" || reply.opened?.open
+          ? learn(reply)
+          : Effect.sync(() => {
+              open = undefined;
+            }),
+      ),
       Effect.uninterruptible,
     );
 
@@ -1764,7 +1771,7 @@ const visitPopup = (
       yield* opened?.named
         ? Effect.void
         : unreachable(
-            `${target} names no popup in the page after ${input}, and states aria-expanded="true". Name the popup with aria-controls`,
+            `${target} states aria-expanded="true" after ${input} and names no popup in the page, or only an element around itself. Name the popup with aria-controls`,
           );
       const closed = yield* popup.press("Escape");
 
@@ -1776,19 +1783,21 @@ const visitPopup = (
       return closed.issues;
     });
 
-    return visit.pipe(
-      Effect.onExit((exit) =>
-        declared
-          ? popup.close.pipe(
-              Effect.andThen(popup.restore),
-              // After a failure the group may be gone, and Playwright would wait for it.
-              Effect.andThen(
-                Exit.isSuccess(exit) ? drive(() => settleGroup(page, options)) : Effect.void,
-              ),
-            )
-          : Effect.void,
-      ),
-    );
+    const end = (exit: Exit.Exit<Findings | undefined, AuditError>) =>
+      Effect.gen(function* () {
+        const closed = yield* popup.close;
+        yield* popup.restore;
+
+        // After a failure the group may be gone, and Playwright would wait for it.
+        if (Exit.isFailure(exit)) return;
+        yield* drive(() => settleGroup(page, options));
+        // A finding says more than that its popup stays open.
+        yield* closed || exit.value?.length
+          ? Effect.void
+          : unreachable(`${target} did not close its popup on Escape`);
+      });
+
+    return visit.pipe(Effect.onExit((exit) => (declared ? end(exit) : Effect.void)));
   });
 
 /**

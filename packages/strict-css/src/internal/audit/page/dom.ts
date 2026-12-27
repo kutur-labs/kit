@@ -51,6 +51,12 @@ export const style = (element: Element, pseudo?: string): CSSStyleDeclaration =>
 export const ancestry = (element: Element): ReadonlyArray<Element> =>
   element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
 
+// The parent in the flat tree: a shadow root's host is its children's parent.
+export const parentOf = (element: Element): Element | null =>
+  element.assignedSlot ??
+  element.parentElement ??
+  (element.parentNode instanceof ShadowRoot ? element.parentNode.host : null);
+
 // Linux WebKit applies CSS zoom to client rectangles without exposing
 // currentCSSZoom. Each computed zoom covers just one level of the tree.
 export const zoomOf = (element: Element) => {
