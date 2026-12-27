@@ -1,5 +1,5 @@
 // The audit's report of a run that keeps one: `pnpm test:browser` runs this once the browser's
-// tests wrote it. Its HTML links each screenshot in the directory beside it. Held in the
+// tests wrote it, and CI once test/join.ts joined the reports of the suite's parts. Its HTML links each screenshot in the directory beside it. Held in the
 // document, the directory CI uploads would keep each of them twice.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -7,18 +7,16 @@ import { dirname, relative, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Config, Effect, Predicate } from "effect";
+import { Effect, Predicate } from "effect";
 
-import { reportIn } from "../browser/global-setup.ts";
+import { configured } from "../report.ts";
 
 describe("the audit's report", () => {
   it.effect(
     "links each snapshot's page image in its own part, and no image but a file of the run's screenshots",
     ({ skip }) =>
       Effect.gen(function* () {
-        const report = reportIn(
-          yield* Config.String("STRICT_CSS_AUDIT_OUT").pipe(Config.withDefault("")),
-        );
+        const report = yield* configured;
 
         if (report === undefined) return skip("STRICT_CSS_AUDIT_OUT names no directory");
 

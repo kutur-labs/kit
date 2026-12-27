@@ -5,6 +5,16 @@
       "dependsOn": ["build"],
       "env": ["STRICT_CSS_AUDIT_OUT"],
       "outputs": ["audit-out/**"]
+    },
+    "test:browser:part-1": {
+      "dependsOn": ["build"],
+      "env": ["STRICT_CSS_AUDIT_OUT"],
+      "outputs": ["audit-parts/part-1/**"]
+    },
+    "test:browser:part-2": {
+      "dependsOn": ["build"],
+      "env": ["STRICT_CSS_AUDIT_OUT"],
+      "outputs": ["audit-parts/part-2/**"]
     }
   }
 }
