@@ -2792,6 +2792,12 @@ const tests = (engine: Engine) => {
 
     const button = "#actions{display:block;height:40px}";
 
+    // A trigger without a height, which shows by what it holds.
+    const flat = {
+      css: "#actions{all:unset;display:block;height:0} #label{display:block;height:40px}",
+      label: '<button id="actions"><span id="label">Actions</span></button>',
+    };
+
     // Adds rows at the end of a list once a reader comes near it.
     const grows = `
       const grow = () => {
@@ -2832,6 +2838,11 @@ const tests = (engine: Engine) => {
       { name: "on a page that body locks", css: "body{overflow:hidden}" },
       { name: "on a page that html locks", css: "html{overflow:hidden}" },
       {
+        // WebKit scrolls this window. The audit takes it as locked, as Chromium and Firefox do.
+        name: "on a page that html clips",
+        css: "html{overflow-y:clip}",
+      },
+      {
         name: "on a page that body locks beside html's own overflow",
         css: "html{overflow-x:hidden} body{overflow:hidden;height:100vh}",
         measured: further("the page", 40),
@@ -2842,6 +2853,29 @@ const tests = (engine: Engine) => {
         around: (trigger) =>
           `<div id="app"><header>${trigger}</header><main><p>Mail</p></main></div>`,
         measured: further("the page", 40),
+      },
+      {
+        name: "in a scroller 30px too short under the header of an app",
+        css: "body{overflow:hidden} header{height:50px} main{height:calc(100vh - 50px);overflow:auto} main::after{content:'';display:block;height:calc(100vh - 80px)}",
+        around: (trigger) => `<header>Mail</header>${inMain(trigger)}`,
+        measured: further('main "Actions"', 30),
+      },
+      {
+        name: "without a height in a sticky header, which shows by its label",
+        css: `${sticky} ${flat.css}`,
+        around: () => headed(flat.label),
+      },
+      {
+        name: "without a height on a page 30px too short for its label",
+        css: `main{height:calc(100vh + 10px)} ${flat.css}`,
+        around: () => inMain(flat.label),
+        measured: further("the page", 30),
+      },
+      {
+        name: "that clips a tall mark on a page 30px too short",
+        css: "main{height:calc(100vh + 10px)} #actions{overflow:hidden} #label{display:block;height:90px}",
+        around: () => inMain(flat.label),
+        measured: further("the page", 30),
       },
       {
         name: "in a sticky sidebar that scrolls it by 10px on a locked page",
@@ -2990,6 +3024,12 @@ const tests = (engine: Engine) => {
         name: "a combobox that shows its list",
         ...combobox,
         css: "#list{position:fixed;top:0}",
+        options: { ...listed, key: "ArrowDown" },
+      },
+      {
+        name: "a combobox whose field is at opacity 0",
+        ...combobox,
+        css: "#field{opacity:0} #list{position:fixed;top:0}",
         options: { ...listed, key: "ArrowDown" },
       },
       {
@@ -3150,6 +3190,11 @@ const tests = (engine: Engine) => {
         findings: [lost("Enter", undrawn("input#check"))],
       },
       {
+        name: "a menu whose trigger holds a transparent tip that stays in the window",
+        css: "#label{position:fixed;top:100px;opacity:0}",
+        around: () => inMain(flat.label),
+      },
+      {
         name: "a menu under a trigger below the fold",
         css: "main{padding-top:1500px}",
       },
@@ -3227,6 +3272,12 @@ const tests = (engine: Engine) => {
       {
         name: "a menu that follows its trigger out of a page that body scrolls",
         css: "html,body{height:100%} html{overflow:hidden} body{overflow:auto}",
+        script: follows,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        name: "a menu that follows its trigger out of a page that html clips sideways, where body locks nothing",
+        css: "html{overflow-x:clip} body{overflow:hidden}",
         script: follows,
         findings: [hidden(`Enter${scrolledOut}`)],
       },
@@ -3754,11 +3805,19 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    const kept = (measured = "") =>
-      `Cannot check the popup. button#actions "Actions" cannot be scrolled out of the window: it still shows after the scroll${measured}. Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window.`;
+    const kept = (measured = "", trigger = 'button#actions "Actions"') =>
+      `Cannot check the popup. ${trigger} cannot be scrolled out of the window: it still shows after the scroll${measured}. Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window.`;
 
     const leaves =
       'Cannot check the popup. button#actions "Actions" can be scrolled out of the window, where a reader can still press the key. Remove "scrolled: false".';
+
+    // A trigger that only assistive technology reads, in a header that keeps it in the window.
+    const unseen = {
+      css: `${sticky} #actions{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0)}`,
+      around: headed,
+      message:
+        'Cannot check the popup. button#actions "Actions" shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Give it a box, or draw an element in it that has one.',
+    };
 
     it.effect.each<
       Partial<Fixture> & {
@@ -3778,6 +3837,22 @@ const tests = (engine: Engine) => {
         css: "main{height:calc(100vh + 39px)}",
         message: kept(further("the page", 1)),
       },
+      {
+        name: "whose own text is at its end on a locked page",
+        css: "body{overflow:hidden}",
+        around: () =>
+          inMain(`<textarea id="actions" aria-label="Notes">${"Plum\n".repeat(50)}</textarea>`),
+        script: "actions.setSelectionRange(250, 250); actions.scrollTo(0, 5000);",
+        message: kept("", 'textarea#actions "Notes"'),
+      },
+      {
+        name: "on a page 30px too short, with an empty mark that stays in the window",
+        css: "main{height:calc(100vh + 10px)} #mark{position:fixed;bottom:0}",
+        around: () => inMain('<button id="actions">Actions<i id="mark"></i></button>'),
+        message: kept(further("the page", 30)),
+      },
+      { ...unseen, name: "that is visually hidden" },
+      { ...unseen, name: "that is visually hidden and said to stay", scrolled: false },
       {
         name: "that loses the focus when the page scrolls",
         css: "main{padding-top:50px}",
@@ -3804,6 +3879,12 @@ const tests = (engine: Engine) => {
           main.addEventListener("scroll", () => {
             if (main.scrollTop + main.clientHeight > main.scrollHeight - 10 && rows.childElementCount < 60) setTimeout(grow, 300);
           });`,
+        scrolled: false,
+        message: leaves,
+      },
+      {
+        name: "said to stay on a page that html clips sideways, where body locks nothing",
+        css: "html{overflow-x:clip} body{overflow:hidden}",
         scrolled: false,
         message: leaves,
       },

@@ -120,14 +120,24 @@ const only = (selector: string) => {
 
 const isHidden = (node: Element) => ["hidden", "clip"].includes(style(node).overflowY);
 
-// Whether a reader cannot scroll the window. It takes its overflow from body where html sets none.
-// Containment on either ends that in Chromium and Firefox. WebKit then still locks most windows,
-// and no measure tells the engines apart, so the reference states this as a limit.
+// Whether a reader cannot scroll the window. It takes its overflow from body only where html is
+// visible on both axes. Engines disagree where html or body is contained, and WebKit scrolls where
+// html alone clips. No measure tells them apart, so the reference states both as limits.
 const isLocked = () => {
   const { documentElement: html, body } = document;
+  const { overflowX, overflowY } = style(html);
 
-  return isHidden(html) || (style(html).overflowY === "visible" && isHidden(body));
+  return isHidden(overflowX === "visible" && overflowY === "visible" ? body : html);
 };
+
+const within = (node: Element): ReadonlyArray<Element> =>
+  style(node).overflowY === "visible"
+    ? childrenOf(node).flatMap((child) => [child, ...within(child)])
+    : [];
+
+// A trigger and what it draws, which may lie beyond its box where it does not clip. Its own opacity
+// does not count: a native control behind a drawn mark is where the mark is.
+const partsOf = (trigger: Element) => [trigger, ...within(trigger).filter(isDrawn)];
 
 const scrolls = (node: Element) =>
   ["auto", "scroll"].includes(style(node).overflowY) && node.scrollHeight > node.clientHeight;
@@ -150,7 +160,15 @@ const scrollPast = async (
   const root = document.scrollingElement ?? document.documentElement;
   const around = lineage(trigger);
   const deadline = performance.now() + 5000;
-  const bottom = () => trigger.getBoundingClientRect().bottom;
+
+  const bottom = () =>
+    Math.max(
+      ...partsOf(trigger)
+        .map((part) => part.getBoundingClientRect())
+        .filter(hasArea)
+        .map((rect) => rect.bottom),
+    );
+
   const missing = () => bottom() + innerHeight;
   let lack = "";
 
@@ -337,8 +355,14 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
   const leaveWindow = async (away: boolean) => {
     const trigger = await enter();
+
+    if (!(await isSeen(partsOf(trigger))))
+      throw new Error(
+        `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Give it a box, or draw an element in it that has one.`,
+      );
+
     const lack = await scrollPast(trigger, (isDue) => rest("the scroll", isDue));
-    const isShown = await isSeen([trigger]);
+    const isShown = await isSeen(partsOf(trigger));
     const isOut = !isShown && document.activeElement === trigger;
 
     if (isOut === scrolled) return;

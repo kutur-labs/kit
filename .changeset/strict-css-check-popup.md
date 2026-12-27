@@ -8,4 +8,4 @@ Adds `Audit.checkPopup({ trigger, popup, key, scrolled })` and `Audit.popup`, wh
 - `scrolled` says whether the trigger can be scrolled out of the window and defaults to `true`. Pass `false` for a trigger that the layout keeps there, such as one in a sticky header. The check fails with an `AuditError` before it presses a key if the page says otherwise.
 - `PopupVisibility`, a new finding: no part of the popup shows after the key, or a part still shows after Escape.
 - `KeyboardNavigation` also reports a key that leaves the focus on nothing or on an element that is not drawn.
-- `PopupCheckFailed`, a new reason of `AuditError`: the trigger is not one element or takes no focus, `scrolled` does not hold on the page, or the page does not come to rest.
+- `PopupCheckFailed`, a new reason of `AuditError`: the trigger is not one element, takes no focus or shows no part of itself, `scrolled` does not hold on the page, or the page does not come to rest.
