@@ -2014,9 +2014,9 @@ export interface PopupOptions {
   readonly key?: string | undefined;
   /**
    * Whether the check can scroll the trigger out of the window, down and by script, while the
-   * trigger keeps the focus. `true` by default. The check tries it before it presses a key, and
-   * fails with an AuditError where the page says otherwise. Pass `false` for a trigger that the
-   * layout keeps in the window, as a sticky header does.
+   * trigger keeps the focus. `true` by default. The check tries it before it presses a key and
+   * again after the first visit, and fails with an AuditError where the page says otherwise. Pass
+   * `false` for a trigger that the layout keeps in the window, as a sticky header does.
    */
   readonly scrolled?: boolean | undefined;
 }
@@ -2028,7 +2028,8 @@ export interface PopupOptions {
  * reads once with the trigger where the focus puts it and, unless `scrolled` is `false`, once with
  * the trigger scrolled out of the window.
  * Runs on the page of `Audit.layerPlaywright`. It puts back the scroll offsets and the focus, and
- * not what the keys changed on the page.
+ * not what the keys changed on the page. Fails with an AuditError of reason `PopupCheckFailed` where
+ * it cannot check the popup or, without a finding, cannot put the page back.
  */
 export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host> =>
   Effect.gen(function* () {
