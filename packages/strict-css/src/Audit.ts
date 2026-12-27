@@ -1346,7 +1346,11 @@ type PaintOptions = (
   | { readonly paint: "pixels" }
 ) &
   (
-    | { readonly indicator?: undefined; readonly selection?: undefined }
+    | {
+        readonly indicator?: undefined;
+        readonly selection?: undefined;
+        readonly selectionContrast?: undefined;
+      }
     | { readonly distinct: NonNullable<MeasuredGeometry["distinct"]> }
   );
 
