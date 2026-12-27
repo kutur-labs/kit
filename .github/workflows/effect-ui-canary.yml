@@ -28,7 +28,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Turbo skips what passed with the same effect and the same code, so a night on which
+      # neither moved takes a minute and a half instead of twenty. A failure here should name a
+      # change in effect. What the hashes leave out, such as the runner's image, is tested by CI's
+      # pushes to main and its weekly run, which force every task.
       - uses: ./.github/actions/setup
+        id: setup
       # Moves the pins in this checkout only: effect and the @effect packages
       # released at its version.
       - run: node scripts/pin-effect-ui-canary.ts
@@ -45,3 +50,6 @@ jobs:
       # Holds the /effect-ui preset's table of drawn parts to the package, the /strict-css preset
       # to the compiler, and the fixtures of both to their rules.
       - run: pnpm exec turbo run test --filter @kutur-kit/oxc --filter @kutur-kit/oxc-ui-tests --filter @kutur-kit/oxc-strict-css-tests
+      - uses: ./.github/actions/save-turbo-cache
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
