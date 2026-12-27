@@ -128,11 +128,14 @@ jobs:
     # pull request that leaves the package alone reuses their result. Theirs is the shortest leg,
     # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
-    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations
-    # and ui's first part drive Chromium alone. scripts/browser-legs.test.ts holds that a leg
-    # installs each engine its tasks launch, read off their Vitest projects and Playwright imports,
-    # except for the mutations' script. `minutes` is twice the longest a leg took, rounded
-    # up, in the 39 runs that executed every task from 51848313527 to 52068333818:
+    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations,
+    # ui's first part and both packed tests drive Chromium alone. scripts/browser-legs.test.ts
+    # holds that a leg installs each engine its tasks launch, read off their Vitest projects, the
+    # Playwright imports of the files that Node runs, and the Playwright modules and Vitest configs
+    # that a packed test copies into its app and runs there. It does not read the mutations'
+    # script, nor a module that a test imports by its package's name. `minutes` is twice the
+    # longest a leg took, rounded up, in the 39 runs that executed every task from 51848313527 to
+    # 52068333818:
     # strict-css-built 7.8 minutes (51963488023), strict-css-drawn 7.0 (52031170111), the docs 6.5
     # (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit from:
     # ui's single leg took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was

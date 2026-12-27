@@ -2,7 +2,7 @@
 // task that the package has no script for, so a leg that names one would pass having run nothing.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -113,16 +113,20 @@ const Projects = Schema.fromJsonString(
   ),
 );
 
-// Vitest of the package, from its directory, resolves the command's config and projects as the
-// command would, and lists the files of each project, without starting a browser. A project in
-// browser mode runs its files in the engine of its `browser.name`; any other runs them in Node.
+// Vitest of the package, from its directory, resolves the command's config, projects and file
+// filters as the command would, and lists the files of each project, without starting a browser.
+// A project in browser mode runs its files in the engine of its `browser.name`; any other runs
+// them in Node. With `projects` in place of `files` it lists the projects alone: their files are
+// those of the app that a packed test runs the config in, not the package's.
 const listing = `
 import { createVitest, parseCLI } from "vitest/node";
 
-const vitest = await createVitest("test", { ...parseCLI(process.argv[1]).options, watch: false });
+const [command, listed] = process.argv.slice(1);
+const { filter, options } = parseCLI(command);
+const vitest = await createVitest("test", { ...options, watch: false });
 
 try {
-  const specifications = await vitest.globTestSpecifications();
+  const specifications = listed === "files" ? await vitest.globTestSpecifications(filter) : [];
 
   console.log(JSON.stringify(vitest.projects.map((project) => ({
     browser: project.config.browser.enabled ? project.config.browser.name : null,
@@ -133,10 +137,10 @@ try {
 }
 `;
 
-const projectsOf = async (directory: string, command: string) => {
+const projectsOf = async (directory: string, command: string, listed: "files" | "projects") => {
   const { stdout } = await promisify(execFile)(
     process.execPath,
-    ["--input-type=module", "--eval", listing, command],
+    ["--input-type=module", "--eval", listing, command, listed],
     { cwd: directory, maxBuffer: 16 * 1024 * 1024 },
   );
 
@@ -145,106 +149,165 @@ const projectsOf = async (directory: string, command: string) => {
 
 const engines = new Set(["chromium", "firefox", "webkit"]);
 
-// The engines a file that Node runs takes from Playwright, with the files it imports by a relative
-// path, and any that a file it writes for another process takes: Playwright launches no engine
-// that is not imported by its name. A file that imports Playwright another way is refused, since
-// what it launches cannot be read off its imports.
-const importedEngines = async (file: string, seen = new Set<string>()): Promise<Set<string>> => {
-  // A file that is not there is one that a test writes, whose text the test holds.
-  if (seen.has(file) || !existsSync(file)) return new Set();
+// Playwright, its core and its test runner, which each export the engines.
+const playwright = String.raw`["'](?:playwright(?:-core)?|@playwright\/test)["']`;
 
-  seen.add(file);
+// Names taken from Playwright, or passed on from it.
+const named = new RegExp(
+  String.raw`\b(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*${playwright}`,
+  "g",
+);
 
-  const code = await readFile(file, "utf8");
+// Playwright taken whole, which leaves what is launched to code that this does not read.
+const whole = new RegExp(
+  [
+    String.raw`\bimport\s*\(\s*${playwright}`,
+    String.raw`\brequire\s*\(\s*${playwright}`,
+    String.raw`\b(?:import|export)\s+\*[^;]*?from\s*${playwright}`,
+    String.raw`\bimport\s+\w+\s*(?:,\s*\{[^}]*\}\s*)?from\s*${playwright}`,
+  ].join("|"),
+);
 
-  assert.doesNotMatch(
-    code,
-    /import\s*\(\s*["']playwright|import\s+(?:\*\s+as\s+)?\w+\s*(?:,\s*\{[^}]*\}\s*)?from\s+["']playwright/,
-    `${file} imports Playwright other than by the names it takes`,
-  );
+const code = /\.[cm]?[jt]sx?$/;
 
-  const found = new Set(
-    Array.from(
-      code.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+["']playwright["']/g),
-      ([, type, names = ""]) =>
-        type === undefined
-          ? names
-              .split(",")
-              .map((name) => name.trim())
-              .filter((name) => !name.startsWith("type "))
-              .map((name) => name.split(/\s+as\s+/)[0] ?? "")
-          : [],
-    )
-      .flat()
-      .filter((name) => engines.has(name)),
-  );
+const vitestConfig = /(?:^|\/)vitest(?:\.[\w-]+)?\.config\.[cm]?[jt]s$/;
 
-  for (const [, relative = ""] of code.matchAll(/from\s+["'](\.{1,2}\/[^"']+\.tsx?)["']/g)) {
-    for (const engine of await importedEngines(path.resolve(path.dirname(file), relative), seen))
-      found.add(engine);
+// The engines a file's text takes from Playwright by name, or passes on.
+const enginesNamed = (text: string): ReadonlyArray<string> =>
+  Array.from(text.matchAll(named), ([, type, names = ""]) =>
+    type === undefined ? names.split(",") : [],
+  )
+    .flat()
+    .map((name) => name.trim().split(/\s+as\s+/)[0] ?? "")
+    .filter((name) => engines.has(name));
+
+// The modules of its package that a packed test copies into an app outside the workspace, each
+// `path.join(packageRoot, ...)`, and runs there: Playwright modules with Node, and Vitest configs
+// in browser mode. A directory is copied whole, and every project of a copied config counts.
+// `packageRoot` joined with `../..` is the workspace, which the test packs from, and not a copy. A
+// file copied by another name is not read: a task that reads nothing else then launches no engine
+// that this finds, and fails below.
+const copiedBy = async (directory: string, file: string, text: string) => {
+  const copied: Array<string> = [];
+
+  for (const [, name = ""] of text.matchAll(/path\.join\(\s*packageRoot\s*,\s*["']([^"']+)["']/g)) {
+    const from = path.resolve(directory, name);
+
+    if (path.relative(directory, from).startsWith("..")) continue;
+
+    assert.ok(existsSync(from), `${file} copies ${name}, which the package lacks`);
+
+    if (!statSync(from).isDirectory()) copied.push(from);
+    else for await (const each of glob("**/*", { cwd: from })) copied.push(path.join(from, each));
   }
 
-  return found;
+  return copied.filter((each) => code.test(each));
+};
+
+// The modules a file imports by a relative path. One that is not there is a file that a test
+// writes into an app, whose text is the test's and is read with it; the package's files that it
+// imports there are copies, read as those.
+const importedBy = (file: string, text: string) =>
+  Array.from(
+    text.matchAll(/\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g),
+    ([, relative = ""]) => path.resolve(path.dirname(file), relative),
+  ).filter((imported) => code.test(imported) && existsSync(imported));
+
+// What the files that Node runs launch, with the modules they import by a relative path and those
+// they copy: the engines they take from Playwright by name, and the Vitest configs among the
+// copies. Playwright launches no engine that is not imported by its name, so a file that takes it
+// whole is refused.
+const readFiles = async (directory: string, files: ReadonlyArray<string>) => {
+  const found = new Set<string>();
+  const configs = new Set<string>();
+  const seen = new Set<string>();
+
+  const visit = async (file: string): Promise<void> => {
+    if (seen.has(file)) return;
+
+    seen.add(file);
+
+    const text = await readFile(file, "utf8");
+
+    assert.doesNotMatch(text, whole, `${file} takes Playwright other than by its engines' names`);
+
+    for (const engine of enginesNamed(text)) found.add(engine);
+
+    const copied = await copiedBy(directory, file, text);
+
+    for (const config of copied.filter((each) => vitestConfig.test(each))) configs.add(config);
+
+    for (const each of [...copied, ...importedBy(file, text)]) await visit(each);
+  };
+
+  for (const file of files) await visit(file);
+
+  return { found, configs };
 };
 
 // The engines that a `vitest run` command of the package in `directory` launches.
 const launchedBy = async (directory: string, command: string): Promise<ReadonlyArray<string>> => {
-  const projects = (await projectsOf(directory, command)).filter(({ files }) => files.length > 0);
-
-  const inBrowsers = projects.flatMap(({ browser }) => (browser === null ? [] : [browser]));
-
-  const inNode = await Promise.all(
-    projects
-      .flatMap(({ browser, files }) => (browser === null ? files : []))
-      .map((file) => importedEngines(file)),
+  const projects = (await projectsOf(directory, command, "files")).filter(
+    ({ files }) => files.length > 0,
   );
 
-  return [...inBrowsers, ...inNode.flatMap((found) => [...found])];
+  const { found, configs } = await readFiles(
+    directory,
+    projects.flatMap(({ browser, files }) => (browser === null ? files : [])),
+  );
+
+  const copied = await Promise.all(
+    [...configs].map((config) =>
+      projectsOf(directory, `vitest run --config ${path.relative(directory, config)}`, "projects"),
+    ),
+  );
+
+  return [...projects, ...copied.flat()]
+    .flatMap(({ browser }) => (browser === null ? [] : [browser]))
+    .concat([...found]);
 };
 
-const needed = await Promise.all(
-  runs.map(async ({ suite, filter, task }) => {
-    const { directory = "", scripts = {} } = packages.get(filter) ?? {};
-    const commands = commandsOf(scripts, task);
-    const read = commands.filter((command) => command.startsWith("vitest run"));
-    const launched = await Promise.all(read.map((command) => launchedBy(directory, command)));
-
-    return {
-      suite,
-      task,
-      launched: [...new Set(launched.flat())].sort(),
-      unread: commands.filter((command) => !read.includes(command)),
-    };
-  }),
-);
+const isRead = (command: string) => command.startsWith("vitest run");
 
 // A leg installs the browsers its `browsers` names, and a pull request whose suites are cached may
-// skip the install, so a leg that lacks one its tasks launch could fail first on main.
-await test("each leg installs every engine that its tasks launch", () => {
-  const installed = new Map(legs.map(({ suite, browsers }) => [suite, browsers.split(" ")]));
+// skip the install, so a leg that lacks one its tasks launch could fail first on main. A task whose
+// engines cannot be read fails on its own, by its leg and its name.
+await test(
+  "each leg installs every engine that its tasks launch",
+  { concurrency: true },
+  async (t) => {
+    const installed = new Map(legs.map(({ suite, browsers }) => [suite, browsers.split(" ")]));
 
-  assert.deepEqual(
-    needed.flatMap(({ suite, task, launched }) =>
-      launched
-        .filter((engine) => !installed.get(suite)?.includes(engine))
-        .map((engine) => `${suite} ${task} launches ${engine}`),
-    ),
-    [],
-  );
+    await Promise.all(
+      runs.map(({ suite, filter, task }) => {
+        const { directory = "", scripts = {} } = packages.get(filter) ?? {};
+        const read = commandsOf(scripts, task).filter(isRead);
 
-  // Each leg's tasks launch an engine: the reading above found what it looks for.
-  assert.deepEqual(
-    legs
-      .map(({ suite }) => suite)
-      .filter((suite) => needed.every((run) => run.suite !== suite || run.launched.length === 0)),
-    [],
-  );
+        return t.test(`${suite} ${task}`, { skip: read.length === 0 && "not read" }, async () => {
+          const launched = new Set(
+            (await Promise.all(read.map((command) => launchedBy(directory, command)))).flat(),
+          );
 
-  // The mutations are a script that runs the built suite's Chromium tests by a name filter, and
-  // which engines that starts is not read here.
+          // The reading found what it looks for: a task that it reads launches an engine.
+          assert.notEqual(launched.size, 0, `${task} launches no engine that this reads`);
+          assert.deepEqual(
+            [...launched].filter((engine) => !installed.get(suite)?.includes(engine)).sort(),
+            [],
+          );
+        });
+      }),
+    );
+  },
+);
+
+// The mutations are a script that runs the built suite's Chromium tests by a name filter, and
+// which engines that starts is not read here.
+await test("the mutations' script is the one command whose engines are not read", () => {
   assert.deepEqual(
-    needed.flatMap(({ suite, task, unread }) =>
-      unread.map((command) => `${suite} ${task}: ${command}`),
+    runs.flatMap(({ suite, filter, task }) =>
+      commandsOf(packages.get(filter)?.scripts ?? {}, task)
+        .filter((command) => !isRead(command))
+        .map((command) => `${suite} ${task}: ${command}`),
     ),
     ["strict-css-mutation test:mutation: node scripts/mutations.ts"],
   );
