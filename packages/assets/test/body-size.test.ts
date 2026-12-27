@@ -107,6 +107,7 @@ const store: AssetBucket.Store<never> = {
   get: () => Effect.succeedNone,
   head: () => Effect.succeedNone,
   delete: () => Effect.void,
+  list: () => Effect.succeed({ keys: [], goesOn: false }),
 };
 
 const claiming = (body: Stream.Stream<Uint8Array>) => ({
@@ -170,6 +171,7 @@ for (const [store, layerOf, reading] of [
           operation: "get",
           bucket: "private",
           reason: "UnexpectedBodySize",
+          names: ["UnexpectedBodySize"],
         });
 
         expect(yield* Effect.flip(Effect.fromResult((yield* read("abc")).ended))).toEqual(failure);
@@ -221,6 +223,7 @@ for (const [store, layer] of [
               operation,
               bucket: "private",
               reason: "UnexpectedBodySize",
+              names: ["UnexpectedBodySize"],
             }),
           );
 
@@ -333,6 +336,7 @@ for (const [name, client] of Object.entries(clients)) {
               operation: "get",
               bucket: "private",
               reason: "UnexpectedBodySize",
+              names: ["UnexpectedBodySize"],
             }),
           ),
         );
@@ -372,6 +376,7 @@ for (const [name, client] of Object.entries(clients)) {
               operation,
               bucket: "private",
               reason: "SizeNotReported",
+              names: ["SizeNotReported"],
             }),
           );
 
@@ -447,7 +452,8 @@ it.live("passes on another failure of the client than a connection that closed",
       new AssetBucket.AssetBucketError({
         operation: "get",
         bucket: "private",
-        reason: "HttpClientError: DecodeError: TypeError",
+        reason: "DecodeError",
+        names: ["HttpClientError", "DecodeError", "TypeError"],
         status: 200,
       }),
     );

@@ -1,5 +1,12 @@
 # @kutur-kit/access
 
+## 0.1.0-alpha.10
+
+### Patch Changes
+
+- Updated dependencies [6c0dfb5]
+  - @kutur-kit/audit@0.1.0-alpha.10
+
 ## 0.1.0-alpha.9
 
 ### Patch Changes

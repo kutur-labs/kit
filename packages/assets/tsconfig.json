@@ -25,8 +25,11 @@
           "effect/http",
           "effect/Path",
           "effect/PlatformError",
-          "effect/Schema#ByteSize"
+          "effect/Schema#ByteSize",
+          "effect/Stream#limitBytes"
         ],
+        // Reads the listings of S3, whose client passes on what it can read of a cut one.
+        "allowedExperimentalApis": ["effect/encoding/Xml"],
         "overrides": [
           {
             "include": ["src/**/*.ts"],

@@ -1,4 +1,4 @@
-import type { AuditReport } from "./global-setup.ts";
+import type { AuditReport } from "../report.ts";
 
 // What every test of the production build shares: the gallery's pages, a browser connection per
 // file, the audit with axe-core beside it and reads of computed styles. A component's own checks
@@ -29,6 +29,16 @@ export const paths = readdirSync(new URL("../../src/pages/", import.meta.url))
   .map((file) => file.slice(0, -".ts".length))
   .sort()
   .map((name) => (name === "overview" ? "/" : `/${name}`));
+
+/**
+ * The name a kept report gives an audit: the page as src/pages names it, then the state, as in
+ * `dialog: the confirmation`.
+ */
+export const auditName = (path: string, state?: string) => {
+  const file = path === "/" ? "overview" : path.slice(1);
+
+  return state === undefined ? file : `${file}: ${state}`;
+};
 
 /**
  * Whether a console message reports a problem: an error or a warning, or a line Effect's logger
@@ -217,7 +227,7 @@ export const useGallery = () => {
   ): Promise<GalleryPage> => {
     const context = await connected().newContext(contextOptions);
     // A context left open keeps its renderer process until the connection closes after the file:
-    // the pages-<variation>.test.ts files open hundreds, more than a CI runner's memory holds.
+    // the pages-<variation>.test.ts files open dozens each, more than a CI runner's memory holds.
     onTestFinished(() => context.close());
     const page = await context.newPage();
     const errors = problemsOf(page);
@@ -252,13 +262,11 @@ export const useGallery = () => {
 
       const report = inject("auditReport");
 
-      // The page as src/pages names it, then the state: `dialog: the confirmation`. A name this
-      // page was audited under before is numbered, as `Audit.recorded` numbers one.
+      // A name this page was audited under before is numbered, as `Audit.recorded` numbers one.
       const runs = new Map<string, number>();
 
       const named = (state: string | undefined) => {
-        const file = path === "/" ? "overview" : path.slice(1);
-        const name = state === undefined ? file : `${file}: ${state}`;
+        const name = auditName(path, state);
         const run = (runs.get(name) ?? 0) + 1;
 
         runs.set(name, run);

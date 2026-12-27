@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "test:browser:part-1": "vitest run --config vitest.browser.config.ts --project part-1",
+    "test:browser:part-2": "vitest run --config vitest.browser.config.ts --project part-2 --project ssr && vitest run --config vitest.built.config.ts --exclude test/built/report.test.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {

@@ -1,6 +1,9 @@
+import { inspect } from "node:util";
+
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as Retry from "@distilled.cloud/aws/Retry";
+import * as S3 from "@distilled.cloud/aws/s3";
 import * as Signer from "@distilled.cloud/aws/Signer";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
@@ -11,6 +14,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   Fiber,
   FileSystem,
   Layer,
@@ -79,6 +83,21 @@ const refused = (path: string) =>
     cause: leaked(path),
   });
 
+/** An HTTP client that knows the key by the URL it is asked for. */
+const leakingClient = (ending: Ending) =>
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request, { href }) =>
+      leak(
+        href,
+        ending,
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({ request, cause: leaked(href) }),
+        }),
+      ),
+    ),
+  );
+
 // What each store calls that knows the key or a path, and what its error may
 // still say of a failure and a defect there. The S3 client fails with an
 // `SdkError` for a defect.
@@ -88,23 +107,7 @@ const stores = [
     failure: { ended: "failure", reason: "HttpClientError: TransportError" } as const,
     defect: { ended: "failure", reason: "SdkError" } as const,
     layer: (ending: Ending) =>
-      S3Assets.layer(Private, options).pipe(
-        Layer.provide([
-          aws,
-          Layer.succeed(
-            HttpClient.HttpClient,
-            HttpClient.make((request, { href }) =>
-              leak(
-                href,
-                ending,
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.TransportError({ request, cause: leaked(href) }),
-                }),
-              ),
-            ),
-          ),
-        ]),
-      ),
+      S3Assets.layer(Private, options).pipe(Layer.provide([aws, leakingClient(ending)])),
   },
   {
     store: "the S3 client's signer",
@@ -126,6 +129,7 @@ const stores = [
           FileSystem.layerNoop({
             readFileString: (path) => leak(path, ending, refused(path)),
             makeDirectory: (path) => leak(path, ending, refused(path)),
+            readDirectory: (path) => leak(path, ending, refused(path)),
           }),
         ]),
       ),
@@ -137,11 +141,12 @@ const expectRedacted = (
   shown: Shown,
   operation: string,
   { ended, reason }: { readonly ended: Shown["ended"]; readonly reason: string },
+  bucket = "private",
 ) => {
   expect(shown.ended).toBe(ended);
-  expect(shown.text).toContain(`${operation} failed in bucket private: ${reason}\n`);
+  expect(shown.text).toContain(`${operation} failed in bucket ${bucket}: ${reason}\n`);
   expect(shown.spans.map(({ name }) => name)).toEqual(["caller", `AssetBucket.${operation}`]);
-  expect(shown.spans[1]?.text).toContain(`${operation} failed in bucket private: ${reason}\n`);
+  expect(shown.spans[1]?.text).toContain(`${operation} failed in bucket ${bucket}: ${reason}\n`);
   expect([...shown.logs, ...shown.reports]).toEqual([]);
   expect(JSON.stringify(shown)).not.toMatch(/Confidential|storage\.test|http/u);
 };
@@ -234,9 +239,198 @@ for (const { body, ending, reason, layer } of bodies)
     }).pipe(Effect.provide(layer)),
   );
 
-type Body = Stream.Stream<Uint8Array>;
+/** What knows a key in a request that Kit does not make itself, or not for one object. */
+const s3Requests = {
+  request: Effect.asVoid(
+    S3Assets.request(options)(
+      S3.headObject({ Bucket: "avatars", Key: key }).pipe(Effect.withSpan(key)),
+    ),
+  ),
+  abortUnfinished: Effect.asVoid(
+    S3Assets.abortUnfinished({ ...options, olderThan: "1 day", prefix: key }),
+  ),
+};
+
+for (const { store, ...outcomes } of [
+  {
+    store: "the HTTP client",
+    failure: { ended: "failure", reason: "HttpClientError: TransportError" } as const,
+    defect: { ended: "failure", reason: "SdkError" } as const,
+    services: leakingClient,
+  },
+  {
+    store: "the signer",
+    failure: { ended: "failure", reason: "AWS::SigV4::CryptoError: SigningFailed" } as const,
+    defect: { ended: "failure", reason: "SdkError" } as const,
+    services: (ending: Ending) =>
+      Layer.merge(
+        signer(ending),
+        answering(() => new Response("")),
+      ),
+  },
+])
+  for (const ending of ["failure", "defect"] as const)
+    it.effect(`shows nothing of the key when ${store} of an S3 request ends with a ${ending}`, () =>
+      Effect.gen(function* () {
+        for (const [operation, run] of Object.entries(s3Requests)) {
+          const shown = yield* show(run);
+
+          expectRedacted(shown, operation, outcomes[ending], "avatars");
+        }
+      }).pipe(Effect.provide([aws, outcomes.services(ending)])),
+    );
+
+it.effect("gives the answer of an S3 request to the caller and to no span", () =>
+  Effect.gen(function* () {
+    let answer: unknown;
+
+    const shown = yield* show(
+      Effect.map(S3Assets.request(options)(Effect.succeed({ key })), (given) => {
+        answer = given;
+      }),
+    );
+
+    expect(answer).toEqual({ key });
+    expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.request"]);
+    expect(JSON.stringify(shown)).not.toContain("Confidential");
+  }).pipe(Effect.provide([aws, answering(() => new Response(""))])),
+);
+
+const url = `${endpoint}/${key}`;
 
 const byte = new Uint8Array([5]);
+
+/** An answer that breaks off after a byte, and names what was asked for. */
+const breaking = () =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        controller.enqueue(byte);
+      },
+      pull: (controller) => {
+        controller.error(leaked(url));
+      },
+    }),
+    // Of a private object too.
+    { headers: { "content-length": "5", "content-disposition": `attachment; filename="${key}"` } },
+  );
+
+const accessors = {
+  text: ({ text }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(text),
+  json: ({ json }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(json),
+  bytes: ({ arrayBuffer }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(arrayBuffer),
+  "a form": ({ formData }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(formData),
+  parameters: (response: HttpClientResponse.HttpClientResponse) =>
+    Effect.asVoid(response.urlParamsBody),
+  "a socket": ({ upgrade }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(upgrade),
+};
+
+const object = S3.getObject({ Bucket: "avatars", Key: key });
+
+const bodyOf = ({ Body = Stream.empty }: S3.GetObjectOutput) => Body;
+
+for (const { reader, reading, told } of [
+  {
+    reader: "of the S3 client reads its body to the end",
+    reading: Effect.flatMap(S3Assets.request(options)(object), (answer) =>
+      Stream.runDrain(bodyOf(answer)),
+    ),
+    told: "Decode error (200 GET )",
+  },
+  {
+    reader: "of the S3 client handles its failure as the client's own",
+    reading: Effect.flatMap(S3Assets.request(options)(object), (answer) =>
+      Stream.runDrain(bodyOf(answer)),
+    ).pipe(
+      Effect.catchIf(HttpClientError.isHttpClientError, (error) =>
+        Effect.fail([error.request, error.response, error.response?.headers, error.cause]),
+      ),
+    ),
+    told: "AssetBucketError",
+  },
+  ...Object.entries(accessors).map(([accessor, access]) => ({
+    reader: `of an HTTP client reads it as ${accessor}`,
+    reading: Effect.flatMap(S3Assets.request(options)(HttpClient.get(url)), access),
+    told: "Decode error (200 GET )",
+  })),
+  {
+    reader: "of the S3 client reads its body in the request",
+    reading: S3Assets.request(options)(
+      Effect.flatMap(object, (answer) => Stream.runDrain(bodyOf(answer))),
+    ),
+    told: "request failed in bucket avatars: HttpClientError: DecodeError (200)\n",
+  },
+])
+  it.effect(`shows nothing of the key where a caller ${reader}`, () =>
+    Effect.gen(function* () {
+      const shown = yield* show(reading);
+
+      expect(shown.text).toContain(told);
+      expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.request"]);
+      expect([...shown.logs, ...shown.reports]).toEqual([]);
+      expect(JSON.stringify(shown)).not.toMatch(/Confidential|storage\.test/u);
+
+      const error = yield* Effect.flip(Effect.sandbox(reading));
+
+      expect(inspect(error, { depth: Infinity, showHidden: true, getters: true })).not.toMatch(
+        /Confidential|storage\.test/u,
+      );
+    }).pipe(Effect.provide([aws, answering(breaking)])),
+  );
+
+it.effect("gives the body of an S3 request to a caller that reads it after the request", () =>
+  Effect.gen(function* () {
+    const answer = yield* S3Assets.request(options)(object);
+
+    expect(answer).toMatchObject({ ContentType: "application/pdf", ContentLength: 5 });
+    expect(yield* Stream.mkString(Stream.decodeText(bodyOf(answer)))).toBe("bytes");
+  }).pipe(Effect.provide([aws, answering(stored)])),
+);
+
+/** The body of a web response, as a caller makes one of an answer: that of `fetch`, or else a new one. */
+const webTextOf = (response: HttpClientResponse.HttpClientResponse) => {
+  const web = Option.getOrElse(
+    HttpClientResponse.toWeb(response),
+    () => new Response(Stream.toReadableStream(response.stream)),
+  );
+
+  return Effect.promise(() => web.text());
+};
+
+it.effect("gives a web response the body of an S3 request, or what it fails with", () =>
+  Effect.gen(function* () {
+    const get = S3Assets.request(options)(HttpClient.get(url));
+
+    const whole = yield* get.pipe(Effect.provide([aws, answering(stored)]));
+
+    // Nothing but the answer has its body.
+    expect(whole).toMatchObject({ status: 200, url: "", headers: { "content-length": "5" } });
+    expect(yield* webTextOf(whole)).toBe("bytes");
+
+    const broken = yield* get.pipe(Effect.provide([aws, answering(breaking)]));
+    const cause = yield* Effect.flip(Effect.sandbox(webTextOf(broken)));
+
+    expect(Cause.pretty(cause)).toContain("Decode error (200 GET )");
+    expect(inspect(cause, { depth: Infinity, showHidden: true, getters: true })).not.toMatch(
+      /Confidential|storage\.test/u,
+    );
+  }),
+);
+
+it.effect("gives the answer in an error of an S3 request no body that it did not have", () =>
+  Effect.gen(function* () {
+    const response = yield* S3Assets.request(options)(HttpClient.get(url));
+    const { response: refused = response } = yield* Effect.flip(response.text);
+
+    expect(refused).not.toBe(response);
+    expect(refused.headers).toEqual({});
+
+    for (const read of [refused.text, webTextOf(refused)])
+      expect(Exit.isFailure(yield* Effect.exit(read))).toBe(true);
+  }).pipe(Effect.provide([aws, answering(breaking)])),
+);
+
+type Body = Stream.Stream<Uint8Array>;
 
 const chunks: Body = Stream.make(byte).pipe(Stream.concat(Stream.make(byte)));
 
@@ -292,6 +486,7 @@ const quiet: AssetBucket.Store<never> = {
   get: () => Effect.succeedNone,
   head: () => Effect.succeedNone,
   delete: () => Effect.void,
+  list: () => Effect.succeed({ keys: [], goesOn: false }),
 };
 
 for (const { scope, releasing } of releases)
@@ -375,6 +570,7 @@ it.effect("shows nothing of the key when an interrupted store fails to clean up"
         get: run,
         head: run,
         delete: run,
+        list: run,
       });
     };
 
@@ -385,7 +581,7 @@ it.effect("shows nothing of the key when an interrupted store fails to clean up"
       });
 
     const runs = [
-      ...(["put", "create", "get", "head", "delete"] as const).map(
+      ...(["put", "create", "get", "head", "delete", "list"] as const).map(
         (operation) =>
           [operation, interrupted((started) => operations(bucket(started))[operation])] as const,
       ),

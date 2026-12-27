@@ -403,6 +403,7 @@ const ofAnotherLength = new AssetBucket.AssetBucketError({
   operation: "put",
   bucket: "private",
   reason: "UnexpectedBodySize",
+  names: ["UnexpectedBodySize"],
 });
 
 for (const [name, client] of Object.entries(clients))
@@ -475,7 +476,7 @@ for (const [answer, { to, response, reason, after }] of Object.entries({
     reason: "CompletionNotConfirmed",
     after: ["DELETE uploadId"],
   },
-}))
+} as const))
   it.effect(`does not take a large body as stored after ${answer}`, () =>
     Effect.gen(function* () {
       const { asked, bucket } = storage(({ name }) =>
@@ -485,7 +486,12 @@ for (const [answer, { to, response, reason, after }] of Object.entries({
       const error = yield* Effect.flip((yield* bucket).put(inputOf(chunks(6), 6)));
 
       expect(error).toEqual(
-        new AssetBucket.AssetBucketError({ operation: "put", bucket: "private", reason }),
+        new AssetBucket.AssetBucketError({
+          operation: "put",
+          bucket: "private",
+          reason,
+          names: [reason],
+        }),
       );
 
       const names = asked.map(({ name }) => name);
@@ -537,6 +543,7 @@ it.effect("refuses a body over 5 TiB before it reads it or asks the storage", ()
             operation,
             bucket: "private",
             reason: "UnsupportedBodySize",
+            names: ["UnsupportedBodySize"],
           }),
         );
 
@@ -605,6 +612,7 @@ it.effect("ends an upload that the runtime has no memory for the next part of", 
         operation: "put",
         bucket: "private",
         reason: "UnsupportedBodySize",
+        names: ["UnsupportedBodySize"],
       }),
     );
     expect(asked.map(({ name }) => name)).toEqual([

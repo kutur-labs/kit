@@ -1,9 +1,11 @@
 import type * as AssetSigning from "../AssetSigning.ts";
+import type { IncompleteListing } from "../internal/listing.ts";
 import type {
   Bucket,
   BucketCorsRule,
   GetOptions,
   PutOptions,
+  R2Error,
   R2Object,
 } from "@alchemy.run/cloudflare/R2";
 import type { WorkerEnvironment } from "@alchemy.run/cloudflare/Workers";
@@ -23,8 +25,14 @@ import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { cancel, concat } from "../internal/bytes.ts";
 import { headersOnly } from "../internal/headers-only.ts";
+import { listingOf } from "../internal/r2-listing.ts";
 import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
-import { type ObjectRefusal, type RedirectRefused, refusingFetch } from "../internal/refusals.ts";
+import {
+  type Asked,
+  type ObjectRefusal,
+  type RedirectRefused,
+  refusingFetch,
+} from "../internal/refusals.ts";
 import * as LocalSigner from "../internal/signer.ts";
 import * as SigV4 from "../internal/sigv4.ts";
 
@@ -36,13 +44,23 @@ export type R2Bucket<R = never> = Bucket | Effect.Effect<Bucket, never, R>;
 // as alchemy does where it implements other interfaces. The methods read
 // nothing from it, but they fail if called while a Worker is constructed.
 // `ReadWriteBucketHttp` sends requests with a `FetchHttpClient` of its own.
-const handling = <A, E>(
+const handling = <A, E, E2 = never>(
   effect: Effect.Effect<A, E, RuntimeContext>,
-): Effect.Effect<A, E | RedirectRefused | ObjectRefusal> =>
-  refusingFetch(Effect.provide(effect, RuntimeContext.phantom));
+  asked?: Asked<E2>,
+): Effect.Effect<A, E | E2 | RedirectRefused | ObjectRefusal> =>
+  refusingFetch(Effect.provide(effect, RuntimeContext.phantom), asked);
 
 /** `create` was called on a client that cannot make a write conditional. */
 class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsupported") {}
+
+/** What an operation fails with. */
+type Failure =
+  | AssetBucket.BodyFailed
+  | ConditionalWriteUnsupported
+  | IncompleteListing
+  | ObjectRefusal
+  | R2Error
+  | RedirectRefused;
 
 /** The HTTP metadata R2 stores with an object and serves with it. */
 type HttpMetadata = Exclude<NonNullable<PutOptions["httpMetadata"]>, Headers>;
@@ -163,7 +181,23 @@ export const layer = <Self, Id extends string, R = never>(
           object === null ? Option.none() : Option.some(infoOf(object)),
         );
 
-      return AssetBucket.make(
+      const list = ({ prefix, after, limit }: AssetBucket.ListRequest) =>
+        Effect.suspend(() => {
+          const { refusalOfBody, keysOf } = listingOf(limit);
+
+          const options = {
+            limit,
+            ...(prefix !== "" && { prefix }),
+            ...(after !== undefined && { startAfter: after }),
+          };
+
+          return Effect.flatMap(
+            handling(client.list(options), { isOfObject: false, refusalOfBody }),
+            keysOf,
+          );
+        });
+
+      return AssetBucket.make<Self, Id, Failure>(
         bucket,
         {
           put: (input) =>
@@ -209,6 +243,7 @@ export const layer = <Self, Id extends string, R = never>(
             ),
           head,
           delete: (key) => handling(client.delete(key)),
+          list,
         },
         { kind: "client" },
       );

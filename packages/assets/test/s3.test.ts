@@ -175,20 +175,20 @@ it.live("reports storage failures with the operation, bucket and what the storag
       {
         ...refusal,
         operation: "put",
-        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        reason: "SignatureDoesNotMatch",
         status: 403,
       },
       {
         ...refusal,
         operation: "get",
-        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        reason: "SignatureDoesNotMatch",
         status: 403,
       },
       { ...refusal, operation: "head", reason: "AccessDeniedException" },
       {
         ...refusal,
         operation: "delete",
-        reason: "UnknownAwsError: SignatureDoesNotMatch",
+        reason: "SignatureDoesNotMatch",
         status: 403,
       },
     ]);

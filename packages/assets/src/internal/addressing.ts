@@ -88,16 +88,22 @@ export const addressOf = (
 };
 
 /**
- * The URL of an object for one the S3 client built under the address's
- * endpoint, where it always puts the bucket in the path.
+ * The URL of an object, or of the bucket itself, for one the S3 client built
+ * under the address's endpoint, where it always puts the bucket in the path.
  */
 export const readdress = (
   { byPath, objects }: Address,
   url: string,
-): Result.Result<string, UnexpectedUrl> =>
-  url.startsWith(`${byPath}/`)
-    ? Result.succeed(`${objects}${url.slice(byPath.length)}`)
-    : Result.fail(new UnexpectedUrl());
+): Result.Result<string, UnexpectedUrl> => {
+  const rest = url.startsWith(byPath) ? url.slice(byPath.length) : undefined;
+
+  if (rest === undefined || !/^(?:[/?]|$)/u.test(rest)) return Result.fail(new UnexpectedUrl());
+
+  // A request about the bucket has no slash after its name, and a host needs one.
+  const separator = rest.startsWith("/") || objects === byPath ? "" : "/";
+
+  return Result.succeed(`${objects}${separator}${rest}`);
+};
 
 /**
  * Moves the bucket from the path to the host of a URL the S3 client built under

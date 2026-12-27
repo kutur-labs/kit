@@ -4,7 +4,10 @@ import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as Signer from "@distilled.cloud/aws/Signer";
 import * as ByteSize from "effect/ByteSize";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -16,12 +19,18 @@ import { access } from "./internal/access.ts";
 import { type Addressing, addressOf, moveToHost } from "./internal/addressing.ts";
 import { cancel, concat } from "./internal/bytes.ts";
 import { client, type Requirements } from "./internal/client.ts";
+import { isPartOfKey } from "./internal/listing.ts";
 import { isInParts, putInParts } from "./internal/multipart.ts";
 import { parseContentRange, rangeHeader, UnexpectedRange, unsatisfied } from "./internal/range.ts";
+import * as Redaction from "./internal/redaction.ts";
+import { listedKeys, listedUploads, type UploadsPlace } from "./internal/s3-documents.ts";
 import * as LocalSigner from "./internal/signer.ts";
 import * as SigV4 from "./internal/sigv4.ts";
+import { isStoredKey, UnaddressableKey } from "./internal/url.ts";
 
 export type { Addressing } from "./internal/addressing.ts";
+
+export type { Requirements } from "./internal/client.ts";
 
 export interface Options {
   /** The bucket's name in the storage. */
@@ -64,7 +73,18 @@ const methods = {
   get: "GetObject",
   head: "HeadObject",
   delete: "DeleteObject",
+  list: "ListObjectsV2",
 };
+
+/** What a span of a request for a bucket has. */
+const recordedOf = (bucket: string, method?: string): Redaction.Recorded => ({
+  kind: "client",
+  attributes: {
+    "rpc.system.name": "aws-api",
+    ...(method !== undefined && { "rpc.method": `S3/${method}` }),
+    "aws.s3.bucket": bucket,
+  },
+});
 
 // `send` fails with `SizeNotReported` for a whole object without its length.
 const infoOf = (
@@ -111,7 +131,7 @@ export const layer = <Self, Id extends string>(
   Layer.effect(
     bucket,
     Effect.gen(function* () {
-      const send = yield* client(options);
+      const { object: send, other: ask } = yield* client(options);
       const Bucket = options.bucket;
       const conflict = new AssetBucket.WriteConflict({ bucket: bucket.id });
 
@@ -196,14 +216,18 @@ export const layer = <Self, Id extends string>(
             ),
           head,
           delete: (key) => S3.deleteObject({ Bucket, Key: key }).pipe(Effect.asVoid, send),
+          list: (request) =>
+            S3.listObjectsV2({
+              Bucket,
+              // Left out where they ask for nothing, as an empty one is another request.
+              Prefix: request.prefix === "" ? undefined : request.prefix,
+              StartAfter: request.after,
+              MaxKeys: request.limit,
+            }).pipe((listing) => listedKeys(listing, Bucket, request), ask),
         },
         {
           kind: "client",
-          attributes: (operation) => ({
-            "rpc.system.name": "aws-api",
-            "rpc.method": `S3/${methods[operation]}`,
-            "aws.s3.bucket": Bucket,
-          }),
+          attributes: (operation) => recordedOf(Bucket, methods[operation]).attributes ?? {},
         },
       );
     }),
@@ -229,6 +253,134 @@ export const signing = <Self, Id extends string>(
     ),
   );
 
+/** How old an upload in parts is that `abortUnfinished` drops, and where. */
+export interface UnfinishedOptions extends Options {
+  /**
+   * How long ago an upload began that is dropped. It has to be longer than any
+   * upload of the bucket takes, as one that is still on its way fails then.
+   * Compared with the clock of the process.
+   */
+  readonly olderThan: Duration.Input;
+  /** Only uploads to keys that start with it. */
+  readonly prefix?: string | undefined;
+}
+
+/**
+ * Drops the parts of uploads that never ended, and answers with how many uploads
+ * it dropped. A large body leaves them where its process or the storage was gone
+ * before the last request. No key names them, and they cost money until they are
+ * dropped.
+ *
+ * Run it from time to time for storage without a lifecycle rule for that, such as
+ * Tigris, with the same services as `layer`:
+ *
+ * ```ts
+ * S3Assets.abortUnfinished({ bucket: "avatars", addressing: "virtual-hosted", olderThan: "1 day" })
+ * ```
+ *
+ * It drops up to four uploads at a time, and ends at the first that the storage does
+ * not drop. The others on their way then are interrupted, so each can be dropped or
+ * not. It ends too at the first page of the list that is not whole, not about what was
+ * asked, goes back or has an upload again, and drops nothing of that page. An upload
+ * that ended meanwhile is none.
+ *
+ * Throws for an `olderThan` that is not longer than zero, and for one without an end,
+ * which no upload is older than.
+ */
+export const abortUnfinished = ({
+  olderThan,
+  prefix = "",
+  ...options
+}: UnfinishedOptions): Effect.Effect<number, AssetBucket.AssetBucketError, Requirements> => {
+  const age = Duration.fromInputUnsafe(olderThan);
+  const { bucket: Bucket } = options;
+
+  if (!Duration.isPositive(age) || !Duration.isFinite(age))
+    throw new Error("olderThan must be longer than zero and finite");
+
+  return Effect.gen(function* () {
+    yield* isPartOfKey(prefix) ? Effect.void : Effect.fail(new UnaddressableKey());
+
+    const { other: ask } = yield* client(options);
+    const newest = DateTime.subtractDuration(yield* DateTime.now, age);
+
+    const list = (after: Option.Option<UploadsPlace>) => {
+      const { key, uploadId } = Option.getOrElse(after, () => ({
+        key: undefined,
+        uploadId: undefined,
+      }));
+
+      return S3.listMultipartUploads({
+        Bucket,
+        Prefix: prefix === "" ? undefined : prefix,
+        KeyMarker: key,
+        UploadIdMarker: uploadId,
+      }).pipe((listing) => listedUploads(listing, Bucket, { prefix, after }), ask);
+    };
+
+    const pages = Stream.paginate(Option.none<UploadsPlace>(), (after) =>
+      Effect.map(list(after), ({ uploads, next }) => [
+        // An upload to a key that this package does not take is of other code.
+        uploads.filter(
+          ({ key, initiated }) => isStoredKey(key) && DateTime.isLessThan(initiated, newest),
+        ),
+        Option.map(next, Option.some),
+      ]),
+    );
+
+    return yield* pages.pipe(
+      Stream.mapEffect(
+        ({ key, uploadId }) =>
+          ask(S3.abortMultipartUpload({ Bucket, Key: key, UploadId: uploadId })).pipe(
+            Effect.as(1),
+            Effect.catchTag("NoSuchUpload", () => Effect.succeed(0)),
+          ),
+        { concurrency: 4 },
+      ),
+      Stream.runFold(
+        () => 0,
+        (total, dropped) => total + dropped,
+      ),
+    );
+  }).pipe(Redaction.recorded(Bucket, "abortUnfinished", recordedOf(Bucket)));
+};
+
+/**
+ * Asks the storage for something about a bucket that this package has no
+ * operation for, such as its CORS or lifecycle rules, with a request of the S3
+ * client:
+ *
+ * ```ts
+ * const ask = S3Assets.request({ bucket: "avatars", addressing: "virtual-hosted" });
+ *
+ * ask(S3.getBucketCors({ Bucket: "avatars" }).pipe(
+ *   Effect.catchTag("NoSuchCORSConfiguration", () => Effect.succeedNone),
+ * ))
+ * ```
+ *
+ * The request goes where those of `layer` go and needs the same services. It
+ * follows no redirect. It fails with an `AssetBucketError` alone, and one span,
+ * `AssetBucket.request`, is all that is recorded of it, so neither has a key. A
+ * body in its answer can be read later, and fails without one too: with an
+ * `HttpClientError` that has no address and an `AssetBucketError` as its cause.
+ * Handle the errors of the S3 client in what you pass, as above, as nothing else
+ * sees them. Log outside of it: what it logs is not recorded.
+ * It can be several requests, all for this bucket: one for another fails with
+ * `UnexpectedUrl`.
+ */
+export const request =
+  (options: Options) =>
+  <A, E>(
+    asked: Effect.Effect<A, E, Requirements>,
+  ): Effect.Effect<A, AssetBucket.AssetBucketError, Requirements> =>
+    Effect.flatMap(client(options), ({ other: ask }) =>
+      ask(
+        Effect.updateService(asked, HttpClient.HttpClient, (http) =>
+          Redaction.unnamed(options.bucket, "request", http),
+        ),
+      ),
+    ).pipe(Redaction.recorded(options.bucket, "request", recordedOf(options.bucket)));
+
 /**
  * Where the objects of a bucket are, without a slash at its end, for requests
  * your app makes itself. Throws for an endpoint or a bucket's name that has no
@@ -238,10 +390,12 @@ export const bucketUrl = ({ endpoint, bucket, addressing }: SigningOptions): str
   Result.getOrThrow(addressOf(endpoint, bucket, addressing)).objects;
 
 /**
- * Puts the bucket in the host of requests your app makes with the S3 client of
- * `@distilled.cloud/aws` itself, such as those for the CORS or lifecycle rules
- * of a bucket. The client names the bucket in the path under an `Endpoint`, and
- * has no option for the host. `layer` and `signing` do not need this.
+ * Puts the bucket in the host of requests that other code makes with the S3
+ * client of `@distilled.cloud/aws`, such as a library that runs them itself and
+ * takes a `Signer`. The client names the bucket in the path under an `Endpoint`,
+ * and has no option for the host. Use `request` for requests of your app: a
+ * signer sees no answer, so it can neither refuse a redirect nor keep a key out of
+ * an error.
  *
  * Provide it to the client beside its `Endpoint`, the same as here. It signs
  * each request with the `Credentials` the client is given. Requests to another

@@ -1,6 +1,6 @@
 // What the gallery's pages wire, against the production build: the routes, the theme picker,
 // the header's links, a Select and a Dialog. Each page's audit in each variation is
-// pages-<name>.test.ts.
+// pages-<name>.test.ts and popups-<name>.test.ts.
 import type { Page } from "playwright";
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { describe, expect, inject } from "vitest";
 
 import { families } from "../../src/catalog.ts";
 import { computed, hydration, paths, schemes, useGallery } from "./gallery.ts";
-import { dialogOf, listOf, popupOf } from "./pages.ts";
+import { dialogOf, listOf, popupOf, unknownPath } from "./pages.ts";
 
 const { open, audited } = useGallery();
 
@@ -161,9 +161,9 @@ describe.each(schemes)("the gallery in the $name scheme", (scheme) => {
 
 describe("the audit of every page", () => {
   // A variation with no file is audited by nothing, and no test fails for it.
-  it("has a file for each of the audit's variations, which runs that variation", () => {
+  it("has two files for each of the audit's variations, which run its pages and its popups", () => {
     const files = readdirSync(import.meta.dirname).filter((file) =>
-      /^pages-.+\.test\.ts$/.test(file),
+      /^(?:pages|popups)-.+\.test\.ts$/.test(file),
     );
 
     // By file, since a directory lists its files in no order.
@@ -171,13 +171,17 @@ describe("the audit of every page", () => {
       Object.fromEntries(
         files.map((file) => [
           file,
-          /^pagesIn\("(.+)"\);$/m.exec(
-            readFileSync(join(import.meta.dirname, file), "utf8"),
-          )?.[1] ?? "",
+          /^\w+In\(".+"\);$/m.exec(readFileSync(join(import.meta.dirname, file), "utf8"))?.[0] ??
+            "",
         ]),
       ),
     ).toEqual(
-      Object.fromEntries(Audit.variations.map(({ name }) => [`pages-${name}.test.ts`, name])),
+      Object.fromEntries(
+        Audit.variations.flatMap(({ name }) => [
+          [`pages-${name}.test.ts`, `pagesIn("${name}");`],
+          [`popups-${name}.test.ts`, `popupsIn("${name}");`],
+        ]),
+      ),
     );
   });
 });
@@ -212,7 +216,7 @@ describe("the routes", () => {
 
   it.effect("answers a path that names no page with 404 and a page that says so", () =>
     Effect.gen(function* () {
-      const { page, errors, findings } = yield* audited("/no-such-component", light, {
+      const { page, errors, findings } = yield* audited(unknownPath, light, {
         status: 404,
       });
 

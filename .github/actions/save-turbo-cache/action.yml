@@ -1,0 +1,30 @@
+name: Save Turbo's cache
+description: Saves Turbo's cache for the runs after this one. It is the last step of a job that ran the setup action, so a job that failed or was cancelled saves nothing.
+
+inputs:
+  key:
+    description: The setup action's turbo-cache-key output. Nothing is saved where it is empty.
+    required: true
+  runs:
+    description: The number of Turbo commands the job ran, dry runs aside. The step fails where Turbo left another number of run summaries, since the entries to keep are read from them.
+    default: "1"
+
+runs:
+  using: composite
+  steps:
+    # An entry that kept what it restored would grow with every commit: a gallery entry held 250
+    # to 356 MiB of screenshots where one commit's take 26, and the repository's caches passed
+    # GitHub's limit of 10 GB, above which it evicts them. So the entry holds what this job's
+    # runs used, restored or written. A job whose every task was restored saves nothing: the next
+    # one restores the entry this one restored.
+    - id: entries
+      if: inputs.key != ''
+      shell: bash
+      env:
+        RUNS: ${{ inputs.runs }}
+      run: node scripts/turbo-cache.ts prune "$RUNS" | tee -a "$GITHUB_OUTPUT"
+    - if: steps.entries.outputs.changed == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: ${{ inputs.key }}

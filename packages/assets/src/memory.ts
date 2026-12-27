@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
 import { concat } from "./internal/bytes.ts";
+import { listedFrom } from "./internal/listing.ts";
 import { readablePart } from "./internal/range.ts";
 
 interface Entry {
@@ -69,6 +70,7 @@ export const layer = <Self, Id extends string>(
         Effect.sync(() => {
           objects.delete(key);
         }),
+      list: (request) => Effect.sync(() => listedFrom(objects.keys(), request)),
     });
   });
 

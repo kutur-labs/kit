@@ -1,3 +1,6 @@
+import type * as PlatformError from "effect/PlatformError";
+
+import * as Arr from "effect/Array";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -9,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as AssetBucket from "./AssetBucket.ts";
+import { listedFrom } from "./internal/listing.ts";
 import { readablePart } from "./internal/range.ts";
 
 export interface Options {
@@ -33,6 +37,9 @@ const infoOf = (entry: typeof Entry.Type): AssetBucket.Info => ({
   contentType: entry.contentType,
   cacheControl: entry.cacheControl,
 });
+
+// Not one that is being written, whose name goes on.
+const isRecord = /[\da-f]{64}\.json$/u;
 
 /** Another object is under the key a `create` was to publish. */
 class Taken extends Data.TaggedError("Taken") {}
@@ -81,21 +88,43 @@ export const layer = <Self, Id extends string>(
           }),
         );
 
+      const ifFound = <A>(effect: Effect.Effect<A, PlatformError.PlatformError>) =>
+        effect.pipe(
+          Effect.asSome,
+          Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
+        );
+
+      const readRecord = Effect.fnUntraced(function* (record: string) {
+        const json = yield* ifFound(fs.readFileString(record));
+
+        return yield* Effect.transposeOption(
+          Option.map(json, (text) => Schema.decodeEffect(EntryJson)(text)),
+        );
+      });
+
       const read = (key: string) =>
         Effect.gen(function* () {
           const { directory, record } = yield* locate(key);
 
-          const json = yield* fs.readFileString(record).pipe(
-            Effect.asSome,
-            Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
-          );
-
-          if (Option.isNone(json)) return Option.none();
-
-          const entry = yield* Schema.decodeEffect(EntryJson)(json.value);
-
-          return Option.some({ entry, file: path.join(directory, entry.file) });
+          return Option.map(yield* readRecord(record), (entry) => ({
+            entry,
+            file: path.join(directory, entry.file),
+          }));
         });
+
+      /** The key of every object. Names are hashes, so only the records tell them. */
+      const storedKeys = Effect.gen(function* () {
+        const files = yield* ifFound(fs.readDirectory(options.directory, { recursive: true }));
+        const records = Option.getOrElse(files, () => []).filter((file) => isRecord.test(file));
+
+        const entries = yield* Effect.forEach(
+          records,
+          (record) => readRecord(path.join(options.directory, record)),
+          { concurrency: 16 },
+        );
+
+        return Arr.getSomes(entries).map(({ key }) => key);
+      });
 
       // Writes the body and its record under names of their own, then makes
       // the object visible with `publish`. A failure leaves neither behind.
@@ -204,6 +233,7 @@ export const layer = <Self, Id extends string>(
             yield* fs.remove(record, { force: true });
             yield* fs.remove(stored.value.file, { force: true });
           }),
+        list: (request) => Effect.map(storedKeys, (keys) => listedFrom(keys, request)),
       });
     }),
   );
