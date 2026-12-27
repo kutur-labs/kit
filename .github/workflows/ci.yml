@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: The runner of the `check` and `browser` jobs, for a comparison of the two.
+        type: choice
+        options: [ubuntu-26.04, boat]
+        default: ubuntu-26.04
   # release.yml runs the `check` and `browser` jobs before it publishes. In a called workflow
   # `github` is the caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
   # The steps for pull requests are skipped, every task runs, and the Turbo caches and the
@@ -36,7 +42,20 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-26.04
+    runs-on: &runner >-
+      ${{
+        !inputs.release
+        && github.actor == 'ochmanski'
+        && github.triggering_actor == 'ochmanski'
+        && (
+          github.event_name == 'workflow_dispatch' && inputs.runner == 'boat'
+          || github.event_name == 'pull_request'
+          && github.event.pull_request.user.login == 'ochmanski'
+          && github.event.pull_request.head.repo.full_name == github.repository
+        )
+        && 'boat'
+        || 'ubuntu-26.04'
+      }}
     timeout-minutes: 10
     # The images compose.yaml and @kutur-kit/testcontainers use, as services:
     # tests reach them through TEST_POSTGRES_URL and TEST_S3_* instead of
@@ -165,7 +184,7 @@ jobs:
             browsers: chromium
             minutes: 19
     name: browser (${{ matrix.suite }})
-    runs-on: ubuntu-26.04
+    runs-on: *runner
     timeout-minutes: ${{ matrix.minutes }}
     permissions:
       contents: read
