@@ -193,3 +193,5 @@ it.live("stands the items of a horizontal accordion side by side, each a share o
     expect(panel?.left).toBeCloseTo(boxes[1]?.left ?? 0, 0);
   }),
 );
+
+// Probe: an edit to one test of the library.
