@@ -4,7 +4,7 @@ import * as S3 from "@distilled.cloud/aws/s3";
 import { it } from "@effect/vitest";
 import * as RustfsContainer from "@kutur-kit/testcontainers/RustfsContainer";
 import { rustfs } from "@kutur-kit/testcontainers/vitest";
-import { Effect, Layer, Option, Redacted, Stream } from "effect";
+import { Duration, Effect, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { describe, expect, it as test } from "vitest";
@@ -600,12 +600,38 @@ it.effect.each([
   }),
 );
 
-test("refuses to drop uploads of any age", () => {
-  for (const olderThan of [0, "-1 day"] as const)
+test("refuses to drop uploads of any age, and of none", () => {
+  for (const olderThan of [0, "-1 day", Number.NaN, Duration.infinity, "-Infinity"] as const)
     expect(() => S3Assets.abortUnfinished({ ...location, olderThan })).toThrow(
-      "olderThan must be longer than zero",
+      "olderThan must be longer than zero and finite",
     );
 });
+
+it.effect(
+  "asks for no upload after the first that is not dropped, besides those on their way",
+  () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(now);
+
+      const ids = ["1", "2", "3", "4", "5", "6"];
+
+      const { asked, services } = storage((_, method) =>
+        method === "DELETE"
+          ? new Response(null, { status: 403 })
+          : uploads(ends, ...ids.map((id) => old("a", id))),
+      );
+
+      const error = yield* abort.pipe(Effect.flip, Effect.provide(services));
+      const dropped = asked.slice(1).map((request) => parametersOf(request)["uploadId"]);
+
+      expect(error).toMatchObject({
+        operation: "abortUnfinished",
+        reason: "AccessDeniedException",
+      });
+      expect(dropped.length).toBeLessThanOrEqual(4);
+      expect(ids.slice(0, 4)).toEqual(expect.arrayContaining(dropped));
+    }),
+);
 
 const server = Layer.provideMerge(RustfsContainer.aws, rustfs);
 

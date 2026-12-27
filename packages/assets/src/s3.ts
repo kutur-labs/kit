@@ -278,9 +278,14 @@ export interface UnfinishedOptions extends Options {
  * S3Assets.abortUnfinished({ bucket: "avatars", addressing: "virtual-hosted", olderThan: "1 day" })
  * ```
  *
- * It ends at the first upload that the storage does not drop, and at the first page
- * of the list that is not whole, not about what was asked, goes back or has an upload
- * again, before it drops anything of that. An upload that ended meanwhile is none. Throws for an `olderThan` that is not longer than zero.
+ * It drops up to four uploads at a time, and ends at the first that the storage does
+ * not drop. The others on their way then are interrupted, so each can be dropped or
+ * not. It ends too at the first page of the list that is not whole, not about what was
+ * asked, goes back or has an upload again, and drops nothing of that page. An upload
+ * that ended meanwhile is none.
+ *
+ * Throws for an `olderThan` that is not longer than zero, and for one without an end,
+ * which no upload is older than.
  */
 export const abortUnfinished = ({
   olderThan,
@@ -290,7 +295,8 @@ export const abortUnfinished = ({
   const age = Duration.fromInputUnsafe(olderThan);
   const { bucket: Bucket } = options;
 
-  if (!Duration.isPositive(age)) throw new Error("olderThan must be longer than zero");
+  if (!Duration.isPositive(age) || !Duration.isFinite(age))
+    throw new Error("olderThan must be longer than zero and finite");
 
   return Effect.gen(function* () {
     yield* isPartOfKey(prefix) ? Effect.void : Effect.fail(new UnaddressableKey());
@@ -357,7 +363,8 @@ export const abortUnfinished = ({
  * `AssetBucket.request`, is all that is recorded of it, so neither has a key. A
  * body in its answer can be read later, and fails without one too: with an
  * `HttpClientError` that has no address and an `AssetBucketError` as its cause.
- * Handle the errors of the S3 client, and log, before you pass it on, as above.
+ * Handle the errors of the S3 client in what you pass, as above, as nothing else
+ * sees them. Log outside of it: what it logs is not recorded.
  * It can be several requests, all for this bucket: one for another fails with
  * `UnexpectedUrl`.
  */

@@ -224,7 +224,7 @@ const rules = S3.getBucketCors({ Bucket: "avatars" }).pipe(
 );
 ```
 
-It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. What it logs is not recorded.
+It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. Handle the errors of the S3 client in it, and log outside of it: what it logs is not recorded.
 
 A `getObject` there has none of the checks of `get`. You can read its body after the request, and what the body fails with then names no key either: it is an `HttpClientError` without the address and the headers, whose cause is an `AssetBucketError` that says why. An `HttpClientResponse` from there has no web `Response` behind it, which would have both: `HttpClientResponse.toWeb` gives `Option.none()`, as for a client without `fetch`. Make a `Response` over its `stream` where you need one.
 
@@ -271,10 +271,10 @@ const dropped = S3Assets.abortUnfinished({
 });
 ```
 
-It needs the services of the S3 layer. It goes through the uploads of the bucket a page at a time, or through those under a `prefix`, and drops each that began longer ago than `olderThan`. Choose a time that is longer than any upload takes: one that is still on its way fails with `NoSuchUpload` then. The age is compared with the clock of the process, and `olderThan` has no default.
+It needs the services of the S3 layer. It goes through the uploads of the bucket a page at a time, or through those under a `prefix`, and drops each that began longer ago than `olderThan`. Choose a time that is longer than any upload takes: one that is still on its way fails with `NoSuchUpload` then. The age is compared with the clock of the process, and `olderThan` has no default. It throws for a time that is not longer than zero or has no end.
 
-- It ends with an `AssetBucketError` at the first upload that the storage does not drop. Those before it are dropped.
-- Nothing of a page is dropped unless the whole page is in order. It ends with one of the reasons of a [listing](#listing-keys) otherwise, and the uploads of the pages before stay dropped:
+- It drops up to four uploads at a time, and ends with an `AssetBucketError` at the first that the storage does not drop. The others on their way then are interrupted, and each can be dropped or not. No more are asked for.
+- Nothing of a page is dropped unless the whole page is in order. It ends with one of the reasons of a [listing](#listing-keys) otherwise, and the uploads of the pages before are dropped, except for those still on their way then:
   - `IncompleteListing` for a page that does not show that it is whole, has an upload without a date that is in the calendar, has an upload twice or one of a page before, or goes on without an upload or to a place where the list was before. An upload that is listed twice can have two dates, and only one of them is old.
   - `UnexpectedListing` for a page of another bucket or prefix, or one that begins after another place than it was asked for.
   - `UnorderedListing` for keys that go back, as in directory buckets of AWS.
