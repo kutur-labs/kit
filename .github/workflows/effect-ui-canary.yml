@@ -22,16 +22,20 @@ jobs:
   breaking:
     runs-on: ubuntu-26.04
     # The browser suites of CI's `browser` job, with typecheck, the server
-    # renders and oxc's tests around them.
-    timeout-minutes: 40
+    # renders and oxc's tests around them. The limit follows the rule of that job's `minutes`,
+    # twice the longest time, rounded up. No canary had run the suites one after another when it
+    # was set, so the time is a sum. The Turbo steps of the four legs that hold the suites took
+    # 21.3 to 28.8 minutes together in ten runs of CI that ran every task, from 51885360957 to
+    # 52054671864, the longest 51895061264. The canary's other steps took 3.9 (52045243143).
+    timeout-minutes: 66
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Turbo skips what passed with the same effect and the same code, so a night on which
-      # neither moved takes a minute and a half instead of twenty. A failure here should name a
-      # change in effect. What the hashes leave out, such as the runner's image, is tested by CI's
-      # pushes to main and its weekly run, which force every task.
+      # neither moved takes a minute and a half instead of half an hour. A failure here should
+      # name a change in effect. What the hashes leave out, such as the runner's image, is tested
+      # by CI's pushes to main and its weekly run, which force every task.
       - uses: ./.github/actions/setup
         id: setup
       # Moves the pins in this checkout only: effect and the @effect packages
@@ -46,7 +50,9 @@ jobs:
       # its element builder, so their typechecks name what a release renamed.
       # The test tasks are the server renders and the builds of the fixtures.
       - run: pnpm exec turbo run typecheck test --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
-      - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
+      # One suite at a time, as in CI's legs and `pnpm release:check`: each starts several browsers,
+      # and side by side on one runner they were slow enough to fail tests that pass in CI.
+      - run: pnpm exec turbo run test:browser --concurrency=1 --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
       # Holds the /effect-ui preset's table of drawn parts to the package, the /strict-css preset
       # to the compiler, and the fixtures of both to their rules.
       - run: pnpm exec turbo run test --filter @kutur-kit/oxc --filter @kutur-kit/oxc-ui-tests --filter @kutur-kit/oxc-strict-css-tests
