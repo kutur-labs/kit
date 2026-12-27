@@ -49,25 +49,37 @@ export class Dom extends Context.Service<Dom, Page>()("@kutur-kit/strict-css/Aud
 export const style = (element: Element, pseudo?: string): CSSStyleDeclaration =>
   getComputedStyle(element, pseudo);
 
+// The prototypes that hold the members of a node which takes them from what is in it instead.
+const shadowing = (node: Node): ReadonlyArray<Node> => {
+  if (node instanceof HTMLFormElement)
+    return [HTMLElement.prototype, Element.prototype, Node.prototype];
+
+  return node instanceof Document ? [Document.prototype, Node.prototype] : [];
+};
+
 /**
- * An element whose members are those of the DOM. A form gives the field `<input name="children">`
- * in place of its own `children`, and so for every other member.
+ * A node whose members are those of the DOM. A form gives the field `<input name="children">` in
+ * place of its own `children`, and the document gives `<form name="body">` in place of its own
+ * `body`, and so for every other member.
  */
-export const unshadowed = <E extends Element>(element: E): E =>
-  element instanceof HTMLFormElement
-    ? new Proxy(element, {
-        get: (form, key) => {
-          const found = [HTMLElement.prototype, Element.prototype, Node.prototype]
+export const unshadowed = <N extends Node>(node: N): N => {
+  const prototypes = shadowing(node);
+
+  return prototypes.length === 0
+    ? node
+    : new Proxy(node, {
+        get: (owner, key) => {
+          const found = prototypes
             .map((prototype) => Object.getOwnPropertyDescriptor(prototype, key))
             .find((descriptor) => descriptor !== undefined);
 
-          const member: unknown = found?.get ? found.get.call(form) : found?.value;
-          const bound: unknown = Predicate.isFunction(member) ? member.bind(form) : member;
+          const member: unknown = found?.get ? found.get.call(owner) : found?.value;
+          const bound: unknown = Predicate.isFunction(member) ? member.bind(owner) : member;
 
           return bound;
         },
-      })
-    : element;
+      });
+};
 
 export const ancestry = (element: Element): ReadonlyArray<Element> =>
   element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
@@ -101,7 +113,7 @@ const hasUniqueId = (element: Element): boolean => {
   const { id } = unshadowed(element);
 
   if (id === "") return false;
-  const matches = document.querySelectorAll(`#${CSS.escape(id)}`);
+  const matches = unshadowed(document).querySelectorAll(`#${CSS.escape(id)}`);
 
   return matches.length === 1 && matches[0] === element;
 };
@@ -118,7 +130,7 @@ export const selectorOf = (element: Element): string => {
   if (hasUniqueId(element)) return `#${CSS.escape(id)}`;
   const tag = CSS.escape(localName);
 
-  if (parent === null || element === document.body) return tag;
+  if (parent === null || element === unshadowed(document).body) return tag;
   const place = [...unshadowed(parent).children].indexOf(element) + 1;
 
   return `${selectorOf(parent)} > ${tag}:nth-child(${place})`;

@@ -8,14 +8,14 @@ import type { Scoped } from "./dom.ts";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { describe, nextFrame } from "./dom.ts";
+import { describe, nextFrame, unshadowed } from "./dom.ts";
 
 const limit = 5000;
 
 // An animation on a scroll or a view timeline is at rest where the page is scrolled to; one on no
 // timeline never runs (round keys1: Firefox reported a scroll-driven one as running).
 export const isRunning = (animation: Animation) =>
-  animation.timeline === document.timeline &&
+  animation.timeline === unshadowed(document).timeline &&
   (animation.playState === "running" || animation.pending) &&
   Number.isFinite(Number(animation.effect?.getComputedTiming().endTime));
 

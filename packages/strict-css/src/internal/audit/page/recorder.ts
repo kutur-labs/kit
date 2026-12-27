@@ -14,7 +14,7 @@ import type * as Scope from "effect/Scope";
 
 import * as Effect from "effect/Effect";
 
-import { subjectOf } from "./dom.ts";
+import { subjectOf, unshadowed } from "./dom.ts";
 
 /** One property a transition or animation changed, with its values when it started. */
 export interface Moved {
@@ -88,7 +88,7 @@ const start = () => {
 
   // What was drawn before the recorder ran. The document's own element, head and body hold
   // whatever comes later, and are no element a test draws.
-  for (const element of document.querySelectorAll("body *")) older.add(element);
+  for (const element of unshadowed(document).querySelectorAll("body *")) older.add(element);
 
   const record = (event: TransitionEvent | AnimationEvent) => {
     const { target } = event;
