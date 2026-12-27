@@ -154,14 +154,17 @@ const environmentOf = (
     ]),
   );
 
-// The arguments of each `turbo run` in a step's script, without `--dry`.
+// Each place a step's script names Turbo, and each command of the one shape this reads:
+// `pnpm exec turbo run`, its arguments to the end of the line or to a pipe.
+const turboNamedIn = (script: string) => script.match(/(?<![\w./-])turbo(?![\w./-])/g)?.length ?? 0;
+
 const turboRunsOf = (script: string) =>
-  Array.from(script.matchAll(/\bturbo run ([^|)&\n]+)/g), ([, args = ""]) =>
-    args
-      .trim()
-      .split(/\s+/)
-      .filter((arg) => !/^--dry(?:=|$)/.test(arg)),
+  Array.from(
+    script.matchAll(/\bpnpm exec turbo run ([\w@/:.=\- ]+?) *(?=\||$)/gm),
+    ([, args = ""]) => args.trim().split(/ +/),
   );
+
+const dry = (arg: string) => /^--dry(?:=|$)/.test(arg);
 
 const variable = "INSTALLED_BROWSERS";
 
@@ -176,9 +179,13 @@ const plans = combinations.map(({ name, job, matrix }) => {
     installed: installs.map((step) =>
       resolve(String(step.with?.["browsers"]), matrix, environmentOf(job, step, matrix)),
     ),
+    scripts: job.steps.map((step) => resolve(step.run ?? "", matrix)),
     commands: job.steps.flatMap((step) =>
       turboRunsOf(resolve(step.run ?? "", matrix)).map((args) => ({
-        args,
+        args: args.filter((arg) => !dry(arg)),
+        dry: args.some(dry),
+        // The suite's step is its command and nothing beside it.
+        alone: resolve(step.run ?? "", matrix).trim() === `pnpm exec turbo run ${args.join(" ")}`,
         engines: environmentOf(job, step, matrix)[variable],
       })),
     ),
@@ -190,10 +197,27 @@ const plans = combinations.map(({ name, job, matrix }) => {
 // restores none of them for that pull request, and they run with what the leg installs. The dry
 // run that decides whether the leg installs browsers must see the hashes of the suite's command.
 await test("each Turbo command of a leg is given the engines that the leg installs", async (t) => {
-  for (const { name, matrix, installed, commands } of plans) {
+  for (const { name, matrix, installed, scripts, commands } of plans) {
     await t.test(name, () => {
       assert.equal(installed.length, 1, "the leg installs browsers in one step");
-      assert.notEqual(commands.length, 0, "the leg runs Turbo");
+      assert.equal(
+        scripts.reduce((count, script) => count + turboNamedIn(script), 0),
+        commands.length,
+        "each script names Turbo only as `pnpm exec turbo run`, which this reads",
+      );
+      assert.deepEqual(
+        scripts.filter((script) => script.includes(variable)),
+        [],
+        `no script sets ${variable} itself`,
+      );
+      // One dry run decides whether the leg installs browsers, and one command runs the suite.
+      assert.deepEqual(
+        commands.map((command) => ({ dry: command.dry, alone: command.alone })),
+        [
+          { dry: true, alone: false },
+          { dry: false, alone: true },
+        ],
+      );
 
       if ("browsers" in matrix) assert.equal(installed[0], matrix.browsers);
 
@@ -203,6 +227,15 @@ await test("each Turbo command of a leg is given the engines that the leg instal
       }
     });
   }
+});
+
+await test("no two legs run the same Turbo command", () => {
+  const run = plans.map(({ commands }) => commands[0]?.args.join(" "));
+
+  assert.deepEqual(
+    run.filter((args, index) => run.indexOf(args) !== index),
+    [],
+  );
 });
 
 const TurboDryRun = Schema.fromJsonString(
@@ -337,7 +370,7 @@ const playwright = String.raw`["'](?:playwright(?:-core)?|@playwright\/test)(?:\
 // of its own. A slash that starts a comment is read as the comment alone, so that a list of many
 // comments that turns out to be from another module is not read again in every other way.
 const named = new RegExp(
-  String.raw`\b(?:import|export)\s+(type\s+)?\{((?:\/\/[^\n]*(?=\n|$)|\/\*[\s\S]*?\*\/|\/(?![/*])|[^}/])*)\}\s*from\s*${playwright}`,
+  String.raw`\b(?:import|export)\s+(type\s+)?\{((?:\/\/[^\n]*(?=\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\/|\/(?![/*])|[^}/])*)\}\s*from\s*${playwright}`,
   "g",
 );
 
