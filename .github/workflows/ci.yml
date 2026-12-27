@@ -57,7 +57,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
       # The image has no shell tools for a health check; it starts in about a
-      # second, well before the build finishes. It runs as a user that cannot
+      # second, well before the setup finishes. It runs as a user that cannot
       # write to a tmpfs, so its data stays in the disposable container.
       rustfs:
         image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
@@ -85,7 +85,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: pnpm exec commitlint --strict --from "$BASE" --to "$HEAD"
-      - run: pnpm build
+      # Builds every package too, so the job has no step for it.
       - run: pnpm check
 
   browser:
@@ -102,12 +102,12 @@ jobs:
     # Each suite runs on a runner of its own, so none waits for another.
     #
     # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
-    # each: the looks drawn in a page, and the builds of its fixture app that Node drives. The
-    # first runner takes the packed test with it, about a quarter of a minute. `test:browser`
-    # still runs both, for `pnpm release:check` and for a person. The audit's mutations run some
-    # of the second's tests in Chromium for about two minutes. After that run they made its leg
-    # the workflow's longest, so they have a runner too, and as a Turbo task a pull request that
-    # leaves the package alone reuses their result.
+    # each: the looks drawn in a page, and the builds of its fixture app that Node drives.
+    # `test:browser` still runs both, for `pnpm release:check` and for a person. The audit's
+    # mutations run some of the second's tests in Chromium for about two minutes. After that run
+    # they made its leg the workflow's longest, so they have a runner too, and as a Turbo task a
+    # pull request that leaves the package alone reuses their result. Theirs is the shortest leg,
+    # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
     #
     # The gallery's suite stays on one runner. Its second run, of test/built, reads the report
     # the first wrote and takes a second or two, and the steps below read that report too: split
@@ -122,7 +122,12 @@ jobs:
     # the gallery 9.5 minutes (51866656713), effect-ui 9.0 (51864956321), strict-css-built 7.3
     # (51853952095), strict-css-drawn 6.2 and the mutations 3.2 (both 51848313527) and the docs
     # 5.7 (51866656713). One run is too few to set a limit from: effect-ui took 5.6 to 9.0
-    # minutes in them, the longer since its suite gained a run against a dev server. The other
+    # minutes in them, the longer since its suite gained a run against a dev server. In those
+    # runs the packed test was strict-css-drawn's. The mutations' leg has it now, and took 3.1,
+    # 3.3 and 3.4 minutes in the three runs with it that restored nothing from a cache
+    # (52043260477, 52044437174, 52045364492). With its 20 seconds the leg's 3.2 above are 3.5,
+    # and twice that is 7 with nothing left over, so the limit is 8. strict-css-drawn took 5.0
+    # to 5.9 without it in the same three, too few to lower its limit from. The other
     # half is the room for a slower runner and for a run that restores nothing from a cache,
     # which builds the suite's dependencies and downloads its browsers. It is not room for a
     # slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
@@ -136,7 +141,7 @@ jobs:
         include:
           - suite: strict-css-drawn
             filter: --filter=@kutur-kit/strict-css
-            tasks: test:browser:drawn test:packed
+            tasks: test:browser:drawn
             browsers: chromium firefox webkit
             minutes: 13
           - suite: strict-css-built
@@ -146,9 +151,9 @@ jobs:
             minutes: 15
           - suite: strict-css-mutation
             filter: --filter=@kutur-kit/strict-css
-            tasks: test:mutation
+            tasks: test:mutation test:packed
             browsers: chromium
-            minutes: 7
+            minutes: 8
           - suite: effect-ui
             filter: --filter=@kutur-kit/ui
             tasks: test:browser test:packed
