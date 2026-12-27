@@ -451,6 +451,39 @@ it.live.each(navigated)(
     }),
 );
 
+// No hit test finds a trigger with this, wherever it is.
+const takesNoPointer = (root: Element) => {
+  const none = root.appendChild(document.createElement("style"));
+  none.textContent = '[aria-expanded="true"] { pointer-events: none }';
+};
+
+it.live.each(navigated)(
+  "gives the keys to $popup that showed out of sight before, whose open trigger takes no pointer",
+  ({ show, trigger, items }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+      takesNoPointer(root);
+
+      const { open, close } = yield* show(tall(root));
+
+      open();
+      yield* eventually(isHiddenWithTrigger(root), true);
+      close();
+      // effect/ui/kit takes the layer away as it emits `Settled`.
+      yield* eventually(() => layerIn(root), null);
+
+      trigger().scrollIntoView({ block: "center", behavior: "instant" });
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(() => focused()?.textContent, items[0]);
+      yield* press("{ArrowDown}");
+      yield* eventually(() => focused()?.textContent, items[1]);
+      yield* eventually(() => isSeen(focused()), true);
+    }),
+);
+
 it.live("gives the keys to a ContextMenu that a key opened out of sight before", () =>
   Effect.gen(function* () {
     const root = yield* container();
@@ -493,14 +526,18 @@ describe.each(navigated)("$popup that a key reopens while it is closing", (popup
   const { show, trigger, items } = popup;
 
   it.live.each([
-    { closer: "Escape", byEscape: true },
-    { closer: "the app's state", byEscape: false },
-  ])("takes the arrow keys after $closer closed it", ({ byEscape }) =>
+    { closer: "Escape", byEscape: true, pointer: "a pointer" },
+    { closer: "the app's state", byEscape: false, pointer: "a pointer" },
+    { closer: "the app's state", byEscape: false, pointer: "no pointer" },
+  ])("takes the arrow keys after $closer closed it, its trigger takes $pointer", (test) =>
     Effect.gen(function* () {
+      const { byEscape, pointer } = test;
       const root = yield* container();
 
       yield* restPointer;
       slowExit(root);
+
+      if (pointer === "no pointer") takesNoPointer(root);
 
       const { close } = yield* show(tall(root));
 
@@ -525,6 +562,36 @@ describe.each(navigated)("$popup that a key reopens while it is closing", (popup
       yield* press("{ArrowDown}");
       yield* eventually(() => focused()?.textContent, items[1]);
       yield* eventually(() => isSeen(focused()), true);
+    }),
+  );
+
+  it.live("stays hidden while a box in the window cuts its trigger off", () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+      slowExit(root);
+
+      const box = root.appendChild(document.createElement("div"));
+      box.style.cssText = "block-size: 12rem; overflow: clip";
+
+      const block = box.appendChild(document.createElement("div"));
+      const { close } = yield* show(block);
+
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(isAllThere, true);
+      block.style.paddingBlockStart = "20rem";
+      yield* eventually(isHiddenWithTrigger(root), true);
+      close();
+      yield* eventually(() => focused() === trigger(), true);
+      expect(isInWindow(trigger())).toBe(true);
+
+      yield* press("{Enter}");
+      yield* eventually(() => trigger().getAttribute("aria-expanded"), "true");
+      yield* settle;
+      yield* settle;
+      expect(isHiddenWithTrigger(root)()).toBe(true);
     }),
   );
 });

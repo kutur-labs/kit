@@ -36,6 +36,21 @@ const atMiddleOf = (tree: Document | ShadowRoot, trigger: Element) => {
     .map((element) => trigger.contains(element));
 };
 
+// Whether the middle of `trigger` is in view, under a header or not. `atMiddleOf` never has a trigger
+// that takes no pointer events, so for one, being in the window is enough: a box around it that cuts
+// it off there goes unnoticed.
+const isInView = (tree: Document | ShadowRoot, trigger: Element) => {
+  if (getComputedStyle(trigger).pointerEvents !== "none") {
+    return atMiddleOf(tree, trigger).includes(true);
+  }
+
+  const { top, bottom, left, right } = trigger.getBoundingClientRect();
+  const { clientWidth, clientHeight } = trigger.ownerDocument.documentElement;
+  const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+
+  return x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight;
+};
+
 // Before the commit that shows the popup: effect/ui/kit places it and moves the focus right after,
 // and both must meet the trigger in view. `instant`, or a page that scrolls smoothly would still be
 // on its way.
@@ -61,7 +76,7 @@ const BringTriggerIntoView = Mount.make(
 
       // Until effect/ui/kit has placed it, after it moves the focus, the popup says where it was when
       // it last showed. Hidden for a trigger that was out of sight then, it would take no focus.
-      if (atMiddleOf(tree, trigger).includes(true)) {
+      if (isInView(tree, trigger)) {
         node.parentElement.removeAttribute("data-anchor-hidden");
       }
     }).pipe(Effect.as(Component.noop)),
@@ -95,11 +110,12 @@ export const OpenInSight = Html.component({
 });
 
 /**
- * Whether a key is opening a menu that effect/ui/kit has not placed yet. For a ContextMenu, whose
- * area `BringTriggerIntoView` does not look for: until then it says where it was when it last
- * showed, and one that showed for an area out of sight would open hidden, and take no focus.
+ * Whether a key is opening a menu or a select that effect/ui/kit has not placed yet. Until then it
+ * says where it was when it last showed, and one that showed out of sight would open hidden, and
+ * take no focus. For what `BringTriggerIntoView` does not find: the area of a ContextMenu and, by its
+ * hit test, a trigger that takes no pointer events.
  */
-export const showsAfresh = (menu: {
+export const showsAfresh = (popup: {
   readonly openMethod?: string | null | undefined;
   readonly transitionStatus?: string | null | undefined;
-}) => menu.openMethod === "keyboard" && menu.transitionStatus === "starting";
+}) => popup.openMethod === "keyboard" && popup.transitionStatus === "starting";
