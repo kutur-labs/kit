@@ -11,11 +11,11 @@ import { page, userEvent } from "vitest/browser";
 import { City } from "../app/city.ts";
 import { Document } from "../app/document.ts";
 import { Filters } from "../app/filters.ts";
-import { Region } from "../app/region.ts";
+import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
 import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
-import { far, focused, isSeen, popupOf, restPointer, tall } from "./popups.ts";
+import { far, focused, isInWindow, isSeen, popupOf, restPointer, tall } from "./popups.ts";
 
 const press = (key: string) => Effect.promise(() => userEvent.keyboard(key));
 
@@ -91,25 +91,76 @@ const kinds = [{ popup: "menu" }, { popup: "popover" }] as const;
 
 const button = () => page.getByRole("button", { name: "Actions" }).element();
 
-describe.each(kinds)("a $popup the app opens by its state", ({ popup }) => {
-  it.live("scrolls nothing, also after a key opened it before", () =>
-    Effect.gen(function* () {
-      const root = yield* container();
-      const row = yield* BrowserHost.mountEffect(Row, { popup }, tall(root));
+const row = (popup: (typeof kinds)[number]["popup"]) => ({
+  popup,
+  trigger: button,
+  show: (root: Element) =>
+    Effect.map(BrowserHost.mountEffect(Row, { popup }, root), ({ send }) => ({
+      open: () => send(Message.Opened()),
+      close: () => send(Message.Closed()),
+    })),
+});
 
-      yield* focusByKeyboard(button());
-      yield* press("{Enter}");
-      yield* eventually(() => isSeen(popupOf(focused())), true);
-      row.send(Message.Closed());
-      yield* eventually(() => popupIn(root), null);
+const select = {
+  popup: "select",
+  trigger: () => page.getByRole("combobox", { name: "Region" }).element(),
+  show: (root: Element) =>
+    Effect.map(
+      BrowserHost.mountEffect(Region, { open: false, value: null, aligned: false }, root),
+      ({ send }) => ({
+        open: () => send(RegionMessage.Opened()),
+        close: () => send(RegionMessage.Closed()),
+      }),
+    ),
+};
 
-      scrollTo({ top: reading, behavior: "instant" });
-      row.send(Message.Opened());
-      yield* eventually(() => popupIn(root) !== null, true);
-      yield* stays;
-    }),
+const bringsOption = (root: Element) =>
+  eventually(() => {
+    const option = popupIn(root)?.querySelector('[role="option"]') ?? null;
+
+    return scrollY > reading && option !== null && isInWindow(option);
+  }, true);
+
+// The exception is effect/ui/kit's, and not this package's: a Select keeps the option that had the
+// focus until its trigger loses the focus, and brings it into view as it opens.
+describe.each([
+  { ...row("menu"), leaves: false, scrolls: false },
+  { ...row("popover"), leaves: false, scrolls: false },
+  { ...select, leaves: false, scrolls: true },
+  { ...select, leaves: true, scrolls: false },
+])("a $popup the app opens by its state", ({ show, trigger, leaves, scrolls }) => {
+  it.live(
+    `scrolls ${scrolls ? "to its option" : "nothing"} after a key opened it before${leaves ? " and the focus left its trigger" : ""}`,
+    () =>
+      Effect.gen(function* () {
+        const root = yield* container();
+
+        yield* restPointer;
+
+        const { open, close } = yield* show(tall(root));
+        const next = root.appendChild(document.createElement("button"));
+
+        yield* focusByKeyboard(trigger());
+        yield* press("{Enter}");
+        yield* eventually(() => isSeen(popupOf(focused())), true);
+        close();
+        // effect/ui/kit takes the layer away as it emits `Settled`.
+        yield* eventually(() => popupIn(root), null);
+        expect(focused()).toBe(trigger());
+
+        if (leaves) next.focus({ preventScroll: true });
+        yield* settle;
+
+        scrollTo({ top: reading, behavior: "instant" });
+        open();
+        yield* eventually(() => popupIn(root) !== null, true);
+
+        yield* scrolls ? bringsOption(root) : stays;
+      }),
   );
+});
 
+describe.each(kinds)("a $popup the app opens by its state", ({ popup }) => {
   it.live("leaves the page to a modal dialog in a shadow root", () =>
     Effect.gen(function* () {
       const root = yield* container();
