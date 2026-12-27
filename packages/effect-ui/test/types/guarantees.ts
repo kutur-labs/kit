@@ -45,14 +45,31 @@ import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/compone
 import * as input from "../../src/components/input.css.ts";
 import { Input, InputClear } from "../../src/components/input.ts";
 import * as menuLooks from "../../src/components/menu.css.ts";
-import { MenuItem, type MenuParts } from "../../src/components/menu.ts";
+import {
+  MenuContent,
+  MenuItem,
+  MenuPositioner,
+  type MenuParts,
+} from "../../src/components/menu.ts";
 import * as numberField from "../../src/components/number-field.css.ts";
 import * as otpField from "../../src/components/otp-field.css.ts";
 import * as popover from "../../src/components/popover.css.ts";
-import { PopoverPopup } from "../../src/components/popover.ts";
+import {
+  PopoverContent,
+  PopoverPopup,
+  PopoverPositioner,
+  type PopoverParts,
+} from "../../src/components/popover.ts";
 import * as scrollArea from "../../src/components/scroll-area.css.ts";
 import * as selectLooks from "../../src/components/select.css.ts";
-import { SelectItem, SelectTrigger, type Select } from "../../src/components/select.ts";
+import {
+  SelectContent,
+  SelectItem,
+  SelectPositioner,
+  SelectTrigger,
+  type Select,
+  type SelectParts,
+} from "../../src/components/select.ts";
 import { Separator } from "../../src/components/separator.ts";
 import * as tabsLooks from "../../src/components/tabs.css.ts";
 import { TabsElements, type Tabs } from "../../src/components/tabs.ts";
@@ -488,3 +505,27 @@ declare const dialogParts: Component.Headless.Parts<typeof Dialog>;
 
 // @ts-expect-error -- this element's class and style are its recipe's
 dialogParts.trigger(Button(h)).class("mine");
+
+// 18. What opened a popup is optional in what its functions take, so a view that hands them nothing
+// but the parts they draw still compiles. A key does not scroll its trigger into view.
+
+declare const bare: {
+  readonly menu: Pick<MenuParts, "positioner" | "popup" | "transitionStatus">;
+  readonly select: Pick<SelectParts, "positioner" | "popup" | "transitionStatus" | "side">;
+  readonly popover: Pick<
+    PopoverParts,
+    "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
+  >;
+};
+
+export const ok63 = [
+  MenuPositioner(h, { positioner: bare.menu.positioner }),
+  MenuContent(h, bare.menu),
+  SelectPositioner(h, { positioner: bare.select.positioner }),
+  SelectContent(h, bare.select),
+  PopoverPositioner(h, { positioner: bare.popover.positioner }),
+  PopoverContent(h, bare.popover),
+];
+
+// @ts-expect-error -- a part the function draws is not
+MenuContent(h, { positioner: bare.menu.positioner });

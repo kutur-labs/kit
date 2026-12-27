@@ -139,7 +139,10 @@ describe("effectUi", () => {
         "@kutur-kit/strict-css/Override",
         "@kutur-kit/strict-css/effect-ui/Style",
         "effect/Effect",
+        "effect/Schema",
+        "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
         "effect/ui/kit/Tabs",
@@ -148,7 +151,10 @@ describe("effectUi", () => {
       // Vite would find them only as a page loads the linked source, and reload it.
       linked: [
         "effect/Effect",
+        "effect/Schema",
+        "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
         "effect/ui/kit/Tabs",
@@ -618,22 +624,29 @@ describe("effectUi", () => {
 describe("what the preset pre-bundles for an installed package", () => {
   it("names every module the components import beside effect/ui/kit's and types", async () => {
     const { readdir, readFile } = await import("node:fs/promises");
-    const components = join(import.meta.dirname, "../src/components");
 
     const sources = await Promise.all(
-      (await readdir(components))
-        .filter((file) => file.endsWith(".ts") && !file.endsWith(".css.ts"))
-        .map((file) => readFile(join(components, file), "utf8")),
+      ["components", "design"].map(async (name) => {
+        const directory = join(import.meta.dirname, "../src", name);
+
+        return Promise.all(
+          (await readdir(directory))
+            .filter((file) => file.endsWith(".ts") && !file.endsWith(".css.ts"))
+            .map((file) => readFile(join(directory, file), "utf8")),
+        );
+      }),
     );
 
     // A value import of a package: `import type` is erased, and a path is the package's own.
     const imported = new Set(
-      sources.flatMap((source) =>
-        Array.from(
-          source.matchAll(/^(?:import|export) (?!type\b)[^;]*? from "([^."][^"]*)";$/gm),
-          ([, name = ""]) => name,
+      sources
+        .flat()
+        .flatMap((source) =>
+          Array.from(
+            source.matchAll(/^(?:import|export) (?!type\b)[^;]*? from "([^."][^"]*)";$/gm),
+            ([, name = ""]) => name,
+          ),
         ),
-      ),
     );
 
     const config = await resolveConfig(
@@ -651,7 +664,10 @@ describe("what the preset pre-bundles for an installed package", () => {
       "@kutur-kit/strict-css/Override",
       "@kutur-kit/strict-css/effect-ui/Style",
       "effect/Effect",
+      "effect/Schema",
+      "effect/ui/Component",
       "effect/ui/Mount",
+      "effect/ui/html/Html",
     ]);
     expect([...imported].filter((name) => !included.has(name))).toEqual([]);
   });

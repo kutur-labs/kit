@@ -28,7 +28,9 @@ const italic = page.getByRole("button", { name: "Italic" });
 const labelOf = (button: Element) =>
   document.getElementById(button.getAttribute("aria-describedby") ?? "");
 
-// A label shows once its popover does and it has finished appearing.
+// A label shows once its popover does and it has finished appearing. WebKit goes on drawing the box
+// of an animation it already calls finished, until it no longer lists it: the label's then measures
+// what a frame near the entry's start does, 23.47px of 24.
 const shows = (button: Element, shown: boolean) =>
   eventually(() => {
     const label = labelOf(button);
@@ -36,7 +38,7 @@ const shows = (button: Element, shown: boolean) =>
     return (
       label?.parentElement?.matches(":popover-open") === true &&
       getComputedStyle(label).opacity === "1" &&
-      (!shown || label.getAnimations().every((animation) => animation.playState === "finished"))
+      (!shown || label.getAnimations().length === 0)
     );
   }, shown);
 

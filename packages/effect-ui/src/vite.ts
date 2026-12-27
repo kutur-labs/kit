@@ -61,9 +61,15 @@ const uiKitModules = (root: string) => {
 };
 
 // A linked package uses the workspace's Strict CSS source. Pre-bundle the
-// tabs' Effect imports before the first page loads so Vite
-// doesn't reload it when a component first appears.
-const linkedRuntime = ["effect/Effect", "effect/ui/Mount"];
+// Effect imports of the components' own mounts before the first page loads so
+// Vite doesn't reload it when a component first appears.
+const linkedRuntime = [
+  "effect/Effect",
+  "effect/Schema",
+  "effect/ui/Component",
+  "effect/ui/Mount",
+  "effect/ui/html/Html",
+];
 
 // Installed components also need the same Strict CSS runtime as the app.
 const runtime = [
