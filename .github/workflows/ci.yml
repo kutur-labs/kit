@@ -211,15 +211,22 @@ jobs:
     # Each part keeps what the audit measured of its pages as a report, and the job after this one
     # joins the two. It waits for this job alone, so the gallery is no leg of `browser`: the report
     # would come after the last of the suites. The limit follows the rule of that job's `minutes`:
-    # a part took 5.4 minutes at most in the first three runs that executed every task
-    # (52068333818).
+    # the longest a part took was 9.3 minutes (52077679407), on a slow runner. In the first six
+    # runs that executed every task it was 5.5 (52073849483).
     strategy:
       fail-fast: false
       matrix:
         part: [part-1, part-2]
     name: gallery (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 11
+    timeout-minutes: 19
+    # The id of each part's report as an artifact, or `none` where the part uploaded none. GitHub
+    # passes over an empty output, so a part leaves the other's alone. For the same reason `none` is
+    # a word: where a part is run again and sets nothing, GitHub keeps what its earlier attempt set.
+    # A part that is not run again keeps its report that way.
+    outputs:
+      part-1: ${{ matrix.part == 'part-1' && (steps.audit.outputs.artifact-id || 'none') || '' }}
+      part-2: ${{ matrix.part == 'part-2' && (steps.audit.outputs.artifact-id || 'none') || '' }}
     env:
       # Where the part keeps its report, and Turbo restores it where the part is cached. It is in
       # the part's hash, so each Turbo command below needs it.
@@ -255,6 +262,7 @@ jobs:
       # days, not hours: a job run again on its own downloads the other part of the first attempt,
       # and replaces its own.
       - name: Upload the part's audit report
+        id: audit
         if: ${{ !cancelled() && hashFiles(format('apps/effect-ui-gallery/audit-parts/{0}/report.json', matrix.part)) != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -272,7 +280,8 @@ jobs:
     # it in its summary and uploads it with its screenshots, and compares a pull request's with
     # main's in a diff it uploads beside it. It runs where a part failed too: a page that fails the
     # audit is in its part's report. Where a part left no report, or the two lack a page of a
-    # variation, it fails and compares nothing, since the diff would call what is missing removed.
+    # variation, it fails, and compares and uploads nothing: the diff would call what is missing
+    # removed, and pull requests are compared with the report that main uploads.
     # The job takes less than a minute. Its limit is for a slow download of the reports.
     needs: gallery
     if: ${{ !cancelled() }}
@@ -349,13 +358,27 @@ jobs:
             *) reason="none of main's ten latest completed runs has a report to download" ;;
           esac
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
-      # The parts are of this run, which the action reads without the token of the step above.
+      # By the ids that the parts gave, and not by name: where a part is run again and stops before
+      # it has a report, the run still holds the one of its earlier attempt. The step that joins the
+      # parts says which gave none.
+      - name: List the parts' audit reports
+        id: parts
+        env:
+          PARTS: ${{ needs.gallery.outputs.part-1 }} ${{ needs.gallery.outputs.part-2 }}
+        run: |
+          ids=()
+          for id in $PARTS; do
+            if [ "$id" != none ]; then ids+=("$id"); fi
+          done
+          (IFS=,; echo "ids=${ids[*]}") >> "$GITHUB_OUTPUT"
+      # The parts are of this run, which the action reads without the token of the first step.
       # `merge-multiple` leaves out a directory for each artifact, as the action does by itself
       # where it finds one alone.
       - name: Download the parts' audit reports
+        if: steps.parts.outputs.ids != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: gallery-audit-part-*
+          artifact-ids: ${{ steps.parts.outputs.ids }}
           path: ${{ runner.temp }}/gallery-audit-parts
           merge-multiple: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -372,16 +395,23 @@ jobs:
         shell: bash
         working-directory: apps/effect-ui-gallery
         run: |
-          log="$RUNNER_TEMP/gallery-audit-join.log"
-          if node test/join.ts "$RUNNER_TEMP/gallery-audit-parts" 2>&1 | tee "$log"; then exit 0; fi
-          reason=$(head -n 1 "$log")
+          # Where the join refuses the parts, its standard output is the reason alone.
+          if output=$(node test/join.ts "$RUNNER_TEMP/gallery-audit-parts"); then
+            echo "$output"
+            exit 0
+          fi
+          reason=${output%%$'\n'*}
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
-          echo "::error title=The gallery's audit report was not joined::$reason"
+          echo "::error title=The gallery's audit report was not joined::${reason:-The log of this step says why.}"
           exit 1
-      # The suite's one test that reads the report, which each part leaves out.
-      - run: pnpm --filter @kutur-kit/effect-ui-gallery exec vitest run --config vitest.built.config.ts test/built/report.test.ts
-      # The steps from here run whether or not the test above passed, and those that read the report
-      # are skipped where the parts were not joined.
+      # The suite's tests that read the report, which each part leaves out.
+      - name: Test the audit report
+        id: report
+        run: pnpm --filter @kutur-kit/effect-ui-gallery exec vitest run --config vitest.built.config.ts test/built/report.test.ts
+      # The steps that compare the report, print it and upload it run only where the test above
+      # passed, which runs only where the parts were joined. So what this job uploads is a whole
+      # report, also of a run whose browser tests failed. The parts' own reports, uploaded by their
+      # jobs, are what is left of any other.
       #
       # `audit diff` prints the diff and then exits 1 where it refuses a change, such as a
       # finding added: the tests decide the job, so its status is not the step's. Where it
@@ -394,7 +424,7 @@ jobs:
       # `hashFiles` does not look, so the outputs say which of them hold a diff.
       - name: Compare the gallery's audit with main's
         id: compare
-        if: ${{ !cancelled() && steps.baseline.outputs.directory != '' && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        if: ${{ !cancelled() && steps.report.outcome == 'success' && steps.baseline.outputs.directory != '' }}
         working-directory: apps/effect-ui-gallery
         env:
           MAIN: ${{ steps.baseline.outputs.directory }}
@@ -438,6 +468,8 @@ jobs:
           name: gallery-audit-diff
           path: ${{ runner.temp }}/gallery-audit-diff.html
           if-no-files-found: error
+          # The upload's own rule refuses a name the run has: this job may run again.
+          overwrite: true
           retention-days: 7
       # The summary is written by three steps, since one whose summary passes 1 MiB loses all of
       # it: a long diff or report then leaves this header standing. It says what the pull
@@ -452,7 +484,8 @@ jobs:
           BASELINE_EXACT: ${{ steps.baseline.outputs.exact }}
           BASELINE_REASON: ${{ steps.baseline.outputs.reason }}
           JOIN_REASON: ${{ steps.join.outputs.reason }}
-          REPORT: ${{ hashFiles('apps/effect-ui-gallery/audit-out/report.json') }}
+          JOINED: ${{ steps.join.outcome }}
+          REPORT: ${{ steps.report.outcome }}
           HAS_DIFF: ${{ steps.compare.outputs.has_diff }}
           WITHOUT_SCREENSHOTS: ${{ steps.compare.outputs.without_screenshots }}
           DIFF_URL: ${{ steps.diff.outputs.artifact-url }}
@@ -473,8 +506,12 @@ jobs:
             fi
             echo
 
-            if [ -z "$REPORT" ]; then
-              echo "No comparison was made, since there is no report of the whole suite: ${JOIN_REASON:-a step before the one that joins its parts failed, and its log says why}."
+            if [ "$JOINED" = failure ]; then
+              echo "No comparison was made, since there is no report of the whole suite: ${JOIN_REASON:-the log of the step that joins its parts says why}."
+            elif [ "$JOINED" != success ]; then
+              echo "No comparison was made, since there is no report of the whole suite: a step before the one that joins its parts failed, and its log says why."
+            elif [ "$REPORT" != success ]; then
+              echo "No comparison was made: the report joined from the suite's parts failed its test, whose log says why."
             elif [ "$HAS_DIFF" != true ]; then
               echo "No HTML diff was written: \`strict-css audit diff\` printed none, and the log of the step that compares the two has its error."
             elif [ -z "$DIFF_URL" ]; then
@@ -491,17 +528,19 @@ jobs:
         run: cat "$RUNNER_TEMP/gallery-audit-diff.md" >> "$GITHUB_STEP_SUMMARY"
       # The report's summary and upload need no baseline: a push to main has them too.
       - name: Summarize the gallery's audit
-        if: ${{ !cancelled() && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        if: ${{ !cancelled() && steps.report.outcome == 'success' }}
         working-directory: apps/effect-ui-gallery
         run: pnpm exec strict-css audit report audit-out/report.json --format markdown >> "$GITHUB_STEP_SUMMARY"
       # Main's reports are what pull requests are compared with, so they are kept through a
       # month without a push; any other is read from its own run.
       - name: Upload the gallery's audit report
-        if: ${{ !cancelled() && hashFiles('apps/effect-ui-gallery/audit-out/report.json') != '' }}
+        if: ${{ !cancelled() && steps.report.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-audit-report
           path: apps/effect-ui-gallery/audit-out
+          if-no-files-found: error
+          overwrite: true
           retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
 
   r2:
