@@ -221,6 +221,9 @@ describe("a listing of S3", () => {
     }),
   );
 
+  // It decodes a listing of about 6 MB, a third of a second's work alone. In `pnpm check` on a
+  // CI runner, which tests the other packages at the same time, it took 3.8 to 5.2 seconds in six
+  // runs from 52077174635 to 52106529059, and the last went past Vitest's default of five.
   it.effect(
     "is as long as 1000 of the longest keys, and is not read to the end if it has none",
     () =>
@@ -248,6 +251,7 @@ describe("a listing of S3", () => {
         expect(yield* refusal(endless)).toBe("DecodeError");
         expect(read).toBeLessThan(20);
       }),
+    15_000,
   );
 
   it.effect("is asked for with the bucket in the host and the key it goes on after", () =>
