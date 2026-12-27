@@ -456,8 +456,8 @@ export const description = Symbol.keyFor(react);
     errors: [],
   },
   {
-    // test/strict-css-namespace-import.test.ts holds the rule to the compiler. Each report is at
-    // the import, the export or the pattern that takes the module.
+    // The tests in tooling/oxc-strict-css hold the rule to the compiler. Each report is at the
+    // import, the export or the pattern that takes the module.
     file: "namespace-bad.ts",
     code: `import * as looks from "./looks.css.ts";
 import fallback, {

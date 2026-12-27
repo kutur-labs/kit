@@ -1,0 +1,22 @@
+{
+  "name": "@kutur-kit/oxc-ui-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Holds the /effect-ui preset of @kutur-kit/oxc to the source of @kutur-kit/ui.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "catalog:tooling",
+    "@kutur-kit/oxc": "workspace:*",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@kutur-kit/ui": "workspace:*",
+    "@types/node": "catalog:tooling",
+    "tsrs": "catalog:tooling"
+  },
+  "engines": {
+    "node": "^26.13.0"
+  }
+}

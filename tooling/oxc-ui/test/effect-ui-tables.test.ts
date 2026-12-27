@@ -6,7 +6,13 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { boundBy, drawnAs, drawnFunction, drawnParts } from "../src/effect-ui/components.ts";
+// Read by its path: the preset exports the rule and not its table.
+import {
+  boundBy,
+  drawnAs,
+  drawnFunction,
+  drawnParts,
+} from "../../../packages/oxc/src/effect-ui/components.ts";
 
 // Read as text: a view module imports style modules, which run only where styles are built.
 const src = dirname(fileURLToPath(import.meta.resolve("@kutur-kit/ui/button")));
@@ -70,7 +76,7 @@ await test("effect-ui-raw-part knows every part the library has a drawn function
   assert.deepEqual(
     Object.fromEntries(Array.from(drawnParts, ([name, parts]) => [name, [...parts]])),
     derived,
-    `Replace drawnParts in src/effect-ui/components.ts with:\n${JSON.stringify(derived, null, 2)}`,
+    `Replace drawnParts in packages/oxc/src/effect-ui/components.ts with:\n${JSON.stringify(derived, null, 2)}`,
   );
 });
 

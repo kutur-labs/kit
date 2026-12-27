@@ -42,6 +42,6 @@ jobs:
       # The test tasks are the server renders and the builds of the fixtures.
       - run: pnpm exec turbo run typecheck test --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
       - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
-      # Holds the /effect-ui preset's table of drawn parts to the package, and its fixtures to
-      # the rules.
-      - run: pnpm exec turbo run test --filter @kutur-kit/oxc
+      # Holds the /effect-ui preset's table of drawn parts to the package, the /strict-css preset
+      # to the compiler, and the fixtures of both to their rules.
+      - run: pnpm exec turbo run test --filter @kutur-kit/oxc --filter @kutur-kit/oxc-ui-tests --filter @kutur-kit/oxc-strict-css-tests

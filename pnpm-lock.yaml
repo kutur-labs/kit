@@ -890,15 +890,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.80.0
-      '@kutur-kit/strict-css':
-        specifier: workspace:*
-        version: link:../strict-css
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
-      '@kutur-kit/ui':
-        specifier: workspace:*
-        version: link:../effect-ui
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.12
@@ -914,9 +908,6 @@ importers:
       tsrs:
         specifier: catalog:tooling
         version: 7.1.0
-      vite:
-        specifier: catalog:tooling
-        version: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
 
   packages/strict:
     devDependencies:
@@ -1002,6 +993,54 @@ importers:
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
+      '@types/node':
+        specifier: catalog:tooling
+        version: 26.6.12
+      tsrs:
+        specifier: catalog:tooling
+        version: 7.1.0
+
+  tooling/oxc-strict-css:
+    devDependencies:
+      '@effect/tsgo':
+        specifier: catalog:tooling
+        version: 0.80.0
+      '@kutur-kit/oxc':
+        specifier: workspace:*
+        version: link:../../packages/oxc
+      '@kutur-kit/strict-css':
+        specifier: workspace:*
+        version: link:../../packages/strict-css
+      '@kutur-kit/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@types/node':
+        specifier: catalog:tooling
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:tooling
+        version: 1.99.0
+      tsrs:
+        specifier: catalog:tooling
+        version: 7.1.0
+      vite:
+        specifier: catalog:tooling
+        version: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
+
+  tooling/oxc-ui:
+    devDependencies:
+      '@effect/tsgo':
+        specifier: catalog:tooling
+        version: 0.80.0
+      '@kutur-kit/oxc':
+        specifier: workspace:*
+        version: link:../../packages/oxc
+      '@kutur-kit/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@kutur-kit/ui':
+        specifier: workspace:*
+        version: link:../../packages/effect-ui
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.12
