@@ -3,9 +3,8 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 // Vitest starts the files that took longest first or, where it has no timings, as on a CI runner,
 // the largest. The Playwright host's tests take the longest, and each of their files is a few
-// lines that call audit-host.ts: they would start last, and one engine would then run for minutes
-// beside idle workers. The class is in this file because scripts/mutations.ts copies the config
-// without any other module it would import.
+// lines that call audit-host.ts: they would start last, and the other workers would wait for the
+// slowest engine. The class is in this file because scripts/mutations.ts copies the config alone.
 class HostsFirst extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     const sorted = await super.sort(files);
