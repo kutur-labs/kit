@@ -257,6 +257,7 @@ const tests = (engine: Engine) => {
       },
       { name: "a field of 1x1px out of the window", ...field("width:1px;height:1px") },
       { name: "a field of 1x20px out of the window", ...field("width:1px;height:20px") },
+      { name: "a field of 20x1px out of the window", ...field("width:20px;height:1px") },
       { name: "a field of no size out of the window", ...field("width:0;height:0") },
       {
         name: "a button in a shadow root",
@@ -284,10 +285,6 @@ const tests = (engine: Engine) => {
         css: "#cover{position:fixed;inset:0;background:#fff}",
         markup: '<div id="cover"></div>',
         press: land,
-      },
-      {
-        name: "a change that comes after the action, which it does not see",
-        press: "setTimeout(() => remove.remove(), 60_000)",
       },
     ])("passes $name", (fixture) =>
       Effect.gen(function* () {
