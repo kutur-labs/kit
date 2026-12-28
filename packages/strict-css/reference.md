@@ -1538,7 +1538,9 @@ Limits:
 
 ### Check that an action keeps the focus
 
-`Audit.checkFocusKept(during)` runs an action, such as `Effect.promise(() => page.keyboard.press("Enter"))`, waits until the page rests and reads what has the focus. On nothing, or on an element that is not drawn, it reports `KeyboardNavigation`. Where no part of the focused element shows in the window, it reports `FocusObscured`. For a focus on nothing it names the element last seen with it and what that element is now, such as disabled or no longer on the page. It calls inert also an element outside an open modal dialog or a fullscreen element, which cannot take the focus in any of the three engines. `Audit.focusKept` returns the findings. Both work with each host and need no build statements.
+`Audit.checkFocusKept(during)` runs an action, such as `Effect.promise(() => page.keyboard.press("Enter"))`, waits until the page rests and reads what has the focus. On nothing, or on an element that is not drawn, it reports `KeyboardNavigation`. Where no part of the focused element shows in the window, it reports `FocusObscured`. For a focus on nothing it names the element last seen with it and what that element is now, such as disabled or no longer on the page. It calls inert also an element outside an open modal dialog or a fullscreen element, which cannot take the focus in any of the three engines. `Audit.focusKept` returns the findings.
+
+Both require `Audit.Host` and what `during` requires, and no build statements. They do not require `Audit.Driver`, as `during` presses the keys, so they run under `Audit.layerVitest` too. A check inside `during` that drives the page, such as `Audit.checkPopup`, still requires the driver.
 
 Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back.
 

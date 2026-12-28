@@ -2127,7 +2127,8 @@ export const checkPopup = (options: PopupOptions) =>
 /**
  * Runs an action, waits until the page rests and gives what is wrong with the focus then: it is on
  * nothing, on an element that is not drawn, or on one of which no part shows in the window.
- * `during` presses the keys and waits for the outcome. A change that comes after it may not be seen.
+ * Requires no `Driver`, as `during` presses the keys and waits for the outcome. A change that comes
+ * after it may not be seen.
  * Fails with an AuditError, of reason `FocusCheckFailed` where nothing had the focus from the start
  * of the action to its end or the page does not come to rest, and also where another document is
  * loaded.

@@ -86,7 +86,7 @@ For a toolbar or segmented control, use [`Audit.checkGroup`](./reference.md#catc
 
 For a menu, listbox or combobox, use [`Audit.checkPopup`](./reference.md#check-a-popup-that-a-key-opens) with Playwright. It opens the popup by the key of its trigger, also with the trigger scrolled out of the window, and checks that the popup shows, that Escape closes it and that the focus stays on an element that is drawn. Pass `canScrollOut: false` for a trigger that the layout keeps in the window, such as one in a sticky header.
 
-Wrap a key press that removes, disables or replaces what has the focus in [`Audit.checkFocusKept`](./reference.md#check-that-an-action-keeps-the-focus). It fails if the focus ends on nothing, on an element that is not drawn or out of the window.
+Wrap a key press that removes, disables or replaces what has the focus in [`Audit.checkFocusKept`](./reference.md#check-that-an-action-keeps-the-focus). It fails if the focus ends on nothing, on an element that is not drawn or out of the window. It presses no key itself, so it runs in Vitest browser mode and with Playwright.
 
 `Geometry.group` derives styles and test expectations from shared data. Keep it in style modules and Node tests. `Audit.checkScenarios` runs a fixture across combinations of width, direction, theme, text size, content and pointer. The fixture applies the settings. Use `Audit.verifyScenario` to check the rendered result.
 
