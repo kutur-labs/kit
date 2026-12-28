@@ -197,6 +197,7 @@ export const Issue = Schema.Struct({
     "Stability",
     "Hydration",
     "StateGeometry",
+    "PopupVisibility",
   ]),
   at: Schema.String,
   property: Schema.String,
@@ -248,6 +249,37 @@ const candidate = Schema.Struct({
   members: Schema.NonEmptyArray(selector),
 });
 
+const Popup = Schema.Struct({
+  trigger: selector,
+  popup: selector,
+  key: Schema.optional(Schema.NonEmptyString),
+  canScrollOut: Schema.optional(Schema.Boolean),
+});
+
+export type PopupOptions = typeof Popup.Type;
+
+const popup = Schema.Struct({
+  op: Schema.Literal("popup"),
+  id: selector,
+  step: Schema.Union([
+    Schema.Struct({ to: Schema.Literal("start"), options: Popup }),
+    Schema.Struct({ to: Schema.Literal("place"), away: Schema.Boolean }),
+    Schema.Struct({
+      to: Schema.Literal("read"),
+      key: Schema.NonEmptyString,
+      isClosing: Schema.Boolean,
+      away: Schema.Boolean,
+    }),
+    Schema.Struct({ to: Schema.Literal("leave") }),
+    Schema.Struct({ to: Schema.Literal("finish"), isClosing: Schema.Boolean }),
+  ]),
+});
+
+/** How a popup check starts the property of a lost focus, which its message gives without numbers. */
+export const focusLost = "the focus is on";
+
+export type PopupStep = (typeof popup.Type)["step"];
+
 export type ControlGroup = typeof candidate.Type;
 
 type Request =
@@ -259,6 +291,7 @@ type Request =
     }
   | typeof resize.Type
   | typeof restore.Type
+  | typeof popup.Type
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
   | {
@@ -284,6 +317,7 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     keyboard,
     resize,
     restore,
+    popup,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),
     Schema.Struct({

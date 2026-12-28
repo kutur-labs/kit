@@ -44,6 +44,13 @@ it.effect("distinguishes a scrollable region from page overflow", () =>
   }).pipe(Effect.provide(Audit.layerVitest(page))),
 );
 
+it.effect("cannot press the key of a popup check", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(Audit.checkPopup({ trigger: "#actions", popup: "#menu" }));
+    expect(error.message).toBe("Cannot check the popup. It requires Audit.layerPlaywright(page).");
+  }).pipe(Effect.provide(Audit.layerVitest(page))),
+);
+
 layer(audited, { buildPerTest: true })("findings", (it) => {
   it.effect("are instances of their classes, with the measures beside the message", () =>
     Effect.gen(function* () {

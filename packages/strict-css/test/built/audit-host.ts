@@ -5,36 +5,20 @@
 // another build's, is refused by name. The program reads the page's pixels through a screenshot
 // that Node takes while the run waits on it in the page.
 
-import { createHash } from "node:crypto";
-import { createServer, type Server } from "node:http";
+import type { Page } from "playwright";
 
-import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { createHash } from "node:crypto";
+
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, Fiber, Layer, Predicate, Scope } from "effect";
-import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 
 import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
 import { ratio } from "../../src/internal/color.ts";
-
-// The pages here are drawn by hand, with no style module of a build: no statements to read.
-const hosted = (page: Audit.PlaywrightPage) =>
-  Layer.mergeAll(
-    Audit.layerPlaywright(page),
-    Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
-  );
-
-const rejected = <A, E, R>(effect: Effect.Effect<A, E, R>, defect: string) =>
-  effect.pipe(
-    Effect.match({
-      onFailure: (failure) => failure,
-      onSuccess: () => expect.fail("Audit missed " + defect),
-    }),
-  );
+import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
 
 // Two screenshots compared by their digests, so one that differs prints two lines and not two PNGs.
 const sha1 = (png: Uint8Array) => createHash("sha1").update(png).digest("hex");
-
-const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
 
 const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
 
@@ -63,10 +47,6 @@ const carded = `<div id="card" style="position: relative; width: 384px; height: 
 // asked follows the part the viewport shows and each corner's two radii.
 const rings = `<style>:focus-visible { outline: 2px solid #000; outline-offset: 2px; } #far:focus-visible { outline-color: #fff; } #oval:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #000; }</style><div style="forced-color-adjust: none"><div style="padding: 20px; background: linear-gradient(#fff, #fff)"><pre id="code" tabindex="0" style="margin: 0; height: 1500px; background: #fff">code</pre><button id="oval" style="width: 200px; height: 44px; border: 0; border-radius: 50%; background: linear-gradient(#fff, #fff)">Go</button></div><div style="height: 2400px"></div><div style="padding: 20px; background: linear-gradient(#000, #000)"><input id="far" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #fff; border-radius: 0; background: #000"></div><div style="height: 2400px"></div></div>`;
 
-// A button of an author's fill and white text that keeps the engine's own focus ring, on a white
-// page: the ring WCAG exempts and the build takes.
-const own = `<button id="own" style="background: #1d4ed8; color: #ffffff; border: 0; padding: 12px 16px">First</button>`;
-
 const pages = new Map([
   ["/own", { body: own, csp: undefined }],
   ["/rings", { body: rings, csp: undefined }],
@@ -81,44 +61,7 @@ const pages = new Map([
   ["/framed", { body: `${faint}<iframe src="/faint"></iframe>`, csp: undefined }],
 ]);
 
-const html = (body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Audit</title></head><body>${body}</body></html>`;
-
-let server: Server | undefined;
-
-let origin = "";
-
-beforeAll(async () => {
-  server = createServer((request, response) => {
-    const found = pages.get(request.url ?? "");
-
-    if (found === undefined) {
-      response.statusCode = 404;
-      response.end();
-
-      return;
-    }
-
-    response.setHeader("Content-Type", "text/html");
-
-    if (found.csp !== undefined) response.setHeader("Content-Security-Policy", found.csp);
-    response.end(html(found.body));
-  });
-
-  await new Promise<void>((done) => {
-    server?.listen(0, "127.0.0.1", done);
-  });
-
-  const address = server.address();
-
-  if (address === null || Predicate.isString(address)) throw new Error("The server has no port.");
-
-  origin = `http://127.0.0.1:${address.port}`;
-});
-
-afterAll(async () => {
-  await new Promise((done) => server?.close(done));
-});
+const origin = serving(pages);
 
 // The page's program as the host injected it: whether the document holds one, by version.
 const programs = (page: Page) =>
@@ -131,37 +74,10 @@ const programs = (page: Page) =>
 const tagsOf = (findings: ReadonlyArray<Audit.Finding>) =>
   findings.map(({ _tag: rule, at }) => ({ rule, at }));
 
-type Engine = keyof typeof engines;
-
 const tests = (engine: Engine) => {
-  let browser: Browser | undefined;
+  const opened = opening(engine);
 
-  beforeAll(async () => {
-    browser = await engines[engine].launch();
-  });
-
-  afterAll(async () => {
-    await browser?.close();
-  });
-
-  // A page of its own for each test, with the host layer built before its first document.
-  const opened = (variation: Audit.VariationName = "light") =>
-    Effect.acquireRelease(
-      Effect.promise(async () => {
-        const { context } = Audit.variation(variation);
-
-        if (browser === undefined) throw new Error("No browser.");
-
-        return browser.newPage({
-          ...context,
-          // Firefox emulates no touch screen.
-          hasTouch: engine === "firefox" ? false : context.hasTouch,
-        });
-      }),
-      (page) => Effect.promise(() => page.close()),
-    );
-
-  const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
+  const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin()}${path}`));
 
   describe("component contracts", () => {
     const group = { root: "#bar", items: "button", axis: "row", report: false } as const;
@@ -3105,7 +3021,7 @@ const tests = (engine: Engine) => {
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
 
       expect(failed instanceof Audit.AuditFailed ? failed.page : undefined).toEqual({
-        where: `${origin}/faint`,
+        where: `${origin()}/faint`,
         scheme: "light",
         reducedMotion: false,
         forcedColors: false,
@@ -3114,7 +3030,7 @@ const tests = (engine: Engine) => {
         height: 640,
       });
       expect(failed.message.split("\n")[0]).toBe(
-        `${origin}/faint (light, fine pointer, 320×640px):`,
+        `${origin()}/faint (light, fine pointer, 320×640px):`,
       );
     }),
   );

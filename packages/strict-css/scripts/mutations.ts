@@ -265,6 +265,7 @@ try {
     "src",
     "scripts/audit-page.ts",
     "vitest.built.config.ts",
+    "test/built/audit-driver.ts",
     "test/built/audit-host.ts",
     "test/built/audit-host-chromium.test.ts",
   ])

@@ -16,6 +16,7 @@ import {
   subjectOf,
   ancestry,
   backdropName,
+  clipMarginOf,
   describe,
   Dom,
   faded,
@@ -183,24 +184,6 @@ const isWithin = (box: Edges, outer: Edges) =>
   box.top >= outer.top &&
   box.right <= outer.right &&
   box.bottom <= outer.bottom;
-
-// How far past its padding box a box clips what it holds: its overflow-clip-margin, where it
-// clips by `overflow: clip` on an axis or by paint containment, and 0 where it scrolls or
-// hides. An engine without the property clips at the padding box.
-const clipMarginOf = (clipper: Element): number => {
-  const { overflowX, overflowY, contain } = style(clipper);
-  const margin = style(clipper).getPropertyValue("overflow-clip-margin");
-
-  const isClip =
-    ((overflowX === "clip" || overflowX === "visible") &&
-      (overflowY === "clip" || overflowY === "visible") &&
-      (overflowX === "clip" || overflowY === "clip")) ||
-    (overflowX === "visible" &&
-      overflowY === "visible" &&
-      /\b(?:paint|strict|content)\b/.test(contain));
-
-  return isClip ? Math.max(0, Number.parseFloat(/-?[\d.]+px/.exec(margin)?.[0] ?? "0")) : 0;
-};
 
 // The box that clips away every part of an outline drawn outside a member's border box, by its
 // offset and width, while some of the border box shows. Where none of the box shows, focus

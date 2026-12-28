@@ -1505,6 +1505,37 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 - `Audit.auditGroup` returns the selectors and a log of inputs on success. Inspect `observations` for skipped inputs and `measurements` for each check by target and state. A measurement can be `checked`, `skipped` or `unmeasurable`. For example, a disabled button skips text contrast and an offscreen label has no pixel sample. Check for `unmeasurable` entries if your test requires complete coverage. A state can recur as focus or selection moves. Activating an already selected single-choice item counts as skipped because an unchanged selection cannot prove the handler ran. `Audit.checkGroup` discards this report. Set `count` to catch a missing member even if it no longer matches the selector.
 - Use `states: "rest"` for static checks. The report marks automatic keyboard and pointer checks as skipped. An explicit `sequence` still runs. `checkContainerWidths` sets one HTML element's border-box width without resizing the viewport. It reports when layout constraints prevent a requested width and restores inline properties on exit.
 
+### Check a popup that a key opens
+
+`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of what `popup` matches must then show in the window, and none after Escape, or it reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It reads where the focus puts the trigger, then with it scrolled out. The first findings end the check, and `Audit.popup` returns them.
+
+Both need `Audit.layerPlaywright` and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
+
+`canScrollOut`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+
+- "cannot be scrolled out of the window". Put content below it, or pass `canScrollOut: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
+- "loses the focus when it is scrolled out of the window".
+- "can be scrolled out of sight", with `canScrollOut: false`, or where it shows again or loses the focus further on for good.
+
+The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no `document.scrollingElement`. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
+
+- A part shows if 1x1 CSS pixel of its box is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The `opacity` around an open popover or modal dialog does not count, nor text directly in an element without a box or a height.
+- A focused element must have a box of that size or hold a drawn element that has one, also outside the window or clipped away by a box around it. A native field may have no size or an `opacity` of 0, as behind a drawn mark. The focus on `body` or `html` counts as on nothing, also with a `tabindex`.
+- At its end, the check closes with Escape what the key left open and puts back the focus and the scroll offsets of elements still on the page. A focus in a frame counts as on the frame. Other changes stay, and a key that types does so twice: open a combobox with `"ArrowDown"`.
+
+Limits:
+
+- Readers scroll differently where the page snaps or handles the wheel. The check never scrolls up: a trigger near the end of a page stays, and none is read below the window.
+- Where the visit is less than a window further, a popup that follows its trigger may show and pass.
+- Set `overflow: hidden` on `html` to lock the window in every engine. The check also takes as locked a window whose `body` hides its overflow while `html` or `body` is contained, as by `container-type`, and in WebKit one whose `html` sets only `overflow-y: clip`. In Firefox it passes a popup that a fixed, contained `body` clips away.
+- A popup passes if it shows in part, lies behind another element or is a transparent layer: name the drawn element. A turned or rounded box can pass by an empty corner, as can one that `clip`, `clip-path`, `mask`, `filter` or `backface-visibility` hides.
+- A child that escapes a clipping trigger or focused element, as a fixed one does, is not followed.
+- A popup that the browser hides through `position-visibility`, as with an anchor scrolled away, does not show. The check tests nine points of a box. It passes a hidden one that takes no pointer or is inert, as outside an open modal dialog, and counts the focus in it as drawn.
+- `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
+- The rest of the audit reads names such as `document.body`, which a form named `body` replaces.
+- The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
+- Six frames without a change count as rest, also once the page is put back. The check misses what a debounced handler or a late focus does later, and a new window.
+
 ### Group options
 
 - `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each step must select one enabled group item. Use a stable selector. A click can assert a boolean `aria-pressed`, `aria-selected`, `aria-checked` or `aria-expanded` value. Set `clickOutcome: "toggle"` to require a change in `aria-pressed`, `"press"` to require `aria-pressed="true"` or `"select"` to require the attribute named by `distinct` to become true. Selection defaults to `aria-selected`. An explicit `expect` takes precedence.
