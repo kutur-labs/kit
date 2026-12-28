@@ -8,6 +8,7 @@ import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { closable, Invited } from "../app/invited.ts";
 import { Stay } from "../app/stay.ts";
 import { Trip } from "../app/trip.ts";
 import { Upload } from "../app/upload.ts";
@@ -163,4 +164,32 @@ it.live.each(triggered)("keeps the focus on a waiting trigger of %s, and asks on
     yield* settle;
     expect(asked()).toBe("Asked 1");
   }),
+);
+
+// Presses a popup's waiting button twice and holds how many answers the popup's owner gets.
+const answers = (of: (typeof closable)[number], onClose: boolean, count: number) =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const answered = () => root.querySelector("output")?.textContent;
+
+    yield* BrowserHost.mountEffect(Invited, { of, onClose }, root);
+    yield* eventually(() => page.getByRole("button", { name: "Accept" }).elements().length, 1);
+
+    const button = named("Accept");
+
+    yield* focusByKeyboard(button);
+    yield* press("{Enter}");
+    yield* eventually(answered, "Answered 1");
+    yield* keepsFocus(button);
+    yield* settle;
+    expect(answered()).toBe(`Answered ${count}`);
+  });
+
+it.live.each(closable)("keeps the focus on a waiting button in %s, and answers once", (of) =>
+  answers(of, false, 1),
+);
+
+// The limit the README states. Once the part refuses the press, the README's advice can go.
+it.live.each(closable)("sends a waiting button's press through the close part of %s", (of) =>
+  answers(of, true, 2),
 );
