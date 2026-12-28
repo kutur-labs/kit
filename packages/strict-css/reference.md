@@ -1507,37 +1507,34 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 ### Check a popup that a key opens
 
-`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of an element that `popup` matches must then show in the window, and none after Escape, or the check reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It does this where the focus puts the trigger, and again with it scrolled out. The first reading with findings ends the check, and `Audit.popup` returns them.
+`Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of what `popup` matches must then show in the window, and none after Escape, or it reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It reads where the focus puts the trigger, then with it scrolled out. The first findings end the check, and `Audit.popup` returns them.
 
 Both need `Audit.layerPlaywright` and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
 
-`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls down by script, the innermost box around the trigger first, until the trigger is a window above the window or nothing scrolls, and waits a second for rows added at an end. Where the page goes on adding rows or takes scrolls back, a trigger that never leaves costs five seconds. Added rows stay. The check tries this before any key and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and a window further where the page allows. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
-- "cannot be scrolled out of the window". Put content below the trigger. If the layout keeps it there, as a sticky header does, pass `scrolled: false`, which skips the second visit.
+- "cannot be scrolled out of the window". Put content below it, or pass `scrolled: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
 - "loses the focus when it is scrolled out of the window".
-- "can be scrolled out of the window", with `scrolled: false`.
+- "can be scrolled out of sight", with `scrolled: false`, or where it shows again or loses the focus further on.
 
-The first two come after keys if the first visit locks the page or makes a scroll take the focus.
+The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no doctype. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
 
-The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or cannot be put back, or if a missing doctype leaves no scrolling element. A key that navigates the document gives an `AuditError`. The wait needs animation frames and a running clock.
-
-- A part shows if 1x1 CSS pixel of its box is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The `opacity` around an open popover or modal dialog does not count. Neither does text directly in an element without a box or a height.
-- A focused element must have a box of that size or hold a drawn element that has one, also outside the window. An `input`, `select` or `textarea` may have no size or an `opacity` of 0, as behind a drawn mark. The focus on `body` or `html` counts as on nothing, also with a `tabindex`.
-- At its end or after a failure, the check closes with Escape what the key left open and puts back the focus and the scroll offsets of elements still on the page. A focus inside a frame counts as on the frame. Other changes stay, and a key that types does so twice: open a combobox with `"ArrowDown"`.
+- A part shows if 1x1 CSS pixel of its box is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The `opacity` around an open popover or modal dialog does not count, nor text directly in an element without a box or a height.
+- A focused element must have a box of that size or hold a drawn element that has one, also outside the window or clipped away by a box around it. A native field may have no size or an `opacity` of 0, as behind a drawn mark. The focus on `body` or `html` counts as on nothing, also with a `tabindex`.
+- At its end, the check closes with Escape what the key left open and puts back the focus and the scroll offsets of elements still on the page. A focus in a frame counts as on the frame. Other changes stay, and a key that types does so twice: open a combobox with `"ArrowDown"`.
 
 Limits:
 
-- Readers scroll differently where the page snaps or handles the wheel.
-- The check never scrolls up: a trigger near the end of a page stays, and one below the window is not tried.
-- If the page ends less than a window further, part of a popup that follows its trigger may still show and pass.
-- Set `overflow: hidden` on `html` to lock the window in every engine. The check also takes as locked a window whose `body` hides its overflow while `html` or `body` is contained, as by `container-type`, and in WebKit one whose `html` sets only `overflow-y: clip`.
+- Readers scroll differently where the page snaps or handles the wheel. The check never scrolls up: a trigger near the end of a page stays, and none is read below the window.
+- Where the visit is less than a window further, part of a popup that follows its trigger may show and pass.
+- Set `overflow: hidden` on `html` to lock the window in every engine. The check also takes as locked a window whose `body` hides its overflow while `html` or `body` is contained, as by `container-type`, and in WebKit one whose `html` sets only `overflow-y: clip`. In Firefox it passes a popup that a fixed, contained `body` clips away.
 - A popup passes if it shows in part, lies behind another element or is a transparent layer: name the drawn element. A turned or rounded box can pass by an empty corner, as can one that `clip`, `clip-path`, `mask`, `filter` or `backface-visibility` hides.
 - A child that escapes a clipping trigger or focused element, as a fixed one does, is not followed.
-- A popup that the browser hides through `position-visibility`, as with an anchor scrolled away, does not show. The check tests nine points of a box and reports one painted at none. It passes a hidden one that takes no pointer or is inert, as outside an open modal dialog, and counts the focus in it as drawn.
+- A popup that the browser hides through `position-visibility`, as with an anchor scrolled away, does not show. The check tests nine points of a box. It passes a hidden one that takes no pointer or is inert, as outside an open modal dialog, and counts the focus in it as drawn.
 - `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
-- The rest of the audit reads the page through names such as `document.body`, which a form named `body` replaces.
-- The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed no focus, attribute, visibility or box.
-- After a scroll or a closing, six frames without a change count as rest. The check misses what a debounced handler or a late focus does later, and a window that the key opens.
+- The rest of the audit reads names such as `document.body`, which a form named `body` replaces.
+- The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
+- Six frames without a change count as rest, also once the page is put back. The check misses what a debounced handler or a late focus does later, and a new window.
 
 ### Group options
 

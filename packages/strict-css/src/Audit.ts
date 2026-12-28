@@ -2015,8 +2015,9 @@ export interface PopupOptions {
   /**
    * Whether the check can scroll the trigger out of the window, down and by script, while the
    * trigger keeps the focus. `true` by default. The check tries it before it presses a key and
-   * again after the first visit, and fails with an AuditError where the page says otherwise. Pass
-   * `false` for a trigger that the layout keeps in the window, as a sticky header does.
+   * fails with an AuditError where the page says otherwise. With `true` it scrolls again after a
+   * first visit without a finding. Pass `false` for a trigger that the layout keeps in the window,
+   * as a sticky header does.
    */
   readonly scrolled?: boolean | undefined;
 }
