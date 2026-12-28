@@ -63,10 +63,19 @@ export const pagesIn = (name: Audit.VariationName) => {
     it.effect.each(["permissions", "storage"])("audits the %s playground after a run", (guide) =>
       Effect.gen(function* () {
         const { page, check } = yield* open(variation, "/docs/guides/" + guide);
-        yield* Effect.promise(async () => {
+        const result = page.getByRole("status", { name: "Result" });
+
+        // A screen reader says what changes in a live region that was there before. A region
+        // that comes with its text may stay unsaid.
+        const isSameRegion = yield* Effect.promise(async () => {
+          const region = await result.elementHandle();
           await page.getByRole("button", { name: "Run example" }).click();
-          await page.locator("output").filter({ hasText: "Saved" }).waitFor();
+          await result.filter({ hasText: "Saved" }).waitFor();
+
+          return result.evaluate((node, before) => node === before, region);
         });
+
+        expect(isSameRegion).toBe(true);
         yield* check();
       }),
     );
@@ -79,6 +88,17 @@ export const pagesIn = (name: Audit.VariationName) => {
           await example.getByRole("button", { name: "Add one" }).click();
           await example.getByText("Count: 1").waitFor();
         });
+        yield* check();
+      }),
+    );
+
+    // The previews of overlays alone link to a page of their own.
+    it.effect("audits the component reference with links to full-page examples", () =>
+      Effect.gen(function* () {
+        const { page, check } = yield* open(variation, "/docs/effect-ui/components/overlays");
+        const links = page.getByRole("link", { name: /^Open .+ in a full page$/ });
+
+        yield* Effect.promise(() => links.first().waitFor());
         yield* check();
       }),
     );
