@@ -563,6 +563,21 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
     }),
   );
 
+  it.effect("reports an outline hidden by a static box that a filter makes the button's own", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" id="frame" style="overflow: hidden; width: 44px; height: 44px; margin: 20px; filter: blur(0)"><button style="position: absolute; top: 0; left: 0; width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        {
+          rule: "Focus",
+          reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
+        },
+      ]);
+    }),
+  );
+
   // `overflow: clip` paints past its box by its clip margin, where the engine supports it.
   it.effect("passes an outline inside the clip margin of overflow: clip, where it shows", () =>
     Effect.gen(function* () {
@@ -656,10 +671,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  it.effect("reports one written from right to left, which hides what lies on its left", () =>
+  it.effect.each([
+    "direction: rtl",
+    "writing-mode: vertical-rl",
+    "display: flex; flex-direction: row-reverse",
+  ])("reports one of %s, which hides what lies on its left", (css) =>
     Effect.gen(function* () {
       render(
-        `<div dir="rtl" style="width: 100px; overflow-x: auto"><div style="width: 300px; text-align: end">Last</div></div>`,
+        `<div style="width: 100px; height: 100px; overflow-x: auto; scrollbar-width: none; ${css}"><div style="flex: none; writing-mode: horizontal-tb; direction: ltr; width: 300px">Last</div></div>`,
       );
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([
@@ -698,6 +717,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: log("", "", '<span style="overflow: hidden">Last</span>'),
     },
     {
+      hidden: "a text of an inline element, which no content-visibility hides",
+      html: log("", "", '<span style="content-visibility: hidden">Last</span>'),
+    },
+    {
       hidden: "the end of a vertical line",
       html: `<div style="height: 100px; overflow-y: auto">${vertical}</div>`,
     },
@@ -714,6 +737,22 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 100px; overflow-y: auto; scale: 2"><div style="height: 324px; overflow: hidden"><div style="height: 300px"></div>Last</div></div>`,
     },
     {
+      hidden: "a text above, as the log of a chat",
+      html: `<div style="display: flex; flex-direction: column-reverse; height: 100px; overflow-y: auto"><div>Last</div><div style="flex: none; height: 276px"></div><div>First</div></div>`,
+    },
+    {
+      hidden: "a line of wrapped items above",
+      html: `<div style="display: flex; flex-wrap: wrap-reverse; height: 100px; overflow-y: auto"><div style="width: 100%">Last</div><div style="width: 100%; height: 276px"></div><div style="width: 100%">First</div></div>`,
+    },
+    {
+      hidden: "a text above, where lines run up",
+      html: `<div style="writing-mode: sideways-lr; height: 100px; overflow-y: auto"><div style="writing-mode: horizontal-tb; height: 324px">First</div></div>`,
+    },
+    {
+      hidden: "a text that runs down out of a box that clips sideways",
+      html: `<div style="height: 100px; overflow-y: auto">First<div style="height: 20px; overflow-x: clip"><div style="height: 276px"></div>Last</div></div>`,
+    },
+    {
       hidden: "a text below, and nothing on the side it scrolls to too",
       html: `<div style="width: 100px; height: 100px; overflow: scroll; scrollbar-width: none">First<div style="width: 300px; height: 276px"></div>Last</div>`,
     },
@@ -722,6 +761,34 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       render(html);
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  // Each makes a static box hold what is positioned in it, which then scrolls with the box.
+  it.effect.each([
+    "transform: translate(0)",
+    "translate: 0px",
+    "rotate: 0deg",
+    "scale: 1",
+    "perspective: 100px",
+    "filter: blur(0)",
+    "backdrop-filter: blur(0)",
+    "transform-style: preserve-3d",
+    "contain: layout",
+    "contain: paint",
+    "content-visibility: auto",
+    "will-change: opacity, transform",
+  ])("reports one of %s that hides a positioned text", (css) =>
+    Effect.gen(function* () {
+      render(
+        `<div id="log" style="height: 100px; overflow-y: auto">First<div style="height: 300px"></div><div style="position: absolute; top: 280px">Last</div></div>`,
+      );
+      const box = element("#log");
+      box.style.cssText += css;
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+      box.style.cssText = "height: 100px; overflow-y: auto; will-change: opacity";
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
     }),
   );
 
@@ -784,7 +851,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  // The body is then a box of its own, which Safari scrolls with no key.
+  // The body is then a box of its own, which no key scrolls in Safari.
   it.effect("reports the body where the root sets an overflow, and passes the viewport", () =>
     Effect.gen(function* () {
       render(
@@ -825,6 +892,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       case: "with the active descendant of a field elsewhere",
       html: `<input aria-label="Size" aria-activedescendant="one"><div style="height: 100px; overflow-y: auto"><div id="one">One</div><div style="height: 300px"></div>Two</div>`,
     },
+    {
+      case: "in a listbox that takes the keyboard and has no active option yet",
+      html: `<div role="listbox" aria-label="Sizes" tabindex="0" aria-activedescendant=""><div style="height: 100px; overflow-y: auto">${options.replaceAll(' tabindex="-1"', "")}</div></div>`,
+    },
   ])("passes one $case", ({ html }) =>
     Effect.gen(function* () {
       render(html);
@@ -847,8 +918,32 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  const native = (attributes = "", inside = "") =>
+    `<dialog id="log" ${attributes} aria-label="Terms" tabindex="-1" style="box-sizing: border-box; height: 100px; padding: 0; border: 0; overflow-y: auto">First<div style="height: 276px">${inside}</div>Last</dialog>`;
+
+  // Opens what the platform itself puts on top of the page.
+  const openNative = () => {
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog:not([open])"))
+      dialog.showModal();
+
+    for (const popup of document.querySelectorAll<HTMLElement>("[popover]")) popup.showPopover();
+  };
+
   it.effect.each([
     { case: "the popup of a dialog", html: log('role="dialog" aria-label="Terms" tabindex="-1"') },
+    { case: "the popup of an alert", html: log('role="alertdialog" tabindex="-1"') },
+    { case: "a modal surface", html: log('aria-modal="true" tabindex="-1"') },
+    { case: "a popover", html: log('popover="manual" tabindex="-1"') },
+    { case: "a native dialog", html: native("open") },
+    {
+      case: "a native dialog around another one",
+      html: native("", '<dialog id="terms" tabindex="-1">Terms</dialog>'),
+      focused: "#terms",
+    },
+    {
+      case: "a menu that has no active item yet",
+      html: log('role="menu" aria-label="Actions" tabindex="-1" aria-activedescendant=""'),
+    },
     {
       case: "a menu that names its active item",
       html: log(
@@ -871,6 +966,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   ])("passes $case while it has the focus", ({ html, focused = "#log" }) =>
     Effect.gen(function* () {
       render(html);
+      openNative();
       focusOn(focused);
 
       expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
@@ -900,11 +996,19 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  it.effect("passes one that an open modal hides, until the modal is gone", () =>
+  it.effect.each([
+    {
+      modal: "modal",
+      html: `${log('aria-hidden="true"')}<div id="modal" role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
+    },
+    {
+      modal: "native modal",
+      html: `${log()}<dialog id="modal" aria-label="Terms"><button>Close</button></dialog>`,
+    },
+  ])("passes one behind an open $modal, until it is gone", ({ html }) =>
     Effect.gen(function* () {
-      render(
-        `${log('aria-hidden="true"')}<div id="modal" role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
-      );
+      render(html);
+      openNative();
 
       expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
       element("#modal").remove();
@@ -933,6 +1037,18 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 200px"></div><div style="opacity: 0">Last</div>`,
     },
     {
+      past: "a text of visibility: hidden",
+      html: `<div style="height: 200px"></div><div style="visibility: hidden">Last</div>`,
+    },
+    {
+      past: "a text that only a search of the page shows",
+      html: `<div style="height: 200px"></div><div hidden="until-found">Last</div><div style="height: 50px"></div>`,
+    },
+    {
+      past: "a text of display: contents that only a search of the page shows",
+      html: `<div style="height: 200px"></div><div hidden="until-found"><span style="display: contents">Last</span></div><div style="height: 50px"></div>`,
+    },
+    {
       past: "an empty box, at twice its size,",
       html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
       css: "scale: 2",
@@ -944,6 +1060,20 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       past: "an empty box, and a text placed out of its reach",
       html: `<div style="height: 200px"></div><div style="position: absolute; top: -9999px">Last</div>`,
+    },
+    {
+      past: "an empty box, and a text above its start",
+      html: `<div style="height: 200px"></div><div style="position: absolute; top: -40px">Last</div>`,
+    },
+    {
+      past: "an empty box, and a text left of its start",
+      html: `<div style="width: 300px; height: 200px"></div><div style="position: absolute; left: -150px">Last</div>`,
+      css: "width: 100px",
+    },
+    {
+      past: "an empty box, and a text right of its start, written from right to left,",
+      html: `<div style="width: 300px; height: 200px"></div><div style="position: absolute; left: 150px">Last</div>`,
+      css: "width: 100px; direction: rtl",
     },
   ])("passes one with only $past past its edge", ({ html, css = "" }) =>
     Effect.gen(function* () {

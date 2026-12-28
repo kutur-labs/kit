@@ -65,6 +65,7 @@ import {
   viewportBox,
 } from "../pixels.ts";
 import { blur, focusRestorer } from "../still.ts";
+import { clipsPaint } from "./clipped.ts";
 import { unseen } from "./unmeasured.ts";
 
 type Found = LocatedObservation | Ask;
@@ -132,6 +133,37 @@ const familyOf = (element: Element) => {
   ];
 };
 
+// The properties that `will-change` announces and that then hold positioned boxes as if set.
+const holding = new Set([
+  "transform",
+  "-webkit-transform",
+  "transform-style",
+  "translate",
+  "rotate",
+  "scale",
+  "offset-path",
+  "perspective",
+  "filter",
+  "backdrop-filter",
+  "contain",
+]);
+
+// Whether a box is the containing block of the absolute and fixed boxes in it, whatever its own
+// position.
+const holdsPositioned = (computed: CSSStyleDeclaration): boolean => {
+  const { transform, translate, rotate, scale, perspective, filter, backdropFilter } = computed;
+
+  return (
+    [transform, translate, rotate, scale, perspective, filter, backdropFilter].some(
+      (value) => value !== "none",
+    ) ||
+    computed.transformStyle === "preserve-3d" ||
+    /\b(?:layout|paint|strict|content)\b/.test(computed.contain) ||
+    computed.contentVisibility !== "visible" ||
+    computed.willChange.split(/,\s*/).some((property) => holding.has(property))
+  );
+};
+
 // The boxes that clip what a member draws outside its border box, nearest first: an ancestor
 // whose overflow is not visible, or that contains its paint, where it is or holds the member's
 // containing block. A box positioned absolutely escapes the overflow of a static ancestor.
@@ -141,12 +173,11 @@ const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<E
 
   for (const ancestor of around.slice(1)) {
     const computed = style(ancestor);
-    const { overflowX, overflowY, contain, clipPath, transform } = computed;
+    const { overflowX, overflowY, contain, clipPath } = computed;
 
     const isContaining =
-      position === "fixed"
-        ? transform !== "none"
-        : position !== "absolute" || computed.position !== "static" || transform !== "none";
+      (position !== "fixed" && (position !== "absolute" || computed.position !== "static")) ||
+      holdsPositioned(computed);
 
     if (!isContaining) continue;
 
@@ -1018,18 +1049,26 @@ const scaleOf = (element: Element) => {
     : { x: 1, y: 1 };
 };
 
-// The part of a box that a clipper shows. An overflow does not apply to an inline element.
+// The part of a box that a clipper shows. An overflow does not apply to an inline element, and
+// `overflow: clip` may cut one axis alone.
 const clippedBy = (box: Box, clipper: Element): Box => {
-  if (["inline", "contents"].includes(style(clipper).display)) return box;
+  const { display, overflowX, overflowY } = style(clipper);
+
+  if (["inline", "contents"].includes(display)) return box;
+  const isWhole = clipsPaint(clipper);
+  const cutsX = isWhole || overflowX !== "visible";
+  const cutsY = isWhole || overflowY !== "visible";
+
+  if (!cutsX && !cutsY) return box;
   const { left, top } = clipper.getBoundingClientRect();
   const port = scrollport(clipper, "both");
   const scale = scaleOf(clipper);
 
   return meet(box, {
-    left: left + (port.left - left) * scale.x,
-    right: left + (port.right - left) * scale.x,
-    top: top + (port.top - top) * scale.y,
-    bottom: top + (port.bottom - top) * scale.y,
+    left: cutsX ? left + (port.left - left) * scale.x : box.left,
+    right: cutsX ? left + (port.right - left) * scale.x : box.right,
+    top: cutsY ? top + (port.top - top) * scale.y : box.top,
+    bottom: cutsY ? top + (port.bottom - top) * scale.y : box.bottom,
   });
 };
 
@@ -1047,25 +1086,26 @@ const linesOf = (element: Element): ReadonlyArray<Box> => {
 };
 
 // What an element shows of its own: its lines of text, and its box where it draws itself.
-const contentOf = (element: Element): ReadonlyArray<Box> => {
-  const { overflowX, overflowY } = style(element);
-  const lines = linesOf(element);
+const contentOf = (element: Element): ReadonlyArray<Box> => [
+  ...linesOf(element).map((line) => clippedBy(line, element)),
+  ...(element.matches(drawsItself) ? [element.getBoundingClientRect()] : []),
+];
 
-  return [
-    ...(overflowX === "visible" && overflowY === "visible"
-      ? lines
-      : lines.map((line) => clippedBy(line, element))),
-    ...(element.matches(drawsItself) ? [element.getBoundingClientRect()] : []),
-  ];
+// Whether the reader sees what an element holds. One of `display: contents` has no box, so the box
+// around it is asked. `checkVisibility` is true of a box of `content-visibility: hidden`, as
+// `hidden="until-found"` sets, which shows nothing it holds. The property does not apply to an
+// inline element.
+const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
+  const holder = around.find((each) => style(each).display !== "contents");
+
+  if (holder === undefined || style(element).visibility !== "visible") return false;
+  const { contentVisibility, display } = style(holder);
+
+  return (
+    (contentVisibility !== "hidden" || display === "inline") &&
+    holder.checkVisibility({ opacityProperty: true })
+  );
 };
-
-// Whether the reader sees what an element holds. One of `display: contents` has no box, so
-// `checkVisibility` is asked of the box around it.
-const isSeen = (element: Element, around: ReadonlyArray<Element>) =>
-  style(element).visibility === "visible" &&
-  around
-    .find((holder) => style(holder).display !== "contents")
-    ?.checkVisibility({ opacityProperty: true }) === true;
 
 // The content a box scrolls, as far as the boxes inside it that clip or scroll show it. What is
 // positioned against a box around the scroller does not scroll with it.
@@ -1084,46 +1124,85 @@ const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
       : contentOf(element).map((box) => clippers.slice(0, end).reduce(clippedBy, box));
   });
 
-// What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
-// or a padding there hides nothing, and neither does content placed further out than the box
-// scrolls, which is hidden on purpose. The DOM rounds the sizes, so a pixel proves nothing.
-const hiddenBy = (scroller: Element) => {
-  const { clientLeft, clientTop, clientWidth, clientHeight, scrollWidth, scrollHeight } = scroller;
-  const { overflowX, overflowY } = style(scroller);
-  const byX = ["auto", "scroll"].includes(overflowX) ? scrollWidth - clientWidth : 0;
-  const byY = ["auto", "scroll"].includes(overflowY) ? scrollHeight - clientHeight : 0;
+// What a reader can scroll a box by on each axis.
+const scrollOf = (element: Element) => {
+  const { clientWidth, clientHeight, scrollWidth, scrollHeight } = element;
+  const { overflowX, overflowY } = style(element);
 
-  if (clientWidth <= 1 || clientHeight <= 1 || Math.max(byX, byY) <= 1) return undefined;
+  return {
+    x: ["auto", "scroll"].includes(overflowX) ? scrollWidth - clientWidth : 0,
+    y: ["auto", "scroll"].includes(overflowY) ? scrollHeight - clientHeight : 0,
+  };
+};
+
+// Whether a box scrolls to the left, and up, from where it starts, as its text, its lines or its
+// flex items run that way.
+const startsAtEnd = (scroller: Element) => {
+  const { direction, writingMode, display, flexDirection, flexWrap } = style(scroller);
+  const isFlex = display === "flex" || display === "inline-flex";
+  const isMainBack = isFlex && flexDirection.endsWith("-reverse");
+  const isCrossBack = isFlex && flexWrap === "wrap-reverse";
+  const [inlineFlip, blockFlip] = flexDirection.startsWith("row")
+    ? [isMainBack, isCrossBack]
+    : [isCrossBack, isMainBack];
+  const isInlineBack = ((direction === "rtl") !== (writingMode === "sideways-lr")) !== inlineFlip;
+  const isBlockBack = writingMode.endsWith("-rl") !== blockFlip;
+
+  return writingMode === "horizontal-tb"
+    ? { x: isInlineBack, y: isBlockBack }
+    : { x: isBlockBack, y: isInlineBack };
+};
+
+// How far past its start and its end edge a box shows content on an axis, by what is left to scroll
+// on each side. The DOM rounds the size the scale is read from by up to half a pixel, an error that
+// grows with the way.
+const scrolledPast = (by: number, at: number, isBack: boolean, size: number) => {
+  const before = isBack ? by + at : at;
+
+  const reach = (way: number) => (by > 1 && way > 1 ? way + 1 + (size + way) / (2 * size) : 0);
+
+  return { before: reach(before), after: reach(by - before) };
+};
+
+// What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
+// or a padding there hides nothing, and neither does content that no scroll shows, which is hidden
+// on purpose. The DOM rounds the sizes, so a pixel proves nothing.
+const hiddenBy = (scroller: Element) => {
+  const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } = scroller;
+
+  if (clientWidth <= 1 || clientHeight <= 1) return undefined;
+  const by = scrollOf(scroller);
+  const isBack = startsAtEnd(scroller);
+  const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth);
+  const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight);
   const { left, top } = scroller.getBoundingClientRect();
   const scale = scaleOf(scroller);
 
   const content = scrolledIn(scroller)
-    .map((box) => ({
-      left: (box.left - left) / scale.x - clientLeft,
-      right: (box.right - left) / scale.x - clientLeft,
-      top: (box.top - top) / scale.y - clientTop,
-      bottom: (box.bottom - top) / scale.y - clientTop,
-    }))
+    .map((box) =>
+      meet(
+        {
+          left: (box.left - left) / scale.x - clientLeft,
+          right: (box.right - left) / scale.x - clientLeft,
+          top: (box.top - top) / scale.y - clientTop,
+          bottom: (box.bottom - top) / scale.y - clientTop,
+        },
+        {
+          left: -across.before,
+          right: clientWidth + across.after,
+          top: -down.before,
+          bottom: clientHeight + down.after,
+        },
+      ),
+    )
     // A visually hidden text shows a pixel.
     .filter((box) => box.right - box.left > 1 && box.bottom - box.top > 1);
 
-  // The DOM rounds the size the scale is read from by up to half a pixel, an error that grows with
-  // the way past the edge.
-  const isPast = (past: number, by: number, size: number) =>
-    by > 1 && past > 1 && past <= by + 1 + past / (2 * size);
-
-  const isHiddenX = content.some(
-    (box) =>
-      isPast(-box.left, byX, clientWidth) || isPast(box.right - clientWidth, byX, clientWidth),
-  );
-
-  const isHiddenY = content.some(
-    (box) =>
-      isPast(-box.top, byY, clientHeight) || isPast(box.bottom - clientHeight, byY, clientHeight),
-  );
+  const isHiddenX = content.some((box) => box.left < -1 || box.right > clientWidth + 1);
+  const isHiddenY = content.some((box) => box.top < -1 || box.bottom > clientHeight + 1);
 
   return isHiddenX || isHiddenY
-    ? { overflowX: isHiddenX ? byX : 0, overflowY: isHiddenY ? byY : 0 }
+    ? { overflowX: isHiddenX ? by.x : 0, overflowY: isHiddenY ? by.y : 0 }
     : undefined;
 };
 
@@ -1139,7 +1218,7 @@ const isViewport = (element: Element) => {
 };
 
 // A surface that takes the focus as it opens.
-const surface = '[aria-modal="true"], dialog, [popover], [role="dialog"], [role="alertdialog"]';
+const surface = 'dialog, [popover], [role="dialog"], [role="alertdialog"]';
 
 // One that keeps the page around it out of use.
 const modalSurface = '[aria-modal="true"], dialog:modal';
@@ -1154,7 +1233,8 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
   const { activeElement } = document;
 
   // The lists the arrows move through from a field, which keeps the focus. A menu or a listbox that
-  // a script focuses as it opens is such a field while it has the focus.
+  // a script focuses as it opens is such a field while it has the focus, and one that has no active
+  // item yet is a list of its own.
   const driven = [...document.querySelectorAll('[role="combobox"], [aria-activedescendant]')]
     .filter(
       (field) =>
@@ -1163,7 +1243,7 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     .flatMap((field) => {
       const active = document.getElementById(field.getAttribute("aria-activedescendant") ?? "");
 
-      return active === null ? named(field) : [...named(field), active];
+      return [field, ...named(field), ...(active === null ? [] : [active])];
     });
 
   // A scroller on a surface that has the focus or in it, or one around a modal that has it.
@@ -1178,13 +1258,22 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     );
   };
 
+  // An open native modal takes the page around it out of use with no attribute on it.
+  const modals = [...document.querySelectorAll("dialog:modal")];
+
+  const isOutOfUse = (element: Element) =>
+    isBehindModal(element) ||
+    (modals.length > 0 && !modals.some((modal) => modal.contains(element)));
+
   const isReached = (element: Element) =>
     flatTree(element).some(isStop) ||
     driven.some((list) => list.contains(element) || element.contains(list)) ||
     isOpened(element);
 
   const found = page.elements.flatMap((element) => {
-    if (isViewport(element) || isBehindModal(element)) return [];
+    const { x, y } = scrollOf(element);
+
+    if (Math.max(x, y) <= 1 || isViewport(element) || isOutOfUse(element)) return [];
     const hidden = hiddenBy(element);
 
     return hidden === undefined || isReached(element) ? [] : [{ element, ...hidden }];
