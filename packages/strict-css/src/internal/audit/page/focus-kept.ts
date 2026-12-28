@@ -18,7 +18,9 @@ import {
   restOf,
 } from "./sight.ts";
 
-const events = ["focusin", "keydown"] as const;
+// Not `focusin`: it comes after `focus`, and an element that a handler of `focus` has removed fires
+// none that reaches the window.
+const events = ["focus", "keydown"] as const;
 
 // A visually hidden field is a pixel wide, and where it is says nothing of the mark drawn for it.
 const isMoreThanPixel = ({ left, top, right, bottom }: Box) => right - left > 1 && bottom - top > 1;
@@ -38,7 +40,7 @@ export const watchFocus = () => {
   let held: { readonly node: Element; readonly at: string } | undefined;
 
   // Described while it has the focus: one that is removed cannot be located later. A move inside
-  // one shadow root fires no `focusin` out here: the next key or reading tells of it.
+  // one shadow root fires no `focus` out here: the next key or reading tells of it.
   const note = () => {
     const node = innermost();
 

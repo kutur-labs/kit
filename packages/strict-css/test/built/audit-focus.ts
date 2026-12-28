@@ -276,6 +276,21 @@ const tests = (engine: Engine) => {
         press: `afterFade(400, () => { remove.remove(); setTimeout(() => ${land}, 300); })`,
       },
       {
+        // The second frame of the wait finds the heading with the focus. An observer of the page
+        // takes it away in the same frame, before the browser tells what shows of the heading.
+        name: "a landing late after a focus that is gone before it is judged",
+        press: `
+          remove.remove();
+          onFrame(2, () => requestAnimationFrame(() => {
+            ${land};
+            new ResizeObserver((_, observer) => {
+              observer.disconnect();
+              title.blur();
+              onFrame(12, () => ${land});
+            }).observe(title);
+          }))`,
+      },
+      {
         name: "a landing that a smooth scroll brings into the window",
         css: "#title{position:absolute;top:3000px}",
         press: `${land}; title.scrollIntoView({ behavior: "smooth" })`,
@@ -313,7 +328,27 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    // The move from one button to the other fires no `focusin` outside the shadow root, so only the
+    // The field is off the page before a `focusin` could reach the window.
+    it.effect("reports a field that Tab enters and that removes itself on its focus", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, {
+          markup: '<input id="gone" aria-label="Gone" onfocus="this.remove()">',
+        });
+        yield* Effect.promise(() => page.locator("#remove").blur());
+
+        const entered = Effect.promise(async () => {
+          await page.keyboard.press("Tab");
+          await page.locator("#gone").waitFor({ state: "detached" });
+        });
+
+        expect(yield* Audit.focusKept(entered).pipe(Effect.provide(hosted(page)))).toEqual(
+          lost("is no longer on the page", 'input#gone "Gone"'),
+        );
+      }),
+    );
+
+    // The move from one button to the other fires no `focus` outside the shadow root, so only the
     // key pressed on the second tells of it before the loss.
     it.effect("reports a button in a shadow root that its own press removes", () =>
       Effect.gen(function* () {
@@ -492,6 +527,37 @@ const tests = (engine: Engine) => {
           expect(yield* Audit.focusKept(pressed(page))).toEqual(lost("is no longer on the page"));
         }).pipe(Effect.provide(hosted(page)));
       }),
+    );
+
+    // No standard says that a fullscreen element makes the rest inert, so the engine is asked too.
+    // One after the other: Firefox fills the screen with one page at a time.
+    it.effect.each([
+      { name: "a video", markup: '<video id="full"></video>' },
+      { name: "a div", markup: '<div id="full">Full</div>' },
+    ])(
+      "reports as inert a button beside $name that fills the screen",
+      ({ markup }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* draw(page, { markup, press: "remove.blur(); window.full.requestFullscreen()" });
+
+          const filled = pressed(page).pipe(
+            Effect.andThen(
+              Effect.promise(() => page.locator("#full:fullscreen").waitFor({ state: "attached" })),
+            ),
+          );
+
+          expect(yield* Audit.focusKept(filled).pipe(Effect.provide(hosted(page)))).toEqual(
+            lost("is inert"),
+          );
+
+          const focused = yield* Effect.promise(() =>
+            page.evaluate("window.remove.focus(); document.activeElement === window.remove"),
+          );
+
+          expect(focused).toBe(false);
+        }),
+      { concurrent: false },
     );
   });
 };
