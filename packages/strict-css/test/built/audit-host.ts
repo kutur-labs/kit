@@ -1660,6 +1660,206 @@ const tests = (engine: Engine) => {
       }),
     );
 
+    // A fault that shows only where the window is narrow, so a check that resizes one page and
+    // measures another passes.
+    const narrow = "@media(max-width:400px){#bar{gap:0}}";
+
+    const spaced = { ...group, gap: 2 } as const;
+
+    const mismatch = (by: "otherPage" | "unnamedPage") =>
+      Audit.AuditErrorReason.cases.DriverMismatch.make({ by });
+
+    // A page that lists in `uses` how it was resized and pointed at.
+    const noting = (page: Page, uses: string[]) =>
+      driven(page, {
+        setViewportSize: (size) => {
+          uses.push("setViewportSize");
+
+          return page.setViewportSize(size);
+        },
+        locator: (selector) => {
+          uses.push("locator");
+
+          return page.locator(selector);
+        },
+        mouse: {
+          click: page.mouse.click.bind(page.mouse),
+          down: page.mouse.down.bind(page.mouse),
+          up: page.mouse.up.bind(page.mouse),
+          move: (x, y) => {
+            uses.push("move");
+
+            return page.mouse.move(x, y);
+          },
+        },
+      });
+
+    // The inner layer gives its page's host and no driver, so the outer one's driver stays.
+    it.effect("refuses to drive another page than the host measures", () =>
+      Effect.gen(function* () {
+        const outer = yield* opened();
+        const inner = yield* opened();
+        const uses: string[] = [];
+
+        const host = Layer.effect(Audit.Host, Audit.Host).pipe(
+          Layer.provide(Audit.layerPlaywright(inner)),
+        );
+
+        const scenario = {
+          width: outer.viewportSize()?.width ?? 0,
+          scheme: "light",
+          direction: "ltr",
+          textScale: 1,
+          pointer: "fine",
+          content: "default",
+        } as const;
+
+        const shown = {
+          root: "#bar",
+          items: "button",
+          baseFontSize: 16,
+          labels: ["One", "Two"],
+        } as const;
+
+        const popup = { trigger: "#a", popup: "#b" };
+        const sequence = [{ hover: "#a" }] as const;
+
+        const driving = {
+          checkWidths: Audit.checkWidths([320], Audit.checkGeometry(spaced)),
+          breakpoints: Audit.breakpoints(),
+          verifyScenario: Audit.verifyScenario(scenario, shown),
+          popup: Audit.popup(popup),
+          checkPopup: Audit.checkPopup(popup),
+          interactions: Audit.interactions(spaced),
+          checkInteractions: Audit.checkInteractions(spaced),
+          "states: all": Audit.checkGroup({ ...spaced, states: "all" }),
+          sequence: Audit.checkGroup({ ...spaced, sequence }),
+          checkControls: Audit.checkControls({ root: "main", groups: [{ ...spaced, sequence }] }),
+        };
+
+        const refusals = Effect.gen(function* () {
+          yield* Audit.checkGeometry(spaced);
+
+          for (const [name, check] of Object.entries(driving)) {
+            const refused = yield* rejected(check, `a driver of another page in ${name}`);
+            expect(refused, name).toHaveProperty("reason", mismatch("otherPage"));
+          }
+        });
+
+        yield* Effect.gen(function* () {
+          yield* fixture(outer, narrow);
+          yield* fixture(inner, narrow);
+          yield* refusals.pipe(Effect.provide(host));
+        }).pipe(Effect.provide(Audit.layerPlaywright(noting(outer, uses))));
+
+        expect(uses).toEqual([]);
+      }),
+    );
+
+    it.effect("drives the page of a wrapped host whose layer keeps the driver", () =>
+      Effect.gen(function* () {
+        const outer = yield* opened();
+        const inner = yield* opened();
+        yield* fixture(inner, narrow);
+
+        const wrappers = {
+          passed: Layer.effect(Audit.Host, Audit.Host),
+          spread: Layer.effect(
+            Audit.Host,
+            Effect.map(Audit.Host, (host) =>
+              Audit.Host.of({ ...host, screenshot: () => Effect.succeed(new Uint8Array()) }),
+            ),
+          ),
+        };
+
+        for (const [name, wrapper] of Object.entries(wrappers)) {
+          const used: string[] = [];
+          const left: string[] = [];
+
+          const wrapped = wrapper.pipe(
+            Layer.provideMerge(Audit.layerPlaywright(noting(inner, used))),
+          );
+
+          const failure = yield* Effect.gen(function* () {
+            yield* fixture(outer, narrow);
+
+            return yield* rejected(
+              Audit.checkGroup({ ...spaced, sequence: [{ hover: "#a" }] }).pipe(
+                Effect.andThen(Audit.checkWidths([320], Audit.checkGeometry(spaced))),
+                Effect.provide(wrapped),
+              ),
+              "a fault at 320px",
+            );
+          }).pipe(Effect.provide(Audit.layerPlaywright(noting(outer, left))));
+
+          expect(failure._tag, name).toBe("GeometryFailed");
+          expect(failure.message, name).toContain("320");
+          expect(new Set(used), name).toEqual(new Set(["locator", "move", "setViewportSize"]));
+          expect(left, name).toEqual([]);
+        }
+      }),
+    );
+
+    // The host and the driver around the resizes are of one page, and the check inside brings
+    // another page's host.
+    it.effect("refuses to measure another page than the one it resizes", () =>
+      Effect.gen(function* () {
+        const outer = yield* opened();
+        const inner = yield* opened();
+        yield* fixture(outer);
+        yield* fixture(inner, narrow);
+        const size = outer.viewportSize();
+
+        const measuring = {
+          checkGeometry: Audit.checkGeometry(spaced),
+          layout: Audit.layout,
+          run: Audit.run(),
+        };
+
+        const host = yield* Layer.build(hosted(inner));
+
+        yield* Effect.gen(function* () {
+          yield* Audit.checkWidths([320], Audit.checkGeometry(spaced));
+
+          for (const [name, check] of Object.entries(measuring)) {
+            const refused = yield* rejected(
+              Audit.checkWidths([320], Effect.provide(check, host)),
+              `another page measured by ${name}`,
+            );
+
+            expect(refused, name).toHaveProperty("reason", mismatch("otherPage"));
+            expect(outer.viewportSize(), name).toEqual(size);
+          }
+        }).pipe(Effect.provide(Audit.layerPlaywright(outer)));
+      }),
+    );
+
+    it.effect("measures through a host that names no page and refuses to drive beside it", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page, narrow);
+        const uses: string[] = [];
+
+        const rebuilt = Layer.effect(
+          Audit.Host,
+          Effect.map(Audit.Host, ({ name, run }) => Audit.Host.of({ name, run })),
+        ).pipe(Layer.provideMerge(Audit.layerPlaywright(noting(page, uses))));
+
+        yield* Effect.gen(function* () {
+          yield* Audit.checkGeometry(spaced);
+
+          const refused = yield* rejected(
+            Audit.checkWidths([320], Audit.checkGeometry(spaced)),
+            "a host that names no page",
+          );
+
+          expect(refused).toHaveProperty("reason", mismatch("unnamedPage"));
+        }).pipe(Effect.provide(rebuilt));
+
+        expect(uses).toEqual([]);
+      }),
+    );
+
     it.effect("restores pointer state and both widths when interrupted during a press", () =>
       Effect.gen(function* () {
         const page = yield* opened();

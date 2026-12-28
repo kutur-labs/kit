@@ -15,6 +15,15 @@ export const HostFailed = Schema.TaggedStruct("HostFailed", {
  */
 export const SecondHost = Schema.TaggedStruct("SecondHost", { host: Schema.String });
 
+/**
+ * A check that drives the page was given a host and a driver that are not of one page: the host
+ * measures another page than the driver drives (`otherPage`), or it names none (`unnamedPage`), as
+ * one built by hand does.
+ */
+export const DriverMismatch = Schema.TaggedStruct("DriverMismatch", {
+  by: Schema.Literals(["otherPage", "unnamedPage"]),
+});
+
 /** The page holds no audit program: the layer was not built for this page or document. */
 export const NotInstalled = Schema.TaggedStruct("NotInstalled", { host: Schema.String });
 
@@ -138,6 +147,7 @@ export const ArtifactsUnsaved = Schema.TaggedStruct("ArtifactsUnsaved", { issue:
 export const AuditErrorReason = Schema.Union([
   HostFailed,
   SecondHost,
+  DriverMismatch,
   NotInstalled,
   ScriptMismatch,
   ResultUndecoded,
@@ -173,6 +183,13 @@ const sentence = (reason: AuditErrorReason): string =>
       `The ${hostName(host)} host failed while it drove the page: ${cause instanceof Error ? cause.message : String(cause)}`,
     SecondHost: ({ host }) =>
       `A second ${hostName(host)} host layer was built for a page another host layer already serves. One host serves a page: build one layer, and give it every option all runs share in one list, defaults: [preset, own].`,
+    DriverMismatch: ({ by }) =>
+      ({
+        otherPage:
+          "Audit.Driver is not the page that Audit.Host measures, so the check would drive one page and measure another. Take both from one Audit.layerPlaywright(page): a layer that wraps its host keeps the driver with Layer.provideMerge.",
+        unnamedPage:
+          "Audit.Host names no Playwright page, so the audit cannot tell that Audit.Driver drives the page it measures. Take both from one Audit.layerPlaywright(page): a layer that wraps its host spreads it, Audit.Host.of({ ...host, screenshot }).",
+      })[by],
     NotInstalled: ({ host }) =>
       `The page holds no audit program. Build Audit.layer${host === "playwright" ? "Playwright" : "Vitest"} for this page before the run, and keep its scope open while the page is audited.`,
     ScriptMismatch: ({ host, page }) =>

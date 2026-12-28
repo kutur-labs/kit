@@ -17,11 +17,8 @@ export const hosted = (page: Audit.PlaywrightPage) =>
     Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
   );
 
-/** The page with its keyboard or its mouse replaced, as a test has the driver fail or wait. */
-export const driven = (
-  page: Page,
-  own: Partial<Pick<Audit.PlaywrightPage, "keyboard" | "mouse">>,
-): Audit.PlaywrightPage => ({
+/** The page with members of its own, as a test has the driver fail, wait or note what it does. */
+export const driven = (page: Page, own: Partial<Audit.PlaywrightPage>): Audit.PlaywrightPage => ({
   addInitScript: page.addInitScript.bind(page),
   evaluate: page.evaluate.bind(page),
   screenshot: page.screenshot.bind(page),
