@@ -578,15 +578,9 @@ const withDefaults = (
 ): Layer.Layer<Host, AuditError> =>
   Layer.merge(host, Layer.succeed(Defaults)((options?.defaults ?? []).reduce<Options>(merge, {})));
 
-// The page a host of `layerPlaywright` measures. The symbol is not exported, so a host built by hand
-// has none, and a layer that spreads the host it wraps keeps it.
-const hostPage: unique symbol = Symbol("@kutur-kit/strict-css/Audit/Host/page");
-
 /**
  * The page as a test sees it. Public so a program's requirements can be named; its only
- * constructors are `layerVitest` and `layerPlaywright`. A layer that wraps one spreads it,
- * `Host.of({ ...host, screenshot })`: a host without the spread names no page, and a check that
- * drives the page fails under it with `DriverMismatch`.
+ * constructors are `layerVitest` and `layerPlaywright`.
  *
  * @since 0.1.0
  * @category host
@@ -595,11 +589,12 @@ export class Host extends Context.Service<
   Host,
   {
     readonly name: string;
+    /** The Playwright page that `run` measures. A check that drives the page drives this one. */
+    readonly page?: PlaywrightPage;
     /** One run in the page: a JSON request in, a JSON response out. */
     readonly run: (request: string) => Effect.Effect<string, AuditError>;
     /** A PNG of the viewport, or a rectangle within it, at CSS scale. */
     readonly screenshot?: (rect?: Rect) => Effect.Effect<Uint8Array, AuditError>;
-    readonly [hostPage]?: PlaywrightPage;
   }
 >()("@kutur-kit/strict-css/Audit/Host") {}
 
@@ -799,51 +794,16 @@ export interface PlaywrightPage {
 }
 
 /**
- * The host's own page as Playwright drives it from outside: its window's size, its mouse, its
- * keyboard and its touch screen. A check that requires it does not compile under `layerVitest`,
- * whose program runs in the page. Public so a program's requirements can be named; its only
- * constructor is `layerPlaywright`, which gives it beside the `Host` of the same page. A check that
- * drives compares the two and fails with `DriverMismatch`, before it touches a page, where they are
- * not of one page.
+ * Says that the page can be driven from outside: its window resized, its mouse, keyboard and touch
+ * screen used. A check that requires it does not compile under `layerVitest`, whose program runs in
+ * the page. It holds nothing. The page to drive is `Host`'s own: a second one here could come from
+ * another layer than the host, and a check would drive one page and measure the other. Public so a
+ * program's requirements can be named; its only constructor is `layerPlaywright`.
  *
  * @since 0.5.0
  * @category host
  */
-export class Driver extends Context.Service<Driver, PlaywrightPage>()(
-  "@kutur-kit/strict-css/Audit/Driver",
-) {}
-
-// A layer that gives a host without its driver leaves the driver of an outer layer in place. The
-// two would then be of different pages: one resized or clicked and the other measured.
-const measuredBy = (host: Host["Service"], page: PlaywrightPage) =>
-  host[hostPage] === page
-    ? Effect.succeed(page)
-    : Effect.fail(
-        new AuditError({
-          reason: AuditErrorReason.cases.DriverMismatch.make({
-            by: host[hostPage] === undefined ? "unnamedPage" : "otherPage",
-          }),
-        }),
-      );
-
-const ofHost = (page: PlaywrightPage) => Effect.flatMap(Host, (host) => measuredBy(host, page));
-
-const drivenPage = Effect.flatMap(Driver, ofHost);
-
-// The page whose window `checkWidths` holds at a width while its check runs.
-const Resized = Context.Reference<PlaywrightPage | undefined>(
-  "@kutur-kit/strict-css/Audit/Resized",
-  { defaultValue: () => undefined },
-);
-
-// The host that measures. The check given to `checkWidths` may provide a host of its own.
-const measuringHost = Effect.gen(function* () {
-  const host = yield* Host;
-  const resized = yield* Resized;
-  yield* resized ? measuredBy(host, resized) : Effect.void;
-
-  return host;
-});
+export class Driver extends Context.Service<Driver, true>()("@kutur-kit/strict-css/Audit/Driver") {}
 
 /**
  * What `addInitScript` returns from Playwright 1.65 on.
@@ -959,7 +919,7 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
 
       return Host.of({
         name: "playwright",
-        [hostPage]: page,
+        page,
         screenshot: (rect) => Effect.tryPromise({ try: () => screenshot(rect), catch: failed }),
         run: (request) =>
           Effect.tryPromise({
@@ -995,7 +955,7 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
  * before the first navigation, so the recorder runs before the app renders. Expressions go into
  * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
  * The program reads the page's pixels through `page.screenshot`, called back from the page for
- * the run. The layer also provides `Driver`, the same page as the checks drive it.
+ * the run. The layer also provides `Driver`, which the checks that drive the page require.
  *
  * @since 0.1.0
  * @category host
@@ -1004,7 +964,7 @@ export const layerPlaywright = (
   page: PlaywrightPage,
   options?: HostOptions,
 ): Layer.Layer<Host | Driver, AuditError> =>
-  Layer.merge(withDefaults(playwrightHost(page), options), Layer.succeed(Driver)(page));
+  Layer.merge(withDefaults(playwrightHost(page), options), Layer.succeed(Driver)(true));
 
 const encodeRequest = Schema.encodeSync(RequestJson);
 
@@ -1095,7 +1055,7 @@ export const recorded = <A, E, R>(
 
 // One run: what it measured as a snapshot, named, which the ambient recorder is given.
 const measured = Effect.fn("Audit.measured")(function* (options: Options, name?: string) {
-  const host = yield* measuringHost;
+  const host = yield* Host;
   const merged = yield* validated(merge(yield* Defaults, options));
   const statements = yield* (yield* Statements).read;
   const artifacts = yield* Artifacts;
@@ -1392,7 +1352,7 @@ export { Layout } from "./internal/audit/layout.ts";
  * @category layout
  */
 export const layout: Effect.Effect<Layout, AuditError, Host> = Effect.gen(function* () {
-  const host = yield* measuringHost;
+  const host = yield* Host;
   const answer = yield* host.run(layoutRequest);
 
   return yield* Schema.decodeEffect(LayoutJson)(answer).pipe(Effect.mapError(undecoded));
@@ -1465,7 +1425,7 @@ const Measurements = Context.Reference<Measurement[] | undefined>(
 const requestGeometry = Effect.fn("Audit.geometry.request")(function* (
   command: typeof Command.Type,
 ) {
-  const host = yield* measuringHost;
+  const host = yield* Host;
 
   const input = yield* Schema.encodeEffect(Command)(command, { onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidGeometry(error.message)),
@@ -1809,12 +1769,24 @@ const visitStates = (
     return findings;
   });
 
+// The page of the host that measures. A host built by hand, or a Vitest one, has none and can stand
+// inside a layer that gives the driver.
+const pageOfHost = Effect.flatMap(Host, ({ page }) =>
+  page
+    ? Effect.succeed(page)
+    : Effect.fail(
+        invalidGeometry("Requires an Audit.Host with a page, as Audit.layerPlaywright(page) gives"),
+      ),
+);
+
+const browserPage = Effect.andThen(Driver, pageOfHost);
+
 export const interactions = (options: GeometryOptions) =>
-  Effect.flatMap(drivenPage, (page) => visitStates(page, options, () => undefined));
+  Effect.flatMap(browserPage, (page) => visitStates(page, options, () => undefined));
 
 /** Check enabled items by hover, focus and press. Fails if a state is unreachable. */
 export const checkInteractions = (options: GeometryOptions) =>
-  Effect.flatMap(drivenPage, (page) => {
+  Effect.flatMap(browserPage, (page) => {
     let screenshot: string | undefined;
 
     return visitStates(page, options, (png) => {
@@ -1851,7 +1823,7 @@ export const checkWidths = <A, E, R>(
   check: Effect.Effect<A, E, R>,
 ): Effect.Effect<void, E | AuditError | GeometryFailed, R | Host | Driver> =>
   Effect.gen(function* () {
-    const page = yield* drivenPage;
+    const page = yield* browserPage;
     const size = page.viewportSize();
 
     const viewport = yield* size &&
@@ -1870,7 +1842,7 @@ export const checkWidths = <A, E, R>(
       widths,
       (width) =>
         change(width).pipe(
-          Effect.andThen(Effect.provideService(check, Resized, page)),
+          Effect.andThen(check),
           Effect.mapError((error) =>
             error instanceof GeometryFailed
               ? new GeometryFailed({
@@ -2042,7 +2014,7 @@ const driver = Effect.flatMap(
           'states: "all" or a sequence, which requires Audit.Driver from Audit.layerPlaywright(page)',
         ),
       ),
-    onSome: ofHost,
+    onSome: () => pageOfHost,
   }),
 );
 
@@ -2073,11 +2045,11 @@ export interface PopupOptions {
  * Runs on the page of `Audit.layerPlaywright`. It puts back the scroll offsets and the focus, and
  * not what the keys changed on the page. Fails with an AuditError of reason `PopupCheckFailed` where
  * it cannot check the popup or, without a finding, cannot put the page back, and of reason
- * `DriverMismatch` where the host and the driver are not of one page.
+ * `InvalidOption` where the host has no page.
  */
 export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host | Driver> =>
   Effect.gen(function* () {
-    const { keyboard } = yield* drivenPage;
+    const { keyboard } = yield* browserPage;
     const { key = "Enter", canScrollOut = true } = options;
     const id = String(++recording);
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
@@ -3074,7 +3046,7 @@ export {
 /** Check the rendered fixture before crediting a scenario as covered. */
 export const verifyScenario = (scenario: Scenario, fixture: ScenarioFixture) =>
   Effect.gen(function* () {
-    const page = yield* drivenPage;
+    const page = yield* browserPage;
 
     const issues = yield* Effect.tryPromise({
       try: () => page.evaluate(readScenario, { scenario, fixture }, { exposeFunctions: true }),
@@ -3086,7 +3058,7 @@ export const verifyScenario = (scenario: Scenario, fixture: ScenarioFixture) =>
 
 /** Integer viewport widths on either side of readable CSS media queries. */
 export const breakpoints = (initialFontSize = 16) =>
-  Effect.flatMap(drivenPage, (page) =>
+  Effect.flatMap(browserPage, (page) =>
     Effect.tryPromise({
       try: () => page.evaluate(boundaries, initialFontSize, { exposeFunctions: true }),
       catch: hostFailed("playwright"),

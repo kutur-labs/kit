@@ -616,10 +616,9 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // Markdown formatters take, and the options of `formatHtml` and `writeHtml` by the
       // artifact's kind, `HtmlOptions<T>` and `WriteHtmlOptions<T>` (their module 5,158, from
       // 2,710) (size is no constraint now).
-      // The driver as a service: 1,181,587 bytes measured, from 1,179,870 with the popup check, of
-      // which `Audit` is 39,754 and the reasons of an error 11,727: `Driver` with its documentation,
-      // the two signatures of a group's check, the page that a host names and the reason
-      // `DriverMismatch`, less `InteractionPage` (size is no constraint now).
+      // The driver as a service: 1,180,774 bytes measured, from 1,179,870 with the popup check, of
+      // which `Audit` is 39,569: `Driver` with its documentation and the two signatures of a
+      // group's check, less `InteractionPage` (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_190_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
