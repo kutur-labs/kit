@@ -603,8 +603,8 @@ const isUnreachable = ({ reason }: { readonly reason: Audit.Finding["reason"] })
 // markup is reported in each engine alike.
 layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   // Text 24px high after a space of 300px, in a box 100px high: 224px are out of view.
-  const log = (attributes = "", inside = "") =>
-    `<div id="log" ${attributes} style="height: 100px; overflow-y: auto">First<div style="height: 276px">${inside}</div>Last</div>`;
+  const log = (attributes = "", inside = "", last = "Last") =>
+    `<div id="log" ${attributes} style="height: 100px; overflow-y: auto">First<div style="height: 276px">${inside}</div>${last}</div>`;
 
   const down = [{ rule: "Focus", reason: Unreachable.make({ overflowX: 0, overflowY: 224 }) }];
 
@@ -645,6 +645,86 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  it.effect("reports one scrolled to its end, which hides what lies above", () =>
+    Effect.gen(function* () {
+      render(log());
+      const box = element("#log");
+      box.scrollTop = box.scrollHeight;
+
+      expect(box.scrollTop).toBe(224);
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  it.effect("reports one written from right to left, which hides what lies on its left", () =>
+    Effect.gen(function* () {
+      render(
+        `<div dir="rtl" style="width: 100px; overflow-x: auto"><div style="width: 300px; text-align: end">Last</div></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        { rule: "Focus", reason: Unreachable.make({ overflowX: 200, overflowY: 0 }) },
+      ]);
+    }),
+  );
+
+  // The DOM gives the box's height as 100px or 101px, and the way to the text is 90 times that.
+  it.effect("reports one of a fractional size that hides a text far below", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="height: 100.5px; overflow-y: auto"><div style="height: 9000px"></div>Last</div>`,
+      );
+
+      expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
+        "Unreachable",
+      ]);
+    }),
+  );
+
+  const picture = (height: number) =>
+    `<svg width="24" height="${height}" style="display: block"><rect width="24" height="${height}"/></svg>`;
+
+  // In view at its first line's middle, and past the edge at its end.
+  const vertical = `<div style="height: 324px"><div style="writing-mode: vertical-rl; letter-spacing: 24px">Last</div></div>`;
+
+  it.effect.each([
+    { hidden: "a picture", html: log("", "", picture(24)) },
+    {
+      hidden: "a text of display: contents",
+      html: log("", "", '<span style="display: contents">Last</span>'),
+    },
+    {
+      hidden: "a text of an inline element with an overflow",
+      html: log("", "", '<span style="overflow: hidden">Last</span>'),
+    },
+    {
+      hidden: "the end of a vertical line",
+      html: `<div style="height: 100px; overflow-y: auto">${vertical}</div>`,
+    },
+    {
+      hidden: "the end of a picture, at twice its size by a transform",
+      html: `<div style="height: 100px; overflow-y: auto; scale: 2">${picture(324)}</div>`,
+    },
+    {
+      hidden: "the end of a picture, at twice its size by a zoom",
+      html: `<div style="zoom: 2"><div style="height: 100px; overflow-y: auto">${picture(324)}</div></div>`,
+    },
+    {
+      hidden: "a text in a box that clips, at twice its size",
+      html: `<div style="height: 100px; overflow-y: auto; scale: 2"><div style="height: 324px; overflow: hidden"><div style="height: 300px"></div>Last</div></div>`,
+    },
+    {
+      hidden: "a text below, and nothing on the side it scrolls to too",
+      html: `<div style="width: 100px; height: 100px; overflow: scroll; scrollbar-width: none">First<div style="width: 300px; height: 276px"></div>Last</div>`,
+    },
+  ])("reports one that hides $hidden", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
   // None of these is a stop: a script alone focuses them, or nothing does.
   it.effect.each([
     { case: "of a negative tabindex", html: log('tabindex="-1"') },
@@ -652,6 +732,15 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "whose one button is out of the tab order",
       html: log("", '<div role="button" tabindex="-1">Copy</div>'),
+    },
+    { case: "whose one button is inert", html: log("", "<button inert>Copy</button>") },
+    {
+      case: "whose one button is hidden",
+      html: log("", '<button style="visibility: hidden">Copy</button>'),
+    },
+    {
+      case: "with the active descendant of a field out of the tab order",
+      html: `<input tabindex="-1" aria-label="Size" aria-activedescendant="one">${log("", '<div id="one">One</div>')}`,
     },
   ])("reports one $case", ({ html }) =>
     Effect.gen(function* () {
@@ -720,6 +809,15 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options}</div>`,
     },
     {
+      case: "with the cells of a treegrid",
+      html: log(
+        'role="treegrid" aria-label="Files"',
+        '<div role="row"><div role="gridcell" tabindex="-1">One</div></div>',
+      ),
+    },
+    { case: "with a frame in it", html: log("", '<iframe title="Map"></iframe>') },
+    { case: "with a player in it", html: log("", "<video controls></video>") },
+    {
       case: "that a combobox elsewhere controls",
       html: `<input role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes"><div id="sizes" role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options.replaceAll(' tabindex="-1"', "")}</div>`,
     },
@@ -749,13 +847,67 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  it.effect("passes the popup of an open dialog while it has the focus", () =>
+  it.effect.each([
+    { case: "the popup of a dialog", html: log('role="dialog" aria-label="Terms" tabindex="-1"') },
+    {
+      case: "a menu that names its active item",
+      html: log(
+        'role="menu" aria-label="Actions" tabindex="-1" aria-activedescendant="cut"',
+        '<div id="cut" role="menuitem">Cut</div>',
+      ),
+    },
+    {
+      case: "a listbox that names its active option",
+      html: log(
+        'role="listbox" aria-label="Sizes" tabindex="-1" aria-activedescendant="one"',
+        '<div id="one" role="option">One</div>',
+      ),
+    },
+    {
+      case: "the overlay around a modal dialog",
+      html: log("", '<div id="terms" role="dialog" aria-modal="true" tabindex="-1">Terms</div>'),
+      focused: "#terms",
+    },
+  ])("passes $case while it has the focus", ({ html, focused = "#log" }) =>
     Effect.gen(function* () {
-      render(log('role="dialog" aria-label="Terms" tabindex="-1"'));
-      focusOn("#log");
+      render(html);
+      focusOn(focused);
 
-      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
-      element("#log").blur();
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element(focused).blur();
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+    }),
+  );
+
+  const hint = '<div id="focused" role="dialog" aria-label="Hint" tabindex="-1">Hint</div>';
+
+  it.effect.each([
+    {
+      case: "in a dialog, which has the focus elsewhere",
+      html: `<div role="dialog" aria-label="Terms"><h2 id="focused" tabindex="-1">Terms</h2>${log()}</div>`,
+    },
+    { case: "around a dialog that is not modal and has the focus", html: log("", hint) },
+    {
+      case: "in a dialog, around another one that has the focus",
+      html: `<div role="dialog" aria-label="Terms">${log("", hint)}</div>`,
+    },
+  ])("reports one $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+      focusOn("#focused");
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+    }),
+  );
+
+  it.effect("passes one that an open modal hides, until the modal is gone", () =>
+    Effect.gen(function* () {
+      render(
+        `${log('aria-hidden="true"')}<div id="modal" role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
+      );
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#modal").remove();
       expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
     }),
   );
@@ -763,7 +915,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   // Each scrolls, with all its text in view; the same box with a line past its edge is reported.
   it.effect.each([
     { past: "an empty box", html: `<div style="height: 200px"></div>` },
-    { past: "its padding", html: `<div style="height: 30px"></div>`, padding: "0 0 90px" },
+    { past: "its padding", html: `<div style="height: 30px"></div>`, css: "padding-bottom: 90px" },
     {
       past: "a visually hidden text",
       html: `<div style="height: 200px"></div><span class="visually-hidden">Last</span>`,
@@ -773,13 +925,30 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 200px"></div><div style="height: 0; overflow: hidden"><span>Last</span></div><div style="height: 100px"></div>`,
     },
     {
+      past: "a text that hides itself",
+      html: `<div style="height: 200px"></div><div style="height: 0; overflow: hidden">Last</div><div style="height: 100px"></div>`,
+    },
+    {
+      past: "a text at opacity 0",
+      html: `<div style="height: 200px"></div><div style="opacity: 0">Last</div>`,
+    },
+    {
+      past: "an empty box, at twice its size,",
+      html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
+      css: "scale: 2",
+    },
+    {
+      past: "an empty box, and a text the window holds",
+      html: `<div style="height: 200px"></div><div style="position: fixed; top: 130px">Last</div>`,
+    },
+    {
       past: "an empty box, and a text placed out of its reach",
       html: `<div style="height: 200px"></div><div style="position: absolute; top: -9999px">Last</div>`,
     },
-  ])("passes one with only $past past its edge", ({ html, padding = "0" }) =>
+  ])("passes one with only $past past its edge", ({ html, css = "" }) =>
     Effect.gen(function* () {
       render(
-        `<div id="log" style="position: relative; box-sizing: border-box; height: 100px; overflow-y: auto; padding: ${padding}">First${html}</div>`,
+        `<div id="log" style="position: relative; box-sizing: border-box; height: 100px; overflow-y: auto; ${css}">First${html}</div>`,
       );
       const log = element("#log");
 

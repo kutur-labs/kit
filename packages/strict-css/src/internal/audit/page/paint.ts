@@ -426,12 +426,8 @@ export const paintOf = (page: Page, element: Element): string =>
     })
     .join("|");
 
-/**
- * The boxes of an element's own text, as the em box and not the glyph box: line-height: 1 in a
- * box of that height trims only the space above and below the glyphs.
- */
-export const textBoxes = (element: Element): ReadonlyArray<Box> => {
-  const fontSize = Number.parseFloat(style(element).fontSize);
+/** The rectangles of an element's own text, one for each line, as high as the font. */
+export const textLines = (element: Element): ReadonlyArray<DOMRect> => {
   const range = document.createRange();
 
   return [...element.childNodes]
@@ -439,11 +435,21 @@ export const textBoxes = (element: Element): ReadonlyArray<Box> => {
     .flatMap((node) => {
       range.selectNodeContents(node);
 
-      return [...range.getClientRects()].map(({ left, right, top, bottom }) => ({
-        left,
-        right,
-        top: (top + bottom - fontSize) / 2,
-        bottom: (top + bottom + fontSize) / 2,
-      }));
+      return [...range.getClientRects()];
     });
+};
+
+/**
+ * The boxes of an element's own text, as the em box and not the glyph box: line-height: 1 in a
+ * box of that height trims only the space above and below the glyphs.
+ */
+export const textBoxes = (element: Element): ReadonlyArray<Box> => {
+  const fontSize = Number.parseFloat(style(element).fontSize);
+
+  return textLines(element).map(({ left, right, top, bottom }) => ({
+    left,
+    right,
+    top: (top + bottom - fontSize) / 2,
+    bottom: (top + bottom + fontSize) / 2,
+  }));
 };
