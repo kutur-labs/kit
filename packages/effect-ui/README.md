@@ -214,7 +214,7 @@ Chain attributes and children on the returned element. Functions ending in `Cont
 Use the recipe for classes and styles. Chain ordinary attributes such as keys and IDs on the returned element. The binding protects classes, inline styles and state attributes from later writes.
 
 - For a menu trigger, pass a styled element to the part, as in `menu.trigger({ element: Button(h, { icon: "end" }) })`.
-- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`.
+- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`. For a trigger that is disabled while it waits, see [A button that waits](#a-button-that-waits).
 - To attach field behavior before checkbox behavior, use `CheckboxRoot(h, checkbox, { part: field.control })`.
 - If a component needs an ID during setup, supply it through `part`. For example, `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })` lets the stepper buttons find the input.
 
@@ -379,13 +379,118 @@ export const Invite = <Msg>(
 
 **Until its component is live, a form stays on the page.** `FormRoot` has `method="dialog"`: while the page has no script yet, if the script failed and while the instance waits for its Layer, the browser sends nothing and keeps what was typed. A press then does nothing and is not repeated later, so a page that loads slowly has to say that it is still loading.
 
-To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
+To let the browser send the form until then, name the method in the chain, or as the `formmethod` of one submit button, which overrides the form's. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
 
 `dialog` closes a `<dialog>` element around the form. The Dialog, AlertDialog, Drawer and Popover of this package are not such elements. A `<dialog>` of your own that is open before the component is live closes when its form is sent.
 
 `Form` reports in one message the values that the form would send, except files. Leave the `name` off a password: this keeps the value out of that message, and the browser does not send it either. An `onUpdate` that reports the value still puts it into your own messages, and a message log that the app provides records them. Carry the value as `Schema.Redacted` in your messages and your model.
 
 Components of one kind side by side, as two `Field`s in one form, each take a `key` in their options. Without one, effect/ui logs `renders two children at Field[]` and leaves the whole form out of the page; the types do not say so. A `key` chained on what a draw function returns keys that element, not a component.
+
+### A button that waits
+
+A browser takes the focus from a button that turns `disabled`, and Enter and Space no longer reach it. Pass `focusableWhenDisabled: true` beside `disabled` for such a button. It then has `aria-disabled` in place of `disabled`, keeps the focus and cancels its presses.
+
+<!-- demo: packages/effect-ui/test/guide/saving.ts -->
+
+```ts
+// A form whose button its own press disables, while the save runs. The button keeps the focus, so
+// Enter sends the form again once the save is done. The field is read-only meanwhile.
+
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+const Message = UiSchema.TaggedEnum({
+  Typed: { name: Schema.String },
+  Submitted: {},
+  Saved: { name: Schema.String },
+});
+
+/** The save, which the app provides with `SaveName.toLayer`. */
+export class SaveName extends Command.Service<SaveName>()("profile/SaveName", {
+  args: { name: Schema.String },
+  success: Message,
+}) {}
+
+export const Profile = Html.component({
+  name: "Profile",
+  model: Schema.Struct({
+    name: Schema.String,
+    saving: Schema.Boolean,
+    saved: Schema.NullOr(Schema.String),
+  }),
+  message: Message,
+  // Leaving the page cancels the save, so the form that Back brings back waits for none.
+  restore: (model) => ({ ...model, saving: false }),
+}).make({
+  init: () => ({ name: "", saving: false, saved: null }),
+
+  update: {
+    Typed: ($, { name }) => $.evolve({ name }),
+    // A script's `requestSubmit()` does not go through the button.
+    Submitted: ($) =>
+      $.model.saving
+        ? $.model
+        : $.evolve({ saving: true }).run(SaveName.make({ name: $.model.name })),
+    Saved: ($, { name }) => $.evolve({ saving: false, saved: name }),
+  },
+
+  view: (h, model) =>
+    Form(h, {
+      onEmit: () => Message.Submitted(),
+      view: (form) =>
+        FormRoot(h, form).children(
+          Field(h, {
+            props: {},
+            view: (field) =>
+              FieldRoot(h, field).children(
+                FieldLabel(h, field).children("Name"),
+                FieldInput(h, field, {
+                  props: { value: model.name },
+                  onUpdate: ({ value }) => Message.Typed({ name: value }),
+                })
+                  .attrs({ name: "name", autocomplete: "name" })
+                  .attr("readonly", model.saving ? "" : undefined),
+              ),
+          }),
+          FormActions(h).children(
+            Button(h, {
+              variant: "solid",
+              props: { type: "submit", disabled: model.saving, focusableWhenDisabled: true },
+            }).children(model.saving ? "Saving…" : "Save"),
+            h.output.children(model.saved === null ? "" : `Saved as ${model.saved}.`),
+          ),
+        ),
+    }),
+});
+```
+
+Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order. With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
+
+Under a router, a model that waits for a Command of its `update` needs a `restore` such as the example's: leaving the page cancels the save, and Back brings the saved model back without starting the save again, so a restored `saving: true` would never end.
+
+**In a form:**
+
+- Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
+- Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Make the text inputs read-only instead, as the example does with `.attr("readonly", model.saving ? "" : undefined)`. `undefined` removes the attribute.
+- Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit, and the method decides whether the browser sends the form. A `FormRoot` has `dialog` by default, which sends nothing, and a `<form>` of your own has `get`. [A field and a form](#a-field-and-a-form) says how to set another, also for one button.
+
+**As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on can still ask for its popup or open the file picker. With `button` as the `Button` that has the pair:
+
+- `Menu` and `FileDrop` take `disabled` in their `props`.
+- `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.
+- `Dialog`, `AlertDialog` and `Drawer` have no such prop. Their trigger reads `disabled` from the element it is given, so chain it on the `Button`: `dialog.trigger(button.disabled(loading))`. The button is still drawn with `aria-disabled`.
+
+**As a detached trigger**, the button's `part`:
+
+- Give a `DialogTrigger` no `onPress` while the button waits: `DialogTrigger(h, { element, props: { open }, onPress: loading ? undefined : onPress })`. With one, the view throws when the button starts to wait, and effect/ui leaves the component out of the page.
+- Do not make a waiting button a `MenuTrigger` or a `PopoverTrigger`. Both take `aria-disabled` off the button, and their own `disabled` is the native one, which loses the focus. A `MenuTrigger` with an `onPress` also throws. Draw the button with `menu.trigger` or `popover.trigger` instead.
+
+**In a popup:** do not give the button to the `close` part of a `Dialog`, `AlertDialog`, `Drawer` or `Popover`. That part cannot be turned off: each press sends `RequestedClose`, also with `.disabled(true)` chained. Send a message of your own from the button's `onPress`. If the popup has to stay open while the button waits, ignore `RequestedClose` in `update` too: Escape still sends it.
 
 ### A select and a menu
 
@@ -1155,6 +1260,7 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 - **An override is for every width.** strict-css has no condition for a viewport below a width, so an override that holds on a narrow screen alone states the wide screen's value under `Cond.minWidth`.
 - **Only lint keeps a view to a drawn function where one exists.** `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look. The rule reads the direct form: a part kept in a variable or taken from a parts object given to a helper is not seen.
 - **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. The audit's `Focus` rule reports the ones behind as covered: audit a page with its toasts spread.
+- **A calendar's month arrow loses the focus at `min` and `max`.** effect/ui/kit sets the native `disabled` on the previous and next arrows of `Calendar`, `RangeCalendar` and `DatePicker` there, so the press that shows the last month leaves the keyboard without a focused control in Chromium, Firefox and WebKit. Effect fixed this after 4.2.2 ([Effect-TS/effect#12434](https://github.com/Effect-TS/effect/pull/12434)), so the limit ends with the release that has the fix. Until then, PageUp and PageDown on a day turn the months and keep the focus. A view that draws the calendar's elements itself can put a `Button` in an arrow's place, with the props of [A button that waits](#a-button-that-waits) and a message that sets `month`.
 - **WebKit before Safari 18.2 shows its own scrollbars in a ScrollArea**, beside the drawn ones: effect/ui/kit hides them with `scrollbar-width: none`, which those versions do not read.
 - **Only a popup in this package's positioner brings its trigger into view.** Draw it with a function such as `SelectContent` or `SelectPositioner`. The positioner holds an empty `<span hidden>` for this before its other children. The span finds the trigger by the `aria-controls` and `aria-expanded` that effect/ui/kit sets on it, so leave these as they are. A view that builds the object a positioner reads puts `openMethod` in it, and `transitionStatus` for a Menu, a ContextMenu and a Select.
 - **A popup that the app opens soon after a key may count as the key's.** effect/ui/kit reports the key as what opens a Menu, a Select or a Popover until the one the key opened has finished closing and emits `Settled`. Where the app turned the key's `RequestedOpen` down, it does so until the trigger loses the focus. The page scrolls to the trigger of a popup that the app opens by its state before that.
