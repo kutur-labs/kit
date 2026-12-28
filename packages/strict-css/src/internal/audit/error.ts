@@ -44,7 +44,7 @@ export const ControlDiscoveryFailed = Schema.TaggedStruct("ControlDiscoveryFaile
 
 /**
  * A popup could not be checked: its trigger is not one element, took no focus, shows nothing or can
- * be scrolled out of the window where `scrolled` denies it or the reverse, the page did not come to
+ * be scrolled out of the window where `canScrollOut` denies it or the reverse, the page did not come to
  * rest or could not be put back, the document has no scrolling element, or the host has no keyboard.
  */
 export const PopupCheckFailed = Schema.TaggedStruct("PopupCheckFailed", { issue: Schema.String });

@@ -229,14 +229,14 @@ export const unnamedPopup = Audit.checkPopup({ trigger: "#actions" });
 export const popupOfHeader = Audit.checkPopup({
   trigger: "#actions",
   popup: "#menu",
-  scrolled: false,
+  canScrollOut: false,
 });
 
 export const popupOfWord = Audit.checkPopup({
   trigger: "#actions",
   popup: "#menu",
   // @ts-expect-error -- Whether the trigger can be scrolled out is a yes or a no.
-  scrolled: "yes",
+  canScrollOut: "yes",
 });
 
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.

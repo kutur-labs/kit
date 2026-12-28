@@ -1511,11 +1511,11 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 Both need `Audit.layerPlaywright` and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
 
-`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+`canScrollOut`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
-- "cannot be scrolled out of the window". Put content below it, or pass `scrolled: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
+- "cannot be scrolled out of the window". Put content below it, or pass `canScrollOut: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
 - "loses the focus when it is scrolled out of the window".
-- "can be scrolled out of sight", with `scrolled: false`, or where it shows again or loses the focus further on for good.
+- "can be scrolled out of sight", with `canScrollOut: false`, or where it shows again or loses the focus further on for good.
 
 The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no `document.scrollingElement`. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
 

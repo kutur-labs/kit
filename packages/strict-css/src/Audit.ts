@@ -2019,14 +2019,14 @@ export interface PopupOptions {
    * first visit without a finding. Pass `false` for a trigger that the layout keeps in the window,
    * as a sticky header does.
    */
-  readonly scrolled?: boolean | undefined;
+  readonly canScrollOut?: boolean | undefined;
 }
 
 /**
  * Opens a popup by the key of its trigger, closes it with Escape and gives the first reading that
  * finds something wrong: the popup does not show in the window after the key, or still shows
  * after Escape, or either key leaves the focus on nothing or on an element that is not drawn. It
- * reads once with the trigger where the focus puts it and, unless `scrolled` is `false`, once with
+ * reads once with the trigger where the focus puts it and, unless `canScrollOut` is `false`, once with
  * the trigger scrolled out of the window.
  * Runs on the page of `Audit.layerPlaywright`. It puts back the scroll offsets and the focus, and
  * not what the keys changed on the page. Fails with an AuditError of reason `PopupCheckFailed` where
@@ -2046,7 +2046,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
           ),
         );
 
-    const { key = "Enter", scrolled = true } = options;
+    const { key = "Enter", canScrollOut = true } = options;
     const id = String(++recording);
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
     let isOpened = false;
@@ -2091,7 +2091,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
       () =>
         visit(false).pipe(
           Effect.filterOrElse(
-            (issues) => issues.length > 0 || !scrolled,
+            (issues) => issues.length > 0 || !canScrollOut,
             () => visit(true),
           ),
         ),

@@ -434,7 +434,7 @@ const signature = (node: Element): ReadonlyArray<unknown> => [
   ...[...unshadowed(node).attributes].map(({ name, value }) => `${name}=${value}`).sort(),
 ];
 
-export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOptions) => {
+export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: PopupOptions) => {
   // Body then scrolls beside the window, whose offset no element has.
   if (doc().scrollingElement === null)
     throw new Error("The document has no scrolling element. Start it with <!doctype html>.");
@@ -667,22 +667,22 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
       return parts.length === 0 ? "end" : "on";
     });
 
-    if (hasLeft && scrolled) await scrollInTurns(innerHeight, deadline, scrollFurther);
+    if (hasLeft && canScrollOut) await scrollInTurns(innerHeight, deadline, scrollFurther);
 
     return hasLeft;
   };
 
-  // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
+  // Scrolls the trigger out of the window, and fails where `canScrollOut` says otherwise than the page.
   const leaveWindow = async (away: boolean) => {
     await enter();
     const hasLeft = await scrollOut();
     const { parts, isOut } = await standing();
 
-    if (scrolled ? isOut : !hasLeft && !isOut) return;
+    if (canScrollOut ? isOut : !hasLeft && !isOut) return;
 
-    if (!scrolled)
+    if (!canScrollOut)
       throw new Error(
-        `${at} can be scrolled out of sight, where a reader can still press the key. Remove "scrolled: false".`,
+        `${at} can be scrolled out of sight, where a reader can still press the key. Remove "canScrollOut: false".`,
       );
 
     const isShown = parts.length > 0;
@@ -695,11 +695,11 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
     const [failure, remedy] = isShown
       ? [
           `cannot be scrolled out of the window: after the scroll it still shows, down to ${Math.round(Math.max(...parts.map(({ box }) => box.bottom)))}px below the top of the window`,
-          'Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window',
+          'Put content below it if the page is too short, or pass "canScrollOut: false" if the layout keeps it in the window',
         ]
       : [
           "loses the focus when it is scrolled out of the window",
-          'Keep the focus on it, or pass "scrolled: false"',
+          'Keep the focus on it, or pass "canScrollOut: false"',
         ];
 
     throw new Error(`${at} ${failure}. ${away ? "The first visit changed that" : remedy}.`);
@@ -707,7 +707,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
   return {
     // Focuses the trigger and, for `away`, scrolls it out of the window. In place it tries the
-    // scroll too, so that a wrong `scrolled` fails before any key is pressed.
+    // scroll too, so that a wrong `canScrollOut` fails before any key is pressed.
     place: async (away: boolean) => {
       await leaveWindow(away);
 

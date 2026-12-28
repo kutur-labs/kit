@@ -408,7 +408,7 @@ const tests = (engine: Engine) => {
       },
     ];
 
-    const inWindow = { scrolled: false } as const;
+    const inWindow = { canScrollOut: false } as const;
 
     // A scroller that adds content whenever a scroll comes near its end, and never lets go of the
     // trigger in it, on a page that scrolls.
@@ -730,7 +730,7 @@ const tests = (engine: Engine) => {
         ...boxed,
         name: "a panel that a fixed body clips away where html keeps its own overflow",
         css: "html{overflow:hidden} body{position:fixed;top:200px;width:400px;height:100px;overflow:auto} main{height:100px} #list{position:absolute;top:150px}",
-        options: { ...boxed.options, scrolled: false },
+        options: { ...boxed.options, canScrollOut: false },
         opened: 1,
         findings: [hidden("Enter", "#list")],
       },
@@ -2537,10 +2537,10 @@ const tests = (engine: Engine) => {
     );
 
     const kept = (edge = 40, trigger = 'button#actions "Actions"') =>
-      `Cannot check the popup. ${trigger} cannot be scrolled out of the window: after the scroll it still shows, down to ${edge}px below the top of the window. Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window.`;
+      `Cannot check the popup. ${trigger} cannot be scrolled out of the window: after the scroll it still shows, down to ${edge}px below the top of the window. Put content below it if the page is too short, or pass "canScrollOut: false" if the layout keeps it in the window.`;
 
     const leaves =
-      'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "scrolled: false".';
+      'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "canScrollOut: false".';
 
     const further = (what: string) =>
       `Cannot check the popup. button#actions "Actions" can be scrolled out of sight, but ${what} when it is scrolled further, and the check could not take that back. Keep it out of sight and the focus on it.`;
@@ -2556,7 +2556,7 @@ const tests = (engine: Engine) => {
     it.effect.each<
       Partial<Fixture> & {
         readonly name: string;
-        readonly scrolled?: boolean;
+        readonly canScrollOut?: boolean;
         readonly message: string;
       }
     >([
@@ -2593,21 +2593,21 @@ const tests = (engine: Engine) => {
         message: kept(70, 'a#actions "Actions"'),
       },
       { ...unseen, name: "that is visually hidden" },
-      { ...unseen, name: "that is visually hidden and said to stay", scrolled: false },
+      { ...unseen, name: "that is visually hidden and said to stay", canScrollOut: false },
       { ...unseen, name: "at opacity 0", css: "#actions{opacity:0}", around: inMain },
       {
         ...unseen,
         name: "in a transparent box and said to stay",
         css: "main{opacity:0}",
         around: inMain,
-        scrolled: false,
+        canScrollOut: false,
       },
       {
         name: "that loses the focus when the page scrolls",
         css: "main{padding-top:50px}",
         script: `addEventListener("scroll", () => actions.blur());`,
         message:
-          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "scrolled: false".',
+          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
       },
       {
         ...unseen,
@@ -2642,32 +2642,32 @@ const tests = (engine: Engine) => {
         name: "that loses the focus as a scroll hides it in place by its visibility",
         css: `${sticky} .away{visibility:hidden}`,
         message:
-          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "scrolled: false".',
+          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
       },
-      { name: "said to stay on a long page", scrolled: false, message: leaves },
+      { name: "said to stay on a long page", canScrollOut: false, message: leaves },
       {
         ...growing,
         name: "said to stay in a scroller that grows without end on a page that scrolls",
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
         ...vanishing,
         name: "said to stay where a scroll makes it transparent",
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
         ...bar,
         name: "said to stay in a fixed scroller that takes it out, on a page whose scroll takes the focus",
         script: `addEventListener("scroll", () => actions.blur());`,
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
         name: "said to stay on a page that scrolls it out by its last pixel",
         css: "main{height:calc(100vh + 40px)}",
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
@@ -2682,7 +2682,7 @@ const tests = (engine: Engine) => {
           main.addEventListener("scroll", () => {
             if (main.scrollTop + main.clientHeight > main.scrollHeight - 10 && rows.childElementCount < 60) setTimeout(grow, 300);
           });`,
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
@@ -2695,24 +2695,24 @@ const tests = (engine: Engine) => {
             clearTimeout(timer);
             timer = setTimeout(() => scrollTo(0, 0), 60_000);
           });`,
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
         name: "said to stay on a page that html clips sideways, where body locks nothing",
         css: "html{overflow-x:clip} body{overflow:hidden}",
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
       {
         name: "said to stay in a scroller that takes it out",
         css: `body{overflow:hidden} ${scrolledBox}`,
-        scrolled: false,
+        canScrollOut: false,
         message: leaves,
       },
     ])(
       "refuses a trigger $name before it presses a key",
-      ({ css = "", script = "", scrolled, message, ...fixture }) =>
+      ({ css = "", script = "", canScrollOut, message, ...fixture }) =>
         Effect.gen(function* () {
           const page = yield* opened();
           yield* menuPage(page, {
@@ -2726,7 +2726,7 @@ const tests = (engine: Engine) => {
           expect(before.scrolled).toContain("div 7");
 
           const refused = yield* rejected(
-            Audit.checkPopup({ ...options, scrolled }).pipe(Effect.provide(hosted(page))),
+            Audit.checkPopup({ ...options, canScrollOut }).pipe(Effect.provide(hosted(page))),
             "a trigger that does not move as it was told",
           );
 
