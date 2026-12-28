@@ -116,7 +116,8 @@ export const subjectLabel = (subject: Subject): string =>
     Page: () => "the page",
   });
 
-// An element can owe a visible indicator, sufficient thickness and an unobscured target at once.
+// An element can owe a visible indicator, sufficient thickness, an unobscured target and a stop for
+// the keyboard at once.
 export const recurrenceKey = ({ subject, finding }: Observation): string =>
   JSON.stringify([
     Subject.match(subject, {
@@ -129,7 +130,7 @@ export const recurrenceKey = ({ subject, finding }: Observation): string =>
     Finding.match(finding, {
       Edge: ({ part }) => part,
       Focus: ({ reason }) =>
-        FocusReason.isAnyOf(["Thin", "Covered"])(reason) ? reason._tag : "indicator",
+        FocusReason.isAnyOf(["Thin", "Covered", "Unreachable"])(reason) ? reason._tag : "indicator",
       Motion: ({ property }) => property,
       Inline: ({ rule, declared }) => [rule, declared],
       Statement: ({ statement }) => statement,

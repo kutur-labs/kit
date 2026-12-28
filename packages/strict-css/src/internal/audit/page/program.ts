@@ -153,6 +153,7 @@ export const program: (
       .flatMap((region) => [region, ...region.querySelectorAll("*")])
       .filter((element) => !page.isExcluded(element) && element.checkVisibility());
 
+    const unreached = yield* run("Focus", Focus.unreachable());
     const held = isRun("Focus") ? yield* Focus.trapped() : new Set<Element>();
 
     const { focus, measured, drawings } = yield* Still.measure(
@@ -193,7 +194,16 @@ export const program: (
     const throughApp = yield* Focus.throughApp(focus.waiting, waivedBy(drawings));
 
     if (focus.waiting.length > 0) restoreFocus();
-    const found = [...moving, ...flashing, ...focus.found, ...measured, ...throughApp];
+
+    const found = [
+      ...moving,
+      ...flashing,
+      ...unreached,
+      ...focus.found,
+      ...measured,
+      ...throughApp,
+    ];
+
     const asks = found.filter(Pixels.isAsk);
     const read = yield* Pixels.answer(asks);
 

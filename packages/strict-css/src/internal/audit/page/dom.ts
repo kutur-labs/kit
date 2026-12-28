@@ -84,6 +84,15 @@ export const unshadowed = <N extends Node>(node: N): N => {
 export const ancestry = (element: Element): ReadonlyArray<Element> =>
   element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
 
+// An element and those around it as the page is drawn, out through slots and shadow hosts.
+export const lineage = (node: Element): ReadonlyArray<Element> => {
+  const { assignedSlot, parentElement } = unshadowed(node);
+  const root = unshadowed(node).getRootNode();
+  const parent = assignedSlot ?? parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+
+  return parent === null ? [node] : [node, ...lineage(parent)];
+};
+
 // Linux WebKit applies CSS zoom to client rectangles without exposing
 // currentCSSZoom. Each computed zoom covers just one level of the tree.
 export const zoomOf = (element: Element) => {
@@ -223,7 +232,7 @@ export const nextFrame: Effect.Effect<void> = Effect.callback<void>((resume) => 
 
 // The panels an element's controls name, which an app may draw elsewhere in the page, as a
 // dialog opened by a detached trigger is.
-const named = (element: Element): ReadonlyArray<Element> =>
+export const named = (element: Element): ReadonlyArray<Element> =>
   ["aria-controls", "aria-owns"]
     .flatMap((attribute) => (element.getAttribute(attribute) ?? "").split(/\s+/))
     .flatMap((id) => {

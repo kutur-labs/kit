@@ -73,7 +73,7 @@ const scrolling = (
         side,
         reach,
         reason: ReflowReason.cases.Scrolls.make({}),
-        message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+        message: `${at} reaches ${reach}px past the ${side} edge of a ${viewport}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
       }),
     );
   });

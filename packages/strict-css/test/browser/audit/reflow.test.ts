@@ -10,7 +10,9 @@ import { audit, audited, element, render } from "./fixture.ts";
 layer(audited, { buildPerTest: true })("reflow", (it) => {
   it.effect("passes wide content in an inline scroller", () =>
     Effect.gen(function* () {
-      render(`<div style="overflow-x: auto"><div style="width: 2000px">Prices</div></div>`);
+      render(
+        `<div role="region" aria-label="Prices" tabindex="0" style="overflow-x: auto; height: 44px"><div style="width: 2000px; text-align: end">Prices</div></div>`,
+      );
 
       expect(yield* audit()).toEqual([]);
     }),
@@ -25,7 +27,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
         {
           rule: "Reflow",
           at: 'div#prices "Prices"',
-          message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+          message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
         },
       ]);
     }),
@@ -44,7 +46,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
         {
           rule: "Reflow",
           at: 'p#note "Supercalifragilistic"',
-          message: `p#note "Supercalifragilistic" reaches ${past}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+          message: `p#note "Supercalifragilistic" reaches ${past}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
         },
       ]);
     }),
@@ -68,7 +70,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
           {
             rule: "Reflow",
             at: 'div#prices "Prices"',
-            message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+            message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
           },
           {
             rule: "Clipped",
@@ -87,7 +89,7 @@ layer(audited, { buildPerTest: true })("reflow, fixed boxes", (it) => {
     () =>
       Effect.gen(function* () {
         render(
-          `<div role="dialog" aria-label="Confirm" style="position: fixed; top: 0; left: 0; width: 200px">Delete this file?</div><nav aria-label="Drawer" style="position: fixed; top: 0; left: -400px; width: 300px">Menu</nav><div style="position: fixed; inset: 0; overflow-x: auto"><div style="width: calc(100% + 80px)">Prices</div></div>`,
+          `<div role="dialog" aria-label="Confirm" style="position: fixed; top: 0; left: 0; width: 200px">Delete this file?</div><nav aria-label="Drawer" style="position: fixed; top: 0; left: -400px; width: 300px">Menu</nav><div style="position: fixed; inset: 0; overflow-x: auto"><div style="width: calc(100% + 80px); padding: 60px 8px 8px; text-align: end"><button>Prices</button></div></div>`,
         );
 
         expect(yield* audit()).toEqual([]);

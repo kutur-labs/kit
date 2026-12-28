@@ -1,3 +1,4 @@
+// WCAG 2.1.1: a box that scrolls and that the keyboard does not reach. And of what it reaches,
 // WCAG 2.4.7, 1.4.11, 2.4.11, and at the strict level 2.4.13's 2px: what focusing an element
 // repaints in it, its ancestors, its descendants, its labels or its active descendant. A change
 // computed styles cannot judge, with neither an outline nor a ring, or a ring over an image, a
@@ -19,9 +20,13 @@ import {
   clipMarginOf,
   describe,
   Dom,
+  drawsItself,
   faded,
+  flatTree,
   hex,
   isBehindModal,
+  lineage,
+  named,
   nextFrame,
   openModals,
   over,
@@ -43,6 +48,7 @@ import {
   seen,
   shadowOf,
   shadowRings,
+  textBoxes,
   underlay,
 } from "../paint.ts";
 import {
@@ -70,6 +76,10 @@ const widgetRoles = new Set(
     " ",
   ),
 );
+
+// The widgets whose items the arrows move through.
+const composites =
+  "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]";
 
 /** Natively focusable elements, and others a script focuses as widgets, such as roving items. */
 export const isFocusTarget = (element: Element): element is Focusable =>
@@ -125,11 +135,11 @@ const familyOf = (element: Element) => {
 // The boxes that clip what a member draws outside its border box, nearest first: an ancestor
 // whose overflow is not visible, or that contains its paint, where it is or holds the member's
 // containing block. A box positioned absolutely escapes the overflow of a static ancestor.
-const clippersOf = (member: Element): ReadonlyArray<Element> => {
+const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<Element> => {
   const found: Array<Element> = [];
   let position = style(member).position;
 
-  for (const ancestor of ancestry(member).slice(1)) {
+  for (const ancestor of around.slice(1)) {
     const computed = style(ancestor);
     const { overflowX, overflowY, contain, clipPath, transform } = computed;
 
@@ -970,15 +980,173 @@ const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
       (node) =>
         node.matches("[aria-disabled=true]") &&
         ((node instanceof HTMLElement && node.tabIndex >= 0) ||
-          node.closest(
-            "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]",
-          ) !== null) &&
+          node.closest(composites) !== null) &&
         !page.isExcluded(node) &&
         node.checkVisibility({ visibilityProperty: true }),
     );
 
   return [...new Set([...page.elements, ...page.faded, ...disabled])].filter(isFocusTarget);
 };
+
+// Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget.
+// A script alone focuses any other element of a negative tabindex.
+const isStop = (element: Element): boolean => {
+  const isInTabOrder = !(Number.parseInt(element.getAttribute("tabindex") ?? "0", 10) < 0);
+
+  const takesKeyboard = isInTabOrder
+    ? isFocusTarget(element) || element.matches("iframe, audio[controls], video[controls]")
+    : isFocusTarget(element) &&
+      lineage(element)
+        .slice(1)
+        .some((holder) => holder.matches(`${composites},[role=treegrid]`));
+
+  return (
+    takesKeyboard &&
+    element.checkVisibility({ visibilityProperty: true }) &&
+    !element.matches(":disabled") &&
+    !lineage(element).some((holder) => holder.matches("[inert]"))
+  );
+};
+
+// What an element shows of its own: its lines of text, each by its middle half, and its box where
+// it draws itself. A line set tighter than its font overflows its box by a few pixels and is read
+// in full: up to 6px at a size of 64px and a line-height of 1, as the engine and the font lay it.
+const contentOf = (element: Element): ReadonlyArray<Box> => {
+  const lines = textBoxes(element).map(({ left, right, top, bottom }) => ({
+    left,
+    right,
+    top: (3 * top + bottom) / 4,
+    bottom: (top + 3 * bottom) / 4,
+  }));
+
+  const { overflowX, overflowY } = style(element);
+
+  return [
+    ...(overflowX === "visible" && overflowY === "visible"
+      ? lines
+      : lines.map((line) => meet(line, scrollport(element, "both")))),
+    ...(element.matches(drawsItself) ? [element.getBoundingClientRect()] : []),
+  ];
+};
+
+// The content a box scrolls, as far as the boxes inside it that clip or scroll show it. What is
+// positioned against a box around the scroller does not scroll with it.
+const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
+  flatTree(scroller)
+    .filter((element) => element.checkVisibility({ visibilityProperty: true }))
+    .flatMap((element) => {
+      if (element === scroller) return textBoxes(element);
+      const clippers = clippersOf(element, lineage(element));
+      const end = clippers.indexOf(scroller);
+
+      return end < 0
+        ? []
+        : contentOf(element).map((box) =>
+            clippers
+              .slice(0, end)
+              .reduce<Box>((shown, clipper) => meet(shown, scrollport(clipper, "both")), box),
+          );
+    })
+    // A visually hidden text shows a pixel.
+    .filter(({ left, top, right, bottom }) => right - left > 1 && bottom - top > 1);
+
+// What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
+// or a padding there hides nothing, and neither does content placed further out than the box
+// scrolls, which is hidden on purpose. The DOM rounds the sizes, so a pixel proves nothing.
+const hiddenBy = (scroller: Element) => {
+  const { clientWidth, clientHeight, scrollWidth, scrollHeight } = scroller;
+  const { overflowX, overflowY } = style(scroller);
+  const byX = ["auto", "scroll"].includes(overflowX) ? scrollWidth - clientWidth : 0;
+  const byY = ["auto", "scroll"].includes(overflowY) ? scrollHeight - clientHeight : 0;
+
+  if (clientWidth <= 1 || clientHeight <= 1 || Math.max(byX, byY) <= 1) return undefined;
+  const port = scrollport(scroller, "both");
+  const content = scrolledIn(scroller);
+  const isPast = (past: number, by: number) => by > 1 && past > 1 && past <= by + 1;
+
+  const isHiddenX = content.some(
+    ({ left, right }) => isPast(port.left - left, byX) || isPast(right - port.right, byX),
+  );
+
+  const isHiddenY = content.some(
+    ({ top, bottom }) => isPast(port.top - top, byY) || isPast(bottom - port.bottom, byY),
+  );
+
+  return isHiddenX || isHiddenY
+    ? { overflowX: isHiddenX ? byX : 0, overflowY: isHiddenY ? byY : 0 }
+    : undefined;
+};
+
+// The viewport's own scroller, which keys scroll with nothing focused. The body is a box of its
+// own where the root sets an overflow, and Safari then scrolls it with no key.
+const isViewport = (element: Element) => {
+  const { overflowX, overflowY } = style(document.documentElement);
+
+  return (
+    element === document.scrollingElement ||
+    (element === document.body && overflowX === "visible" && overflowY === "visible")
+  );
+};
+
+// A surface that takes the focus as it opens.
+const surface = '[aria-modal="true"], dialog, [popover], [role="dialog"], [role="alertdialog"]';
+
+/**
+ * The boxes that scroll and that the keyboard does not reach. Judged from the markup, the same in
+ * every engine: Chromium and Firefox make such a box a tab stop themselves and Safari does not
+ * (https://bugs.webkit.org/show_bug.cgi?id=277290). Asked before the passes that move the focus.
+ */
+export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* () {
+  const page = yield* Dom;
+  const { activeElement } = document;
+
+  // The lists the arrows move through from a field, which keeps the focus.
+  const driven = [...document.querySelectorAll('[role="combobox"], [aria-activedescendant]')]
+    .filter(isStop)
+    .flatMap((field) => {
+      const active = document.getElementById(field.getAttribute("aria-activedescendant") ?? "");
+
+      return active === null ? named(field) : [...named(field), active];
+    });
+
+  const isReached = (element: Element) => {
+    const opened = element.closest(surface);
+
+    return (
+      flatTree(element).some(isStop) ||
+      driven.some((list) => list.contains(element) || element.contains(list)) ||
+      (opened !== null &&
+        element.contains(activeElement) &&
+        activeElement?.closest(surface) === opened)
+    );
+  };
+
+  const found = page.elements.flatMap((element) => {
+    if (isViewport(element) || isBehindModal(element)) return [];
+    const hidden = hiddenBy(element);
+
+    return hidden === undefined || isReached(element) ? [] : [{ element, ...hidden }];
+  });
+
+  // A stop in the innermost box reaches the ones around it too.
+  return found
+    .filter(({ element }) =>
+      found.every((other) => other.element === element || !element.contains(other.element)),
+    )
+    .map(({ element, overflowX, overflowY }) => {
+      const ways = [
+        ...(overflowY > 0 ? [`${overflowY}px down`] : []),
+        ...(overflowX > 0 ? [`${overflowX}px across`] : []),
+      ].join(" and ");
+
+      return finding(
+        element,
+        ["2.1.1"],
+        FocusReason.cases.Unreachable.make({ overflowX, overflowY }),
+        `scrolls ${ways}, and neither it nor anything in it is a stop for the keyboard, so keyboard users cannot read what it hides (WCAG 2.1.1). Chromium and Firefox may make it a stop themselves; Safari does not. Set tabindex="0" on it, with a role and a name, or let its content fit.`,
+      );
+    });
+});
 
 /**
  * The controls an open modal keeps the keyboard out of: each one it hides is focused with the

@@ -10,6 +10,7 @@ import {
   describe,
   drawsItself,
   flatTree,
+  lineage,
   located,
   style,
   unshadowed,
@@ -23,15 +24,6 @@ const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   one.length === other.length && one.every((value, index) => value === other[index]);
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-// An element and those around it as the page is drawn, out through slots and shadow hosts.
-const lineage = (node: Element): ReadonlyArray<Element> => {
-  const { assignedSlot, parentElement } = unshadowed(node);
-  const root = unshadowed(node).getRootNode();
-  const parent = assignedSlot ?? parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-
-  return parent === null ? [node] : [node, ...lineage(parent)];
-};
 
 const matches = (node: Element, selector: string) => unshadowed(node).matches(selector);
 

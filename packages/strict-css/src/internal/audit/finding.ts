@@ -113,11 +113,17 @@ export const FocusReason = Schema.Union([
   }),
   /** `by`: the box whose overflow clips every part of the ring away. */
   Schema.TaggedStruct("ClippedAway", { by: Schema.String }),
+  /**
+   * A box that scrolls to text or a drawing past its edge, with no stop for the keyboard on it or
+   * in it: `overflowX` and `overflowY` are the CSS px it scrolls on each axis, 0 on an axis where
+   * nothing a reader needs lies past the edge.
+   */
+  Schema.TaggedStruct("Unreachable", { overflowX: Schema.Finite, overflowY: Schema.Finite }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 type FocusFields = Fields<typeof FocusReason>;
 
-/** WCAG 2.4.7, 1.4.11, 2.4.11 and at the strict level 2.4.13: keyboard focus. */
+/** WCAG 2.1.1, 2.4.7, 1.4.11, 2.4.11 and at the strict level 2.4.13: keyboard focus. */
 export class Focus extends Schema.TaggedClass<Focus, { readonly brand: unique symbol }>()<
   "Focus",
   FocusFields

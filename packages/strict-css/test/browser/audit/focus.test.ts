@@ -1,9 +1,10 @@
 // The Focus rule (WCAG 2.4.7, 1.4.11, 2.4.11, 2.4.13): no change, faint or thin outlines and
-// rings, rings on pseudo-elements, a covered element, and an active descendant the app marks.
+// rings, rings on pseudo-elements, a covered element, and an active descendant the app marks; and
+// WCAG 2.1.1: a box that scrolls and that the keyboard does not reach.
 // What it reads in pixels, a change with no ring or a ring over a gradient, is in
 // pixels.test.ts beside these.
 import { layer } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
@@ -589,6 +590,222 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
       );
 
       expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+});
+
+const { Unreachable } = Audit.FocusReason.cases;
+
+const isUnreachable = ({ reason }: { readonly reason: Audit.Finding["reason"] }) =>
+  Predicate.isTagged(reason, "Unreachable");
+
+// Chromium and Firefox make most of these boxes a tab stop themselves, and Safari does not: the
+// markup is reported in each engine alike.
+layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
+  // Text 24px high after a space of 300px, in a box 100px high: 224px are out of view.
+  const log = (attributes = "", inside = "") =>
+    `<div id="log" ${attributes} style="height: 100px; overflow-y: auto">First<div style="height: 276px">${inside}</div>Last</div>`;
+
+  const down = [{ rule: "Focus", reason: Unreachable.make({ overflowX: 0, overflowY: 224 }) }];
+
+  const focusOn = (selector: string) => {
+    element(selector).focus();
+
+    expect(document.activeElement).toBe(element(selector));
+  };
+
+  it.effect("reports one that the keyboard does not reach, at both levels", () =>
+    Effect.gen(function* () {
+      render(log());
+
+      const found = [
+        {
+          rule: "Focus",
+          at: 'div#log "First Last"',
+          message:
+            'div#log "First Last" scrolls 224px down, and neither it nor anything in it is a stop for the keyboard, so keyboard users cannot read what it hides (WCAG 2.1.1). Chromium and Firefox may make it a stop themselves; Safari does not. Set tabindex="0" on it, with a role and a name, or let its content fit.',
+        },
+      ];
+
+      expect(yield* audit()).toEqual(found);
+      expect(yield* audit({ level: "AA" })).toEqual(found);
+    }),
+  );
+
+  it.effect("reports one that scrolls both ways, by each axis", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="log" style="width: 100px; height: 100px; overflow: scroll; scrollbar-width: none"><div style="width: 300px; height: 276px; text-align: end">Right</div>Last</div>`,
+      );
+
+      const [found, ...others] = yield* audit();
+
+      expect(others).toEqual([]);
+      expect(found?.message).toContain(" scrolls 200px down and 200px across, and ");
+    }),
+  );
+
+  // None of these is a stop: a script alone focuses them, or nothing does.
+  it.effect.each([
+    { case: "of a negative tabindex", html: log('tabindex="-1"') },
+    { case: "whose one button is disabled", html: log("", "<button disabled>Copy</button>") },
+    {
+      case: "whose one button is out of the tab order",
+      html: log("", '<div role="button" tabindex="-1">Copy</div>'),
+    },
+  ])("reports one $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+    }),
+  );
+
+  it.effect("reports one whose text lies in an open shadow root", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="height: 100px; overflow-y: auto"><div id="host"><div style="height: 300px">First</div><div>Last</div></div></div>`,
+      );
+      const host = element("#host");
+      const inside = [...host.childNodes];
+      host.attachShadow({ mode: "open" }).append(...inside);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  it.effect("reports a page's main box after a script has focused it once", () =>
+    Effect.gen(function* () {
+      render(
+        `<main id="main" tabindex="-1" style="height: 100px; overflow-y: auto"><div style="height: 300px">First</div>Last</main>`,
+      );
+      focusOn("#main");
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  it.effect("reports the inner of two, whose stop reaches the outer one too", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="outer" style="height: 200px; overflow-y: auto"><div style="height: 300px">Above</div>${log()}</div>`,
+      );
+
+      expect((yield* audit()).map(({ at }) => at)).toEqual(['div#log "First Last"']);
+    }),
+  );
+
+  // The body is then a box of its own, which Safari scrolls with no key.
+  it.effect("reports the body where the root sets an overflow, and passes the viewport", () =>
+    Effect.gen(function* () {
+      render(
+        `<style id="own">html { height: 100%; } body { height: 100%; overflow-y: auto; }</style><div style="height: 5000px">First</div>Last`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+      element("#own").append("html { overflow: hidden; }");
+      expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
+        "Unreachable",
+      ]);
+    }),
+  );
+
+  const options = `<div role="option" tabindex="-1">One</div><div style="height: 300px"></div><div role="option" tabindex="-1">Two</div>`;
+
+  it.effect.each([
+    { case: "that takes the keyboard", html: log('role="log" aria-label="Log" tabindex="0"') },
+    { case: "with a link in it", html: log("", '<a href="#log">Copy</a>') },
+    {
+      case: "with items the arrows move through",
+      html: `<div role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options}</div>`,
+    },
+    {
+      case: "that a combobox elsewhere controls",
+      html: `<input role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes"><div id="sizes" role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options.replaceAll(' tabindex="-1"', "")}</div>`,
+    },
+    {
+      case: "with the active descendant of a field elsewhere",
+      html: `<input aria-label="Size" aria-activedescendant="one"><div style="height: 100px; overflow-y: auto"><div id="one">One</div><div style="height: 300px"></div>Two</div>`,
+    },
+  ])("passes one $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+    }),
+  );
+
+  it.effect("passes one with a control in an open shadow root in it", () =>
+    Effect.gen(function* () {
+      render(log("", '<span id="host"></span>'));
+      const root = element("#host").attachShadow({ mode: "open" });
+      const button = document.createElement("button");
+      button.textContent = "Copy";
+      root.append(button);
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      button.disabled = true;
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toHaveLength(1);
+    }),
+  );
+
+  it.effect("passes the popup of an open dialog while it has the focus", () =>
+    Effect.gen(function* () {
+      render(log('role="dialog" aria-label="Terms" tabindex="-1"'));
+      focusOn("#log");
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+      element("#log").blur();
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  // Each scrolls, with all its text in view; the same box with a line past its edge is reported.
+  it.effect.each([
+    { past: "an empty box", html: `<div style="height: 200px"></div>` },
+    { past: "its padding", html: `<div style="height: 30px"></div>`, padding: "0 0 90px" },
+    {
+      past: "a visually hidden text",
+      html: `<div style="height: 200px"></div><span class="visually-hidden">Last</span>`,
+    },
+    {
+      past: "a text that a box in it hides",
+      html: `<div style="height: 200px"></div><div style="height: 0; overflow: hidden"><span>Last</span></div><div style="height: 100px"></div>`,
+    },
+    {
+      past: "an empty box, and a text placed out of its reach",
+      html: `<div style="height: 200px"></div><div style="position: absolute; top: -9999px">Last</div>`,
+    },
+  ])("passes one with only $past past its edge", ({ html, padding = "0" }) =>
+    Effect.gen(function* () {
+      render(
+        `<div id="log" style="position: relative; box-sizing: border-box; height: 100px; overflow-y: auto; padding: ${padding}">First${html}</div>`,
+      );
+      const log = element("#log");
+
+      expect(log.scrollHeight - log.clientHeight).toBeGreaterThan(30);
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+      const last = document.createElement("div");
+      last.textContent = "Last";
+      last.style.cssText = "position: absolute; top: 110px";
+      log.append(last);
+      expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
+        "Unreachable",
+      ]);
+    }),
+  );
+
+  // `overflow-x: auto` makes the box scroll down too, by the few pixels the font reaches past its
+  // line.
+  it.effect.each(["1", "0.9"])("passes a heading set at a line-height of %s", (height) =>
+    Effect.gen(function* () {
+      render(
+        `<div id="title" style="overflow-x: auto; font: 64px/${height} sans-serif"><span>Type</span></div>`,
+      );
+      const title = element("#title");
+
+      expect(title.scrollHeight - title.clientHeight).toBeGreaterThan(0);
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
     }),
   );
 });

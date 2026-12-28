@@ -196,6 +196,11 @@ const trends = new Map<string, TrendRule>(
       restates: ["reason.changed", "reason.contrast"],
     },
     "Focus.Covered": { measures: ["reason.reached"], restates: [] },
+    "Focus.Unreachable": {
+      measures: ["reason.overflowX", "reason.overflowY"],
+      restates: [],
+      lowerIsBetter: true,
+    },
     "Statement.DrawnSmaller": {
       measures: ["reason.drawn"],
       restates: ["reason.fontSize", "reason.scale"],
