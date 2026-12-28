@@ -346,8 +346,6 @@ export const restOf = async (
   let equal = 0;
   let hasTurned = false;
 
-  while (equal < 6) {
-    await frame();
   // `isDue` may wait for what the browser tells of a frame. By then an observer of the page may
   // have changed what it judged, and its answer counts for nothing.
   const isDueStill = async () => {
@@ -356,6 +354,8 @@ export const restOf = async (
     return (await isDue()) && isSame(reading(), before);
   };
 
+  while (equal < 6) {
+    await frame();
     const elapsed = performance.now() - started;
     const moving = animated();
 
