@@ -330,20 +330,27 @@ describe("the packed package, installed outside the workspace", () => {
 
     const emitted = await run("pnpm", ["exec", "tsrs", "-p", "every"], app);
 
-    const unnamed = [...emitted.output.matchAll(/ (?:using name|reference to) '(\w+)'/g)].map(
-      ([, name]) => name,
-    );
-
     // The schemas behind the audit's diffs. Take a name out once `Audit` exports it.
-    expect(new Set(unnamed), emitted.output).toEqual(
-      new Set([
-        "ContextChangeSchema",
-        "CoverageChangeSchema",
-        "ObservationSchema",
-        "OptionChangeSchema",
-        "StatementDiffSchema",
-      ]),
-    );
+    const schemas = new Set([
+      "ContextChangeSchema",
+      "CoverageChangeSchema",
+      "ObservationSchema",
+      "OptionChangeSchema",
+      "StatementDiffSchema",
+    ]);
+
+    // An error that names none of the five stays a whole line: the compiler has more ways to
+    // refuse a declaration than a pattern lists, and some name a path or nothing.
+    const refused = emitted.output
+      .split("\n")
+      .filter((line) => /error TS\d+:/.test(line))
+      .map((line) => {
+        const name = / (?:using name|reference to) '([^']+)'/.exec(line)?.[1];
+
+        return name !== undefined && schemas.has(name) ? name : line;
+      });
+
+    expect(new Set(refused), emitted.output).toEqual(schemas);
   });
 
   it("builds the app with the plugin: a stylesheet, and a bundle with no authoring module", async () => {
