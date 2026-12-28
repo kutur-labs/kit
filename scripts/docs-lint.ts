@@ -81,17 +81,19 @@ const blocksPaste = (element: Element) => {
 };
 
 // WCAG 2.5.3 compares neither case, punctuation nor symbols. Unicode counts parts of an emoji as
-// marks (U+FE0F, U+20E3) and one emoji, U+2139, as a letter, so those are removed by name. Whether
-// a text in parentheses is compared depends on the text, and the parser leaves a character
-// reference as written, so a text with either gives no verdict.
+// marks (U+FE0F, U+20E3) and one emoji, U+2139, as a letter, so those are removed by name. A
+// digit in a circle is that digit. Only letters and digits are normalized, since NFKC spells a
+// symbol such as № out as letters. Whether a text in parentheses is compared depends on the text,
+// and the parser leaves a character reference as written, so a text with either gives no verdict.
 const words = (text: string) =>
   /[()]|&#?\w+;/u.test(text)
     ? undefined
     : (
         text
-          .toLowerCase()
           .replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
           .replace(/\p{Extended_Pictographic}/gu, " ")
+          .replace(/[\p{L}\p{M}\p{N}]+/gu, (word) => word.normalize("NFKC"))
+          .toLowerCase()
           .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []
       ).join(" ");
 
