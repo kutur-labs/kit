@@ -305,59 +305,13 @@ const scrollersOf = (trigger: Element) => {
     );
 };
 
-// Down: the innermost box that can scroll first, until the trigger is a window above the window.
-// One pixel above it, a popup below the trigger would still show. A scroll may move the trigger to
-// other boxes, make one scroll that did not or have the page draw the trigger anew, so each turn
-// finds all of them again.
-const scrollPast = async (
-  find: () => Element,
-  rest: (isDue?: () => Promise<boolean>) => Promise<void>,
-) => {
-  const deadline = performance.now() + 5000;
-  const missing = () => bottomOf(find()) + innerHeight;
-  let covered = 0;
-
-  // Scrolls the innermost box that keeps its scroll. A script or a snap may take one back, once or
-  // each time, so a page where only such boxes scroll is tried again until the deadline.
-  const push = async () => {
-    let hasMoved = false;
-
-    for (const box of scrollersOf(find())) {
-      const from = unshadowed(box).scrollTop;
-      // The trigger may stick for a hundred windows, so each scroll is as long as all before it.
-      unshadowed(box).scrollBy({ top: Math.max(missing(), covered), behavior: "instant" });
-
-      if (unshadowed(box).scrollTop > from) {
-        hasMoved = true;
-        await rest();
-        const kept = unshadowed(box).scrollTop - from;
-
-        if (kept > 0) {
-          covered += kept;
-          break;
-        }
-      }
-    }
-
-    return hasMoved;
-  };
-
-  const lengths = () =>
-    scrollersOf(find()).flatMap((box) => [
-      box,
-      unshadowed(box).clientHeight,
-      unshadowed(box).scrollHeight,
-    ]);
-
-  while (missing() >= 1 && performance.now() < deadline) {
-    if (await push()) continue;
-    // A list may add rows at its end, and only once it has drawn the end.
-    const before = lengths();
-    await rest(() => Promise.resolve(!isSame(lengths(), before)));
-
-    if (isSame(lengths(), before)) return;
-  }
-};
+/** One scroll of a box around the trigger, whose bottom was at `from` before it. */
+interface Scroll {
+  readonly box: Element;
+  /** The offset of the box before it. */
+  readonly start: number;
+  readonly from: number;
+}
 
 // A body or html that a script focused has the focus too, and not one that stands for no focus.
 const focused = () => innermost() ?? doc().querySelector("html:focus, body:focus");
@@ -579,6 +533,14 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
     if (left !== undefined) throw new Error(`The page could not be put back: ${left}`);
   };
 
+  // The parts of a trigger that show, by one rule before and after a scroll.
+  const partsShown = async (trigger: Element) => {
+    if (!isOpaqueControl(trigger)) return [];
+    const parts = await seenOf(partsOf(trigger).filter(isVisible));
+
+    return isPainted(parts, trigger) ? parts : [];
+  };
+
   // Focuses the trigger as Tab does.
   const enter = async () => {
     // An element that has the focus is not scrolled into the window by another call, nor in WebKit
@@ -596,29 +558,138 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
     if (doc().activeElement !== trigger) throw new Error(`${at} did not take the focus`);
 
-    if (!isOpaqueControl(trigger) || !(await isSeen(partsOf(trigger))))
+    if ((await partsShown(trigger)).length === 0)
       throw new Error(
         `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.`,
       );
   };
 
+  // What shows of the trigger, and whether it is scrolled out: nothing shows and it has the focus.
+  const standing = async () => {
+    const trigger = only(target);
+    const parts = await partsShown(trigger);
+
+    return { parts, isOut: parts.length === 0 && doc().activeElement === trigger };
+  };
+
+  // Scrolls down until the trigger is `past` pixels above the window, `judge` ends it or nothing
+  // scrolls. Each box around the trigger has its turn, from the inside out, and then all of them
+  // again. A scroll may move the trigger to other boxes, make one scroll that did not or have the
+  // page draw the trigger anew, so each turn finds all of them again.
+  const scrollInTurns = async (
+    past: number,
+    deadline: number,
+    judge: (scroll: Scroll) => Promise<"on" | "idle" | "end">,
+  ) => {
+    const asked = new Map<Element, number>();
+    const turns = new Set<Element>();
+    const idle = new Set<Element>();
+    const boxes = () => scrollersOf(only(target)).filter((box) => !idle.has(box));
+
+    const lengths = () =>
+      boxes().flatMap((box) => [box, unshadowed(box).clientHeight, unshadowed(box).scrollHeight]);
+
+    // A list may add rows at its end, and only once it has drawn the end.
+    const hasGrown = async () => {
+      const before = lengths();
+      await rest("the scroll", () => Promise.resolve(!isSame(lengths(), before)));
+
+      return !isSame(lengths(), before);
+    };
+
+    let hasMoved = false;
+
+    const push = async (box: Element, from: number) => {
+      const start = unshadowed(box).scrollTop;
+      const before = asked.get(box) ?? 0;
+      const distance = from + past;
+      // The trigger may stick for a hundred windows, so each scroll after the first is a long one.
+      const by = before === 0 ? distance : Math.max(distance + innerHeight, 2 * before);
+      unshadowed(box).scrollBy({ top: by, behavior: "instant" });
+
+      if (unshadowed(box).scrollTop <= start) return "on";
+      asked.set(box, before + by);
+      hasMoved = true;
+      await rest("the scroll");
+
+      return judge({ box, start, from });
+    };
+
+    const hasNextRound = async () => {
+      const isDue = hasMoved || (await hasGrown());
+      turns.clear();
+      hasMoved = false;
+
+      return isDue;
+    };
+
+    while (performance.now() < deadline) {
+      const from = bottomOf(only(target));
+
+      if (from + past < 1) return;
+      const box = boxes().find((node) => !turns.has(node));
+
+      if (box) {
+        turns.add(box);
+        const verdict = await push(box, from);
+
+        if (verdict === "end") return;
+
+        if (verdict === "idle") idle.add(box);
+      } else if (!(await hasNextRound())) return;
+    }
+  };
+
+  // Once the trigger is out, a box whose scroll does not move it is left alone, and a scroll that
+  // takes its focus or shows it again is put back: the visit is then made where it was out before.
+  const scrollFurther = async ({ box, start, from }: Scroll) => {
+    if (triggers().length === 1 && (await standing()).isOut)
+      return bottomOf(only(target)) >= from ? "idle" : "on";
+
+    unshadowed(box).scrollTo({ top: start, behavior: "instant" });
+    await rest("the scroll back");
+    focusable(triggers()[0] ?? null)?.focus({ preventScroll: true, focusVisible: true });
+    await rest("the focus");
+
+    return "end";
+  };
+
+  // Until the trigger is out, and then a window further: one pixel above the window, a popup below
+  // the trigger would still show. Answers whether the trigger was out.
+  const scrollOut = async () => {
+    const deadline = performance.now() + 5000;
+    let hasLeft = false;
+
+    await scrollInTurns(0, deadline, async () => {
+      const { parts, isOut } = await standing();
+      hasLeft = isOut;
+
+      return parts.length === 0 ? "end" : "on";
+    });
+
+    if (hasLeft && scrolled) await scrollInTurns(innerHeight, deadline, scrollFurther);
+
+    return hasLeft;
+  };
+
   // Scrolls the trigger out of the window, and fails where `scrolled` says otherwise than the page.
   const leaveWindow = async (away: boolean) => {
     await enter();
-    await scrollPast(
-      () => only(target),
-      (isDue) => rest("the scroll", isDue),
-    );
-    const trigger = only(target);
-    const parts = await seenOf(partsOf(trigger));
-    const isShown = isPainted(parts, trigger);
-    const isOut = !isShown && doc().activeElement === trigger;
+    const hasLeft = await scrollOut();
+    const { parts, isOut } = await standing();
 
-    if (isOut === scrolled) return;
+    if (scrolled ? isOut : !hasLeft && !isOut) return;
 
-    if (isOut)
+    if (!scrolled)
       throw new Error(
-        `${at} can be scrolled out of the window, where a reader can still press the key. Remove "scrolled: false".`,
+        `${at} can be scrolled out of sight, where a reader can still press the key. Remove "scrolled: false".`,
+      );
+
+    const isShown = parts.length > 0;
+
+    if (hasLeft)
+      throw new Error(
+        `${at} can be scrolled out of sight, but ${isShown ? "shows again" : "loses the focus"} when it is scrolled further, and the check could not take that back. Keep it out of sight and the focus on it.`,
       );
 
     const [failure, remedy] = isShown

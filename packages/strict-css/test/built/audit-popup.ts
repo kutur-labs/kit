@@ -366,7 +366,7 @@ const tests = (engine: Engine) => {
       },
       {
         name: "that a script scrolls back to",
-        script: `addEventListener("scroll", () => { if (scrollY > 100) scrollTo(0, 0); });`,
+        script: `addEventListener("scroll", () => { if (scrollY > 10) scrollTo(0, 0); });`,
       },
       {
         name: "that the page snaps back to",
@@ -409,6 +409,45 @@ const tests = (engine: Engine) => {
     ];
 
     const inWindow = { scrolled: false } as const;
+
+    // A scroller that adds content whenever a scroll comes near its end, and never lets go of the
+    // trigger in it, on a page that scrolls.
+    const growing = {
+      css: "body{height:300vh} main{height:100px;overflow:auto} section{position:sticky;top:0} #rest{height:200vh}",
+      around: (trigger: string) => inMain(`<section>${trigger}</section><div id="rest"></div>`),
+      script: `
+        const { rest } = window;
+        const main = rest.parentNode;
+        main.onscroll = () => {
+          if (main.scrollTop + main.clientHeight > main.scrollHeight - 20)
+            rest.style.height = rest.offsetHeight + 600 + "px";
+        };`,
+    };
+
+    // A trigger that a sticky header keeps in the window and a scroll makes transparent there.
+    const vanishing = {
+      css: `${sticky} .away{opacity:0}`,
+      around: headed,
+      script: `addEventListener("scroll", () => actions.classList.toggle("away", scrollY > 20));`,
+    };
+
+    // A fixed scroller that takes its trigger out, on a page that scrolls behind it.
+    const bar = {
+      css: "header{position:fixed;top:200px;width:400px;height:100px;overflow:auto} header::after{content:'';display:block;height:120px}",
+      around: headed,
+    };
+
+    // Shows a list only while its trigger does.
+    const showsWithTrigger = `
+      const { list } = window;
+      const header = actions.parentNode;
+      actions.onclick = () => {
+        count();
+        list.hidden = below() <= header.getBoundingClientRect().top;
+      };
+      actions.onkeydown = ({ key }) => { if (key === "Escape") list.hidden = true; };`;
+
+    const beside = `<div id="list" style="position:fixed;top:0" hidden>Plum</div>`;
 
     const turn =
       "@keyframes turn{to{transform:rotate(1turn)}} #mark{animation:turn 1s linear infinite}";
@@ -1512,6 +1551,45 @@ const tests = (engine: Engine) => {
         options: { popup: "#list" },
       })),
       {
+        ...growing,
+        name: "a menu that follows its trigger, which a scroller that grows without end holds, out of the page",
+        script: follows + growing.script,
+        findings: [hidden(`Enter${scrolledOut}`)],
+      },
+      {
+        ...vanishing,
+        name: "a menu that does not open from a trigger that a scroll makes transparent in place",
+        script: `${vanishing.script}
+          actions.onclick = () => { if (scrollY > 20) count(); else show(); };`,
+        findings: [
+          hidden(`Enter${scrolledOut}`),
+          lost(`Enter${scrolledOut}`, undrawn('button#actions "Actions"')),
+        ],
+      },
+      {
+        ...bar,
+        name: "a list hidden with a trigger that a fixed scroller takes out, on a page whose scroll takes the focus",
+        markup: beside,
+        script: `${showsWithTrigger} addEventListener("scroll", () => actions.blur());`,
+        options: { popup: "#list" },
+        findings: [hidden(`Enter${scrolledOut}`, "#list")],
+      },
+      {
+        ...bar,
+        name: "a list hidden with a trigger that a fixed scroller takes out and a scroll of the page brings back",
+        markup: beside,
+        script: `${showsWithTrigger}
+          addEventListener("scroll", () => header.scrollTo(0, scrollY > 0 ? 0 : 60));`,
+        options: { popup: "#list" },
+        findings: [hidden(`Enter${scrolledOut}`, "#list")],
+      },
+      {
+        name: "a menu hidden with a trigger that keeps the focus out of the window, but no further away",
+        script: `${hidesWithTrigger}
+          addEventListener("scroll", () => { if (scrollY > 200) actions.blur(); });`,
+        findings: [hidden(`Enter${scrolledOut}`), lost(`Enter${scrolledOut}`)],
+      },
+      {
         name: "a menu whose trigger loses the focus when the page scrolls",
         script: `${follows} addEventListener("scroll", () => actions.blur());`,
         options: inWindow,
@@ -1764,7 +1842,7 @@ const tests = (engine: Engine) => {
         expect(yield* seen).toEqual({ top: 300, isFocused: true });
 
         const refused = yield* rejected(check(inWindow), "a trigger that leaves the window");
-        expect(refused.message).toContain("can be scrolled out of the window");
+        expect(refused.message).toContain("can be scrolled out of sight");
         expect(yield* seen).toEqual({ top: 300, isFocused: true });
       }),
     );
@@ -1897,6 +1975,51 @@ const tests = (engine: Engine) => {
             yield* Effect.promise(() => page.evaluate(() => document.querySelectorAll("p").length)),
           ).toBeGreaterThan(3);
         }),
+    );
+
+    it.effect(
+      "tries a page without end once behind a fixed scroller that takes the trigger out",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            ...bar,
+            css: `${button} ${bar.css} main{height:200vh}`,
+            markup: `<div id="rows"></div>`,
+            script: `
+            const { rows } = window;
+            ${grows}
+            addEventListener("scroll", () => {
+              if (scrollY + innerHeight > document.documentElement.scrollHeight - 100) grow();
+              if (scrollY > 0) dataset.windows = Number(dataset.windows ?? 0) + 1;
+            });`,
+          });
+          yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+          // Once for each visit and once to try it.
+          expect(
+            yield* Effect.promise(() => page.evaluate(() => document.body.dataset["windows"])),
+          ).toBe("2");
+        }),
+    );
+
+    // Containment keeps the overflow of body from the window. The observer of Firefox 162 does not
+    // tell, as the reference states.
+    it.effect("reads a list that a fixed and contained body clips away, but in Firefox", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* menuPage(page, {
+          ...boxed,
+          css: "body{position:fixed;top:200px;width:400px;height:100px;overflow:auto;contain:layout} main{height:100px} #list{position:absolute;top:150px}",
+        });
+
+        const found = yield* Audit.popup({ ...options, ...boxed.options, ...inWindow }).pipe(
+          Effect.provide(hosted(page)),
+        );
+
+        expect(found.map(({ _tag }) => _tag)).toEqual(
+          engine === "firefox" ? [] : ["PopupVisibility"],
+        );
+      }),
     );
 
     const late = "escape = () => setTimeout(hide, 200);";
@@ -2410,7 +2533,10 @@ const tests = (engine: Engine) => {
       `Cannot check the popup. ${trigger} cannot be scrolled out of the window: after the scroll it still shows, down to ${edge}px below the top of the window. Put content below it if the page is too short, or pass "scrolled: false" if the layout keeps it in the window.`;
 
     const leaves =
-      'Cannot check the popup. button#actions "Actions" can be scrolled out of the window, where a reader can still press the key. Remove "scrolled: false".';
+      'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "scrolled: false".';
+
+    const further = (what: string) =>
+      `Cannot check the popup. button#actions "Actions" can be scrolled out of sight, but ${what} when it is scrolled further, and the check could not take that back. Keep it out of sight and the focus on it.`;
 
     // A trigger that only assistive technology reads, in a header that keeps it in the window.
     const unseen = {
@@ -2476,7 +2602,61 @@ const tests = (engine: Engine) => {
         message:
           'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "scrolled: false".',
       },
+      {
+        ...unseen,
+        name: "that is a drawing of no size",
+        css: "#actions{display:inline;height:0}",
+        around: () =>
+          inMain(
+            '<svg id="actions" aria-label="Actions" tabindex="0" width="0" height="0"><rect width="50" height="50"/></svg>',
+          ),
+        message: unseen.message.replace("button#", "svg#"),
+      },
+      {
+        ...bar,
+        name: "that a fixed scroller takes out on a page whose scroll takes the focus for good",
+        script: `addEventListener("scroll", () => {
+          if (scrollY < 50) return;
+          actions.blur();
+          actions.onfocus = () => actions.blur();
+        });`,
+        message: further("loses the focus"),
+      },
+      {
+        ...bar,
+        name: "that a fixed scroller takes out on a page whose scroll brings it back for good",
+        script: `addEventListener("scroll", () => {
+          if (scrollY > 50) actions.parentNode.scrollTo(0, 0);
+        });`,
+        message: further("shows again"),
+      },
+      {
+        ...vanishing,
+        name: "that loses the focus as a scroll hides it in place by its visibility",
+        css: `${sticky} .away{visibility:hidden}`,
+        message:
+          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "scrolled: false".',
+      },
       { name: "said to stay on a long page", scrolled: false, message: leaves },
+      {
+        ...growing,
+        name: "said to stay in a scroller that grows without end on a page that scrolls",
+        scrolled: false,
+        message: leaves,
+      },
+      {
+        ...vanishing,
+        name: "said to stay where a scroll makes it transparent",
+        scrolled: false,
+        message: leaves,
+      },
+      {
+        ...bar,
+        name: "said to stay in a fixed scroller that takes it out, on a page whose scroll takes the focus",
+        script: `addEventListener("scroll", () => actions.blur());`,
+        scrolled: false,
+        message: leaves,
+      },
       {
         name: "said to stay on a page that scrolls it out by its last pixel",
         css: "main{height:calc(100vh + 40px)}",
