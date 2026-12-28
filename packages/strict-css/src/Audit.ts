@@ -2933,9 +2933,11 @@ type Driven =
   | { readonly sequence: NonNullable<GroupOptions["sequence"]> };
 
 // A call takes the first signature that fits, so none takes the last. TypeScript reads the last one
-// where the function is passed as a callback, as to `Effect.forEach`, whatever the group: it asks
-// for the driver, so a driven group does not compile under Vitest there either. A type alias, which
-// a consumer's declarations spell out: an interface is TS4023 in a library that exports the check again.
+// where it infers a callback's requirements, as in `Effect.forEach`, whatever the group: it asks for
+// the driver, so a driven group does not compile under Vitest there either. A limit: a callback
+// parameter typed with `Host` alone takes the middle signature, which hides the driver. A type alias,
+// which a consumer's declarations spell out: an interface is TS4023 in a library that exports the
+// check again.
 type AuditOfGroup<A> = {
   (group: GroupOptions & Driven): Effect.Effect<A, AuditError | GeometryFailed, Host | Driver>;
   (group: GroupOptions): Effect.Effect<A, AuditError | GeometryFailed, Host>;

@@ -266,6 +266,11 @@ declare const scenario: Audit.Scenario;
 
 declare const fixture: Audit.ScenarioFixture;
 
+// `ReturnType` reads the last signature, so an annotation by it asks for the driver at rest too.
+const annotatedCheck: ReturnType<typeof Audit.checkGroup> = Audit.checkGroup(controls);
+
+const annotatedAudit: ReturnType<typeof Audit.auditGroup> = Audit.auditGroup(controls);
+
 const driving = {
   widths: Audit.checkWidths([320], Audit.checkGeometry(controls)),
   breakpoints: Audit.breakpoints(),
@@ -284,10 +289,13 @@ const driving = {
   eachAudited: Effect.forEach([{ ...controls, states: "all" as const }], (group) =>
     Audit.auditGroup(group),
   ),
-  // Passed as they are, the two ask for the driver of any group, so a driven one cannot slip through.
+  // Passed as they are where the callback's requirements are inferred, the two ask for the driver of
+  // any group, so a driven one cannot slip through.
   passedChecked: Effect.forEach([{ ...controls, states: "all" as const }], Audit.checkGroup),
   passedAudited: Effect.forEach([{ ...controls, states: "all" as const }], Audit.auditGroup),
   passedAtRest: Effect.forEach([controls], Audit.checkGroup),
+  annotatedCheck,
+  annotatedAudit,
 };
 
 // A group at rest needs no driver, nor does one whose type does not say whether it is driven.
@@ -298,6 +306,19 @@ const resting = {
   coverage: Audit.auditGroup(controls),
   each: Effect.forEach([controls], (group) => Audit.checkGroup(group)),
   controls: Audit.checkControls({ root: "main" }),
+};
+
+// A limit: a callback parameter that names the host alone takes the signature of a group at rest. The
+// driven group it is called with compiles under Vitest and fails at run with `InvalidOption`.
+const callWithDriven = <A>(
+  check: (
+    group: typeof controls & { readonly states: "all" },
+  ) => Effect.Effect<A, Audit.AuditError | Audit.GeometryFailed, Audit.Host>,
+) => check({ ...controls, states: "all" });
+
+export const hiding = {
+  checked: callWithDriven(Audit.checkGroup),
+  audited: callWithDriven(Audit.auditGroup),
 };
 
 // Whether each check runs with nothing but the host, or lacks a service that the host does not give.

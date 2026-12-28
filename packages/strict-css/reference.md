@@ -1726,9 +1726,11 @@ In Playwright Test each variation is a project, `projects: Audit.variations.map(
 
 `checkWidths`, `breakpoints`, `verifyScenario`, `popup`, `checkPopup`, `interactions` and `checkInteractions` require `Audit.Driver`, a service that holds nothing and says that the page can be driven. Only `Audit.layerPlaywright` provides it, so they do not compile under `Audit.layerVitest`. The same holds for `checkGroup` and `auditGroup` where the type of the options says `states: "all"` or holds a `sequence`. Options typed as `Audit.GroupOptions`, as `Audit.tabs` returns them, compile under both layers, and so does a driven group in the `groups` of `checkControls` or `auditControls`.
 
-TypeScript picks the requirements of `checkGroup` and `auditGroup` by the options where you call them. If you pass one as a callback, as in `Effect.forEach(groups, Audit.checkGroup)`, it reads the last signature, which requires `Audit.Driver` for every group. To check groups at rest under Vitest, write the call: `Effect.forEach(groups, (group) => Audit.checkGroup(group))`. A driven group still requires the driver there.
+TypeScript picks the requirements of `checkGroup` and `auditGroup` by the options where you call them. If you pass one as a callback whose requirements it infers, as in `Effect.forEach(groups, Audit.checkGroup)`, it reads the last signature, which requires `Audit.Driver` for every group. The same holds for `pipe`, `Effect.flatMap` and `Array.prototype.map`. To check groups at rest under Vitest, write the call: `Effect.forEach(groups, (group) => Audit.checkGroup(group))`. A driven group still requires the driver there.
 
-Where you annotate an effect that drives the page, name `Audit.Host | Audit.Driver`.
+A callback parameter that is itself typed with `Audit.Host` alone accepts `checkGroup` and `auditGroup` and hides the requirement. A driven group checked through it compiles under Vitest and fails at run with an `AuditError` of reason `InvalidOption`.
+
+Where you annotate an effect that drives the page, name `Audit.Host | Audit.Driver`. An annotation by `ReturnType<typeof Audit.checkGroup>` or `ReturnType<typeof Audit.auditGroup>` takes the last signature and so asks for the driver at rest too, so let TypeScript infer the type from the call.
 
 Without the driver, as in a test run that checks no types, the checks fail in one of two ways:
 
