@@ -248,10 +248,10 @@ export const keepsFocus = Audit.checkFocusKept(action);
 
 type Needed = Audit.Host | FileSystem.FileSystem;
 
-export const failsAsAction: ["stopped", "stopped"] extends [
-  Effect.Error<typeof focusOfAction>,
-  Effect.Error<typeof keepsFocus>,
-]
+export const failsAsAction: [
+  Audit.AuditError | "stopped",
+  Audit.GeometryFailed | Audit.AuditError | "stopped",
+] extends [Effect.Error<typeof focusOfAction>, Effect.Error<typeof keepsFocus>]
   ? true
   : never = true;
 
@@ -262,10 +262,30 @@ export const needsAsAction: [Needed, Needed] extends [
   ? true
   : never = true;
 
-// It takes an action, and an object of options is none.
-export const noFocusOptions: object extends Parameters<typeof Audit.checkFocusKept>[0]
-  ? never
-  : true = true;
+// They give, fail with and need no more than that.
+export const focusFindings: Effect.Effect<
+  ReadonlyArray<Audit.GeometryFinding>,
+  Audit.AuditError | "stopped",
+  Needed
+> = focusOfAction;
+
+export const focusVerdict: Effect.Effect<
+  void,
+  Audit.GeometryFailed | Audit.AuditError | "stopped",
+  Needed
+> = keepsFocus;
+
+// An effect of any value fits one of `void`, so the type above does not hold what the check gives.
+export const givesNothing: Effect.Success<typeof keepsFocus> extends void ? true : never = true;
+
+// @ts-expect-error -- The check takes an action, and an object of options is none.
+export const focusOfOptions = Audit.checkFocusKept({});
+
+// @ts-expect-error -- The check has no options after the action.
+export const focusWithOptions = Audit.checkFocusKept(action, {});
+
+// @ts-expect-error -- Nor has what gives the findings.
+export const findingsWithOptions = Audit.focusKept(action, {});
 
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
