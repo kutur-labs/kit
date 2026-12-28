@@ -303,7 +303,7 @@ export const childrenOf = (element: Element): ReadonlyArray<Element> => {
 };
 
 // What draws itself with no element inside: a field, a picture, a frame.
-const drawsItself =
+export const drawsItself =
   "input, textarea, select, button, img, svg, canvas, video, iframe, object, embed, progress, meter";
 
 const showsText = (element: Element) =>

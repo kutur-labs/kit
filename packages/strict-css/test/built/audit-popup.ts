@@ -240,6 +240,9 @@ const tests = (engine: Engine) => {
     const tall =
       "#list{position:fixed;inset:0 auto auto 0;width:50px;height:3000px;position-visibility:no-overflow}";
 
+    const tallMark =
+      "#mark{position:fixed;top:0;left:0;width:50px;height:3000px;pointer-events:auto;position-visibility:no-overflow}";
+
     // A trigger whose shadow root hands the focus to the button in it.
     const delegating = (mode: "open" | "closed") => ({
       around: () => inMain('<x-button id="actions"></x-button>'),
@@ -734,6 +737,19 @@ const tests = (engine: Engine) => {
         opened: 1,
         findings: [hidden("Enter", "#list")],
       },
+      ...[
+        { tag: "div", attribute: ' popover="manual"', open: "showPopover" },
+        { tag: "dialog", attribute: "", open: "showModal" },
+      ].map(({ tag, attribute, open }) => ({
+        name: `a list that an open ${tag} of the top layer clips away`,
+        around: (trigger: string) =>
+          `${inMain(trigger)}<${tag} id="sheet"${attribute}><div id="list">Plum</div></${tag}>`,
+        css: "#sheet{position:absolute;inset:200px auto auto 0;margin:0;width:400px;height:100px;overflow:auto} #list{position:absolute;top:150px}",
+        script: `actions.onclick = () => { count(); window.sheet.${open}(); };`,
+        options: { popup: "#list" },
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
+      })),
       {
         name: "a menu in the top layer, which a fixed scroller around it does not clip",
         ...portal,
@@ -822,6 +838,29 @@ const tests = (engine: Engine) => {
         script: `item.innerHTML = '<span id="label">Rename</span>'; item.ariaLabel = "Rename";`,
         opened: 1,
         findings: [lost("Enter", undrawn('div#item "Rename"'))],
+      },
+      {
+        name: "a focused inline button of no size that hides its label",
+        script: `item.outerHTML = '<button id="button" aria-label="Rename" style="display:inline;width:0;height:0;padding:0;border:0;overflow:hidden;outline:none"><span>Rename</span></button>';
+          opened = () => window.button.focus({ preventScroll: true });`,
+        css: "#menu{width:80px;height:40px}",
+        opened: 1,
+        findings: [lost("Enter", undrawn('button#button "Rename"'))],
+      },
+      {
+        name: "a focused drawing of no size that hides its shape",
+        script: `item.outerHTML = '<svg id="drawing" aria-label="Rename" tabindex="-1" width="0" height="0"><rect width="50" height="50"/></svg>';
+          opened = () => window.drawing.focus({ preventScroll: true });`,
+        css: "#menu{width:80px;height:40px}",
+        opened: 1,
+        findings: [lost("Enter", undrawn('svg#drawing "Rename"'))],
+      },
+      {
+        // The audit reads the focused element's own box, not what clips it.
+        name: "a focused menu item that a box of no size around it hides",
+        css: "#menu{width:80px;height:40px} #wrap{width:0;height:0;overflow:hidden} #item{width:60px;height:20px}",
+        script: `item.outerHTML = '<div id="wrap">' + item.outerHTML + "</div>";
+          opened = () => window.item.focus({ preventScroll: true });`,
       },
       // The audit does not follow a child out of a box that clips: this trigger still shows.
       ...["block", "inline"].map((display) => ({
@@ -1210,6 +1249,64 @@ const tests = (engine: Engine) => {
         script: `${modal.script} sheet.showModal();`,
         options: { ...listed, ...inWindow, key: "ArrowDown" },
         opened: 1,
+      },
+      {
+        name: "a list that the browser hides in a modal dialog of an inert page",
+        css: tall,
+        around: (trigger) =>
+          `<main inert><dialog id="sheet">${trigger}<div id="list" hidden>Plum</div></dialog></main>`,
+        script: `${toggled}
+          actions.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") event.preventDefault();
+          });
+          window.sheet.showModal();`,
+        options: { popup: "#list", ...inWindow },
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
+      },
+      {
+        name: "a list beside the modal dialog that its key opens with the focus on nothing",
+        css: "#list{position:fixed;inset:0 auto auto 0;position-visibility:no-overflow}",
+        around: (trigger) =>
+          `${inMain(trigger)}<dialog id="sheet">Sheet</dialog><div id="list" hidden>Plum</div>`,
+        script: `
+          const { list, sheet } = window;
+          actions.onclick = () => {
+            count();
+            list.hidden = false;
+            sheet.showModal();
+            document.activeElement.blur();
+          };
+          sheet.onclose = () => { list.hidden = true; };`,
+        options: { popup: "#list" },
+        opened: 1,
+        findings: [lost("Enter")],
+      },
+      {
+        name: "a list that takes no pointer around a mark that the browser hides for its own reason",
+        css: `#list{position:fixed;inset:50px auto auto 100px;width:100px;height:60px;pointer-events:none;position-visibility:no-overflow} ${tallMark}`,
+        around: (trigger) =>
+          `${inMain(trigger)}<div id="list" hidden>Plum<div id="mark">New</div></div>`,
+        script: toggled,
+        options: { popup: "#list" },
+      },
+      {
+        name: "a wrapper without a box around a list that takes no pointer and a mark that the browser hides",
+        css: `#wrap{position:fixed;top:50px;left:100px;pointer-events:none;position-visibility:no-overflow} #list:not([hidden]){display:contents} ${tallMark}`,
+        around: (trigger) =>
+          `${inMain(trigger)}<div id="list" hidden><div id="wrap">Plum</div><div id="mark">New</div></div>`,
+        script: toggled,
+        options: { popup: "#list" },
+      },
+      {
+        name: "a list that the browser hides and that takes no pointer, by an item that takes it",
+        css: `${tall} #list{pointer-events:none} #option{pointer-events:auto}`,
+        around: (trigger) =>
+          `${inMain(trigger)}<div id="list" hidden><div id="option">Plum</div></div>`,
+        script: toggled,
+        options: { popup: "#list" },
+        opened: 1,
+        findings: [hidden("Enter", "#list")],
       },
       {
         // Its box reaches 10px into the window, and none of what it paints does.

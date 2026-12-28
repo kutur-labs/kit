@@ -4,7 +4,16 @@
 import type { Box } from "./pixels.ts";
 
 import { focusLost, type GeometryFinding, type PopupOptions } from "../geometry.ts";
-import { childrenOf, clipMarginOf, describe, flatTree, located, style, unshadowed } from "./dom.ts";
+import {
+  childrenOf,
+  clipMarginOf,
+  describe,
+  drawsItself,
+  flatTree,
+  located,
+  style,
+  unshadowed,
+} from "./dom.ts";
 import { meet } from "./pixels.ts";
 import { isRunning } from "./settle.ts";
 
@@ -53,11 +62,12 @@ const isVisible = (node: Element) =>
 
 const isDrawn = (node: Element) => isVisible(node) && isOpaque(lineage(node));
 
-// Whether `position-visibility` may hide an element: by default with an anchor that a scroller clips
+// The boxes around an element that `position-visibility` may hide with it, from the inside out, the
+// element among them: by default with an anchor that a scroller clips
 // away, with `no-overflow` where it does not fit, and with `anchors-valid`, which Firefox computes as
 // `anchor-valid`, where any anchor it names is missing.
-const isHideable = (node: Element) =>
-  lineage(node).some((holder) => {
+const hideable = (node: Element) =>
+  lineage(node).filter((holder) => {
     const read = (property: string) => style(holder).getPropertyValue(property);
     const visibility = read("position-visibility");
 
@@ -92,11 +102,13 @@ const activeModal = (trigger: Element | null) => {
 
 const takesPointer = (node: Element, modal: Element | undefined) => {
   const around = lineage(node);
+  // An open modal dialog is not inert with what holds it.
+  const end = modal ? around.indexOf(modal) : around.length - 1;
 
   return (
     style(node).pointerEvents !== "none" &&
-    !around.some((holder) => matches(holder, "[inert]")) &&
-    (!modal || around.includes(modal))
+    end >= 0 &&
+    !around.slice(0, end + 1).some((holder) => matches(holder, "[inert]"))
   );
 };
 
@@ -131,13 +143,19 @@ const isHit = ({ target, box }: Part) => {
 };
 
 // What `position-visibility` hides keeps its box and its computed styles. Only a hit test misses
-// it, as it misses all that takes no pointer: that shows, unless the rest of the popup is hidden.
+// it, as it misses all that takes no pointer. A miss tells of the innermost box around the part that
+// may be hidden, and so of all in that box. What no miss tells of counts as showing.
 const isPainted = (seen: ReadonlyArray<Part>, trigger: Element | null) => {
-  if (seen.some(({ target }) => !isHideable(target))) return true;
-  const modal = activeModal(trigger);
-  const told = seen.filter(({ target }) => takesPointer(target, modal));
+  const parts = seen.map((part) => ({ ...part, around: hideable(part.target) }));
 
-  return told.length > 0 ? told.some(isHit) : seen.length > 0;
+  if (parts.some(({ around }) => around.length === 0)) return true;
+  const modal = activeModal(trigger);
+  const told = parts.filter(({ target }) => takesPointer(target, modal));
+
+  if (told.some(isHit)) return true;
+  const hidden = new Set(told.map(({ around }) => around[0]));
+
+  return parts.some(({ around }) => !around.some((box) => hidden.has(box)));
 };
 
 // The browser clips by each scroller and knows the top layer, which rectangles do not. It reports
@@ -173,7 +191,7 @@ const fixedClippers = (node: Element): ReadonlyArray<Element> => {
 
     return (
       box !== windowBox() &&
-      (position === "fixed" || isTop(box)) &&
+      position === "fixed" &&
       (overflowX !== "visible" || overflowY !== "visible")
     );
   });
@@ -227,12 +245,15 @@ const only = (selector: string) => {
 const isLocked = () => ["hidden", "clip"].includes(style(windowBox()).overflowY);
 
 // What clips is a box: not an element without one, nor the lines of an inline one, which have no
-// client size. A button has one, also where it is set inline.
+// client size. A button or a drawing is a box also where it is set inline and has no size.
 const isBox = (node: Element) => {
   const { display } = style(node);
   const { clientWidth, clientHeight } = unshadowed(node);
 
-  return display !== "contents" && (display !== "inline" || clientWidth > 0 || clientHeight > 0);
+  return (
+    display !== "contents" &&
+    (display !== "inline" || clientWidth > 0 || clientHeight > 0 || matches(node, drawsItself))
+  );
 };
 
 const isClipping = (node: Element) => {
