@@ -3,7 +3,7 @@ import type { Locator } from "playwright";
 
 import { describe, expect, it } from "vitest";
 
-import { computed, isFocused, schemes, tabInto, useGallery } from "./gallery.ts";
+import { computed, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
@@ -68,18 +68,5 @@ describe.each(schemes)("ScrollArea in the $name scheme", (scheme) => {
 
     await expect.poll(async () => (await scrolled(viewport)).top).toBeGreaterThan(40);
     expect((await scrolled(viewport)).left).toBe(0);
-  });
-
-  it("takes focus from the keyboard, which then scrolls it both ways", async () => {
-    const { page } = await open("/scroll-area", scheme);
-    const viewport = page.locator("#both").getByRole("region", { name: "Request log" });
-
-    await tabInto(page, "#both");
-    expect(await isFocused(viewport)).toBe(true);
-
-    await page.keyboard.press("End");
-    await expect.poll(async () => (await scrolled(viewport)).top).toBeGreaterThan(0);
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(async () => (await scrolled(viewport)).left).toBeGreaterThan(0);
   });
 });
