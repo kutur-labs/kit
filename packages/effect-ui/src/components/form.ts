@@ -18,8 +18,9 @@ export type FormParts = Component.Headless.Parts<typeof UiForm.Form>;
  * focuses the first invalid one, so the browser shows no messages of its own.
  *
  * Its method is `dialog`: sent before its component is live, it stays on the page and keeps what
- * was typed, where a form without a method loads the page again with the values in the address. A
- * form that the browser is to send names its method: `.attrs({ method: "get", action: "/search" })`.
+ * was typed, where a form without a method puts the values into the address. A form that the browser
+ * is to send names its method, also a search form in an instance that waits for its Layer:
+ * `.attrs({ method: "get", action: "/search" })`.
  */
 export const FormRoot = <Msg>(
   h: Html.H<Msg>,
