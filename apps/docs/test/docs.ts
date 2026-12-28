@@ -3,10 +3,11 @@
 //
 // Vitest runs a file's tests one after another and its files side by side, and the suite was one
 // file. Its tests are divided by what they open: pages-<name>.test.ts the site in one of the
-// audit's variations, widths.test.ts the homepage at its breakpoints, hydration.test.ts what a
-// page does while it loads, and examples.test.ts the component examples. Nothing is served: each
-// page's requests are answered from the files of the build, so the files share no port, and each
-// launches a Chromium of its own.
+// audit's variations, widths.test.ts the homepage at its breakpoints, reduced-motion.test.ts the
+// homepage with a smooth scroll, hydration.test.ts what a page does while it loads, and
+// examples.test.ts the component examples. Nothing is served: each page's requests are answered
+// from the files of the build, so the files share no port, and each launches a Chromium of its
+// own.
 import { existsSync, globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
