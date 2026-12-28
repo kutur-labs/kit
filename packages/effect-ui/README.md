@@ -387,6 +387,94 @@ To let the browser send the form until then, name the method in the chain. A sea
 
 Components of one kind side by side, as two `Field`s in one form, each take a `key` in their options. Without one, effect/ui logs `renders two children at Field[]` and leaves the whole form out of the page; the types do not say so. A `key` chained on what a draw function returns keys that element, not a component.
 
+### A button that waits
+
+A browser takes the focus from a button that turns `disabled`. A keyboard user who presses Save then has no place on the page, and a screen reader nothing to read. Pass `focusableWhenDisabled: true` beside `disabled` for such a button. It then has `aria-disabled` in place of `disabled`, keeps the focus and cancels its presses.
+
+<!-- demo: packages/effect-ui/test/guide/saving.ts -->
+
+```ts
+// A form whose button its own press disables, while the save runs. The button keeps the focus, so
+// Enter sends the form again once the save is done.
+
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+const Message = UiSchema.TaggedEnum({
+  Typed: { name: Schema.String },
+  Submitted: {},
+  Saved: { name: Schema.String },
+});
+
+/** The save, which the app provides with `SaveName.toLayer`. */
+export class SaveName extends Command.Service<SaveName>()("profile/SaveName", {
+  args: { name: Schema.String },
+  success: Message,
+}) {}
+
+export const Profile = Html.component({
+  name: "Profile",
+  model: Schema.Struct({
+    name: Schema.String,
+    saving: Schema.Boolean,
+    saved: Schema.NullOr(Schema.String),
+  }),
+  message: Message,
+}).make({
+  init: () => ({ name: "", saving: false, saved: null }),
+
+  update: {
+    Typed: ($, { name }) => $.evolve({ name }),
+    // A script's `requestSubmit()` does not go through the button.
+    Submitted: ($) =>
+      $.model.saving
+        ? $.model
+        : $.evolve({ saving: true }).run(SaveName.make({ name: $.model.name })),
+    Saved: ($, { name }) => $.evolve({ saving: false, saved: name }),
+  },
+
+  view: (h, model) =>
+    Form(h, {
+      onEmit: () => Message.Submitted(),
+      view: (form) =>
+        FormRoot(h, form).children(
+          Field(h, {
+            props: {},
+            view: (field) =>
+              FieldRoot(h, field).children(
+                FieldLabel(h, field).children("Name"),
+                FieldInput(h, field, {
+                  props: { value: model.name },
+                  onUpdate: ({ value }) => Message.Typed({ name: value }),
+                }).attrs({ name: "name", autocomplete: "name" }),
+              ),
+          }),
+          FormActions(h).children(
+            Button(h, {
+              variant: "solid",
+              props: { type: "submit", disabled: model.saving, focusableWhenDisabled: true },
+            }).children(model.saving ? "Saving…" : "Save"),
+            h.output.children(model.saved === null ? "" : `Saved as ${model.saved}.`),
+          ),
+        ),
+    }),
+});
+```
+
+- Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order.
+- Pass `disabled` to the component too when the button is its trigger, as in `menu.trigger`, `dialog.trigger` or `fileDrop.trigger`. The button cancels only its own press. A trigger whose component is enabled still opens the menu, the dialog or the file picker.
+- Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
+- Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Chain `.attr("readonly", "")` on the text inputs instead.
+- Before the page's script runs, `aria-disabled` stops no submit. Leave a submit button native if the server renders it disabled. The button above is enabled when the page loads.
+
+With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
+
+The arrows of `Calendar`, `RangeCalendar` and `DatePicker` keep the focus this way at the months of `min` and `max`.
+
 ### A select and a menu
 
 A Select and a Menu are controlled: `open` is a prop, and the app holds it. effect/ui/kit asks for a change with `RequestedOpen` and `RequestedClose`, and draws nothing open until the app passes `open: true` back. The value of a Select is a prop too, which the app sets when the select emits `Picked`.

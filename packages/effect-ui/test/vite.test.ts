@@ -142,6 +142,7 @@ describe("effectUi", () => {
         "effect/Schema",
         "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/View",
         "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
@@ -154,6 +155,7 @@ describe("effectUi", () => {
         "effect/Schema",
         "effect/ui/Component",
         "effect/ui/Mount",
+        "effect/ui/View",
         "effect/ui/html/Html",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
@@ -667,6 +669,7 @@ describe("what the preset pre-bundles for an installed package", () => {
       "effect/Schema",
       "effect/ui/Component",
       "effect/ui/Mount",
+      "effect/ui/View",
       "effect/ui/html/Html",
     ]);
     expect([...imported].filter((name) => !included.has(name))).toEqual([]);

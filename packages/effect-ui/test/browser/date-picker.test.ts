@@ -110,7 +110,9 @@ it.live("offers no day before today, and closes with a press outside, picking no
     expect(
       page.getByRole("button", { name: "Saturday, 7 November 2026", exact: true }).element(),
     ).toBeDisabled();
-    expect(page.getByRole("button", { name: "Previous month" }).element()).toBeDisabled();
+    expect(
+      page.getByRole("button", { name: "Previous month" }).element().getAttribute("aria-disabled"),
+    ).toBe("true");
 
     yield* Effect.promise(() => page.getByRole("textbox", { name: "Return" }).click());
     yield* hidden(root);

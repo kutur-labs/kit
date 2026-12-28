@@ -18,7 +18,11 @@ const Message = UiSchema.TaggedEnum({
 
 export const Upload = Html.component({
   name: "Upload",
-  props: Schema.Struct({ disabled: Schema.optional(Schema.Boolean) }),
+  props: Schema.Struct({
+    disabled: Schema.optional(Schema.Boolean),
+    /** How many files it takes: the zone is disabled from then on. Any number when left out. */
+    room: Schema.optional(Schema.Int),
+  }),
   model: Schema.Struct({
     names: Schema.Array(Schema.String),
     rejected: Schema.NullOr(Schema.Literals(["invalid-type", "too-many-files", "file-too-large"])),
@@ -35,7 +39,13 @@ export const Upload = Html.component({
   view: (h, model) =>
     Style.on(h, "main", s.page).children(
       FileDrop(h, {
-        props: { accept: ["image/*", ".pdf"], multiple: true, disabled: h.props.disabled },
+        props: {
+          accept: ["image/*", ".pdf"],
+          multiple: true,
+          disabled:
+            h.props.disabled === true ||
+            (h.props.room !== undefined && model.names.length >= h.props.room),
+        },
         onEmit: {
           Picked: ({ files }) => Message.Picked({ names: files.map((file) => file.name) }),
           Rejected: ({ reason }) => Message.Rejected({ reason }),
@@ -45,7 +55,12 @@ export const Upload = Html.component({
             UploadIcon(h),
             h.span.children("Drop scans here, or"),
             fileDrop
-              .trigger(Button(h, { size: "sm", props: { disabled: fileDrop.disabled } }))
+              .trigger(
+                Button(h, {
+                  size: "sm",
+                  props: { disabled: fileDrop.disabled, focusableWhenDisabled: true },
+                }),
+              )
               .children("Choose files"),
           ),
       }),
