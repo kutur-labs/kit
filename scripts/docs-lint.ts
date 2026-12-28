@@ -80,22 +80,43 @@ const blocksPaste = (element: Element) => {
   );
 };
 
-// WCAG 2.5.3 compares neither case, punctuation nor symbols. Unicode counts parts of an emoji as
-// marks (U+FE0F, U+20E3) and one emoji, U+2139, as a letter, so those are removed by name. A
-// digit in a circle is that digit. Only letters and digits are normalized, since NFKC spells a
-// symbol such as № out as letters. Whether a text in parentheses is compared depends on the text,
-// and the parser leaves a character reference as written, so a text with either gives no verdict.
-const words = (text: string) =>
-  /[()]|&#?\w+;/u.test(text)
+// The rule gives no verdict on a text or a label where the words or their equality are a guess:
+// - Whether a text in parentheses is compared depends on the text.
+// - The parser leaves a character reference as written.
+// - Letters without case (\p{Lo}) include those of Chinese, Japanese and Thai, which set no spaces
+//   between words. A format character (\p{Cf}), such as a soft hyphen, can join or part words.
+// - NFKC makes a digit of ① but not of ❶, and JavaScript offers nothing else that reads a numeral
+//   outside 0-9.
+// - İ is the capital of i in Turkish but not in English.
+const undecided = /[\(\)\p{Lo}\p{Cf}İ]|[\p{N}--[0-9]]|&#?\w+;/v;
+
+// Emoji, punctuation and symbols only part words. For symbols that is this rule's choice, made to
+// report less: WCAG's Understanding 2.5.3 counts mathematical expressions such as A>B as labels, and
+// this rule does not see their signs. Unicode counts parts of an emoji as marks (U+FE0F, U+20E3)
+// and one emoji, U+2139, as a letter, so those are removed by name.
+const words = (written: string): readonly string[] | undefined => {
+  const text = written.normalize("NFC");
+
+  return undecided.test(text)
     ? undefined
-    : (
-        text
-          .replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
-          .replace(/\p{Extended_Pictographic}/gu, " ")
-          .replace(/[\p{L}\p{M}\p{N}]+/gu, (word) => word.normalize("NFKC"))
-          .toLowerCase()
-          .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []
-      ).join(" ");
+    : (text
+        .replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
+        .replace(/\p{Extended_Pictographic}/gu, " ")
+        .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []);
+};
+
+// JavaScript has no case folding. After NFKD, these three steps give two letters one form where
+// Unicode's full case folding does: the first maps ẞ to ß and the second ß to SS. They also give ı
+// the form of i. Each word is folded alone, since the form of a sigma depends on what surrounds it.
+const fold = (word: string) => word.normalize("NFKD").toLowerCase().toUpperCase().toLowerCase();
+
+// The words of the text, in order and next to each other, as ACT rule 2ee8b8 compares them: "art"
+// is not in "Start", nor "2" in "Page 12".
+const contains = (name: readonly string[], text: readonly string[]) => {
+  const folded = name.map(fold);
+
+  return folded.some((_, start) => text.every((word, at) => fold(word) === folded[start + at]));
+};
 
 export default definePlugin({
   meta: { name: "docs" },
@@ -121,8 +142,11 @@ export default definePlugin({
 
         if (name === undefined || text === undefined) return false;
 
-        // A letter alone is a symbol, such as the X of a close button. A digit is a label.
-        return !/^\p{L}$/u.test(text) && !name.includes(text);
+        // Without a word, the text is a symbol such as ×. So is a letter alone, such as the X of a
+        // close button. A digit is a label.
+        if (text.length === 0 || /^\p{L}$/u.test(text.join(" "))) return false;
+
+        return !contains(name, text);
       },
     ),
     "no-paste-block": check("Remove the onPaste handler that only cancels paste.", blocksPaste),

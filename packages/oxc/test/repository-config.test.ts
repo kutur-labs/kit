@@ -38,11 +38,14 @@ const cases: ReadonlyArray<Case> = [
       <button aria-hidden="true">Hidden</button>
       <button aria-label="Close">Cancel</button>
       <button aria-label="Next page">2</button>
-      <button aria-label="Next page">②</button>
+      <button aria-label="Page 12">2</button>
+      <button aria-label="Start">Art</button>
+      <button aria-label="Download the specification">Download specification</button>
+      <button aria-label="Schließen">Straße</button>
       <button aria-label="Delete">🗑️ Remove</button>
       <input onPaste={event => event.preventDefault()} />
     </main>;`,
-    reported: [...docsRules, "docs(label-in-name)", "docs(label-in-name)", "docs(label-in-name)"],
+    reported: [...docsRules, ...Array.from({ length: 6 }, () => "docs(label-in-name)")],
   },
   {
     file: "apps/docs/src/valid.tsx",
@@ -51,14 +54,26 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Search the docs">Docs</button>
       <button aria-label="Search the docs">Search…</button>
       <button aria-label="Close">×</button>
+      <button aria-label="…">×</button>
       <button aria-label="Close">&times;</button>
       <button aria-label="Close">X</button>
       <button aria-label="Delete">🗑️</button>
       <button aria-label="Next page">Next ➡️</button>
       <button aria-label="More info">ℹ️ More</button>
       <button aria-label="Go to step 1">1️⃣</button>
-      <button aria-label="Go to step 1">①</button>
-      <button aria-label="Go to step 1">⑴</button>
+      <button aria-label="Page 2 of 12">2</button>
+      <button aria-label="Start the art tour">Art tour</button>
+      <button aria-label="Page 2">②</button>
+      <button aria-label="Page 2">❷</button>
+      <button aria-label="Page ②">Page 2</button>
+      <button aria-label="Close">İ</button>
+      <button aria-label="Close">E\u0301</button>
+      <button aria-label="iptal et">İptal</button>
+      <button aria-label="STRASSE">Straße</button>
+      <button aria-label="Straße">STRAẞE</button>
+      <button aria-label="Next page">Ｎｅｘｔ</button>
+      <button aria-label="PDFをダウンロード">PDF</button>
+      <button aria-label="Read the documentation">docu\u00ADmentation</button>
       <button aria-label="Open issue 5">№ 5</button>
       <button aria-label="">Cancel</button>
       <button aria-label="Submit (save draft)">Save draft</button>
