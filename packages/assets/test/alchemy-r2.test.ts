@@ -48,11 +48,21 @@ const Stack = Alchemy.Stack(
       url: worker.url.as<string>(),
       publicDomain: bucket.publicDomain,
       bucketName: bucket.bucketName,
+      location: bucket.location,
     };
   }),
 );
 
-const stack = beforeAll(deploy(Stack), { timeout: 300_000 });
+// The order R2 lists keys in may depend on where it has the bucket, which need not be where the
+// hint asks for.
+const stack = beforeAll(
+  Effect.tap(deploy(Stack), ({ location }) =>
+    live
+      ? Effect.logInfo(`R2 has the bucket in ${location ?? "a place it does not name"}`)
+      : Effect.void,
+  ),
+  { timeout: 300_000 },
+);
 
 afterAll(destroy(Stack), { timeout: 300_000 });
 

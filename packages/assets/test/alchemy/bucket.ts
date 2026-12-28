@@ -10,10 +10,13 @@ export const appOrigin = "https://app.example.com";
  * `r2.dev` domain, which serves objects as a custom domain does; local runs
  * have no public domain.
  *
- * R2 makes a bucket near to where it is asked from. Up to 2026-12-28 every run of CI from
- * the west and the south of the USA was answered with keys out of the order of their bytes, and
- * none from the east and the center was. The hint asks for the west, whatever the runner. The
- * local bucket sorts by the bytes.
+ * Before the layer sorted the keys of R2 itself, the listing case of the contract ran 13 times in
+ * CI, up to 2026-12-28. It failed with `UnorderedListing` in all 7 runs from runners in the west and
+ * the south of the USA (`westus`, `westus2`, `us-west-2`, `southcentralus`), and passed in all 6 from
+ * `eastus`, `eastus2` and `centralus`. The logs show neither the keys nor where the bucket was.
+ * Cloudflare documents that it makes a bucket close to where it is asked from, so the place of the
+ * bucket is suspected to decide its order. The hint, a best effort of R2, asks for the west from any
+ * runner, and the test prints the place R2 names. The local bucket has none, and sorts by the bytes.
  */
 export const Assets = Cloudflare.R2.Bucket("Assets", {
   forceDestroy: true,
