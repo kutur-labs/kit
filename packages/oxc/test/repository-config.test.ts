@@ -37,15 +37,27 @@ const cases: ReadonlyArray<Case> = [
     code: `export const page = <main className="min-h-screen">
       <button aria-hidden="true">Hidden</button>
       <button aria-label="Close">Cancel</button>
+      <a href="/" aria-label="Close">Cancel</a>
       <button aria-label="Next page">2</button>
       <button aria-label="Page 12">2</button>
       <button aria-label="Start">Art</button>
       <button aria-label="Download the specification">Download specification</button>
-      <button aria-label="Schließen">Straße</button>
+      <button aria-label="Cancel edit">Cancellation</button>
+      <button aria-label="Version v20">v2</button>
+      <button aria-label="Contact us">Q&A</button>
+      <button aria-label="Page 12">②</button>
+      <button aria-label="Next page">②</button>
+      <button aria-label="Page 12">２</button>
+      <button aria-label="Next page">２</button>
+      <button aria-label="Page 2">１２</button>
+      <button aria-label="Page 2">⑫</button>
+      <button aria-label="Version v12">v２</button>
+      <button aria-label="Open">Open 1️⃣</button>
       <button aria-label="Delete">🗑️ Remove</button>
+      <button aria-label="More info">ℹ️ Help</button>
       <input onPaste={event => event.preventDefault()} />
     </main>;`,
-    reported: [...docsRules, ...Array.from({ length: 6 }, () => "docs(label-in-name)")],
+    reported: [...docsRules, ...Array.from({ length: 18 }, () => "docs(label-in-name)")],
   },
   {
     file: "apps/docs/src/valid.tsx",
@@ -56,20 +68,35 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Close">×</button>
       <button aria-label="…">×</button>
       <button aria-label="Close">&times;</button>
+      <button aria-label="Close">&#215;</button>
       <button aria-label="Close">X</button>
+      <button aria-label="Close">X\u0301</button>
       <button aria-label="Delete">🗑️</button>
       <button aria-label="Next page">Next ➡️</button>
+      <button aria-label="Save to disk">Save💾to disk</button>
       <button aria-label="More info">ℹ️ More</button>
       <button aria-label="Go to step 1">1️⃣</button>
       <button aria-label="Page 2 of 12">2</button>
       <button aria-label="Start the art tour">Art tour</button>
+      <button aria-label="Monday">Mon</button>
+      <button aria-label="System information">Sys info</button>
       <button aria-label="Page 2">②</button>
+      <button aria-label="Page 2">２</button>
+      <button aria-label="Page 12">⑫</button>
       <button aria-label="Page 2">❷</button>
+      <button aria-label="Next page">❷</button>
+      <button aria-label="Page 2">⓶</button>
+      <button aria-label="Step 1">⑴</button>
+      <button aria-label="Half">½</button>
+      <button aria-label="10^2">10²</button>
+      <button aria-label="1, 2">①②</button>
       <button aria-label="Page ②">Page 2</button>
       <button aria-label="Close">İ</button>
       <button aria-label="Close">E\u0301</button>
       <button aria-label="iptal et">İptal</button>
       <button aria-label="STRASSE">Straße</button>
+      <button aria-label="Schließen">Straße</button>
+      <button aria-label="Upload a resume">Re\u0301sume\u0301</button>
       <button aria-label="Straße">STRAẞE</button>
       <button aria-label="Next page">Ｎｅｘｔ</button>
       <button aria-label="PDFをダウンロード">PDF</button>
@@ -81,7 +108,11 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Save &amp; close">Save close</button>
       <button aria-label="Show the files">Files (all)</button>
       <button aria-label="Terms and conditions">Terms &amp; conditions</button>
+      <button aria-label="Page 12">1<b>2</b></button>
+      <button aria-label="Close" aria-labelledby="cancel">Cancel</button>
+      <button {...props} aria-label="Close">Cancel</button>
       <button {...props} aria-label="Close">{props.label}</button>
+      <section aria-label="Close">Cancel</section>
       <input onPaste={event => { event.preventDefault(); props.insert(event); }} />
     </main>;`,
     reported: [],

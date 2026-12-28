@@ -80,43 +80,40 @@ const blocksPaste = (element: Element) => {
   );
 };
 
-// The rule gives no verdict on a text or a label where the words or their equality are a guess:
-// - Whether a text in parentheses is compared depends on the text.
-// - The parser leaves a character reference as written.
-// - Letters without case (\p{Lo}) include those of Chinese, Japanese and Thai, which set no spaces
-//   between words. A format character (\p{Cf}), such as a soft hyphen, can join or part words.
-// - NFKC makes a digit of ① but not of ❶, and JavaScript offers nothing else that reads a numeral
-//   outside 0-9.
-// - İ is the capital of i in Turkish but not in English.
-const undecided = /[()\p{Lo}\p{Cf}İ]|[^\P{N}0-9]|&#?\w+;/u;
+// The docs are in English, so a word is ASCII letters and digits. Any other letter, mark or numeral
+// gives no verdict (undefined). Neither does a parenthesis, since whether its text is compared
+// depends on that text, nor a character reference, which the parser leaves as written.
+// Punctuation, symbols and emoji only part words. For symbols that is this rule's choice, made to
+// report less: WCAG's Understanding 2.5.3 counts mathematical expressions such as A>B as labels.
+const words = (written: string) => {
+  const found = written
+    // What draws nothing, such as a soft hyphen or the selector in an emoji, and the frame of a
+    // keycap, which leaves its digit: 1️⃣ is read as 1.
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Me}]/gu, "")
+    // Unicode counts one emoji, U+2139, as a letter.
+    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .match(/[\p{L}\p{M}\p{N}()]+|&#?\w+;/gu);
 
-// Emoji, punctuation and symbols only part words. For symbols that is this rule's choice, made to
-// report less: WCAG's Understanding 2.5.3 counts mathematical expressions such as A>B as labels, and
-// this rule does not see their signs. Unicode counts parts of an emoji as marks (U+FE0F, U+20E3)
-// and one emoji, U+2139, as a letter, so those are removed by name.
-const words = (written: string): readonly string[] | undefined => {
-  const text = written.normalize("NFC");
+  // NFKC makes digits of ２ and ②, but not of ❷ or ½. One such as ② or ² is read only where it
+  // stands alone, since 10² is not 102.
+  const read = (found ?? []).map((word) =>
+    /^[A-Za-z\p{Nd}]+$|^\p{No}$/u.test(word) ? word.normalize("NFKC").toLowerCase() : word,
+  );
 
-  return undecided.test(text)
-    ? undefined
-    : (text
-        .replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
-        .replace(/\p{Extended_Pictographic}/gu, " ")
-        .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []);
+  return read.every((word) => /^[a-z0-9]+$/u.test(word)) ? read : undefined;
 };
 
-// JavaScript has no case folding. After NFKD, these three steps give two letters one form where
-// Unicode's full case folding does: the first maps ẞ to ß and the second ß to SS. They also give ı
-// the form of i. Each word is folded alone, since the form of a sigma depends on what surrounds it.
-const fold = (word: string) => word.normalize("NFKD").toLowerCase().toUpperCase().toLowerCase();
+// The words of the text stand in the label in order and next to each other, as in ACT rule 2ee8b8.
+// That rule leaves abbreviations out, so a word of letters may be the start of the label's word:
+// "Mon" is in "Monday", but "Art" is not in "Start", nor "2" in "Page 12".
+const contains = (name: readonly string[], text: readonly string[]) =>
+  name.some((_, start) =>
+    text.every((word, at) => {
+      const named = name[start + at];
 
-// The words of the text, in order and next to each other, as ACT rule 2ee8b8 compares them: "art"
-// is not in "Start", nor "2" in "Page 12".
-const contains = (name: readonly string[], text: readonly string[]) => {
-  const folded = name.map(fold);
-
-  return folded.some((_, start) => text.every((word, at) => fold(word) === folded[start + at]));
-};
+      return /[0-9]/u.test(word) ? named === word : named?.startsWith(word) === true;
+    }),
+  );
 
 export default definePlugin({
   meta: { name: "docs" },
@@ -144,7 +141,7 @@ export default definePlugin({
 
         // Without a word, the text is a symbol such as ×. So is a letter alone, such as the X of a
         // close button. A digit is a label.
-        if (text.length === 0 || /^\p{L}$/u.test(text.join(" "))) return false;
+        if (/^[a-z]?$/u.test(text.join(" "))) return false;
 
         return !contains(name, text);
       },
