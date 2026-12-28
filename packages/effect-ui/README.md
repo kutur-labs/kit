@@ -466,7 +466,10 @@ export const Profile = Html.component({
 ```
 
 - Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order.
-- Pass `disabled` to the component too when the button is its trigger, as in `menu.trigger`, `dialog.trigger` or `fileDrop.trigger`. The button cancels only its own press. A trigger whose component is enabled still opens the menu, the dialog or the file picker.
+- Turn the component's trigger off too when the button is one. The button cancels only its own press, and a trigger that is on still opens its popup or the file picker. With `button` as the `Button` that has the pair:
+  - `Menu` and `FileDrop` take `disabled` in their `props`.
+  - `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.
+  - `Dialog`, `AlertDialog` and `Drawer` have no such prop. Their trigger reads `disabled` from the element it is given, so chain it on the `Button`: `dialog.trigger(button.disabled(loading))`. The button is still drawn with `aria-disabled`.
 - Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
 - Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Chain `.attr("readonly", "")` on the text inputs instead.
 - Before the page's script runs, `aria-disabled` stops no submit. Leave a submit button native if the server renders it disabled. The button above is enabled when the page loads.

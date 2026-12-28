@@ -12,6 +12,7 @@ import { Stay } from "../app/stay.ts";
 import { Trip } from "../app/trip.ts";
 import { Upload } from "../app/upload.ts";
 import { Visit } from "../app/visit.ts";
+import { triggered, Waiting } from "../app/waiting.ts";
 import { Profile, SaveName } from "../guide/saving.ts";
 import { container, eventually, focusByKeyboard, htmlElement, settle } from "./page.ts";
 
@@ -142,5 +143,24 @@ it.live("keeps the focus on a file drop's trigger as a choice disables its zone"
     );
     yield* eventually(() => root.querySelector("li")?.textContent, "page-1.png");
     yield* keepsFocus(trigger);
+  }),
+);
+
+it.live.each(triggered)("keeps the focus on a waiting trigger of %s, and asks once", (of) =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const asked = () => root.querySelector("output")?.textContent;
+
+    yield* BrowserHost.mountEffect(Waiting, { of }, root);
+
+    const trigger = named("Open");
+
+    yield* focusByKeyboard(trigger);
+    yield* press("{Enter}");
+    yield* eventually(asked, "Asked 1");
+    // It presses Enter again, which the part has to refuse: the button cancels its own press alone.
+    yield* keepsFocus(trigger);
+    yield* settle;
+    expect(asked()).toBe("Asked 1");
   }),
 );
