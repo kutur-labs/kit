@@ -88,7 +88,7 @@ const blocksPaste = (element: Element) => {
 // - NFKC makes a digit of ① but not of ❶, and JavaScript offers nothing else that reads a numeral
 //   outside 0-9.
 // - İ is the capital of i in Turkish but not in English.
-const undecided = /[\(\)\p{Lo}\p{Cf}İ]|[\p{N}--[0-9]]|&#?\w+;/v;
+const undecided = /[()\p{Lo}\p{Cf}İ]|[^\P{N}0-9]|&#?\w+;/u;
 
 // Emoji, punctuation and symbols only part words. For symbols that is this rule's choice, made to
 // report less: WCAG's Understanding 2.5.3 counts mathematical expressions such as A>B as labels, and
