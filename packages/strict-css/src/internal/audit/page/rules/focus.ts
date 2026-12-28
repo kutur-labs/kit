@@ -1058,12 +1058,23 @@ const isOperable = (element: Element) =>
 const tabindexOf = (element: Element) =>
   Number.parseInt(unshadowed(element).getAttribute("tabindex") ?? "", 10);
 
+// Whether Tab passes over all that a shadow host or a slot holds: with a negative tabindex in every
+// engine, and in Firefox also with one that is no number.
+const isPassedOver = (holder: Element) =>
+  (matches(holder, "slot") || unshadowed(holder).shadowRoot !== null) &&
+  matches(holder, "[tabindex]") &&
+  !(tabindexOf(holder) >= 0);
+
 // Whether Tab comes to an element. `tabIndex` does not tell: it is -1 for an editing host, and for
 // a player in WebKit.
 const isTabStop = (element: Element) => {
   const index = tabindexOf(element);
 
-  return (matches(element, tabbed) ? !(index < 0) : index >= 0) && isOperable(element);
+  return (
+    (matches(element, tabbed) ? !(index < 0) : index >= 0) &&
+    isOperable(element) &&
+    !lineage(element).slice(1).some(isPassedOver)
+  );
 };
 
 // The items that ARIA gives each composite widget. The controls of a toolbar and what the cells of
@@ -1088,22 +1099,44 @@ const isItemOf = (element: Element, composite: Element) => {
   return items !== undefined && matches(element, items);
 };
 
+// The composite widget nearest to an element, among those `around` it. One in another, as a listbox
+// in a cell of a grid, has a way in of its own: the arrows of the outer one stop at its cell.
+const widgetAmong = (around: ReadonlyArray<Element>) => around.find(isComposite);
+
+const widgetAround = (element: Element) => widgetAmong(lineage(element).slice(1));
+
 // Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget
-// that it is in or can enter, by the widget itself or by another of its items. A script alone
-// focuses any other element of a negative tabindex.
+// that it is in or can enter, by the widget itself, by another of its items or, into a submenu, from
+// the menu around it. A script alone focuses any other element of a negative tabindex.
 const stopsWith = (focused: Element | null) => {
   const entered = new Map<Element, boolean>();
   const isEntrance = (element: Element) => element === focused || isTabStop(element);
 
-  const isEntered = (composite: Element) => {
+  const isOwnItem = (element: Element, composite: Element) =>
+    isItemOf(element, composite) && widgetAround(element) === composite;
+
+  const isSubmenuEntered = (composite: Element): boolean => {
+    const outer = matches(composite, "[role=menu]") ? widgetAround(composite) : undefined;
+
+    return outer !== undefined && matches(outer, "[role=menu], [role=menubar]") && isEntered(outer);
+  };
+
+  const isEntered = (composite: Element): boolean => {
     const known =
       entered.get(composite) ??
       (isEntrance(composite) ||
-        flatTree(composite).some((each) => isItemOf(each, composite) && isEntrance(each)));
+        flatTree(composite).some((each) => isEntrance(each) && isOwnItem(each, composite)) ||
+        isSubmenuEntered(composite));
 
     entered.set(composite, known);
 
     return known;
+  };
+
+  const isEnteredItem = (element: Element) => {
+    const widget = widgetAround(element);
+
+    return widget !== undefined && isItemOf(element, widget) && isEntered(widget);
   };
 
   return (element: Element): boolean =>
@@ -1111,9 +1144,7 @@ const stopsWith = (focused: Element | null) => {
     (tabindexOf(element) < 0 &&
       isFocusTarget(element) &&
       isOperable(element) &&
-      lineage(element)
-        .slice(1)
-        .some((holder) => isItemOf(element, holder) && isEntered(holder)));
+      isEnteredItem(element));
 };
 
 // One axis of a box as the page draws it: where its own start edge lies, in the CSS px of the
@@ -1122,6 +1153,8 @@ const stopsWith = (focused: Element | null) => {
 interface Axis {
   readonly origin: number;
   readonly scale: number;
+  /** Whether the zoom and the transforms give the scale, and not the sizes of the box. */
+  readonly isExact: boolean;
 }
 
 type Span = readonly [from: number, to: number];
@@ -1153,8 +1186,6 @@ const matrixOf = ({ transform, rotate, scale }: CSSStyleDeclaration) => {
 
 // The element and those around it whose styles reach what it paints. The top layer is painted
 // beside the page.
-  /** Whether the zoom and the transforms give the scale, and not the sizes of the box. */
-  readonly isExact: boolean;
 const paintedIn = (element: Element) => {
   const around = lineage(element);
   const top = around.findIndex(isTop);
@@ -1172,6 +1203,11 @@ const axesOf = (element: Element) => {
     .flatMap((each) => matrixOf(style(each)) ?? [])
     .reduceRight((outer, inner) => outer.multiply(inner), new DOMMatrixReadOnly());
 
+  const zoom = zoomOf(element);
+
+  // The zoom and the transforms tell the scale, but for what they do not hold, as a turn, a
+  // perspective or the viewBox around a box: the size drawn is then not the one laid out, which the
+  // DOM rounds, and the two tell the scale. No size is laid out for SVG and MathML.
   const axis = (start: number, end: number, drawn: number, laid: number, way: number): Axis => {
     const known = Math.abs(way) * zoom;
     const isExact = laid <= 0 || Math.abs(drawn / known - laid) < 1;
@@ -1205,11 +1241,6 @@ const clippedBy = (box: Box, clipper: Element): Box => {
 
   return meet(box, {
     left: cutsX ? left : box.left,
-  const zoom = zoomOf(element);
-
-  // The zoom and the transforms tell the scale, but for what they do not hold, as a turn, a
-  // perspective or the viewBox around a box: the size drawn is then not the one laid out, which the
-  // DOM rounds, and the two tell the scale. No size is laid out for SVG and MathML.
     right: cutsX ? right : box.right,
     top: cutsY ? top : box.top,
     bottom: cutsY ? bottom : box.bottom,
@@ -1355,6 +1386,8 @@ const hiddenBy = (scroller: Element) => {
   const by = scrollOf(scroller);
   const isBack = startsAtEnd(scroller);
   const axes = axesOf(scroller);
+  const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth, axes.x.isExact);
+  const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight, axes.y.isExact);
 
   const content = scrolledIn(scroller)
     .map((box) => {
@@ -1386,8 +1419,6 @@ const hiddenBy = (scroller: Element) => {
     ? { overflowX: isHiddenX ? by.x : 0, overflowY: isHiddenY ? by.y : 0 }
     : undefined;
 };
-  const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth, axes.x.isExact);
-  const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight, axes.y.isExact);
 
 const isContained = (element: Element) => {
   const { contain, contentVisibility, containerType } = style(element);
@@ -1414,8 +1445,8 @@ const isViewport = (element: Element) => {
 // A surface that takes the focus as it opens.
 const surface = 'dialog, [popover], [role="dialog"], [role="alertdialog"]';
 
-// What names an active descendant: a widget of items, or a field that drives a list.
-const drivers = "input, textarea, [role=combobox], [role=textbox], [role=searchbox]";
+// The fields that ARIA lets drive a list elsewhere.
+const fields = "input, textarea, [role=combobox], [role=textbox], [role=searchbox]";
 
 const lists = "[role=listbox], [role=tree], [role=grid], [role=treegrid]";
 
@@ -1452,23 +1483,26 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
   const isStop = stopsWith(focused);
 
   // What the arrows move through from an element that keeps the focus: the list that a field
-  // controls, a widget that names its active item, also while it has none, and the item named. A
-  // dialog that a field opens takes the focus instead.
+  // controls, or a widget that names its active item, also while it has none. A dialog that a field
+  // opens takes the focus instead.
   const driven = [...doc().querySelectorAll('[role="combobox"], [aria-activedescendant]')].flatMap(
     (owner) => {
-      const id = unshadowed(owner).getAttribute("aria-activedescendant");
-      const isDriver = isComposite(owner) || matches(owner, drivers);
+      const isNaming = unshadowed(owner).hasAttribute("aria-activedescendant");
 
-      if (!isDriver || !(isStop(owner) || (owner === focused && id !== null))) return [];
-      const active = doc().getElementById(id ?? "");
+      if (!(isStop(owner) || (owner === focused && isNaming))) return [];
 
-      return [
-        owner,
-        ...named(owner).filter((list) => matches(list, lists)),
-        ...(active === null ? [] : [active]),
-      ];
+      if (isComposite(owner)) return [owner];
+
+      return matches(owner, fields) ? named(owner).filter((list) => matches(list, lists)) : [];
     },
   );
+
+  // A list in the box, or the one the box is in: a widget inside that list has a way in of its own.
+  const isDriven = (element: Element) => {
+    const widget = widgetAmong(lineage(element));
+
+    return driven.some((list) => list === widget || holds(element, list));
+  };
 
   // A scroller on a surface that has the focus or in it, or one around an ARIA modal that has it.
   const isOpened = (element: Element) => {
@@ -1488,9 +1522,7 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     isBehindModal(element) || (modals.length > 0 && !modals.some((modal) => holds(modal, element)));
 
   const isReached = (element: Element) =>
-    flatTree(element).some(isStop) ||
-    driven.some((list) => holds(list, element) || holds(element, list)) ||
-    isOpened(element);
+    flatTree(element).some(isStop) || isDriven(element) || isOpened(element);
 
   const found = page.elements.flatMap((element) => {
     const { x, y } = scrollOf(element);

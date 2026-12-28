@@ -629,6 +629,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   const option = (name: string, tabindex: number) =>
     `<div role="option" tabindex="${tabindex}">${name}</div>`;
 
+  const active = '<div id="one" role="option">One</div>';
+
+  // A listbox in a cell of a grid that another cell enters.
+  const inCell = (inside: string) =>
+    `<div role="grid" aria-label="Sizes"><div role="row"><div role="gridcell" tabindex="0">Size</div><div role="gridcell"><div role="listbox" aria-label="Sizes">${inside}</div></div></div></div>`;
+
   const focusOn = (selector: string) => {
     element(selector).focus();
 
@@ -667,12 +673,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
 
   const shadowing = membersOfTheDom.map((name) => `<input type="hidden" name="${name}">`).join("");
 
+  const form = (attributes = "") =>
+    `<form id="log" ${attributes} style="height: 100px; overflow-y: auto">${shadowing}First<div style="height: 276px"></div>Last</form>`;
+
   it.effect("reports a form whose fields are named as each member of the DOM", () =>
     Effect.gen(function* () {
       render(form());
-
-  const form = (attributes = "") =>
-    `<form id="log" ${attributes} style="height: 100px; overflow-y: auto">${shadowing}First<div style="height: 276px"></div>Last</form>`;
 
       expect(membersOfTheDom).toEqual(
         expect.arrayContaining([
@@ -936,12 +942,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="zoom: 2"><div style="height: 100px; overflow-y: auto">${picture(324)}</div></div>`,
     },
     {
-      hidden: "a text in a box that clips, at twice its size",
-      html: `<div style="height: 100px; overflow-y: auto; scale: 2"><div style="height: 324px; overflow: hidden"><div style="height: 300px"></div>Last</div></div>`,
-    },
-    {
-      hidden: "a text in a box without a height that clips sideways, at twice its size",
-    {
       hidden: "a formula that clips",
       html: log(
         "",
@@ -949,6 +949,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         '<math style="display: block; height: 24px; overflow: hidden"><mtext>Last</mtext></math>',
       ),
     },
+    {
+      hidden: "a text in a box that clips, at twice its size",
+      html: `<div style="height: 100px; overflow-y: auto; scale: 2"><div style="height: 324px; overflow: hidden"><div style="height: 300px"></div>Last</div></div>`,
+    },
+    {
+      hidden: "a text in a box without a height that clips sideways, at twice its size",
       html: `<div style="height: 100px; overflow-y: auto"><div style="width: 100px; height: 0; overflow-x: clip; scale: 2; transform-origin: 0 0"><div style="height: 138px"></div><div style="margin-left: 60px">Last</div></div></div>`,
     },
     {
@@ -1057,12 +1063,48 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: log("", '<button style="visibility: hidden">Copy</button>'),
     },
     {
-      case: "with the active descendant of a field out of the tab order",
-      html: `<input tabindex="-1" aria-label="Size" aria-activedescendant="one">${log("", '<div id="one">One</div>')}`,
+      case: "that a field out of the tab order controls",
+      html: `<input tabindex="-1" aria-label="Size" aria-controls="log" aria-activedescendant="one">${log('role="listbox" aria-label="Sizes"', active)}`,
     },
     {
-      case: "with what an element that is no widget names as its active descendant",
-      html: `<div tabindex="0" aria-activedescendant="one">Size</div>${log("", '<div id="one">One</div>')}`,
+      case: "with the active descendant of a field that controls no list",
+      html: `<input aria-label="Size" aria-activedescendant="one">${log('role="listbox" aria-label="Sizes"', active)}`,
+    },
+    {
+      case: "that is a grid beside the tree that controls it and names its active item",
+      html: `<div role="tree" tabindex="0" aria-label="Files" aria-controls="log" aria-activedescendant="file"><div id="file" role="treeitem">One</div></div>${log('role="grid" aria-label="Results"')}`,
+    },
+    {
+      case: "in a listbox in a grid that names its active cell",
+      html: `<div role="grid" tabindex="0" aria-label="Sizes" aria-activedescendant="cell"><div role="row"><div id="cell" role="gridcell">Size</div><div role="gridcell"><div role="listbox" aria-label="Sizes">${log()}</div></div></div></div>`,
+    },
+    {
+      case: "around a dialog that a combobox opens",
+      html: `<input role="combobox" aria-label="Date" aria-haspopup="dialog" aria-expanded="true" aria-controls="picker">${log("", '<div id="picker" role="dialog" aria-label="Date">Today</div>')}`,
+    },
+    {
+      case: "in a dialog in the combobox that opens it",
+      html: `<div role="combobox" tabindex="0" aria-label="Date" aria-haspopup="dialog" aria-expanded="true" aria-controls="picker"><div id="picker" role="dialog" aria-label="Date">${log()}</div></div>`,
+    },
+    {
+      case: "with options that the arrows cannot come to, in a grid that they can",
+      html: inCell(option("One", -1) + log("", option("Two", -1))),
+    },
+    {
+      case: "with a cell of a grid whose one stop is the option of a listbox in it",
+      html: `<div role="grid" aria-label="Sizes"><div role="gridcell"><div role="listbox" aria-label="Sizes">${option("One", 0)}</div></div>${log("", '<div role="gridcell" tabindex="-1">Two</div>')}</div>`,
+    },
+    {
+      case: "with an item of a menu in a toolbar, which is no submenu",
+      html: `<div role="toolbar" aria-label="Text"><button>Bold</button><div role="menu" aria-label="Size">${log("", '<div role="menuitem" tabindex="-1">Large</div>')}</div></div>`,
+    },
+    {
+      case: "with options that the arrows cannot come to, in a menu that they can",
+      html: `<div role="menu" aria-label="Size"><div role="menuitem" tabindex="0">New</div><div role="listbox" aria-label="Sizes">${log("", option("One", -1))}</div></div>`,
+    },
+    {
+      case: "that an element which is no field controls, with its active descendant",
+      html: `<div tabindex="0" aria-controls="log" aria-activedescendant="one">Size</div>${log('role="listbox" aria-label="Sizes"', active)}`,
     },
     {
       case: "with options that the arrows cannot come to",
@@ -1159,6 +1201,38 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  // A button in one of these, that a tabindex takes out of the tab order or not. Firefox leaves out
+  // what is in a shadow host or a slot whose tabindex is no number.
+  it.effect.each<{
+    readonly on: string;
+    readonly part: "host" | "slot" | "wrapper";
+    readonly tabindex: string;
+    readonly found: ReadonlyArray<unknown>;
+  }>([
+    { on: "its shadow host", part: "host", tabindex: "-1", found: down },
+    { on: "its shadow host", part: "host", tabindex: "", found: down },
+    { on: "its slot", part: "slot", tabindex: "-1", found: down },
+    { on: "its slot", part: "slot", tabindex: "none", found: down },
+    { on: "its shadow host", part: "host", tabindex: "0", found: [] },
+    { on: "a plain box around it", part: "wrapper", tabindex: "-1", found: [] },
+  ])(
+    "asks whether Tab comes to a button in one, with a tabindex of '$tabindex' on $on",
+    ({ part, tabindex, found }) =>
+      Effect.gen(function* () {
+        render(
+          log("", '<div id="host"><div id="wrapper"><button id="copy">Copy</button></div></div>'),
+        );
+        const host = element("#host");
+        const slot = document.createElement("slot");
+        host.attachShadow({ mode: "open" }).append(slot);
+        const parts = { host, slot, wrapper: element("#wrapper") };
+
+        expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+        parts[part].setAttribute("tabindex", tabindex);
+        expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(found);
+      }),
+  );
+
   const options = `<div role="option">One</div><div style="height: 300px"></div><div role="option">Two</div>`;
 
   it.effect.each([
@@ -1172,6 +1246,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "with an option of a listbox that takes the keyboard",
       html: `<div role="listbox" aria-label="Sizes" tabindex="0">${log("", option("One", -1))}</div>`,
+    },
+    {
+      case: "with an option that the arrows come to from another, in a cell of a grid",
+      html: inCell(option("One", 0) + log("", option("Two", -1))),
+    },
+    {
+      case: "with an item of a menu that opens from another",
+      html: `<div role="menu" aria-label="File"><div role="menuitem" tabindex="0">New</div><div role="menu" aria-label="New">${log("", '<div role="menuitem" tabindex="-1">Window</div>')}</div></div>`,
     },
     {
       case: "with an item of a menu that opens from a menubar",
@@ -1192,8 +1274,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<input role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes"><div id="sizes" role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options}</div>`,
     },
     {
-      case: "with the active descendant of a field elsewhere",
-      html: `<input aria-label="Size" aria-activedescendant="one"><div style="height: 100px; overflow-y: auto"><div id="one">One</div><div style="height: 300px"></div>Two</div>`,
+      case: "that a field elsewhere controls, with its active descendant",
+      html: `<input aria-label="Size" aria-controls="log" aria-activedescendant="one">${log('role="listbox" aria-label="Sizes"', active)}`,
+    },
+    {
+      case: "around the listbox that a combobox controls",
+      html: `<input role="combobox" aria-label="Size" aria-controls="sizes">${log("", `<div id="sizes" role="listbox" aria-label="Sizes">${active}</div>`)}`,
     },
     {
       case: "in a listbox that takes the keyboard and has no active option yet",
@@ -1284,6 +1370,28 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  const showModal = (dialog: HTMLDialogElement | null) => {
+    dialog?.showModal();
+    dialog?.blur();
+  };
+
+  // The modal is in use, though the page around it is inert.
+  it.effect("reports a native modal in an inert box, and passes it with a stop", () =>
+    Effect.gen(function* () {
+      render(`<div inert>${native("", '<button id="copy">Copy</button>')}</div>`);
+      const dialog = document.querySelector("dialog");
+      showModal(dialog);
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#copy").blur();
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#copy").inert = true;
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+      dialog?.setAttribute("inert", "");
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
   const hint = '<div id="focused" role="dialog" aria-label="Hint" tabindex="-1">Hint</div>';
 
   it.effect.each([
@@ -1292,6 +1400,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div role="dialog" aria-label="Terms"><h2 id="focused" tabindex="-1">Terms</h2>${log()}</div>`,
     },
     { case: "around a dialog that is not modal and has the focus", html: log("", hint) },
+    {
+      case: "that a combobox out of the tab order controls, without an active option,",
+      html: `<input id="focused" role="combobox" aria-label="Size" tabindex="-1" aria-controls="log">${log('role="listbox" aria-label="Sizes"', active)}`,
+    },
     {
       case: "in a dialog, around another one that has the focus",
       html: `<div role="dialog" aria-label="Terms">${log("", hint)}</div>`,
@@ -1365,28 +1477,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       }),
   );
 
-  const showModal = (dialog: HTMLDialogElement | null) => {
-    dialog?.showModal();
-    dialog?.blur();
-  };
-
-  // The modal is in use, though the page around it is inert.
-  it.effect("reports a native modal in an inert box, and passes it with a stop", () =>
-    Effect.gen(function* () {
-      render(`<div inert>${native("", '<button id="copy">Copy</button>')}</div>`);
-      const dialog = document.querySelector("dialog");
-      showModal(dialog);
-
-      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
-      element("#copy").blur();
-      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
-      element("#copy").inert = true;
-      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
-      dialog?.setAttribute("inert", "");
-      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
-    }),
-  );
-
   it.effect("passes a native modal behind one of a shadow root, until it is gone", () =>
     Effect.gen(function* () {
       render(`${native()}<div id="host"></div>`);
@@ -1430,6 +1520,8 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       "inset(0 100% 0 0)",
       "circle(0)",
       "ellipse(9px 0)",
+      "ellipse(closest-side 0)",
+      "ellipse(farthest-side 0%)",
     ].map((path) => ({
       past: `a text that clip-path: ${path} hides`,
       html: `<div style="height: 200px"></div><div style="clip-path: ${path}">Last</div>`,
@@ -1458,6 +1550,15 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       past: "an empty box, at twice its size,",
       html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
       css: "scale: 2",
+    },
+    {
+      past: "a text at a scale of 0",
+      html: `<div style="height: 200px"></div><div style="height: 24px; overflow: hidden; scale: 0">Last</div>`,
+    },
+    {
+      past: "an empty box, at twice its size by a zoom,",
+      html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
+      css: "zoom: 2",
     },
     {
       past: "an empty box, and a text the window holds",
@@ -1524,8 +1625,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         const box = element("#log");
         box.popover = "manual";
         box.showPopover();
-      "ellipse(closest-side 0)",
-      "ellipse(farthest-side 0%)",
         expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toHaveLength(1);
       }),
   );
@@ -1544,12 +1643,3 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 });
-    {
-      past: "a text at a scale of 0",
-      html: `<div style="height: 200px"></div><div style="height: 24px; overflow: hidden; scale: 0">Last</div>`,
-    },
-    {
-      past: "an empty box, at twice its size by a zoom,",
-      html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
-      css: "zoom: 2",
-    },
