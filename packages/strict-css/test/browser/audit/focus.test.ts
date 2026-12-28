@@ -623,6 +623,9 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
 
   const down = [{ rule: "Focus", reason: Unreachable.make({ overflowX: 0, overflowY: 224 }) }];
 
+  const option = (name: string, tabindex: number) =>
+    `<div role="option" tabindex="${tabindex}">${name}</div>`;
+
   const focusOn = (selector: string) => {
     element(selector).focus();
 
@@ -866,6 +869,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       case: "whose one button is out of the tab order",
       html: log("", '<div role="button" tabindex="-1">Copy</div>'),
     },
+    {
+      case: "whose one button has an empty tabindex, which counts as none",
+      html: log("", '<div role="button" tabindex="">Copy</div>'),
+    },
+    {
+      case: "whose one button has a tabindex that is no number",
+      html: log("", '<div role="button" tabindex="abc">Copy</div>'),
+    },
     { case: "whose one button is inert", html: log("", "<button inert>Copy</button>") },
     {
       case: "whose one button is hidden",
@@ -874,6 +885,38 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "with the active descendant of a field out of the tab order",
       html: `<input tabindex="-1" aria-label="Size" aria-activedescendant="one">${log("", '<div id="one">One</div>')}`,
+    },
+    {
+      case: "with what an element that is no widget names as its active descendant",
+      html: `<div tabindex="0" aria-activedescendant="one">Size</div>${log("", '<div id="one">One</div>')}`,
+    },
+    {
+      case: "with options that the arrows cannot come to",
+      html: log('role="listbox" aria-label="Sizes"', option("One", -1) + option("Two", -1)),
+    },
+    {
+      case: "with an option of a list whose one stop is a button",
+      html: `<div role="listbox" aria-label="Sizes"><button>Clear</button>${log("", option("One", -1))}</div>`,
+    },
+    {
+      case: "with a button out of the tab order in a list of options",
+      html: `<div role="listbox" aria-label="Sizes">${option("One", 0)}${log("", '<div role="button" tabindex="-1">Copy</div>')}</div>`,
+    },
+    {
+      case: "with an option of a list whose one stop is disabled",
+      html: `<div role="listbox" aria-label="Sizes"><button role="option" disabled>One</button>${log("", option("Two", -1))}</div>`,
+    },
+    {
+      case: "in a dialog that a combobox opens",
+      html: `<input role="combobox" aria-label="Date" aria-haspopup="dialog" aria-expanded="true" aria-controls="picker"><div id="picker" role="dialog" aria-label="Date"><button>Today</button>${log()}</div>`,
+    },
+    {
+      case: "in a panel that a list of tabs controls",
+      html: `<div role="tablist" tabindex="0" aria-controls="panel" aria-activedescendant="tab"><div id="tab" role="tab">Size</div></div><div id="panel" role="tabpanel">${log()}</div>`,
+    },
+    {
+      case: "beside an open modal that does not hide it",
+      html: `${log()}<div role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
     },
   ])("reports one $case", ({ html }) =>
     Effect.gen(function* () {
@@ -896,10 +939,13 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  it.effect("reports a page's main box after a script has focused it once", () =>
+  it.effect.each([
+    { main: "main box", attributes: "" },
+    { main: "main box that names no active descendant", attributes: 'aria-activedescendant=""' },
+  ])("reports a page's $main after a script has focused it once", ({ attributes }) =>
     Effect.gen(function* () {
       render(
-        `<main id="main" tabindex="-1" style="height: 100px; overflow-y: auto"><div style="height: 300px">First</div>Last</main>`,
+        `<main id="main" tabindex="-1" ${attributes} style="height: 100px; overflow-y: auto"><div style="height: 300px">First</div>Last</main>`,
       );
       focusOn("#main");
 
@@ -932,27 +978,37 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  const options = `<div role="option" tabindex="-1">One</div><div style="height: 300px"></div><div role="option" tabindex="-1">Two</div>`;
+  const options = `<div role="option">One</div><div style="height: 300px"></div><div role="option">Two</div>`;
 
   it.effect.each([
     { case: "that takes the keyboard", html: log('role="log" aria-label="Log" tabindex="0"') },
     { case: "with a link in it", html: log("", '<a href="#log">Copy</a>') },
+    { case: "with an editor in it", html: log("", "<div contenteditable>Note</div>") },
     {
-      case: "with items the arrows move through",
-      html: `<div role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options}</div>`,
+      case: "with an option that the arrows come to from another",
+      html: `<div role="listbox" aria-label="Sizes">${option("One", 0)}${log("", option("Two", -1))}</div>`,
+    },
+    {
+      case: "with an option of a listbox that takes the keyboard",
+      html: `<div role="listbox" aria-label="Sizes" tabindex="0">${log("", option("One", -1))}</div>`,
+    },
+    {
+      case: "with an item of a menu that opens from a menubar",
+      html: `<div role="menubar" aria-label="File"><div role="menuitem" tabindex="0">New</div><div role="menu" aria-label="New">${log("", '<div role="menuitem" tabindex="-1">Window</div>')}</div></div>`,
+    },
+    {
+      case: "with a button of a toolbar",
+      html: `<div role="toolbar" aria-label="Text"><button>Bold</button>${log("", '<button tabindex="-1">Italic</button>')}</div>`,
     },
     {
       case: "with the cells of a treegrid",
-      html: log(
-        'role="treegrid" aria-label="Files"',
-        '<div role="row"><div role="gridcell" tabindex="-1">One</div></div>',
-      ),
+      html: `<div role="treegrid" aria-label="Files"><div role="row"><div role="gridcell" tabindex="0">One</div></div>${log("", '<div role="row"><div role="gridcell" tabindex="-1">Two</div></div>')}</div>`,
     },
     { case: "with a frame in it", html: log("", '<iframe title="Map"></iframe>') },
     { case: "with a player in it", html: log("", "<video controls></video>") },
     {
       case: "that a combobox elsewhere controls",
-      html: `<input role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes"><div id="sizes" role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options.replaceAll(' tabindex="-1"', "")}</div>`,
+      html: `<input role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes"><div id="sizes" role="listbox" aria-label="Sizes" style="height: 100px; overflow-y: auto">${options}</div>`,
     },
     {
       case: "with the active descendant of a field elsewhere",
@@ -960,7 +1016,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     },
     {
       case: "in a listbox that takes the keyboard and has no active option yet",
-      html: `<div role="listbox" aria-label="Sizes" tabindex="0" aria-activedescendant=""><div style="height: 100px; overflow-y: auto">${options.replaceAll(' tabindex="-1"', "")}</div></div>`,
+      html: `<div role="listbox" aria-label="Sizes" tabindex="0" aria-activedescendant=""><div style="height: 100px; overflow-y: auto">${options}</div></div>`,
     },
   ])("passes one $case", ({ html }) =>
     Effect.gen(function* () {
@@ -984,8 +1040,8 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  const native = (attributes = "", inside = "") =>
-    `<dialog id="log" ${attributes} aria-label="Terms" tabindex="-1" style="box-sizing: border-box; height: 100px; padding: 0; border: 0; overflow-y: auto">First<div style="height: 276px">${inside}</div>Last</dialog>`;
+  const native = (attributes = "", inside = "", id = "log") =>
+    `<dialog id="${id}" ${attributes} aria-label="Terms" tabindex="-1" style="box-sizing: border-box; height: 100px; padding: 0; border: 0; overflow-y: auto">First<div style="height: 276px">${inside}</div>Last</dialog>`;
 
   // Opens what the platform itself puts on top of the page.
   const openNative = () => {
@@ -1001,10 +1057,16 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     { case: "a modal surface", html: log('aria-modal="true" tabindex="-1"') },
     { case: "a popover", html: log('popover="manual" tabindex="-1"') },
     { case: "a native dialog", html: native("open") },
+    { case: "a native modal dialog", html: native() },
     {
-      case: "a native dialog around another one",
-      html: native("", '<dialog id="terms" tabindex="-1">Terms</dialog>'),
-      focused: "#terms",
+      case: "a listbox around options out of the tab order",
+      html: `<div id="sizes" role="listbox" aria-label="Sizes" tabindex="-1">${log("", option("One", -1))}</div>`,
+      focused: "#sizes",
+    },
+    {
+      case: "a listbox of which another option",
+      html: `<div role="listbox" aria-label="Sizes"><div id="one" role="option" tabindex="-1">One</div>${log("", option("Two", -1))}</div>`,
+      focused: "#one",
     },
     {
       case: "a menu that has no active item yet",
@@ -1071,6 +1133,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       modal: "native modal",
       html: `${log()}<dialog id="modal" aria-label="Terms"><button>Close</button></dialog>`,
     },
+    {
+      modal: "native modal inside it",
+      html: native("", '<dialog id="modal" aria-label="More"><button>Close</button></dialog>'),
+    },
   ])("passes one behind an open $modal, until it is gone", ({ html }) =>
     Effect.gen(function* () {
       render(html);
@@ -1078,6 +1144,64 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
 
       expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
       element("#modal").remove();
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  const showModal = (dialog: HTMLDialogElement | null) => {
+    dialog?.showModal();
+    dialog?.blur();
+  };
+
+  const ids = Effect.map(audit({ rules: ["Focus"] }), (findings) => findings.map(({ at }) => at));
+
+  // The order they were opened in tells which is on top, and not their order in the page.
+  it.effect.each([
+    { order: "in the order of the page", first: 0, second: 1 },
+    { order: "against the order of the page", first: 1, second: 0 },
+  ])("reports the upper of two native modals opened $order", ({ first, second }) =>
+    Effect.gen(function* () {
+      render(native("", "", "one") + native("", "", "two"));
+      const dialogs = document.querySelectorAll("dialog");
+      const lower = dialogs[first] ?? null;
+      const upper = dialogs[second] ?? null;
+      showModal(lower);
+      showModal(upper);
+
+      expect(yield* ids).toEqual([`dialog#${upper?.id} "Terms"`]);
+      upper?.close();
+      lower?.blur();
+      expect(yield* ids).toEqual([`dialog#${lower?.id} "Terms"`]);
+    }),
+  );
+
+  it.effect(
+    "reports each native modal out of the window that holds no other, and not the page",
+    () =>
+      Effect.gen(function* () {
+        render(
+          `<style>dialog { left: -9999px; margin: 0; }</style>${log()}${native("", "", "one")}${native("", "<dialog>More</dialog>", "two")}${native("", "", "three")}`,
+        );
+
+        for (const dialog of document.querySelectorAll("dialog")) showModal(dialog);
+
+        expect(yield* ids).toEqual(['dialog#one "Terms"', 'dialog#three "Terms"']);
+      }),
+  );
+
+  it.effect("passes a native modal behind one of a shadow root, until it is gone", () =>
+    Effect.gen(function* () {
+      render(`${native()}<div id="host"></div>`);
+      const lower = document.querySelector("dialog");
+      showModal(lower);
+      const upper = document.createElement("dialog");
+      upper.append(document.createElement("button"));
+      element("#host").attachShadow({ mode: "open" }).append(upper);
+      upper.showModal();
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      upper.close();
+      lower?.blur();
       expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
     }),
   );

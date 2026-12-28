@@ -26,6 +26,7 @@ import {
   faded,
   flatTree,
   hex,
+  innermost,
   isBehindModal,
   lineage,
   matches,
@@ -1028,26 +1029,79 @@ const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
   return [...new Set([...page.elements, ...page.faded, ...disabled])].filter(isFocusTarget);
 };
 
-// Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget.
-// A script alone focuses any other element of a negative tabindex.
-const isStop = (element: Element): boolean => {
-  const isInTabOrder = !(
-    Number.parseInt(unshadowed(element).getAttribute("tabindex") ?? "0", 10) < 0
-  );
+// Whether an element holds another, or is it, as the page is drawn.
+const holds = (holder: Element, element: Element) => lineage(element).includes(holder);
 
-  const takesKeyboard = isInTabOrder
-    ? isFocusTarget(element) || matches(element, "iframe, audio[controls], video[controls]")
-    : isFocusTarget(element) &&
+// What a tab reaches with no tabindex: the native targets of focus, and what the browser itself
+// draws controls or a page in.
+const tabbed = `${natives}, iframe, audio[controls], video[controls]`;
+
+// Whether the keyboard may act on an element that it comes to.
+const isOperable = (element: Element) =>
+  unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
+  !matches(element, ":disabled") &&
+  !lineage(element).some((holder) => matches(holder, "[inert]"));
+
+// NaN where the element has no tabindex, or one that is no number, which browsers ignore.
+const tabindexOf = (element: Element) =>
+  Number.parseInt(unshadowed(element).getAttribute("tabindex") ?? "", 10);
+
+// Whether Tab comes to an element. `tabIndex` does not tell: it is -1 for an editing host, and for
+// a player in WebKit.
+const isTabStop = (element: Element) => {
+  const index = tabindexOf(element);
+
+  return (matches(element, tabbed) ? !(index < 0) : index >= 0) && isOperable(element);
+};
+
+// The items that ARIA gives each composite widget. The controls of a toolbar and what the cells of
+// a grid hold are of any role.
+const itemsOf = new Map([
+  ["tablist", "[role=tab]"],
+  ["radiogroup", "[role=radio], input[type=radio]"],
+  ["listbox", "[role=option]"],
+  ["menu", "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]"],
+  ["menubar", "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]"],
+  ["tree", "[role=treeitem]"],
+  ["toolbar", "*"],
+  ["grid", "*"],
+  ["treegrid", "*"],
+]);
+
+const isComposite = (element: Element) => itemsOf.has(roleOf(element) ?? "");
+
+const isItemOf = (element: Element, composite: Element) => {
+  const items = itemsOf.get(roleOf(composite) ?? "");
+
+  return items !== undefined && matches(element, items);
+};
+
+// Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget
+// that it is in or can enter, by the widget itself or by another of its items. A script alone
+// focuses any other element of a negative tabindex.
+const stopsWith = (focused: Element | null) => {
+  const entered = new Map<Element, boolean>();
+  const isEntrance = (element: Element) => element === focused || isTabStop(element);
+
+  const isEntered = (composite: Element) => {
+    const known =
+      entered.get(composite) ??
+      (isEntrance(composite) ||
+        flatTree(composite).some((each) => isItemOf(each, composite) && isEntrance(each)));
+
+    entered.set(composite, known);
+
+    return known;
+  };
+
+  return (element: Element): boolean =>
+    isTabStop(element) ||
+    (tabindexOf(element) < 0 &&
+      isFocusTarget(element) &&
+      isOperable(element) &&
       lineage(element)
         .slice(1)
-        .some((holder) => matches(holder, `${composites},[role=treegrid]`));
-
-  return (
-    takesKeyboard &&
-    unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
-    !matches(element, ":disabled") &&
-    !lineage(element).some((holder) => matches(holder, "[inert]"))
-  );
+        .some((holder) => isItemOf(element, holder) && isEntered(holder)));
 };
 
 // The scale a zoom or a transform draws an element at. Rectangles are measured in the CSS px of the
@@ -1236,8 +1290,31 @@ const isViewport = (element: Element) => {
 // A surface that takes the focus as it opens.
 const surface = 'dialog, [popover], [role="dialog"], [role="alertdialog"]';
 
-// One that keeps the page around it out of use.
-const modalSurface = '[aria-modal="true"], dialog:modal';
+// What names an active descendant: a widget of items, or a field that drives a list.
+const drivers = "input, textarea, [role=combobox], [role=textbox], [role=searchbox]";
+
+const lists = "[role=listbox], [role=tree], [role=grid], [role=treegrid]";
+
+// The native modal dialogs the page is in use in: the one on top and those in it, as the browser
+// makes the rest inert. No property tells which is on top, but no hit test finds what is inert.
+// Where it finds none of them, as out of the window, each that holds no other may be on top.
+const modalsInUse = () => {
+  const open = flatTree(doc().documentElement).filter((element) =>
+    matches(element, "dialog:modal"),
+  );
+
+  const found = open.filter((modal) => {
+    const root = unshadowed(modal).getRootNode();
+    const tree = root instanceof ShadowRoot ? root : doc();
+    const { left, right, top, bottom } = meet(rectOf(modal), viewportBox());
+
+    return tree.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(modal);
+  });
+
+  return found.length > 0
+    ? found
+    : open.filter((modal) => !open.some((other) => other !== modal && holds(modal, other)));
+};
 
 /**
  * The boxes that scroll and that the keyboard does not reach. Judged from the markup, the same in
@@ -1246,66 +1323,65 @@ const modalSurface = '[aria-modal="true"], dialog:modal';
  */
 export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* () {
   const page = yield* Dom;
-  const { activeElement } = doc();
+  const focused = innermost();
+  const aroundFocus = focused === null ? [] : lineage(focused);
+  const isStop = stopsWith(focused);
 
-  // The lists the arrows move through from a field, which keeps the focus. A menu or a listbox that
-  // a script focuses as it opens is such a field while it has the focus, and one that has no active
-  // item yet is a list of its own.
-  const driven = [...doc().querySelectorAll('[role="combobox"], [aria-activedescendant]')]
-    .filter(
-      (field) =>
-        isStop(field) ||
-        (field === activeElement && unshadowed(field).hasAttribute("aria-activedescendant")),
-    )
-    .flatMap((field) => {
-      const active = doc().getElementById(
-        unshadowed(field).getAttribute("aria-activedescendant") ?? "",
-      );
+  // What the arrows move through from an element that keeps the focus: the list that a field
+  // controls, a widget that names its active item, also while it has none, and the item named. A
+  // dialog that a field opens takes the focus instead.
+  const driven = [...doc().querySelectorAll('[role="combobox"], [aria-activedescendant]')].flatMap(
+    (owner) => {
+      const id = unshadowed(owner).getAttribute("aria-activedescendant");
+      const isDriver = isComposite(owner) || matches(owner, drivers);
 
-      return [field, ...named(field), ...(active === null ? [] : [active])];
-    });
+      if (!isDriver || !(isStop(owner) || (owner === focused && id !== null))) return [];
+      const active = doc().getElementById(id ?? "");
 
-  // A scroller on a surface that has the focus or in it, or one around a modal that has it.
+      return [
+        owner,
+        ...named(owner).filter((list) => matches(list, lists)),
+        ...(active === null ? [] : [active]),
+      ];
+    },
+  );
+
+  // A scroller on a surface that has the focus or in it, or one around an ARIA modal that has it.
   const isOpened = (element: Element) => {
-    if (activeElement === null || !unshadowed(element).contains(activeElement)) return false;
-    const opened = unshadowed(element).closest(surface);
-    const modal = unshadowed(activeElement).closest(modalSurface);
+    if (!aroundFocus.includes(element)) return false;
+    const opened = lineage(element).find((holder) => matches(holder, surface));
+    const modal = aroundFocus.find((holder) => matches(holder, '[aria-modal="true"]'));
 
     return (
-      (opened !== null && unshadowed(activeElement).closest(surface) === opened) ||
-      (modal !== null && unshadowed(element).contains(modal))
+      (opened !== undefined && aroundFocus.find((holder) => matches(holder, surface)) === opened) ||
+      (modal !== undefined && holds(element, modal))
     );
   };
 
-  // An open native modal takes the page around it out of use with no attribute on it.
-  const modals = [...doc().querySelectorAll("dialog:modal")];
+  const modals = modalsInUse();
 
   const isOutOfUse = (element: Element) =>
-    isBehindModal(element) ||
-    (modals.length > 0 && !modals.some((modal) => unshadowed(modal).contains(element)));
+    isBehindModal(element) || (modals.length > 0 && !modals.some((modal) => holds(modal, element)));
 
   const isReached = (element: Element) =>
     flatTree(element).some(isStop) ||
-    driven.some(
-      (list) => unshadowed(list).contains(element) || unshadowed(element).contains(list),
-    ) ||
+    driven.some((list) => holds(list, element) || holds(element, list)) ||
     isOpened(element);
 
   const found = page.elements.flatMap((element) => {
     const { x, y } = scrollOf(element);
 
-    if (Math.max(x, y) <= 1 || isViewport(element) || isOutOfUse(element)) return [];
+    if (Math.max(x, y) <= 1 || isViewport(element) || isOutOfUse(element) || isReached(element))
+      return [];
     const hidden = hiddenBy(element);
 
-    return hidden === undefined || isReached(element) ? [] : [{ element, ...hidden }];
+    return hidden === undefined ? [] : [{ element, ...hidden }];
   });
 
   // A stop in the innermost box reaches the ones around it too.
   return found
     .filter(({ element }) =>
-      found.every(
-        (other) => other.element === element || !unshadowed(element).contains(other.element),
-      ),
+      found.every((other) => other.element === element || !holds(element, other.element)),
     )
     .map(({ element, overflowX, overflowY }) => {
       const ways = [
