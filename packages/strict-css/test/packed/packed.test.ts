@@ -291,6 +291,11 @@ describe("the packed package, installed outside the workspace", () => {
     const geometry = await readFile(path.join(app, "types/declared/geometry.d.ts"), "utf8");
     expect(geometry).toContain("Geometry.Group<");
     expect(geometry).not.toMatch(/internal\/|dist\//);
+    // A member of the host under a symbol that the package does not export was TS4023 here.
+    const audit = await readFile(path.join(app, "types/declared/audit.d.ts"), "utf8");
+    expect(audit).toContain('export declare const wrap: (host: Audit.Host["Service"]) =>');
+    expect(audit).toContain("readonly page?: Audit.PlaywrightPage;");
+    expect(audit).not.toMatch(/internal\/|dist\//);
     const styles = await readFile(path.join(app, "types/declared/declared.css.d.ts"), "utf8");
     const views = await readFile(path.join(app, "types/declared/declared.d.ts"), "utf8");
 
