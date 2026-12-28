@@ -137,9 +137,10 @@ const BringTriggerIntoView = Mount.make(
  * loses the focus. A popup that the app opens by its state before that counts as the key's: nothing
  * in the page says otherwise, and a request that the app answers late looks the same.
  *
- * `opener` is "focused" for a combobox. effect/ui/kit does not forget the key that opened one as it
- * closes, so the page scrolls to its input or its button only where that has the focus. The focus is
- * read before the popup shows. It moves into the popup of one with `inputInPopup` only after that.
+ * `opener` is "focused" for a combobox. effect/ui/kit keeps what it read the last request to open
+ * one as, also where the app turned it down, until the next request from the field. So the page
+ * scrolls to its input or its button only where that has the focus. The focus is read before the
+ * popup shows. It moves into the popup of one with `inputInPopup` only after that.
  *
  * It is an element and a component of its own, so the positioner's `onMount` stays its caller's,
  * and a `Scene` of the caller's component has no mount to account for.
