@@ -4,6 +4,8 @@
 
 **Breaking change.** The checks that drive the page require `Audit.Driver`, a service that only `Audit.layerPlaywright` provides. It holds nothing and says that the page can be driven. These checks are `Audit.checkWidths`, `Audit.breakpoints`, `Audit.verifyScenario`, `Audit.popup`, `Audit.checkPopup`, `Audit.interactions` and `Audit.checkInteractions`, and `Audit.checkGroup` and `Audit.auditGroup` where the type of the options says `states: "all"` or holds a `sequence`. They do not compile under `Audit.layerVitest`, which cannot drive the page.
 
+If you pass `Audit.checkGroup` or `Audit.auditGroup` as a callback, as in `Effect.forEach(groups, Audit.checkGroup)`, it requires `Audit.Driver` for every group, also one at rest. To check groups at rest under Vitest, write the call: `Effect.forEach(groups, (group) => Audit.checkGroup(group))`.
+
 - `Audit.interactions(options)` and `Audit.checkInteractions(options)` take no page: they drive the host's. Remove the first argument.
 - An effect or a layer you annotate by hand names both services where it drives the page: `Audit.Host | Audit.Driver`. That includes a group whose options' type says `states: "all"` or holds a `sequence`.
 - A layer that wraps the host of `Audit.layerPlaywright` needs `Layer.provideMerge` in place of `Layer.provide` to keep the driver.

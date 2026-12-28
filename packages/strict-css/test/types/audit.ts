@@ -278,6 +278,16 @@ const driving = {
   sequence: Audit.checkGroup({ ...controls, sequence: [{ click: "#save" }] }),
   auditedStates: Audit.auditGroup({ ...controls, states: "all" }),
   auditedSequence: Audit.auditGroup({ ...controls, sequence: [{ hover: "#save" }] }),
+  eachChecked: Effect.forEach([{ ...controls, states: "all" as const }], (group) =>
+    Audit.checkGroup(group),
+  ),
+  eachAudited: Effect.forEach([{ ...controls, states: "all" as const }], (group) =>
+    Audit.auditGroup(group),
+  ),
+  // Passed as they are, the two ask for the driver of any group, so a driven one cannot slip through.
+  passedChecked: Effect.forEach([{ ...controls, states: "all" as const }], Audit.checkGroup),
+  passedAudited: Effect.forEach([{ ...controls, states: "all" as const }], Audit.auditGroup),
+  passedAtRest: Effect.forEach([controls], Audit.checkGroup),
 };
 
 // A group at rest needs no driver, nor does one whose type does not say whether it is driven.
@@ -286,6 +296,7 @@ const resting = {
   row: Audit.checkGroup(Audit.controlRow({ root: "#bar" })),
   tabs: Audit.checkGroup({ ...tabsContract, states: "rest" }),
   coverage: Audit.auditGroup(controls),
+  each: Effect.forEach([controls], (group) => Audit.checkGroup(group)),
   controls: Audit.checkControls({ root: "main" }),
 };
 
