@@ -109,6 +109,7 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Show the files">Files (all)</button>
       <button aria-label="Terms and conditions">Terms &amp; conditions</button>
       <button aria-label="Page 12">1<b>2</b></button>
+      <button aria-label="Close">{props.label}</button>
       <button aria-label="Close" aria-labelledby="cancel">Cancel</button>
       <button {...props} aria-label="Close">Cancel</button>
       <button {...props} aria-label="Close">{props.label}</button>
