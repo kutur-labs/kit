@@ -479,7 +479,7 @@ Under a router, a model that waits for a Command of its `update` needs a `restor
 - Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Make the text inputs read-only instead, as the example does with `.attr("readonly", model.saving ? "" : undefined)`. `undefined` removes the attribute.
 - Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit, and the method decides whether the browser sends the form. A `FormRoot` has `dialog` by default, which sends nothing, and a `<form>` of your own has `get`. [A field and a form](#a-field-and-a-form) says how to set another, also for one button.
 
-**As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on still opens its popup or the file picker. With `button` as the `Button` that has the pair:
+**As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on can still ask for its popup or open the file picker. With `button` as the `Button` that has the pair:
 
 - `Menu` and `FileDrop` take `disabled` in their `props`.
 - `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.

@@ -21,8 +21,9 @@ export const Upload = Html.component({
   props: Schema.Struct({
     disabled: Schema.optional(Schema.Boolean),
     /**
-     * How many files turn off further choices. It limits no single choice: files that are chosen or
-     * dropped together are all taken. When left out, choices stay on.
+     * After this many accepted files, further choices are turned off. It never splits a choice:
+     * files chosen or dropped together are each accepted or rejected on their own. When left out,
+     * choices stay on.
      */
     room: Schema.optional(Schema.Int),
   }),

@@ -2,7 +2,7 @@
 // pickers its trigger opens on the test host.
 import { describe, expect, it } from "@effect/vitest";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { TestFiles } from "effect/ui/html/testing";
@@ -155,7 +155,15 @@ describe("FileDrop", () => {
   ])("$asks as a waiting button in $zone zone is pressed", ({ disabled, picks }) =>
     Effect.gen(function* () {
       const root = yield* TestHost.mount(Sending, { disabled });
+      const trigger = root.get(Locator.text("Choose files"));
 
+      // A person can press it: it waits with `aria-disabled` and is not natively disabled, which
+      // the test host would not hold a click back for.
+      expect(
+        Predicate.isTagged(trigger, "Element")
+          ? [trigger.attrs["aria-disabled"], "disabled" in trigger.attrs]
+          : undefined,
+      ).toEqual(["true", false]);
       expect(yield* picksAfterClick(root)).toBe(picks);
     }).pipe(onTestHost),
   );
