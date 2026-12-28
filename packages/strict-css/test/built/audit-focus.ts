@@ -131,6 +131,12 @@ const tests = (engine: Engine) => {
           findings: lost("is still on the page"),
         },
         {
+          name: "a second button that takes the focus and is removed",
+          markup: '<button id="second">Remove Grace</button>',
+          press: "window.second.focus(); window.second.remove()",
+          findings: lost("is no longer on the page", 'button#second "Remove Grace"'),
+        },
+        {
           // No event tells the page of the move. The loss comes once the action has ended.
           name: "a loss after a move in a shadow root",
           markup: '<div id="host"></div>',
@@ -204,6 +210,7 @@ const tests = (engine: Engine) => {
         press: land,
       },
       { name: "a field of 1x1px out of the window", ...field("width:1px;height:1px") },
+      { name: "a field of 1x20px out of the window", ...field("width:1px;height:20px") },
       { name: "a field of no size out of the window", ...field("width:0;height:0") },
       {
         name: "a button in a shadow root",
@@ -242,6 +249,54 @@ const tests = (engine: Engine) => {
         yield* Effect.promise(() => page.goto(`${origin()}/own`));
         yield* draw(page, fixture);
         yield* Audit.checkFocusKept(pressed(page)).pipe(Effect.provide(hosted(page)));
+      }),
+    );
+
+    it.effect("reports a removed button that takes the focus only during the action", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, { press: "remove.remove()" });
+        const remove = page.locator("#remove");
+        yield* Effect.promise(() => remove.blur());
+
+        const removed = Effect.promise(async () => {
+          await remove.press("Enter");
+          await remove.waitFor({ state: "detached" });
+        });
+
+        expect(yield* Audit.focusKept(removed).pipe(Effect.provide(hosted(page)))).toEqual(
+          lost("is no longer on the page"),
+        );
+      }),
+    );
+
+    // The move from one button to the other fires no `focusin` outside the shadow root, so only the
+    // key pressed on the second tells of it before the loss.
+    it.effect("reports a button in a shadow root that its own press removes", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        yield* draw(page, {
+          markup: '<div id="host"></div>',
+          press: `
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<button id="one">One</button><button id="two">Two</button>';
+          const [one, two] = root.children;
+          two.onclick = () => two.remove();
+          one.focus();
+          two.focus()`,
+        });
+
+        const removed = Effect.promise(async () => {
+          await page.keyboard.press("Enter");
+          await page.locator("#two").waitFor({ state: "detached" });
+        });
+
+        expect(
+          yield* Audit.focusKept(pressed(page).pipe(Effect.andThen(removed))).pipe(
+            Effect.provide(hosted(page)),
+          ),
+        ).toEqual(lost("is no longer on the page", 'button#two "Two"'));
       }),
     );
 
