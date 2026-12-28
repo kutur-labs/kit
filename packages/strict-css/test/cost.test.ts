@@ -556,7 +556,7 @@ describe("what the package declares", { timeout: 60_000 }, () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,180,000 bytes of declarations", () => {
+  it("is within 1,190,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -616,7 +616,10 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // Markdown formatters take, and the options of `formatHtml` and `writeHtml` by the
       // artifact's kind, `HtmlOptions<T>` and `WriteHtmlOptions<T>` (their module 5,158, from
       // 2,710) (size is no constraint now).
-      expect(bytes).toBeLessThanOrEqual(1_180_000);
+      // The driver as a service: 1,180,905 bytes measured, 991 more than without it, of which
+      // `Audit` is 39,700: `Driver` with its documentation and the signatures of a
+      // group's check, less `InteractionPage` (size is no constraint now).
+      expect(bytes).toBeLessThanOrEqual(1_190_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

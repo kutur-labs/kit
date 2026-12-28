@@ -16,7 +16,16 @@ import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
 import { ratio } from "../../src/internal/color.ts";
 import { untyped } from "../untyped.ts";
-import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
+import {
+  driven,
+  type Engine,
+  hosted,
+  html,
+  opening,
+  own,
+  rejected,
+  serving,
+} from "./audit-driver.ts";
 
 // Two screenshots compared by their digests, so one that differs prints two lines and not two PNGs.
 const sha1 = (png: Uint8Array) => createHash("sha1").update(png).digest("hex");
@@ -1631,9 +1640,9 @@ const tests = (engine: Engine) => {
         const page = yield* opened();
         yield* fixture(page);
 
-        const driver = {
-          locator: page.locator.bind(page),
+        const jammed = driven(page, {
           mouse: {
+            click: page.mouse.click.bind(page.mouse),
             move: page.mouse.move.bind(page.mouse),
             down: page.mouse.down.bind(page.mouse),
             up: async () => {
@@ -1641,13 +1650,154 @@ const tests = (engine: Engine) => {
               throw new Error("release failed");
             },
           },
-        };
+        });
 
         const error = yield* Effect.flip(
-          Audit.checkInteractions(driver, group).pipe(Effect.provide(hosted(page))),
+          Audit.checkInteractions(group).pipe(Effect.provide(hosted(jammed))),
         );
 
         expect(error.message).toContain("release failed");
+      }),
+    );
+
+    // A fault that shows only where the window is narrow, so a check that resizes one page and
+    // measures another passes.
+    const narrow = "@media(max-width:400px){#bar{gap:0}}";
+
+    const spaced = { ...group, gap: 2 } as const;
+
+    // A page that lists in `uses` how it was resized and pointed at.
+    const noting = (page: Page, uses: string[]) =>
+      driven(page, {
+        setViewportSize: (size) => {
+          uses.push("setViewportSize");
+
+          return page.setViewportSize(size);
+        },
+        locator: (selector) => {
+          uses.push("locator");
+
+          return page.locator(selector);
+        },
+        mouse: {
+          click: page.mouse.click.bind(page.mouse),
+          down: page.mouse.down.bind(page.mouse),
+          up: page.mouse.up.bind(page.mouse),
+          move: (x, y) => {
+            uses.push("move");
+
+            return page.mouse.move(x, y);
+          },
+        },
+      });
+
+    // Each inner layer gives a host of its page and no driver, so the driver is the outer layer's.
+    it.effect("drives the page of its host under the driver of another page's layer", () =>
+      Effect.gen(function* () {
+        const outer = yield* opened();
+        const inner = yield* opened();
+        yield* fixture(inner, narrow);
+
+        const wrappers = {
+          passed: () => Layer.effect(Audit.Host, Audit.Host),
+          spread: () =>
+            Layer.effect(
+              Audit.Host,
+              Effect.map(Audit.Host, (host) => Audit.Host.of({ ...host, name: "wrapped" })),
+            ),
+          rebuilt: (page: Audit.PlaywrightPage) =>
+            Layer.effect(
+              Audit.Host,
+              Effect.map(Audit.Host, ({ run }) => Audit.Host.of({ name: "wrapped", page, run })),
+            ),
+        };
+
+        for (const [name, wrapper] of Object.entries(wrappers)) {
+          const used: string[] = [];
+          const left: string[] = [];
+          const page = noting(inner, used);
+          const host = wrapper(page).pipe(Layer.provide(Audit.layerPlaywright(page)));
+
+          const failure = yield* Effect.gen(function* () {
+            yield* fixture(outer, narrow);
+
+            return yield* rejected(
+              Audit.checkGroup({ ...spaced, sequence: [{ hover: "#a" }] }).pipe(
+                Effect.andThen(Audit.checkWidths([320], Audit.checkGeometry(spaced))),
+                Effect.provide(host),
+              ),
+              `a fault at 320px through the ${name} host`,
+            );
+          }).pipe(Effect.provide(Audit.layerPlaywright(noting(outer, left))));
+
+          expect(failure._tag, name).toBe("GeometryFailed");
+          expect(failure.message, name).toContain("320");
+          expect(new Set(used), name).toEqual(new Set(["locator", "move", "setViewportSize"]));
+          expect(left, name).toEqual([]);
+        }
+      }),
+    );
+
+    // The host has the members of a Vitest one, and the layer around it still gives the driver.
+    it.effect("measures through a host without a page and refuses to drive one", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page, narrow);
+        const uses: string[] = [];
+
+        const pageless = Layer.effect(
+          Audit.Host,
+          Effect.map(Audit.Host, ({ run }) => Audit.Host.of({ name: "vitest", run })),
+        ).pipe(Layer.provideMerge(Audit.layerPlaywright(noting(page, uses))));
+
+        const scenario = {
+          width: page.viewportSize()?.width ?? 0,
+          scheme: "light",
+          direction: "ltr",
+          textScale: 1,
+          pointer: "fine",
+          content: "default",
+        } as const;
+
+        const shown = {
+          root: "#bar",
+          items: "button",
+          baseFontSize: 16,
+          labels: ["One", "Two"],
+        } as const;
+
+        const popup = { trigger: "#a", popup: "#b" };
+        const sequence = [{ hover: "#a" }] as const;
+
+        const driving = {
+          checkWidths: Audit.checkWidths([320], Audit.checkGeometry(spaced)),
+          breakpoints: Audit.breakpoints(),
+          verifyScenario: Audit.verifyScenario(scenario, shown),
+          popup: Audit.popup(popup),
+          checkPopup: Audit.checkPopup(popup),
+          interactions: Audit.interactions(spaced),
+          checkInteractions: Audit.checkInteractions(spaced),
+          "states: all": Audit.checkGroup({ ...spaced, states: "all" }),
+          sequence: Audit.checkGroup({ ...spaced, sequence }),
+          checkControls: Audit.checkControls({ root: "main", groups: [{ ...spaced, sequence }] }),
+        };
+
+        yield* Effect.gen(function* () {
+          yield* Audit.checkGeometry(spaced);
+
+          for (const [name, check] of Object.entries(driving)) {
+            const refused = yield* rejected(check, `a host without a page in ${name}`);
+
+            expect(Predicate.isTagged(refused, "AuditError") && refused.reason._tag, name).toBe(
+              "InvalidOption",
+            );
+            expect(refused.message, name).toContain(
+              "Requires an Audit.Host with a page, as Audit.layerPlaywright(page) gives",
+            );
+          }
+        }).pipe(Effect.provide(pageless));
+
+        expect(uses).toEqual([]);
       }),
     );
 
@@ -2713,7 +2863,7 @@ const tests = (engine: Engine) => {
 
         const typo = { ...options, tollerance: 1 };
         expect((yield* Effect.flip(Audit.geometry(typo)))._tag).toBe("AuditError");
-        const issues = yield* Audit.interactions(page, options);
+        const issues = yield* Audit.interactions(options);
         const rules = issues.map((issue) => issue._tag);
 
         expect(rules).toContain("Concentric");
@@ -2730,7 +2880,7 @@ const tests = (engine: Engine) => {
               "#bar{gap:2px}#bar button{border-radius:5px}#bar button:last-child:hover{width:70px}",
           }),
         );
-        expect(yield* Audit.interactions(page, options)).toEqual([]);
+        expect(yield* Audit.interactions(options)).toEqual([]);
 
         yield* Effect.promise(() =>
           page.addStyleTag({ content: "button+button{margin-left:-6px; margin-top:6px}" }),
@@ -2743,9 +2893,7 @@ const tests = (engine: Engine) => {
           page.setContent(html('<div id="bar"><span>Label</span></div>')),
         );
 
-        const skipped = yield* Effect.flip(
-          Audit.interactions(page, { root: "#bar", items: "span" }),
-        );
+        const skipped = yield* Effect.flip(Audit.interactions({ root: "#bar", items: "span" }));
 
         expect(skipped.message).toContain("focus");
       }).pipe(Effect.provide(Audit.layerPlaywright(page)));
