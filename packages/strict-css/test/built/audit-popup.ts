@@ -548,6 +548,25 @@ const tests = (engine: Engine) => {
           };`,
       },
       {
+        // The fade keeps the page from its rest. In the frame it ends in, an observer of the page
+        // hides the menu again while the check waits to hear what shows of it.
+        name: "a menu that shows late after it was hidden before it was judged",
+        script: `
+          opened = () => {
+            actions.focus({ preventScroll: true });
+            const draws = (display) => { menu.style.display = display; };
+            draws("none");
+            actions.animate([{ opacity: 0.5 }, { opacity: 1 }], 400).onfinish = () => {
+              draws("");
+              new IntersectionObserver((_, observer) => {
+                observer.disconnect();
+                draws("none");
+                setTimeout(() => draws(""), 300);
+              }).observe(menu);
+            };
+          };`,
+      },
+      {
         name: "a menu whose fade a script leaves running once it has closed",
         script: `
           opened = () => menu.getAnimations().forEach((fade) => fade.cancel());

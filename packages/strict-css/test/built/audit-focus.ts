@@ -276,6 +276,21 @@ const tests = (engine: Engine) => {
         press: `afterFade(400, () => { remove.remove(); setTimeout(() => ${land}, 300); })`,
       },
       {
+        // The second frame of the wait finds the heading with the focus. An observer of the page
+        // takes it away in the same frame, before the browser tells what shows of the heading.
+        name: "a landing late after a focus that is gone before it is judged",
+        press: `
+          remove.remove();
+          onFrame(2, () => requestAnimationFrame(() => {
+            ${land};
+            new ResizeObserver((_, observer) => {
+              observer.disconnect();
+              title.blur();
+              onFrame(12, () => ${land});
+            }).observe(title);
+          }))`,
+      },
+      {
         name: "a landing that a smooth scroll brings into the window",
         css: "#title{position:absolute;top:3000px}",
         press: `${land}; title.scrollIntoView({ behavior: "smooth" })`,

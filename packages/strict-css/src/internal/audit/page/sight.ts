@@ -346,6 +346,14 @@ export const restOf = async (
 
   while (equal < 6) {
     await frame();
+  // `isDue` may wait for what the browser tells of a frame. By then an observer of the page may
+  // have changed what it judged, and its answer counts for nothing.
+  const isDueStill = async () => {
+    const before = reading();
+
+    return (await isDue()) && isSame(reading(), before);
+  };
+
     const elapsed = performance.now() - started;
     const moving = animated();
 
@@ -357,7 +365,7 @@ export const restOf = async (
     // What was due may be undone, as when the focus leaves with its element and comes back later.
     if (equal === 0) hasTurned = false;
 
-    hasTurned ||= elapsed > 1000 || (await isDue());
+    hasTurned ||= elapsed > 1000 || (await isDueStill());
     const next = reading();
     equal = isSame(next, last) && hasTurned && !moving ? equal + 1 : 0;
     last = next;
