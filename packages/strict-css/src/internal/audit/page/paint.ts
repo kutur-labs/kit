@@ -263,7 +263,7 @@ export const seen = (page: Page, element: Element): Element => {
 export const reaches = (page: Page, element: Element, hit: Element | null): boolean =>
   hit !== null &&
   (unshadowed(element).contains(hit) ||
-    seen(page, element).contains(hit) ||
+    unshadowed(seen(page, element)).contains(hit) ||
     unshadowed(hit).closest("label")?.control === element);
 
 // A transform or scale of 0 along either axis leaves a box no area to paint.

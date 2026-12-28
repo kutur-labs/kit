@@ -951,6 +951,14 @@ const shownAt = (
 
 // Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
 const isCovered = (page: Page, element: Element, target: Element): boolean => {
+// Focus uses preventScroll so the audit can follow a proxy such as a file input's label. Measure
+// clipping only after that target scrolls into view.
+const bringIntoView = (target: Element | undefined): void => {
+  if (target === undefined) return;
+
+  unshadowed(target).scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+};
+
   const ignoresPointer = page.isDisabled(element) && style(element).pointerEvents === "none";
 
   return !isReachable(
@@ -1585,10 +1593,8 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
         (member === element && placeOf(element) !== rest),
     );
 
-    // Focus uses preventScroll so the audit can follow a proxy such as a file
-    // input's label. Measure clipping only after that target scrolls into view.
     const target = shownAt(page, element, changed);
-    target?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    bringIntoView(target);
 
     if (changed.length > 0) {
       found.push(...checkRing(page, element, changed, before, false, isWaived, autoColors));

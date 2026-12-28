@@ -65,20 +65,30 @@ const shadowing = (node: Node): ReadonlyArray<Node> => {
 export const unshadowed = <N extends Node>(node: N): N => {
   const prototypes = shadowing(node);
 
-  return prototypes.length === 0
-    ? node
-    : new Proxy(node, {
-        get: (owner, key) => {
-          const found = prototypes
-            .map((prototype) => Object.getOwnPropertyDescriptor(prototype, key))
-            .find((descriptor) => descriptor !== undefined);
+  if (prototypes.length === 0) return node;
 
-          const member: unknown = found?.get ? found.get.call(owner) : found?.value;
-          const bound: unknown = Predicate.isFunction(member) ? member.bind(owner) : member;
+  const memberOf = (key: PropertyKey) =>
+    prototypes
+      .map((prototype) => Object.getOwnPropertyDescriptor(prototype, key))
+      .find((descriptor) => descriptor !== undefined);
 
-          return bound;
-        },
-      });
+  return new Proxy(node, {
+    get: (owner, key) => {
+      const found = memberOf(key);
+      const member: unknown = found?.get ? found.get.call(owner) : found?.value;
+      const bound: unknown = Predicate.isFunction(member) ? member.bind(owner) : member;
+
+      return bound;
+    },
+    set: (owner, key, value) => {
+      const found = memberOf(key);
+
+      if (found?.set === undefined) return false;
+      found.set.call(owner, value);
+
+      return true;
+    },
+  });
 };
 
 /** The document, with the members that a form named after one of them takes the place of. */
@@ -122,7 +132,9 @@ export const innermost = (): Element | null => {
 // Linux WebKit applies CSS zoom to client rectangles without exposing
 // currentCSSZoom. Each computed zoom covers just one level of the tree.
 export const zoomOf = (element: Element) => {
-  if (Number.isFinite(element.currentCSSZoom)) return element.currentCSSZoom;
+  const { currentCSSZoom } = unshadowed(element);
+
+  if (Number.isFinite(currentCSSZoom)) return currentCSSZoom;
 
   return ancestry(element).reduce((scale, node) => scale * (parseFloat(style(node).zoom) || 1), 1);
 };

@@ -179,6 +179,21 @@ layer(served, { buildPerTest: true })("statements", (it) => {
     }),
   );
 
+  // The branch is read by a sheet the audit adopts, and a form of that name takes the place of the
+  // document's own sheets.
+  it.effect("reads the branch that holds on a page with a form named adoptedStyleSheets", () =>
+    Effect.gen(function* () {
+      const adopted = [...document.adoptedStyleSheets];
+      grounded(`
+        <form name="adoptedStyleSheets"><button type="button" class="${on(wideDim)}">Wide</button></form>
+      `);
+
+      expect((yield* checked).map(({ reason }) => reason._tag)).toEqual(["NotDisabled"]);
+      document.forms[0]?.remove();
+      expect([...document.adoptedStyleSheets]).toEqual(adopted);
+    }),
+  );
+
   // A `disabled` attribute or aria-disabled disables nothing on a box with no role: the button
   // inside stays enabled, focusable and clickable. A group's aria-disabled holds of what it holds.
   it.effect("reports Contrast.inactive inside a box that only claims to be disabled", () =>
@@ -380,7 +395,7 @@ layer(served, { buildPerTest: true })("statements", (it) => {
       // their classes the build's alone.
       render(`
         <style>#waived:focus-visible { outline: none }</style>
-        <div class="${on(waived)}" id="waived" tabindex="0">Waived</div>
+        <form class="${on(waived)}" id="waived" tabindex="0"><input type="hidden" name="classList">Waived</form>
       `);
 
       const unringed = yield* Audit.run({ rules: ["Focus"] });
@@ -641,6 +656,18 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
         over: "div#dark",
       });
       expect(sampled?.contrast).toBeLessThan(1.4);
+    }),
+  );
+
+  // A sheet holds the fill color away, adopted by the root of the form, which a field named
+  // getRootNode takes the place of.
+  it.effect("reads the filled text of a form whose field is named as a member of the DOM", () =>
+    Effect.gen(function* () {
+      grounded(
+        `<div id="dark" style="background-image: linear-gradient(#000, #000); padding: 16px"><form id="t" class="${on(filled)}" style="font-size: 20px"><input type="hidden" name="getRootNode">Filled words</form></div>`,
+      );
+
+      expect((yield* checked).map(({ reason }) => reason._tag)).toEqual(["Sampled"]);
     }),
   );
 

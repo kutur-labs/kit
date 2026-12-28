@@ -15,6 +15,10 @@
 
 import type { Manifest, ManifestDrawing, ManifestRow } from "../manifest.ts";
 
+import { unshadowed } from "./dom.ts";
+
+const classesOf = (element: Element): ReadonlyArray<string> => [...unshadowed(element).classList];
+
 /** A drawing and one of its rows that may have drawn an element. */
 export interface Candidate {
   readonly drawing: ManifestDrawing;
@@ -111,7 +115,7 @@ class Probes {
   readonly #held = new Map<string, Probe>();
 
   of(element: Element, rules: string): Probe {
-    const classes = [...element.classList].sort();
+    const classes = [...classesOf(element)].sort();
     const id = `${classes.join(" ")}|${rules}`;
     const held = this.#held.get(id);
 
@@ -219,12 +223,16 @@ export const drawingsOf = (
   const unidentified: Array<readonly [Element, ReadonlyArray<string>]> = [];
 
   for (const element of elements) {
-    const classes = [...element.classList]
+    const classes = classesOf(element)
       .filter((each) => !overrides.has(each) && byClass.has(each))
       .sort();
 
     if (classes.length === 0) continue;
-    const overridden = [...element.classList].filter((each) => overrides.has(each)).sort();
+
+    const overridden = classesOf(element)
+      .filter((each) => overrides.has(each))
+      .sort();
+
     const matched = matchedOf(classes, overridden);
 
     if (matched.length === 0) unidentified.push([element, classes]);

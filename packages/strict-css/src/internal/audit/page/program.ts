@@ -178,7 +178,7 @@ export const program: (
                 manifest,
                 [...new Set([...page.regions.flatMap(ancestry), ...shown])],
                 (sheet) => {
-                  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                  doc().adoptedStyleSheets = [...doc().adoptedStyleSheets, sheet];
                 },
               );
 

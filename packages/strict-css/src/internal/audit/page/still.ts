@@ -70,7 +70,7 @@ const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
     const still = new CSSStyleSheet();
     still.replaceSync("*, ::before, ::after { transition: none !important; }");
     // A copy: the property returns a live array, which assigning to it would change.
-    const adopted = [...document.adoptedStyleSheets];
+    const adopted = [...doc().adoptedStyleSheets];
     const restoreFocus = focusRestorer();
 
     const scrolled = [...doc().querySelectorAll("*")]
@@ -82,7 +82,7 @@ const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
       );
 
     for (const type of focusEvents) window.addEventListener(type, hideFocusEvent, true);
-    document.adoptedStyleSheets = [...adopted, still];
+    doc().adoptedStyleSheets = [...adopted, still];
 
     return { adopted, still, scrolled, restoreFocus };
   }),
@@ -95,7 +95,7 @@ const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
       restoreFocus();
       // Restyle with transitions off, so restoring the page starts none.
       rectOf(doc().documentElement);
-      document.adoptedStyleSheets = adopted;
+      doc().adoptedStyleSheets = adopted;
 
       for (const type of focusEvents) window.removeEventListener(type, hideFocusEvent, true);
     }),

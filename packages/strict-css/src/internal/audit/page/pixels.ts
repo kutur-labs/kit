@@ -72,7 +72,7 @@ export const decode = async (base64: string, rect: Rect): Promise<Image> => {
   });
 
   const { width, height } = bitmap;
-  const canvas = document.createElement("canvas");
+  const canvas = doc().createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -217,7 +217,7 @@ export const isAsk = (found: unknown): found is Ask => found instanceof Ask;
 const held = (target: Element, keyframe: Keyframe, pseudoElement?: string): Animation => {
   const timing: KeyframeAnimationOptions = { duration: 1e9, fill: "both" };
 
-  const animation = target.animate(
+  const animation = unshadowed(target).animate(
     [keyframe, keyframe],
     pseudoElement === undefined ? timing : { ...timing, pseudoElement },
   );
@@ -243,8 +243,8 @@ const fillHeld = (element: Element): ReadonlyArray<Held> => {
   const fill = computed.getPropertyValue("-webkit-text-fill-color");
 
   if (fill === "" || fill === computed.color) return [];
-  const root = element.getRootNode();
-  const holder = root instanceof ShadowRoot ? root : document;
+  const root = unshadowed(element).getRootNode();
+  const holder = root instanceof ShadowRoot ? root : doc();
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`${selectorOf(element)} { -webkit-text-fill-color: transparent !important }`);
   holder.adoptedStyleSheets = [...holder.adoptedStyleSheets, sheet];
@@ -266,7 +266,7 @@ const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Held> => {
       return [held(element, hidden)];
     case "inside":
       return [
-        ...[...element.children].map((child) => held(child, hidden)),
+        ...[...unshadowed(element).children].map((child) => held(child, hidden)),
         ...["::before", "::after"].map((pseudo) => held(element, hidden, pseudo)),
       ];
     case "text":
@@ -295,14 +295,6 @@ const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Held> => {
   }
 };
 
-const blur = (): void => {
-  const { activeElement } = doc();
-
-  if (activeElement instanceof HTMLElement || activeElement instanceof SVGElement) {
-    activeElement.blur();
-  }
-};
-
 const twoFrames = Effect.andThen(nextFrame, nextFrame);
 
 // One screenshot with the page as a shot asks for it, put back after.
@@ -314,11 +306,14 @@ const shoot = (
   const heard = shot.focus?.heard === true;
 
   const set = Effect.sync(() => {
-    blur();
+    Still.blur();
     const animations = shot.hide === undefined ? [] : hide(shot.hide);
 
     if (heard) hear(true);
-    shot.focus?.element.focus({ preventScroll: true, focusVisible: true });
+
+    if (shot.focus !== undefined) {
+      unshadowed(shot.focus.element).focus({ preventScroll: true, focusVisible: true });
+    }
 
     return animations;
   }).pipe(
@@ -334,7 +329,7 @@ const shoot = (
   const putBack = (animations: ReadonlyArray<Held>) =>
     Effect.sync(() => {
       for (const animation of animations) animation.cancel();
-      blur();
+      Still.blur();
     }).pipe(
       Effect.andThen(
         heard

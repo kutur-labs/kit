@@ -5,7 +5,7 @@
 // pixels.test.ts beside these.
 import { layer } from "@effect/vitest";
 import { Effect, Predicate } from "effect";
-import { expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
 import { audit, audited, element, reasons, render } from "./fixture.ts";
@@ -669,9 +669,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
 
   it.effect("reports a form whose fields are named as each member of the DOM", () =>
     Effect.gen(function* () {
-      render(
-        `<form id="log" style="height: 100px; overflow-y: auto">${shadowing}First<div style="height: 276px"></div>Last</form>`,
-      );
+      render(form());
+
+  const form = (attributes = "") =>
+    `<form id="log" ${attributes} style="height: 100px; overflow-y: auto">${shadowing}First<div style="height: 276px"></div>Last</form>`;
 
       expect(membersOfTheDom).toEqual(
         expect.arrayContaining([
@@ -706,16 +707,95 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       }),
   );
 
-  it.effect("reads the document past forms named after its members", () =>
+  const tags = Effect.map(reasons({ rules: ["Focus"] }), (found) =>
+    found.map(({ reason }) => reason._tag),
+  );
+
+  // Over a gradient the ring is read in pixels, with the form focused, blurred and its outline
+  // hidden.
+  it.effect("reads the ring of such a form, which takes the focus, in pixels", () =>
     Effect.gen(function* () {
       render(
-        `<form name="activeElement"></form><form name="getElementById"></form><input aria-label="Size" aria-activedescendant="none">${log('role="dialog" aria-label="Terms" tabindex="-1"')}`,
+        `<style id="ring"></style><div class="own-colors" style="padding: 20px; background: linear-gradient(#fff, #fff)">${form('tabindex="0"')}</div>`,
       );
-      element("#log").focus();
+      // Playwright takes the screenshot, and asks this of each element around what it takes.
+      element('[name="matches"]').remove();
 
-      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      expect(yield* tags).toEqual([]);
+      element("#ring").append("#log:focus-visible { outline-color: #eee; }");
+      expect(yield* tags).toEqual(["SmallChange"]);
+    }),
+  );
+
+  it.effect("reports such a form that a header covers", () =>
+    Effect.gen(function* () {
+      render(
+        `<header style="position: fixed; inset: 0 0 auto; height: 200px; background: #fff">Header</header>${form('tabindex="0"')}`,
+      );
+
+      expect(yield* tags).toEqual(["Covered"]);
+      element("header").remove();
+      expect(yield* tags).toEqual([]);
+    }),
+  );
+
+  // Vitest's own code in the page reads these off the document as the test runs.
+  const membersOfTheHost = new Set(["body", "createElement", "documentElement"]);
+
+  it.effect("reads the document past forms named as each of its members", () =>
+    Effect.gen(function* () {
+      const names = [Document, Node]
+        .flatMap(({ prototype }) => Object.getOwnPropertyNames(prototype))
+        .filter((name) => !membersOfTheHost.has(name));
+
+      const fixture = render(
+        `<input role="combobox" aria-label="Size" aria-controls="none">${log('role="dialog" aria-label="Terms" tabindex="-1"')}`,
+      );
+
+      focusOn("#log");
+      const forms = document.createElement("div");
+
+      for (const name of names) {
+        const each = document.createElement("form");
+        each.name = name;
+        forms.append(each);
+      }
+
+      fixture.append(forms);
+
+      const read = Effect.map(reasons({ rules: ["Focus"], disabled: "#none" }), (found) =>
+        found.filter(isUnreachable),
+      );
+
+      expect(names).toEqual(
+        expect.arrayContaining(["activeElement", "adoptedStyleSheets", "getElementById"]),
+      );
+      expect(yield* read).toEqual([]);
+      forms.remove();
       element("#log").blur();
-      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+      fixture.append(forms);
+      expect(yield* read).toEqual(down);
+      forms.remove();
+    }),
+  );
+
+  // Its focused outline is black after a minute, and transparent as it starts.
+  it.effect("holds transitions on a page with a form named adoptedStyleSheets", () =>
+    Effect.gen(function* () {
+      const own = new CSSStyleSheet();
+      const before = [...document.adoptedStyleSheets];
+      const adopted = [...before, own];
+      document.adoptedStyleSheets = adopted;
+      onTestFinished(() => {
+        document.adoptedStyleSheets = before;
+      });
+      render(
+        `<style>#save { outline: 2px solid transparent; transition: outline-color 60s; } #save:focus-visible { outline-color: #000; }</style><form name="adoptedStyleSheets"></form><div class="own-colors"><button id="save">Save</button></div>`,
+      );
+
+      expect(yield* tags).toEqual([]);
+      element("form").remove();
+      expect([...document.adoptedStyleSheets]).toEqual(adopted);
     }),
   );
 

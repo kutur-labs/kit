@@ -58,7 +58,7 @@ export const namesClass = (compound: string): boolean =>
 /** Whether `selector` parses as a selector list in this engine. */
 export const parses = (selector: string): boolean => {
   try {
-    document.createDocumentFragment().querySelector(selector);
+    new DocumentFragment().querySelector(selector);
 
     return true;
   } catch {
