@@ -28,6 +28,8 @@ export const Profile = Html.component({
     saved: Schema.NullOr(Schema.String),
   }),
   message: Message,
+  // Leaving the page cancels the save, so the form that Back brings back waits for none.
+  restore: (model) => ({ ...model, saving: false }),
 }).make({
   init: () => ({ name: "", saving: false, saved: null }),
 

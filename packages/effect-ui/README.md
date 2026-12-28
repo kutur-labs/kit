@@ -424,6 +424,8 @@ export const Profile = Html.component({
     saved: Schema.NullOr(Schema.String),
   }),
   message: Message,
+  // Leaving the page cancels the save, so the form that Back brings back waits for none.
+  restore: (model) => ({ ...model, saving: false }),
 }).make({
   init: () => ({ name: "", saving: false, saved: null }),
 
@@ -468,6 +470,8 @@ export const Profile = Html.component({
 ```
 
 Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order. With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
+
+Under a router, a model that waits for a Command of its `update` needs a `restore` such as the example's: leaving the page cancels the save, and Back brings the saved model back without starting the save again, so a restored `saving: true` would never end.
 
 **In a form:**
 
