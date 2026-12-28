@@ -28,6 +28,7 @@ import {
   hex,
   innermost,
   isBehindModal,
+  isInert,
   isTop,
   lineage,
   matches,
@@ -42,6 +43,7 @@ import {
   style,
   towardAtStart,
   unshadowed,
+  zoomOf,
 } from "../dom.ts";
 import {
   alphaOf,
@@ -949,8 +951,6 @@ const shownAt = (
   return boxes.find((member) => !unshadowed(member).contains(element)) ?? boxes[0];
 };
 
-// Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
-const isCovered = (page: Page, element: Element, target: Element): boolean => {
 // Focus uses preventScroll so the audit can follow a proxy such as a file input's label. Measure
 // clipping only after that target scrolls into view.
 const bringIntoView = (target: Element | undefined): void => {
@@ -959,6 +959,8 @@ const bringIntoView = (target: Element | undefined): void => {
   unshadowed(target).scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
 };
 
+// Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
+const isCovered = (page: Page, element: Element, target: Element): boolean => {
   const ignoresPointer = page.isDisabled(element) && style(element).pointerEvents === "none";
 
   return !isReachable(
@@ -1050,7 +1052,7 @@ const tabbed = `${natives}, iframe, audio[controls], video[controls]`;
 const isOperable = (element: Element) =>
   unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
   !matches(element, ":disabled") &&
-  !lineage(element).some((holder) => matches(holder, "[inert]"));
+  !isInert(lineage(element));
 
 // NaN where the element has no tabindex, or one that is no number, which browsers ignore.
 const tabindexOf = (element: Element) =>
@@ -1151,6 +1153,8 @@ const matrixOf = ({ transform, rotate, scale }: CSSStyleDeclaration) => {
 
 // The element and those around it whose styles reach what it paints. The top layer is painted
 // beside the page.
+  /** Whether the zoom and the transforms give the scale, and not the sizes of the box. */
+  readonly isExact: boolean;
 const paintedIn = (element: Element) => {
   const around = lineage(element);
   const top = around.findIndex(isTop);
@@ -1169,9 +1173,11 @@ const axesOf = (element: Element) => {
     .reduceRight((outer, inner) => outer.multiply(inner), new DOMMatrixReadOnly());
 
   const axis = (start: number, end: number, drawn: number, laid: number, way: number): Axis => {
-    const scale = drawn > 0 && laid > 0 ? drawn / laid : 1;
+    const known = Math.abs(way) * zoom;
+    const isExact = laid <= 0 || Math.abs(drawn / known - laid) < 1;
+    const scale = isExact ? known : drawn / laid;
 
-    return way < 0 ? { origin: end, scale: -scale } : { origin: start, scale };
+    return way < 0 ? { origin: end, scale: -scale, isExact } : { origin: start, scale, isExact };
   };
 
   return {
@@ -1180,8 +1186,8 @@ const axesOf = (element: Element) => {
   };
 };
 
-// The part of a box that a clipper shows. An overflow does not apply to an inline element, and
-// `overflow: clip` may cut one axis alone.
+// The part of a box that a clipper shows, with its overflow-clip-margin. An overflow does not apply
+// to an inline element, and `overflow: clip` may cut one axis alone.
 const clippedBy = (box: Box, clipper: Element): Box => {
   const { display, overflowX, overflowY } = style(clipper);
 
@@ -1192,13 +1198,18 @@ const clippedBy = (box: Box, clipper: Element): Box => {
 
   if (!cutsX && !cutsY) return box;
   const rect = rectOf(clipper);
-  const port = scrollport(clipper, "both");
+  const port = grown(scrollport(clipper, "both"), clipMarginOf(clipper));
   const axes = axesOf(clipper);
   const [left, right] = toPage(axes.x, [port.left - rect.left, port.right - rect.left]);
   const [top, bottom] = toPage(axes.y, [port.top - rect.top, port.bottom - rect.top]);
 
   return meet(box, {
     left: cutsX ? left : box.left,
+  const zoom = zoomOf(element);
+
+  // The zoom and the transforms tell the scale, but for what they do not hold, as a turn, a
+  // perspective or the viewBox around a box: the size drawn is then not the one laid out, which the
+  // DOM rounds, and the two tell the scale. No size is laid out for SVG and MathML.
     right: cutsX ? right : box.right,
     top: cutsY ? top : box.top,
     bottom: cutsY ? bottom : box.bottom,
@@ -1238,7 +1249,12 @@ const isClippedAway = (element: Element): boolean => {
 
   if (clipPath === "none" || display === "contents") return false;
 
-  if (/^(?:circle\(|ellipse\((?:[\d.]+(?:px|%) )?)0(?:px|%)/.test(clipPath)) return true;
+  if (
+    /^(?:circle\(|ellipse\((?:(?:[\d.]+(?:px|%)|(?:closest|farthest)-side) )?)0(?:px|%)/.test(
+      clipPath,
+    )
+  )
+    return true;
   const sides = /^inset\(([^()]+)\)$/.exec(clipPath)?.[1]?.split(" round ")[0]?.split(" ");
 
   if (sides === undefined || !(element instanceof HTMLElement)) return false;
@@ -1318,12 +1334,12 @@ const startsAtEnd = (scroller: Element) => {
 };
 
 // How far past its start and its end edge a box shows content on an axis, by what is left to scroll
-// on each side. The DOM rounds the size the scale is read from by up to half a pixel, an error that
-// grows with the way.
-const scrolledPast = (by: number, at: number, isBack: boolean, size: number) => {
+// on each side. The DOM rounds the size that a scale is read from by up to half a pixel, an error
+// that grows with the way.
+const scrolledPast = (by: number, at: number, isBack: boolean, size: number, isExact: boolean) => {
   const before = isBack ? by + at : at;
-
-  const reach = (way: number) => (by > 1 && way > 1 ? way + 1 + (size + way) / (2 * size) : 0);
+  const rounding = (way: number) => (isExact ? 0 : (size + way) / (2 * size));
+  const reach = (way: number) => (by > 1 && way > 1 ? way + 1 + rounding(way) : 0);
 
   return { before: reach(before), after: reach(by - before) };
 };
@@ -1338,8 +1354,6 @@ const hiddenBy = (scroller: Element) => {
   if (clientWidth <= 1 || clientHeight <= 1) return undefined;
   const by = scrollOf(scroller);
   const isBack = startsAtEnd(scroller);
-  const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth);
-  const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight);
   const axes = axesOf(scroller);
 
   const content = scrolledIn(scroller)
@@ -1372,6 +1386,8 @@ const hiddenBy = (scroller: Element) => {
     ? { overflowX: isHiddenX ? by.x : 0, overflowY: isHiddenY ? by.y : 0 }
     : undefined;
 };
+  const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth, axes.x.isExact);
+  const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight, axes.y.isExact);
 
 const isContained = (element: Element) => {
   const { contain, contentVisibility, containerType } = style(element);
@@ -1493,8 +1509,8 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     )
     .map(({ element, overflowX, overflowY }) => {
       const ways = [
-        ...(overflowY > 0 ? [`${overflowY}px down`] : []),
-        ...(overflowX > 0 ? [`${overflowX}px across`] : []),
+        ...(overflowY > 0 ? [`${overflowY}px vertically`] : []),
+        ...(overflowX > 0 ? [`${overflowX}px horizontally`] : []),
       ].join(" and ");
 
       return finding(

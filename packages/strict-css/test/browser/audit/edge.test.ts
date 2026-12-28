@@ -6,7 +6,7 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, forcedColors, reasons, render } from "./fixture.ts";
+import { audit, audited, element, forcedColors, reasons, render } from "./fixture.ts";
 
 layer(audited, { buildPerTest: true })("edge", (it) => {
   it.effect("passes a checkbox whose border reaches 3:1", () =>
@@ -472,6 +472,21 @@ layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it
       );
 
       expect(yield* audit()).toEqual([]);
+    }),
+  );
+
+  it.effect("reports a faint field in a native modal opened from an inert box", () =>
+    Effect.gen(function* () {
+      render(
+        `<div inert><dialog class="own-colors" aria-label="Rename"><input id="name" aria-label="Name" style="height: 44px; border: 1px solid #eee; background: #fff"></dialog></div>`,
+      );
+      document.querySelector("dialog")?.showModal();
+      // The outline of a focused field would be its edge.
+      element("#name").blur();
+
+      expect((yield* audit({ rules: ["Edge"] })).map(({ at }) => at)).toEqual([
+        'input#name "Name"',
+      ]);
     }),
   );
 

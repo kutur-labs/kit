@@ -644,7 +644,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
           rule: "Focus",
           wcag: ["2.1.1"],
           message:
-            'div#log "First Last" scrolls 224px down, and neither it nor anything in it is a stop for the keyboard, so keyboard users cannot read what it hides (WCAG 2.1.1). Chromium and Firefox may make it a stop themselves; Safari does not. Set tabindex="0" on it, with a role and a name, or let its content fit.',
+            'div#log "First Last" scrolls 224px vertically, and neither it nor anything in it is a stop for the keyboard, so keyboard users cannot read what it hides (WCAG 2.1.1). Chromium and Firefox may make it a stop themselves; Safari does not. Set tabindex="0" on it, with a role and a name, or let its content fit.',
         },
       ];
 
@@ -808,7 +808,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       const [found, ...others] = yield* audit();
 
       expect(others).toEqual([]);
-      expect(found?.message).toContain(" scrolls 200px down and 200px across, and ");
+      expect(found?.message).toContain(" scrolls 200px vertically and 200px horizontally, and ");
     }),
   );
 
@@ -840,14 +840,65 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   );
 
   // The DOM gives the box's height as 100px or 101px, and the way to the text is 90 times that.
-  it.effect("reports one of a fractional size that hides a text far below", () =>
+  it.effect.each(["scale: none", "scale: 2", "transform: perspective(100px) translateZ(50px)"])(
+    "reports one of a fractional size and %s that hides a text far below",
+    (css) =>
+      Effect.gen(function* () {
+        render(
+          `<div style="height: 100.5px; overflow-y: auto; ${css}"><div style="height: 9000px"></div>Last</div>`,
+        );
+
+        expect(yield* tags).toEqual(["Unreachable"]);
+      }),
+  );
+
+  it.effect.each(["zoom: 1", "zoom: 2", "scale: 1 -2"])(
+    "passes one of %s with a text above its start, wherever it is scrolled to",
+    (css) =>
+      Effect.gen(function* () {
+        render(
+          `<div id="log" style="position: relative; height: 100px; overflow-y: auto; ${css}"><div style="height: 9100px"></div><div id="above" style="position: absolute; top: -40px">Last</div></div>`,
+        );
+        const box = element("#log");
+
+        expect(yield* tags).toEqual([]);
+        box.scrollTop = box.scrollHeight;
+        expect(box.scrollTop).toBe(9000);
+        expect(yield* tags).toEqual([]);
+        element("#above").style.top = "0";
+        expect(yield* tags).toEqual(["Unreachable"]);
+      }),
+  );
+
+  // A margin paints a text past the edge of its box, and scales with it.
+  it.effect.each([
+    { margin: "32px", css: "" },
+    { margin: "10px", css: "scale: 2; transform-origin: 0 0" },
+    { margin: "10px", css: "zoom: 2" },
+  ])(
+    "reports one that hides a text in an overflow-clip-margin of $margin, $css, where the engine has it",
+    ({ margin, css }) =>
+      Effect.gen(function* () {
+        render(
+          `<div style="height: 100px; overflow-y: auto">First<div style="height: 200px"></div><div id="clip" style="height: 0; overflow: clip; overflow-clip-margin: ${margin}; ${css}">Last</div><div style="height: 100px"></div></div>`,
+        );
+
+        expect(yield* tags).toEqual(
+          CSS.supports("overflow-clip-margin: 32px") ? ["Unreachable"] : [],
+        );
+        element("#clip").style.setProperty("overflow-clip-margin", "0px");
+        expect(yield* tags).toEqual([]);
+      }),
+  );
+
+  it.effect("says the axis of a log that starts at its end, and no direction", () =>
     Effect.gen(function* () {
       render(
-        `<div style="height: 100.5px; overflow-y: auto"><div style="height: 9000px"></div>Last</div>`,
+        `<div id="log" style="display: flex; flex-direction: column-reverse; height: 100px; overflow-y: auto"><div>Last</div><div style="flex: none; height: 276px"></div><div>First</div></div>`,
       );
 
-      expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
-        "Unreachable",
+      expect((yield* audit({ rules: ["Focus"] })).map(({ message }) => message)).toEqual([
+        expect.stringContaining(" scrolls 224px vertically, and "),
       ]);
     }),
   );
@@ -890,6 +941,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     },
     {
       hidden: "a text in a box without a height that clips sideways, at twice its size",
+    {
+      hidden: "a formula that clips",
+      html: log(
+        "",
+        "",
+        '<math style="display: block; height: 24px; overflow: hidden"><mtext>Last</mtext></math>',
+      ),
+    },
       html: `<div style="height: 100px; overflow-y: auto"><div style="width: 100px; height: 0; overflow-x: clip; scale: 2; transform-origin: 0 0"><div style="height: 138px"></div><div style="margin-left: 60px">Last</div></div></div>`,
     },
     {
@@ -1270,11 +1329,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  const showModal = (dialog: HTMLDialogElement | null) => {
-    dialog?.showModal();
-    dialog?.blur();
-  };
-
   const ids = Effect.map(audit({ rules: ["Focus"] }), (findings) => findings.map(({ at }) => at));
 
   // The order they were opened in tells which is on top, and not their order in the page.
@@ -1309,6 +1363,28 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
 
         expect(yield* ids).toEqual(['dialog#one "Terms"', 'dialog#three "Terms"']);
       }),
+  );
+
+  const showModal = (dialog: HTMLDialogElement | null) => {
+    dialog?.showModal();
+    dialog?.blur();
+  };
+
+  // The modal is in use, though the page around it is inert.
+  it.effect("reports a native modal in an inert box, and passes it with a stop", () =>
+    Effect.gen(function* () {
+      render(`<div inert>${native("", '<button id="copy">Copy</button>')}</div>`);
+      const dialog = document.querySelector("dialog");
+      showModal(dialog);
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#copy").blur();
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#copy").inert = true;
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+      dialog?.setAttribute("inert", "");
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+    }),
   );
 
   it.effect("passes a native modal behind one of a shadow root, until it is gone", () =>
@@ -1424,14 +1500,18 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  it.effect.each(["inset(0)", "inset(11px 0)", "ellipse(at 0px 0px)", "circle(9px)"])(
-    "reports one that hides a text of which clip-path: %s leaves a part",
-    (path) =>
-      Effect.gen(function* () {
-        render(log("", "", `<div style="clip-path: ${path}">Last</div>`));
+  it.effect.each([
+    "inset(0)",
+    "inset(11px 0)",
+    "ellipse(at 0px 0px)",
+    "ellipse(closest-side 9px)",
+    "circle(9px)",
+  ])("reports one that hides a text of which clip-path: %s leaves a part", (path) =>
+    Effect.gen(function* () {
+      render(log("", "", `<div style="clip-path: ${path}">Last</div>`));
 
-        expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
-      }),
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
   );
 
   it.effect(
@@ -1444,6 +1524,8 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         const box = element("#log");
         box.popover = "manual";
         box.showPopover();
+      "ellipse(closest-side 0)",
+      "ellipse(farthest-side 0%)",
         expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toHaveLength(1);
       }),
   );
@@ -1462,3 +1544,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 });
+    {
+      past: "a text at a scale of 0",
+      html: `<div style="height: 200px"></div><div style="height: 24px; overflow: hidden; scale: 0">Last</div>`,
+    },
+    {
+      past: "an empty box, at twice its size by a zoom,",
+      html: `<div style="height: 40px"></div>Second<div style="height: 200px"></div>`,
+      css: "zoom: 2",
+    },

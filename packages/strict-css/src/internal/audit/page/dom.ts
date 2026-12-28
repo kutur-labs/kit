@@ -118,6 +118,19 @@ export const lineage = (node: Element): ReadonlyArray<Element> => {
 export const isTop = (node: Element): boolean =>
   matches(node, ":modal") || matches(node, ":popover-open");
 
+/**
+ * Whether the browser gives an element no input, by the `inert` of one of those `around` it, from
+ * the element out. A native modal dialog is in use in an inert page: its own attribute counts, and
+ * none around it.
+ */
+export const isInert = (around: ReadonlyArray<Element>): boolean => {
+  const modal = around.findIndex((holder) => matches(holder, "dialog:modal"));
+
+  return (modal < 0 ? around : around.slice(0, modal + 1)).some((holder) =>
+    matches(holder, "[inert]"),
+  );
+};
+
 /** The element with the focus, also in an open shadow root, or `null` where only the page has it. */
 export const innermost = (): Element | null => {
   const { activeElement, documentElement, body } = doc();
@@ -560,8 +573,8 @@ export const isBehindModal = (element: Element): boolean =>
 /**
  * What WCAG's exception for inactive components covers: a control the platform disables, by its
  * own `disabled` or a disabled fieldset's, and what such a control holds; an element whose role
- * supports aria-disabled="true", and what it holds; an inert subtree, which takes no input; and
- * what the `disabled` option names. A `disabled` attribute or aria-disabled on a generic box
+ * supports aria-disabled="true", and what it holds; an inert subtree, which takes no input, short of
+ * a native modal opened from it; and what the `disabled` option names. A `disabled` attribute or aria-disabled on a generic box
  * disables nothing: a control inside it stays enabled.
  */
 export const isDisabled = (options: Options, element: Element): boolean => {
@@ -570,7 +583,7 @@ export const isDisabled = (options: Options, element: Element): boolean => {
   return (
     (node.matches(formControl) ? node.matches(":disabled") : node.closest(":disabled") !== null) ||
     node.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
-    node.closest("[inert]") !== null ||
+    (node.closest("[inert]") !== null && isInert(ancestry(element))) ||
     (options.disabled !== undefined && node.closest(options.disabled) !== null)
   );
 };
