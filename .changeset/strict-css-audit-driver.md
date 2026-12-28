@@ -11,4 +11,4 @@
 - `Audit.Host` has no `page`. Read it as `yield* Audit.Driver`.
 - A run that checks no types and has no driver dies with "Service not found: @kutur-kit/strict-css/Audit/Driver", where these checks failed with an `AuditError`.
 
-Options typed as `Audit.GroupOptions`, as `Audit.tabs` and `Audit.toggleGroup` return them, still compile under both layers. If they drive the page without Playwright, the check still fails with an `AuditError` of reason `InvalidOption`, now before it measures.
+Options typed as `Audit.GroupOptions`, as `Audit.tabs` and `Audit.toggleGroup` return them, still compile under both layers. If they drive the page without Playwright, the check still fails with an `AuditError` of reason `InvalidOption`, now before it measures. The types do not refuse a driven group in the `groups` of `Audit.checkControls` or `Audit.auditControls` either, even with a literal `states: "all"`. Without the driver it fails with the same `AuditError` when its turn comes, after the groups before it are checked.

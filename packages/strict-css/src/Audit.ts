@@ -954,7 +954,7 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
  * before the first navigation, so the recorder runs before the app renders. Expressions go into
  * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
  * The program reads the page's pixels through `page.screenshot`, called back from the page for
- * the run.
+ * the run. The layer also provides `Driver`, the same page as the checks drive it.
  *
  * @since 0.1.0
  * @category host

@@ -75,6 +75,31 @@ it.effect("checks a group at rest and refuses to drive it", () =>
   }).pipe(Effect.provide(Audit.layerVitest(page))),
 );
 
+// `checkControls` takes its groups as `GroupOptions`, so its type refuses no driven one. The fault
+// of the driven group must not hide the missing driver.
+it.effect("refuses to drive a declared group of checkControls", () =>
+  Effect.gen(function* () {
+    render(
+      '<div id="bar" style="display: flex; gap: 8px"><button>A</button><button>B</button></div>',
+    );
+    const group = { root: "#bar", items: "button", axis: "row", gap: 8 } as const;
+    yield* Audit.checkControls({ root: "body", groups: [group] });
+
+    const driven: Audit.GroupOptions = {
+      ...group,
+      gap: 2,
+      sequence: [{ hover: "#bar > button" }],
+    };
+
+    const refused = yield* Effect.flip(
+      Audit.checkControls({ root: "body", groups: [group, driven] }),
+    );
+
+    expect(Predicate.isTagged(refused, "AuditError") && refused.reason._tag).toBe("InvalidOption");
+    expect(refused.message).toContain("requires Audit.Driver from Audit.layerPlaywright(page)");
+  }).pipe(Effect.provide(Audit.layerVitest(page))),
+);
+
 layer(audited, { buildPerTest: true })("findings", (it) => {
   it.effect("are instances of their classes, with the measures beside the message", () =>
     Effect.gen(function* () {
