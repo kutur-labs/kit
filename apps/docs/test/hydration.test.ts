@@ -18,34 +18,52 @@ it.effect("disables the playground before JavaScript loads", () =>
 );
 
 it.effect.each([
-  { part: "sidebar", selector: "[data-sidebar-placeholder]" },
-  { part: "table of contents", selector: "#nd-toc" },
-])("holds the article in place while the $part arrives", ({ selector }) =>
+  // Each width is the narrowest at which Fumadocs gives the part a column.
+  { part: "sidebar", selector: "[data-sidebar-placeholder]", width: 768 },
+  { part: "table of contents", selector: "#nd-toc", width: 1280 },
+])("holds the article in place while the $part arrives", ({ selector, width }) =>
   Effect.gen(function* () {
-    // The browser can paint before the parser reaches the sidebar or, after a long article, the
-    // table of contents, and so before React hydrates. A page changed by hand and hydrated after
-    // it is one that React rebuilds.
-    const { page, host } = yield* open(
-      Audit.variation("light"),
-      "/docs/effect-ui/components/forms",
-      "missing",
-    );
+    // The browser can draw the article before the column beside it has its content. To imitate that
+    // late arrival, the case takes the part out and puts it back after the article. The sidebar goes
+    // there too, though the server sends it before the article.
+    const light = Audit.variation("light");
 
-    const late = yield* Effect.promise(() =>
-      page.locator(selector).evaluateHandle((node) => {
+    const variation = {
+      ...light,
+      context: { ...light.context, viewport: { ...light.context.viewport, width } },
+    };
+
+    // Keep hydration off while the server markup is rearranged.
+    const { page, host } = yield* open(variation, "/docs/effect-ui/components/forms", "missing");
+    const root = page.locator("#nd-docs-layout");
+
+    // The sidebar's column can open and close in a transition. getAnimations brings the styles up
+    // to date first, so it also lists the transition that the change just before it starts.
+    const settle = () =>
+      root.evaluate(async (node) => {
+        await Promise.all(node.getAnimations().map((animation) => animation.finished));
+      });
+
+    const late = yield* Effect.promise(async () => {
+      const part = await page.locator(selector).evaluateHandle((node) => {
         node.remove();
 
         return node;
-      }),
-    );
+      });
+
+      await settle();
+
+      return part;
+    });
 
     yield* Audit.checkStability(
       { root: "#nd-docs-layout", items: "#nd-page, h1" },
-      Effect.promise(() =>
-        page.locator("#nd-docs-layout").evaluate((root, node) => {
-          root.append(node);
-        }, late),
-      ),
+      Effect.promise(async () => {
+        await root.evaluate((node, part) => {
+          node.append(part);
+        }, late);
+        await settle();
+      }),
     ).pipe(Effect.provide(host));
   }),
 );
