@@ -126,7 +126,9 @@ it.live.each(triggered)("keeps the focus on a waiting trigger of %s, and asks on
   }),
 );
 
-// Presses a detached trigger once, and gives it with the count of its requests.
+// Presses a detached trigger once, and gives it with the count of its requests and with whether the
+// button has cancelled each click so far: it cancels those that come while it waits, whatever the
+// trigger has made of its attributes.
 const pressedDetached = (props: typeof Detached.props.Type) =>
   Effect.gen(function* () {
     const root = yield* container();
@@ -134,11 +136,13 @@ const pressedDetached = (props: typeof Detached.props.Type) =>
     yield* BrowserHost.mountEffect(Detached, props, root);
 
     const trigger = named("Open");
+    const cancelled: Array<boolean> = [];
 
+    trigger.addEventListener("click", (event) => cancelled.push(event.defaultPrevented));
     yield* focusByKeyboard(trigger);
     yield* press("{Enter}");
 
-    return { root, trigger, asked: () => root.querySelector("output")?.textContent };
+    return { root, trigger, cancelled, asked: () => root.querySelector("output")?.textContent };
   });
 
 it.live("keeps the focus on a waiting DialogTrigger that has no onPress, and asks once", () =>
@@ -183,11 +187,14 @@ it.live.each(["MenuTrigger", "PopoverTrigger"] as const)(
   "takes aria-disabled off a waiting %s",
   (of) =>
     Effect.gen(function* () {
-      const { trigger, asked } = yield* pressedDetached({ of });
+      const { trigger, asked, cancelled } = yield* pressedDetached({ of });
 
       yield* eventually(asked, "Asked 1");
       yield* settle;
       expect(trigger.matches("[aria-disabled], :disabled")).toBe(false);
+      // It waits all the same.
+      yield* press("{Enter}");
+      expect(cancelled).toEqual([false, true]);
     }),
 );
 
@@ -195,11 +202,15 @@ it.live.each(["MenuTrigger", "PopoverTrigger"] as const)(
   "loses the focus from a waiting %s that is disabled itself",
   (of) =>
     Effect.gen(function* () {
-      const { trigger } = yield* pressedDetached({ of, disabled: true });
+      const { trigger, cancelled } = yield* pressedDetached({ of, disabled: true });
 
       yield* eventually(() => trigger.matches(":disabled"), true);
       yield* settle;
       expect(document.activeElement).toBe(document.body);
+      // It waits all the same. A person can no longer click it, so the test sends the click, which
+      // a button that is not told to keep the focus would not cancel.
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(cancelled).toEqual([false, true]);
     }),
 );
 
