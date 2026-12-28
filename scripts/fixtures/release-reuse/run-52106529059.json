@@ -1,0 +1,123 @@
+{
+  "run": {
+    "id": 52106529059,
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "event": "workflow_dispatch",
+    "head_branch": "ci/check-tail",
+    "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75",
+    "status": "completed",
+    "conclusion": "failure",
+    "run_attempt": 2,
+    "repository": {
+      "full_name": "kutur-labs/kit"
+    },
+    "head_repository": {
+      "full_name": "kutur-labs/kit"
+    }
+  },
+  "jobs": {
+    "total_count": 11,
+    "jobs": [
+      {
+        "id": 161122764254,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "check",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122765711,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (strict-css-built)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122766161,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "r2",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122766356,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (effect-ui-part-2)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122766450,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (docs)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122796452,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (strict-css-drawn)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122802154,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (strict-css-mutation)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122817303,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "browser (effect-ui-part-1)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122820643,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "gallery (part-1)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122820666,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "gallery-report",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      },
+      {
+        "id": 161122825938,
+        "run_id": 52106529059,
+        "run_attempt": 2,
+        "name": "gallery (part-2)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "d9a1e1788e1cd21fc6a04931b4e2782b17869f75"
+      }
+    ]
+  }
+}

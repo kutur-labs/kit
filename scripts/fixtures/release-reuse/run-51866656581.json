@@ -1,0 +1,96 @@
+{
+  "run": {
+    "id": 51866656581,
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "run_attempt": 1,
+    "repository": {
+      "full_name": "kutur-labs/kit"
+    },
+    "head_repository": {
+      "full_name": "kutur-labs/kit"
+    }
+  },
+  "jobs": {
+    "total_count": 8,
+    "jobs": [
+      {
+        "id": 160353876775,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "check",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877028,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (effect-ui)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877058,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (docs)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877094,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (gallery)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877114,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (strict-css-mutation)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877188,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (strict-css-built)",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877205,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "browser (strict-css-drawn)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      },
+      {
+        "id": 160353877228,
+        "run_id": 51866656581,
+        "run_attempt": 1,
+        "name": "r2",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "1a15fd3d98e8a685b38b13ad5b0ae162386a660e"
+      }
+    ]
+  }
+}

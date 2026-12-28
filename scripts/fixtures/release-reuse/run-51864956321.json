@@ -1,0 +1,96 @@
+{
+  "run": {
+    "id": 51864956321,
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327",
+    "status": "completed",
+    "conclusion": "failure",
+    "run_attempt": 1,
+    "repository": {
+      "full_name": "kutur-labs/kit"
+    },
+    "head_repository": {
+      "full_name": "kutur-labs/kit"
+    }
+  },
+  "jobs": {
+    "total_count": 8,
+    "jobs": [
+      {
+        "id": 160348399791,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "check",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348399973,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (docs)",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348399976,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (gallery)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348399993,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (strict-css-drawn)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348400055,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (strict-css-built)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348400059,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (strict-css-mutation)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348400135,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "browser (effect-ui)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      },
+      {
+        "id": 160348400162,
+        "run_id": 51864956321,
+        "run_attempt": 1,
+        "name": "r2",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "a170e6eae2e6807d2042aad1acb758bad02ab327"
+      }
+    ]
+  }
+}

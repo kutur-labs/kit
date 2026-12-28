@@ -50,11 +50,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  verify:
-    # CI's `check` job and browser suites, on a runner each. They hold no more permissions than
-    # are granted here; ci.yml's `browser` job asks for `actions: read`.
+  reuse:
+    # The push that starts this workflow starts ci.yml too, which runs every job `verify` would.
+    # This job waits for that run and lets the release publish on it where its latest attempt
+    # shows each of those jobs succeeded on this commit; scripts/release-reuse.ts says what it
+    # accepts and why the run is as strong as the call. In any other case it sets `verified` to
+    # false and `verify` runs. The script waits at most 30 minutes, and the limit leaves time for
+    # the setup.
     needs: plan
     if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.ci.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      # Named for its pipefail, as in `plan`.
+      - id: ci
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-reuse.ts | tee -a "$GITHUB_OUTPUT"
+
+  verify:
+    # CI's jobs but `r2`, called where `reuse` could not verify the push's run: it found none, the
+    # run failed or was cancelled, it did not decide in time, or `reuse` itself failed. They hold
+    # no more permissions than are granted here; ci.yml's `gallery-report` job asks for
+    # `actions: read`.
+    #
+    # `!cancelled()` lets the job run where `reuse` failed, which would otherwise skip it; the
+    # result of `plan` is then checked by name. scripts/release-reuse.test.ts holds this condition
+    # and publish's to every result their jobs can have.
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' && !(needs.reuse.result == 'success' && needs.reuse.outputs.verified == 'true') }}
     permissions:
       contents: read
       actions: read
@@ -69,8 +105,12 @@ jobs:
     # no published file comes from a cache entry, then pushes the tags and creates the GitHub
     # releases. The build and publish take a few minutes; the limit is far above that so it
     # does not cut a publish off part way through the packages.
-    needs: [plan, verify]
-    if: needs.plan.outputs.publish == 'true'
+    #
+    # It runs on one of two results: `reuse` verified the push's run and `verify` was skipped, or
+    # `verify` succeeded. Any other, a dependency failed, cancelled or skipped otherwise, leaves it
+    # out.
+    needs: [plan, reuse, verify]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' && ((needs.reuse.result == 'success' && needs.reuse.outputs.verified == 'true' && needs.verify.result == 'skipped') || needs.verify.result == 'success') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: npm

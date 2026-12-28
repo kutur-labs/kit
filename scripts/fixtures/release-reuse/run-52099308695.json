@@ -1,0 +1,123 @@
+{
+  "run": {
+    "id": 52099308695,
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408",
+    "status": "completed",
+    "conclusion": "success",
+    "run_attempt": 1,
+    "repository": {
+      "full_name": "kutur-labs/kit"
+    },
+    "head_repository": {
+      "full_name": "kutur-labs/kit"
+    }
+  },
+  "jobs": {
+    "total_count": 11,
+    "jobs": [
+      {
+        "id": 161096224238,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "check",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224349,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "gallery (part-1)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224356,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (effect-ui-part-1)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224429,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (strict-css-mutation)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224450,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "gallery (part-2)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224488,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (docs)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224506,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (effect-ui-part-2)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224508,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (strict-css-drawn)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224539,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "browser (strict-css-built)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161096224790,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "r2",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      },
+      {
+        "id": 161098109647,
+        "run_id": 52099308695,
+        "run_attempt": 1,
+        "name": "gallery-report",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "6ca2b444b9714cf85b8d8db59b585c76533de408"
+      }
+    ]
+  }
+}

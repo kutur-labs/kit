@@ -8,11 +8,18 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
-  # release.yml runs every job but `r2` before it publishes. In a called workflow `github` is the
-  # caller's: `github.workflow` is `Release` and `github.event_name` is `push`.
-  # The steps for pull requests are skipped, every task runs, and the concurrency group, which is
-  # named after the workflow, is the release's own. Turbo's cache is named after the workflow too,
-  # so a release keeps none: only another release could restore it, and that runs every task.
+  # A release waits for every job but `r2` to succeed on its commit before it publishes. It takes
+  # them from the run of this workflow that its push started, or, where scripts/release-reuse.ts
+  # cannot verify that run, calls this workflow. So a job added here is one a release waits for,
+  # and the script reads this file for their names: a condition that leaves a job out of a
+  # release must hold `!inputs.release` as a term joined with `&&`, as `r2`'s does.
+  # scripts/release-reuse.test.ts holds that the push's run executes all that the call does.
+  #
+  # In a called workflow `github` is the caller's: `github.workflow` is `Release` and
+  # `github.event_name` is `push`. The steps for pull requests are skipped, every task runs, and
+  # the concurrency group, which is named after the workflow, is the release's own. Turbo's cache
+  # is named after the workflow too, so a release keeps none: only another release could restore
+  # it, and that runs every task.
   workflow_call:
     inputs:
       release:
@@ -98,8 +105,7 @@ jobs:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   browser:
-    # The browser and packed suites, which a release waits for: release.yml calls this workflow
-    # before it publishes.
+    # The browser and packed suites, which a release waits for, as it does for every job but `r2`.
     # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
     # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
     # suite in Chromium once per variation, seven times, and a part of it in Firefox and
