@@ -563,10 +563,13 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
     }),
   );
 
-  it.effect("reports an outline hidden by a static box that a filter makes the button's own", () =>
+  it.effect.each([
+    { by: "a filter", css: "filter: blur(0)" },
+    { by: "an offset path", css: "offset-path: path('M60 60h1')" },
+  ])("reports an outline hidden by a static box that $by makes the button's own", ({ css }) =>
     Effect.gen(function* () {
       render(
-        `<div class="own-colors" id="frame" style="overflow: hidden; width: 44px; height: 44px; margin: 20px; filter: blur(0)"><button style="position: absolute; top: 0; left: 0; width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+        `<div class="own-colors" id="frame" style="overflow: hidden; width: 44px; height: 44px; margin: 20px; ${css}"><button style="position: absolute; top: 0; left: 0; width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
       );
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([
@@ -806,6 +809,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 100px; overflow-y: auto; scale: 2"><div style="height: 324px; overflow: hidden"><div style="height: 300px"></div>Last</div></div>`,
     },
     {
+      hidden: "a text in a box without a height that clips sideways, at twice its size",
+      html: `<div style="height: 100px; overflow-y: auto"><div style="width: 100px; height: 0; overflow-x: clip; scale: 2; transform-origin: 0 0"><div style="height: 138px"></div><div style="margin-left: 60px">Last</div></div></div>`,
+    },
+    {
+      hidden: "a text in a mirrored box that clips within a border",
+      html: `<div style="height: 100px; overflow-y: auto"><div style="height: 100px"></div><div style="height: 124px; border-top: 100px solid transparent; overflow: hidden; scale: 1 -1"><div style="height: 100px"></div>Last</div></div>`,
+    },
+    {
       hidden: "a text above, as the log of a chat",
       html: `<div style="display: flex; flex-direction: column-reverse; height: 100px; overflow-y: auto"><div>Last</div><div style="flex: none; height: 276px"></div><div>First</div></div>`,
     },
@@ -833,6 +844,29 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  const mirrored = (css: string, inside = "") =>
+    `<div style="${css}"><div style="width: 100px; height: 100px; overflow: scroll; scrollbar-width: none; ${inside}">First<div style="width: 300px; height: 276px"></div><div style="margin-left: 250px">Last</div></div></div>`;
+
+  // The text past the edges is drawn above the box, or left of it, or in place where the box is
+  // mirrored twice.
+  it.effect.each([
+    { by: "a transform", html: mirrored("", "transform: scaleY(-1)") },
+    { by: "a scale", html: mirrored("", "scale: 1 -1") },
+    { by: "half a turn", html: mirrored("", "rotate: 180deg") },
+    { by: "half a turn about its width", html: mirrored("", "rotate: x 180deg") },
+    { by: "half a turn about an axis of its own", html: mirrored("", "rotate: 1 0 0.001 180deg") },
+    { by: "a box around it", html: mirrored("scale: 1 -1") },
+    { by: "a box around it, and mirrored back", html: mirrored("scale: 1 -1", "scale: 1 -1") },
+  ])("reports one mirrored by $by", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        { rule: "Focus", reason: Unreachable.make({ overflowX: 200, overflowY: 224 }) },
+      ]);
+    }),
+  );
+
   // Each makes a static box hold what is positioned in it, which then scrolls with the box.
   it.effect.each([
     "transform: translate(0)",
@@ -843,6 +877,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     "filter: blur(0)",
     "backdrop-filter: blur(0)",
     "transform-style: preserve-3d",
+    'offset-path: path("M0 0h1")',
     "contain: layout",
     "contain: paint",
     "content-visibility: auto",
@@ -964,14 +999,21 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   );
 
   // The body is then a box of its own, which no key scrolls in Safari.
-  it.effect("reports the body where the root sets an overflow, and passes the viewport", () =>
+  it.effect.each([
+    "html { overflow: hidden; }",
+    "html { contain: style; }",
+    "html { container-type: inline-size; }",
+    "body { contain: layout; }",
+    "body { container-type: size; }",
+    "body { content-visibility: auto; }",
+  ])("reports the body of a page with %s, and passes the viewport", (css) =>
     Effect.gen(function* () {
       render(
         `<style id="own">html { height: 100%; } body { height: 100%; overflow-y: auto; }</style><div style="height: 5000px">First</div>Last`,
       );
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
-      element("#own").append("html { overflow: hidden; }");
+      element("#own").append(css);
       expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
         "Unreachable",
       ]);
@@ -1226,6 +1268,24 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       past: "a text at opacity 0",
       html: `<div style="height: 200px"></div><div style="opacity: 0">Last</div>`,
     },
+    ...[
+      "inset(50% round 4px)",
+      "inset(12px 0)",
+      "inset(0 100% 0 0)",
+      "circle(0)",
+      "ellipse(9px 0)",
+    ].map((path) => ({
+      past: `a text that clip-path: ${path} hides`,
+      html: `<div style="height: 200px"></div><div style="clip-path: ${path}">Last</div>`,
+    })),
+    {
+      past: "a positioned text that the clip path of a static box hides",
+      html: `<div style="height: 200px"></div><div style="clip-path: inset(50%)"><div style="position: absolute">Last</div></div>`,
+    },
+    {
+      past: "a text that the clip path of an inline element hides",
+      html: `<div style="height: 200px"></div><span style="clip-path: inset(50%)">Last</span>`,
+    },
     {
       past: "a text of visibility: hidden",
       html: `<div style="height: 200px"></div><div style="visibility: hidden">Last</div>`,
@@ -1282,6 +1342,30 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         "Unreachable",
       ]);
     }),
+  );
+
+  it.effect.each(["inset(0)", "inset(11px 0)", "ellipse(at 0px 0px)", "circle(9px)"])(
+    "reports one that hides a text of which clip-path: %s leaves a part",
+    (path) =>
+      Effect.gen(function* () {
+        render(log("", "", `<div style="clip-path: ${path}">Last</div>`));
+
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+      }),
+  );
+
+  it.effect(
+    "passes one that a clip path around it hides, and reports it as a popover, which is on top",
+    () =>
+      Effect.gen(function* () {
+        render(`<div style="clip-path: inset(50%); scale: 1 -1">${log()}</div>`);
+
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+        const box = element("#log");
+        box.popover = "manual";
+        box.showPopover();
+        expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toHaveLength(1);
+      }),
   );
 
   // `overflow-x: auto` makes the box scroll down too, by the few pixels the font reaches past its

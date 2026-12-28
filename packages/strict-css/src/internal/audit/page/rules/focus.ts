@@ -28,6 +28,7 @@ import {
   hex,
   innermost,
   isBehindModal,
+  isTop,
   lineage,
   matches,
   named,
@@ -165,10 +166,11 @@ const holding = new Set([
 // Whether a box is the containing block of the absolute and fixed boxes in it, whatever its own
 // position.
 const holdsPositioned = (computed: CSSStyleDeclaration): boolean => {
-  const { transform, translate, rotate, scale, perspective, filter, backdropFilter } = computed;
+  const { transform, translate, rotate, scale, offsetPath } = computed;
+  const { perspective, filter, backdropFilter } = computed;
 
   return (
-    [transform, translate, rotate, scale, perspective, filter, backdropFilter].some(
+    [transform, translate, rotate, scale, offsetPath, perspective, filter, backdropFilter].some(
       (value) => value !== "none",
     ) ||
     computed.transformStyle === "preserve-3d" ||
@@ -1104,16 +1106,70 @@ const stopsWith = (focused: Element | null) => {
         .some((holder) => isItemOf(element, holder) && isEntered(holder)));
 };
 
-// The scale a zoom or a transform draws an element at. Rectangles are measured in the CSS px of the
-// viewport, and the sizes of a box and of its scroll in the px of the box.
-const scaleOf = (element: Element) => {
-  const { width, height } = rectOf(element);
+// One axis of a box as the page draws it: where its own start edge lies, in the CSS px of the
+// viewport, and the scale a zoom or a transform draws it at, below 0 where it is mirrored. The
+// sizes of a box and of its scroll are in the px of the box.
+interface Axis {
+  readonly origin: number;
+  readonly scale: number;
+}
 
-  return element instanceof HTMLElement &&
-    unshadowed(element).offsetWidth > 0 &&
-    unshadowed(element).offsetHeight > 0
-    ? { x: width / unshadowed(element).offsetWidth, y: height / unshadowed(element).offsetHeight }
-    : { x: 1, y: 1 };
+type Span = readonly [from: number, to: number];
+
+const mirrored = ({ scale }: Axis, [from, to]: Span): Span => (scale < 0 ? [to, from] : [from, to]);
+
+const toOwn = (axis: Axis, [from, to]: Span): Span =>
+  mirrored(axis, [(from - axis.origin) / axis.scale, (to - axis.origin) / axis.scale]);
+
+const toPage = (axis: Axis, [from, to]: Span): Span =>
+  mirrored(axis, [axis.origin + from * axis.scale, axis.origin + to * axis.scale]);
+
+// The transforms of an element as one matrix. A computed `rotate` is an angle, after an axis by its
+// name or its three numbers where it turns about another than z.
+const matrixOf = ({ transform, rotate, scale }: CSSStyleDeclaration) => {
+  if ([transform, rotate, scale].every((value) => value === "none")) return undefined;
+  const turn = rotate === "none" ? ["0deg"] : rotate.split(" ");
+  const axis = turn.length === 2 ? turn[0] : "z";
+  const [x = "1", y = x] = scale === "none" ? [] : scale.split(" ");
+
+  return new DOMMatrixReadOnly(
+    [
+      turn.length === 4 ? `rotate3d(${turn.join()})` : `rotate${axis}(${turn.at(-1)})`,
+      `scale(${x}, ${y})`,
+      ...(transform === "none" ? [] : [transform]),
+    ].join(" "),
+  );
+};
+
+// The element and those around it whose styles reach what it paints. The top layer is painted
+// beside the page.
+const paintedIn = (element: Element) => {
+  const around = lineage(element);
+  const top = around.findIndex(isTop);
+
+  return top < 0 ? around : around.slice(0, top + 1);
+};
+
+const axesOf = (element: Element) => {
+  const { left, right, top, bottom, width, height } = rectOf(element);
+
+  const { offsetWidth, offsetHeight } =
+    element instanceof HTMLElement ? unshadowed(element) : { offsetWidth: 0, offsetHeight: 0 };
+
+  const matrix = paintedIn(element)
+    .flatMap((each) => matrixOf(style(each)) ?? [])
+    .reduceRight((outer, inner) => outer.multiply(inner), new DOMMatrixReadOnly());
+
+  const axis = (start: number, end: number, drawn: number, laid: number, way: number): Axis => {
+    const scale = drawn > 0 && laid > 0 ? drawn / laid : 1;
+
+    return way < 0 ? { origin: end, scale: -scale } : { origin: start, scale };
+  };
+
+  return {
+    x: axis(left, right, width, offsetWidth, matrix.m11),
+    y: axis(top, bottom, height, offsetHeight, matrix.m22),
+  };
 };
 
 // The part of a box that a clipper shows. An overflow does not apply to an inline element, and
@@ -1127,15 +1183,17 @@ const clippedBy = (box: Box, clipper: Element): Box => {
   const cutsY = isWhole || overflowY !== "visible";
 
   if (!cutsX && !cutsY) return box;
-  const { left, top } = rectOf(clipper);
+  const rect = rectOf(clipper);
   const port = scrollport(clipper, "both");
-  const scale = scaleOf(clipper);
+  const axes = axesOf(clipper);
+  const [left, right] = toPage(axes.x, [port.left - rect.left, port.right - rect.left]);
+  const [top, bottom] = toPage(axes.y, [port.top - rect.top, port.bottom - rect.top]);
 
   return meet(box, {
-    left: cutsX ? left + (port.left - left) * scale.x : box.left,
-    right: cutsX ? left + (port.right - left) * scale.x : box.right,
-    top: cutsY ? top + (port.top - top) * scale.y : box.top,
-    bottom: cutsY ? top + (port.bottom - top) * scale.y : box.bottom,
+    left: cutsX ? left : box.left,
+    right: cutsX ? right : box.right,
+    top: cutsY ? top : box.top,
+    bottom: cutsY ? bottom : box.bottom,
   });
 };
 
@@ -1158,10 +1216,38 @@ const contentOf = (element: Element): ReadonlyArray<Box> => [
   ...(matches(element, drawsItself) ? [rectOf(element)] : []),
 ];
 
+const insetOf = (value: string, size: number) => {
+  const length = Number.parseFloat(value);
+
+  return value.endsWith("%") ? (length * size) / 100 : length;
+};
+
+// Whether a clip path leaves nothing of an element and what it holds: a circle or an ellipse
+// without a radius, or an inset by px and percentages that takes the whole box. What another shape
+// leaves is not decided. The size is rounded, so half a pixel may be left.
+const isClippedAway = (element: Element): boolean => {
+  const { clipPath, display } = style(element);
+
+  if (clipPath === "none" || display === "contents") return false;
+
+  if (/^(?:circle\(|ellipse\((?:[\d.]+(?:px|%) )?)0(?:px|%)/.test(clipPath)) return true;
+  const sides = /^inset\(([^()]+)\)$/.exec(clipPath)?.[1]?.split(" round ")[0]?.split(" ");
+
+  if (sides === undefined || !(element instanceof HTMLElement)) return false;
+  const [top = "", right = top, bottom = top, left = right] = sides;
+  const { offsetWidth, offsetHeight } = unshadowed(element);
+
+  return (
+    insetOf(left, offsetWidth) + insetOf(right, offsetWidth) >= offsetWidth ||
+    insetOf(top, offsetHeight) + insetOf(bottom, offsetHeight) >= offsetHeight
+  );
+};
+
 // Whether the reader sees what an element holds. One of `display: contents` has no box, so the box
 // around it is asked. `checkVisibility` is true of a box of `content-visibility: hidden`, as
 // `hidden="until-found"` sets, which shows nothing it holds. The property does not apply to an
-// inline element.
+// inline element. A clip path cuts all that its element holds, also what is positioned against a
+// box around it.
 const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
   const holder = around.find((each) => style(each).display !== "contents");
 
@@ -1170,7 +1256,8 @@ const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
 
   return (
     (contentVisibility !== "hidden" || display === "inline") &&
-    unshadowed(holder).checkVisibility({ opacityProperty: true })
+    unshadowed(holder).checkVisibility({ opacityProperty: true }) &&
+    !paintedIn(element).some(isClippedAway)
   );
 };
 
@@ -1245,17 +1332,19 @@ const hiddenBy = (scroller: Element) => {
   const isBack = startsAtEnd(scroller);
   const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth);
   const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight);
-  const { left, top } = rectOf(scroller);
-  const scale = scaleOf(scroller);
+  const axes = axesOf(scroller);
 
   const content = scrolledIn(scroller)
-    .map((box) =>
-      meet(
+    .map((box) => {
+      const [left, right] = toOwn(axes.x, [box.left, box.right]);
+      const [top, bottom] = toOwn(axes.y, [box.top, box.bottom]);
+
+      return meet(
         {
-          left: (box.left - left) / scale.x - clientLeft,
-          right: (box.right - left) / scale.x - clientLeft,
-          top: (box.top - top) / scale.y - clientTop,
-          bottom: (box.bottom - top) / scale.y - clientTop,
+          left: left - clientLeft,
+          right: right - clientLeft,
+          top: top - clientTop,
+          bottom: bottom - clientTop,
         },
         {
           left: -across.before,
@@ -1263,8 +1352,8 @@ const hiddenBy = (scroller: Element) => {
           top: -down.before,
           bottom: clientHeight + down.after,
         },
-      ),
-    )
+      );
+    })
     // A visually hidden text shows a pixel.
     .filter((box) => box.right - box.left > 1 && box.bottom - box.top > 1);
 
@@ -1276,14 +1365,25 @@ const hiddenBy = (scroller: Element) => {
     : undefined;
 };
 
+const isContained = (element: Element) => {
+  const { contain, contentVisibility, containerType } = style(element);
+
+  return contain !== "none" || contentVisibility !== "visible" || containerType.includes("size");
+};
+
 // The viewport's own scroller, which keys scroll with nothing focused. The body is a box of its
-// own where the root sets an overflow, and no key scrolls it in Safari.
+// own where the root sets an overflow or either of the two is contained, and no key scrolls it in
+// Safari.
 const isViewport = (element: Element) => {
-  const { overflowX, overflowY } = style(doc().documentElement);
+  const { documentElement, body, scrollingElement } = doc();
+  const { overflowX, overflowY } = style(documentElement);
 
   return (
-    element === doc().scrollingElement ||
-    (element === doc().body && overflowX === "visible" && overflowY === "visible")
+    element === scrollingElement ||
+    (element === body &&
+      overflowX === "visible" &&
+      overflowY === "visible" &&
+      ![documentElement, body].some(isContained))
   );
 };
 
