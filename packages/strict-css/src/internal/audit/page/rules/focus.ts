@@ -15,10 +15,12 @@ import { Focus, FocusReason } from "../../finding.ts";
 import {
   observe,
   subjectOf,
+  allIn,
   ancestry,
   backdropName,
   clipMarginOf,
   describe,
+  doc,
   Dom,
   drawsItself,
   faded,
@@ -26,15 +28,18 @@ import {
   hex,
   isBehindModal,
   lineage,
+  matches,
   named,
   nextFrame,
   openModals,
   over,
   ratio,
+  rectOf,
   scrollport,
   shown,
   style,
   towardAtStart,
+  unshadowed,
 } from "../dom.ts";
 import {
   alphaOf,
@@ -72,6 +77,8 @@ type Found = LocatedObservation | Ask;
 
 type Focusable = HTMLElement | SVGElement;
 
+const roleOf = (element: Element) => unshadowed(element).getAttribute("role");
+
 const widgetRoles = new Set(
   "button link checkbox radio switch tab option menuitem menuitemcheckbox menuitemradio slider spinbutton gridcell treeitem combobox textbox searchbox".split(
     " ",
@@ -82,19 +89,25 @@ const widgetRoles = new Set(
 const composites =
   "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]";
 
+// Natively focusable elements.
+const natives =
+  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"])';
+
 /** Natively focusable elements, and others a script focuses as widgets, such as roving items. */
-export const isFocusTarget = (element: Element): element is Focusable =>
-  (element instanceof HTMLElement || element instanceof SVGElement) &&
-  (element.matches(
-    'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"])',
-  ) ||
-    (element.hasAttribute("tabindex") &&
-      (element.tabIndex >= 0 || widgetRoles.has(element.getAttribute("role") ?? ""))));
+export const isFocusTarget = (element: Element): element is Focusable => {
+  if (!(element instanceof HTMLElement || element instanceof SVGElement)) return false;
+  const { tabIndex } = unshadowed(element);
+
+  return (
+    matches(element, natives) ||
+    (matches(element, "[tabindex]") && (tabIndex >= 0 || widgetRoles.has(roleOf(element) ?? "")))
+  );
+};
 
 // Whether an element shows no box of its own: a pixel or less, or clipped away, as a visually
 // hidden input is.
 const isBoxless = (element: Element) => {
-  const { width, height } = element.getBoundingClientRect();
+  const { width, height } = rectOf(element);
 
   return width <= 1 || height <= 1 || style(element).clipPath !== "none";
 };
@@ -111,23 +124,23 @@ const around = (element: Element): ReadonlyArray<Element> => {
     .slice(1)
     .find((ancestor) => !isBoxless(ancestor));
 
-  return holder === undefined ? [] : [holder, ...holder.querySelectorAll("*")];
+  return holder === undefined ? [] : allIn(holder);
 };
 
 // What focusing an element may repaint: its ancestors, what it holds, the box around it and all
 // that box holds where it shows no box of its own, its labels with what they hold, and its
 // active descendant.
 const familyOf = (element: Element) => {
-  const id = element.getAttribute("aria-activedescendant");
-  const activeDescendant = id === null ? null : document.getElementById(id);
+  const id = unshadowed(element).getAttribute("aria-activedescendant");
+  const activeDescendant = id === null ? null : doc().getElementById(id);
   const labels = element instanceof HTMLInputElement ? [...(element.labels ?? [])] : [];
 
   return [
     ...new Set([
       ...ancestry(element),
-      ...element.querySelectorAll("*"),
+      ...allIn(element),
       ...around(element),
-      ...labels.flatMap((label) => [label, ...label.querySelectorAll("*")]),
+      ...labels.flatMap(allIn),
       ...(activeDescendant === null ? [] : [activeDescendant]),
     ]),
   ];
@@ -236,7 +249,7 @@ const clipperOfRing = (member: Element, pseudo: Pseudo): Element | undefined => 
   const offset = Number.parseFloat(outlineOffset);
 
   if (offset < 0) return undefined;
-  const box = member.getBoundingClientRect();
+  const box = rectOf(member);
   const inner = grown(box, offset);
   const outer = grown(box, offset + Number.parseFloat(outlineWidth));
   let clip: Edges = outer;
@@ -259,15 +272,15 @@ const clipperOfRing = (member: Element, pseudo: Pseudo): Element | undefined => 
 // A script's focus matches :focus-visible only after keyboard input, unless it asks to.
 const focusAsKeyboard = (element: Focusable): Effect.Effect<boolean, AuditError> =>
   Effect.suspend(() => {
-    element.focus({ preventScroll: true, focusVisible: true });
+    unshadowed(element).focus({ preventScroll: true, focusVisible: true });
 
-    return document.activeElement === element && !element.matches(":focus-visible")
+    return doc().activeElement === element && !matches(element, ":focus-visible")
       ? Effect.fail(
           new AuditError({
             reason: AuditErrorReason.cases.FocusVisibleUnsupported.make({ at: describe(element) }),
           }),
         )
-      : Effect.succeed(document.activeElement === element);
+      : Effect.succeed(doc().activeElement === element);
   });
 
 const finding = (
@@ -424,9 +437,7 @@ const reachOf = (target: Element, changed: ReadonlyArray<Element>): Box =>
   meetsViewport(
     [target, ...changed]
       .flatMap((member) =>
-        member === document.documentElement || member === document.body
-          ? []
-          : [member.getBoundingClientRect()],
+        member === doc().documentElement || member === doc().body ? [] : [rectOf(member)],
       )
       .reduce<Box>(
         (box, rect) => ({
@@ -459,7 +470,7 @@ const sampledFocus = (
   let reach: Box = box;
 
   const read = () => {
-    box = target.getBoundingClientRect();
+    box = rectOf(target);
     reach = reachOf(target, changed);
   };
 
@@ -551,7 +562,7 @@ const sampledOutline = (
 
   const read = () => {
     const { outlineColor, outlineOffset, outlineWidth } = style(member);
-    box = member.getBoundingClientRect();
+    box = rectOf(member);
     offset = Number.parseFloat(outlineOffset);
     width = Number.parseFloat(outlineWidth);
     ink = faded(page.rgba(outlineColor), alphaOf(member));
@@ -603,7 +614,8 @@ const sampledOutline = (
 
           const isSeen = isReachable(
             member,
-            (hit) => reaches(page, element, hit) || (hit !== null && member.contains(hit)),
+            (hit) =>
+              reaches(page, element, hit) || (hit !== null && unshadowed(member).contains(hit)),
           );
 
           if (changedArea === 0 && !isSeen) return unseen(page, element, "focus", under);
@@ -723,13 +735,13 @@ const checkShadow = (
  * focus there, as under a modal dialog of another tree.
  */
 const autoRingColors = (): ReadonlySet<string> => {
-  const host = document.createElement("div");
+  const host = doc().createElement("div");
   host.style.cssText = "position: fixed; left: 0; top: 0";
   const root = host.attachShadow({ mode: "open" });
-  (document.querySelector("dialog:modal") ?? document.body).append(host);
+  (doc().querySelector("dialog:modal") ?? doc().body).append(host);
 
   const colors = ["auto", "none"].flatMap((adjust) => {
-    const button = document.createElement("button");
+    const button = doc().createElement("button");
     button.style.setProperty("forced-color-adjust", adjust);
     root.append(button);
     button.focus({ preventScroll: true, focusVisible: true });
@@ -776,17 +788,13 @@ const thinOutline = (page: Page, element: Focusable, outlineWidth: string) => {
 const mayClipRing = (member: Element, outlineOffset: string, outlineWidth: string) => {
   // A bounding box cannot tell how much of an outline a path or a partial
   // overflow clip leaves. Measure the actual change when the ring reaches it.
-  const reach = grown(
-    member.getBoundingClientRect(),
-    parseFloat(outlineOffset) + parseFloat(outlineWidth),
-  );
+  const reach = grown(rectOf(member), parseFloat(outlineOffset) + parseFloat(outlineWidth));
 
   const clipsPath = (element: Element) => {
     const path = style(element).clipPath;
 
     return (
-      path !== "none" &&
-      !(/^inset\(0(?:px|%)?\)$/.test(path) && isWithin(reach, element.getBoundingClientRect()))
+      path !== "none" && !(/^inset\(0(?:px|%)?\)$/.test(path) && isWithin(reach, rectOf(element)))
     );
   };
 
@@ -935,7 +943,7 @@ const shownAt = (
   if (target !== element || !isBoxless(element)) return target;
   const boxes = changed.filter((member) => !isBoxless(member));
 
-  return boxes.find((member) => !member.contains(element)) ?? boxes[0];
+  return boxes.find((member) => !unshadowed(member).contains(element)) ?? boxes[0];
 };
 
 // Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
@@ -946,7 +954,8 @@ const isCovered = (page: Page, element: Element, target: Element): boolean => {
     target,
     (hit) =>
       reaches(page, element, hit) ||
-      (hit !== null && (target.contains(hit) || (ignoresPointer && hit.contains(target)))),
+      (hit !== null &&
+        (unshadowed(target).contains(hit) || (ignoresPointer && unshadowed(hit).contains(target)))),
   );
 };
 
@@ -965,9 +974,9 @@ const unseenOf = (element: Focusable): LocatedObservation | undefined => {
     1,
   );
 
-  const { width, height } = element.getBoundingClientRect();
-  const laidWidth = element instanceof HTMLElement ? element.offsetWidth : width;
-  const laidHeight = element instanceof HTMLElement ? element.offsetHeight : height;
+  const { width, height } = rectOf(element);
+  const laidWidth = element instanceof HTMLElement ? unshadowed(element).offsetWidth : width;
+  const laidHeight = element instanceof HTMLElement ? unshadowed(element).offsetHeight : height;
 
   // A box of a pixel or less is a visually hidden control, whose ring is drawn on the box beside.
   const factor =
@@ -989,7 +998,7 @@ const unseenOf = (element: Focusable): LocatedObservation | undefined => {
 
 // Where a box lies, as text to compare.
 const placeOf = (element: Element): string => {
-  const { left, top, width, height } = element.getBoundingClientRect();
+  const { left, top, width, height } = rectOf(element);
 
   return `${left} ${top} ${width} ${height}`;
 };
@@ -1006,14 +1015,14 @@ const covered = (element: Element) =>
 const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
   // ARIA-disabled widgets can still participate in a roving focus order.
   const disabled = page.regions
-    .flatMap((region) => [region, ...region.querySelectorAll("[aria-disabled=true]")])
+    .flatMap(allIn)
     .filter(
       (node) =>
-        node.matches("[aria-disabled=true]") &&
-        ((node instanceof HTMLElement && node.tabIndex >= 0) ||
-          node.closest(composites) !== null) &&
+        matches(node, "[aria-disabled=true]") &&
+        ((node instanceof HTMLElement && unshadowed(node).tabIndex >= 0) ||
+          unshadowed(node).closest(composites) !== null) &&
         !page.isExcluded(node) &&
-        node.checkVisibility({ visibilityProperty: true }),
+        unshadowed(node).checkVisibility({ visibilityProperty: true }),
     );
 
   return [...new Set([...page.elements, ...page.faded, ...disabled])].filter(isFocusTarget);
@@ -1022,30 +1031,34 @@ const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
 // Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget.
 // A script alone focuses any other element of a negative tabindex.
 const isStop = (element: Element): boolean => {
-  const isInTabOrder = !(Number.parseInt(element.getAttribute("tabindex") ?? "0", 10) < 0);
+  const isInTabOrder = !(
+    Number.parseInt(unshadowed(element).getAttribute("tabindex") ?? "0", 10) < 0
+  );
 
   const takesKeyboard = isInTabOrder
-    ? isFocusTarget(element) || element.matches("iframe, audio[controls], video[controls]")
+    ? isFocusTarget(element) || matches(element, "iframe, audio[controls], video[controls]")
     : isFocusTarget(element) &&
       lineage(element)
         .slice(1)
-        .some((holder) => holder.matches(`${composites},[role=treegrid]`));
+        .some((holder) => matches(holder, `${composites},[role=treegrid]`));
 
   return (
     takesKeyboard &&
-    element.checkVisibility({ visibilityProperty: true }) &&
-    !element.matches(":disabled") &&
-    !lineage(element).some((holder) => holder.matches("[inert]"))
+    unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
+    !matches(element, ":disabled") &&
+    !lineage(element).some((holder) => matches(holder, "[inert]"))
   );
 };
 
 // The scale a zoom or a transform draws an element at. Rectangles are measured in the CSS px of the
 // viewport, and the sizes of a box and of its scroll in the px of the box.
 const scaleOf = (element: Element) => {
-  const { width, height } = element.getBoundingClientRect();
+  const { width, height } = rectOf(element);
 
-  return element instanceof HTMLElement && element.offsetWidth > 0 && element.offsetHeight > 0
-    ? { x: width / element.offsetWidth, y: height / element.offsetHeight }
+  return element instanceof HTMLElement &&
+    unshadowed(element).offsetWidth > 0 &&
+    unshadowed(element).offsetHeight > 0
+    ? { x: width / unshadowed(element).offsetWidth, y: height / unshadowed(element).offsetHeight }
     : { x: 1, y: 1 };
 };
 
@@ -1060,7 +1073,7 @@ const clippedBy = (box: Box, clipper: Element): Box => {
   const cutsY = isWhole || overflowY !== "visible";
 
   if (!cutsX && !cutsY) return box;
-  const { left, top } = clipper.getBoundingClientRect();
+  const { left, top } = rectOf(clipper);
   const port = scrollport(clipper, "both");
   const scale = scaleOf(clipper);
 
@@ -1088,7 +1101,7 @@ const linesOf = (element: Element): ReadonlyArray<Box> => {
 // What an element shows of its own: its lines of text, and its box where it draws itself.
 const contentOf = (element: Element): ReadonlyArray<Box> => [
   ...linesOf(element).map((line) => clippedBy(line, element)),
-  ...(element.matches(drawsItself) ? [element.getBoundingClientRect()] : []),
+  ...(matches(element, drawsItself) ? [rectOf(element)] : []),
 ];
 
 // Whether the reader sees what an element holds. One of `display: contents` has no box, so the box
@@ -1103,7 +1116,7 @@ const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
 
   return (
     (contentVisibility !== "hidden" || display === "inline") &&
-    holder.checkVisibility({ opacityProperty: true })
+    unshadowed(holder).checkVisibility({ opacityProperty: true })
   );
 };
 
@@ -1126,7 +1139,7 @@ const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
 
 // What a reader can scroll a box by on each axis.
 const scrollOf = (element: Element) => {
-  const { clientWidth, clientHeight, scrollWidth, scrollHeight } = element;
+  const { clientWidth, clientHeight, scrollWidth, scrollHeight } = unshadowed(element);
   const { overflowX, overflowY } = style(element);
 
   return {
@@ -1170,14 +1183,15 @@ const scrolledPast = (by: number, at: number, isBack: boolean, size: number) => 
 // or a padding there hides nothing, and neither does content that no scroll shows, which is hidden
 // on purpose. The DOM rounds the sizes, so a pixel proves nothing.
 const hiddenBy = (scroller: Element) => {
-  const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } = scroller;
+  const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } =
+    unshadowed(scroller);
 
   if (clientWidth <= 1 || clientHeight <= 1) return undefined;
   const by = scrollOf(scroller);
   const isBack = startsAtEnd(scroller);
   const across = scrolledPast(by.x, scrollLeft, isBack.x, clientWidth);
   const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight);
-  const { left, top } = scroller.getBoundingClientRect();
+  const { left, top } = rectOf(scroller);
   const scale = scaleOf(scroller);
 
   const content = scrolledIn(scroller)
@@ -1211,11 +1225,11 @@ const hiddenBy = (scroller: Element) => {
 // The viewport's own scroller, which keys scroll with nothing focused. The body is a box of its
 // own where the root sets an overflow, and no key scrolls it in Safari.
 const isViewport = (element: Element) => {
-  const { overflowX, overflowY } = style(document.documentElement);
+  const { overflowX, overflowY } = style(doc().documentElement);
 
   return (
-    element === document.scrollingElement ||
-    (element === document.body && overflowX === "visible" && overflowY === "visible")
+    element === doc().scrollingElement ||
+    (element === doc().body && overflowX === "visible" && overflowY === "visible")
   );
 };
 
@@ -1232,44 +1246,49 @@ const modalSurface = '[aria-modal="true"], dialog:modal';
  */
 export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* () {
   const page = yield* Dom;
-  const { activeElement } = document;
+  const { activeElement } = doc();
 
   // The lists the arrows move through from a field, which keeps the focus. A menu or a listbox that
   // a script focuses as it opens is such a field while it has the focus, and one that has no active
   // item yet is a list of its own.
-  const driven = [...document.querySelectorAll('[role="combobox"], [aria-activedescendant]')]
+  const driven = [...doc().querySelectorAll('[role="combobox"], [aria-activedescendant]')]
     .filter(
       (field) =>
-        isStop(field) || (field === activeElement && field.hasAttribute("aria-activedescendant")),
+        isStop(field) ||
+        (field === activeElement && unshadowed(field).hasAttribute("aria-activedescendant")),
     )
     .flatMap((field) => {
-      const active = document.getElementById(field.getAttribute("aria-activedescendant") ?? "");
+      const active = doc().getElementById(
+        unshadowed(field).getAttribute("aria-activedescendant") ?? "",
+      );
 
       return [field, ...named(field), ...(active === null ? [] : [active])];
     });
 
   // A scroller on a surface that has the focus or in it, or one around a modal that has it.
   const isOpened = (element: Element) => {
-    if (activeElement === null || !element.contains(activeElement)) return false;
-    const opened = element.closest(surface);
-    const modal = activeElement.closest(modalSurface);
+    if (activeElement === null || !unshadowed(element).contains(activeElement)) return false;
+    const opened = unshadowed(element).closest(surface);
+    const modal = unshadowed(activeElement).closest(modalSurface);
 
     return (
-      (opened !== null && activeElement.closest(surface) === opened) ||
-      (modal !== null && element.contains(modal))
+      (opened !== null && unshadowed(activeElement).closest(surface) === opened) ||
+      (modal !== null && unshadowed(element).contains(modal))
     );
   };
 
   // An open native modal takes the page around it out of use with no attribute on it.
-  const modals = [...document.querySelectorAll("dialog:modal")];
+  const modals = [...doc().querySelectorAll("dialog:modal")];
 
   const isOutOfUse = (element: Element) =>
     isBehindModal(element) ||
-    (modals.length > 0 && !modals.some((modal) => modal.contains(element)));
+    (modals.length > 0 && !modals.some((modal) => unshadowed(modal).contains(element)));
 
   const isReached = (element: Element) =>
     flatTree(element).some(isStop) ||
-    driven.some((list) => list.contains(element) || element.contains(list)) ||
+    driven.some(
+      (list) => unshadowed(list).contains(element) || unshadowed(element).contains(list),
+    ) ||
     isOpened(element);
 
   const found = page.elements.flatMap((element) => {
@@ -1284,7 +1303,9 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
   // A stop in the innermost box reaches the ones around it too.
   return found
     .filter(({ element }) =>
-      found.every((other) => other.element === element || !element.contains(other.element)),
+      found.every(
+        (other) => other.element === element || !unshadowed(element).contains(other.element),
+      ),
     )
     .map(({ element, overflowX, overflowY }) => {
       const ways = [
@@ -1325,9 +1346,10 @@ export const trapped = Effect.fn("Audit.rule.Focus.trapped")(function* () {
       // A page may have many controls behind a modal: one taken back at once needs no wait.
       yield* isFocused ? Effect.andThen(nextFrame, nextFrame) : Effect.void;
 
-      const { activeElement } = document;
+      const { activeElement } = doc();
 
-      if (openModals().some((modal) => modal.contains(activeElement))) kept.add(element);
+      if (openModals().some((modal) => unshadowed(modal).contains(activeElement)))
+        kept.add(element);
     }
   });
 
@@ -1394,7 +1416,7 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
 
     if (changed.length > 0) {
       found.push(...checkRing(page, element, changed, before, false, isWaived, autoColors));
-    } else if (element.hasAttribute("aria-activedescendant")) {
+    } else if (unshadowed(element).hasAttribute("aria-activedescendant")) {
       waiting.push(element);
     } else if (!isWaived(element)) {
       found.push(unchanged(element));

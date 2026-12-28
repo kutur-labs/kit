@@ -8,14 +8,14 @@ import type { Scoped } from "./dom.ts";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { describe, nextFrame, unshadowed } from "./dom.ts";
+import { describe, doc, nextFrame, unshadowed } from "./dom.ts";
 
 const limit = 5000;
 
 // An animation on a scroll or a view timeline is at rest where the page is scrolled to; one on no
 // timeline never runs (round keys1: Firefox reported a scroll-driven one as running).
 export const isRunning = (animation: Animation) =>
-  animation.timeline === unshadowed(document).timeline &&
+  animation.timeline === doc().timeline &&
   (animation.playState === "running" || animation.pending) &&
   Number.isFinite(Number(animation.effect?.getComputedTiming().endTime));
 
@@ -26,21 +26,22 @@ const pending = (scoped: Scoped) => {
     return isRunning(animation) && (target === null || !scoped.isExcluded(target));
   };
 
-  const animation = document.getAnimations().find(isSettling);
+  const animation = doc().getAnimations().find(isSettling);
 
   if (animation !== undefined) {
     const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
     return {
-      element: target ?? document.documentElement,
+      element: target ?? doc().documentElement,
       by: "animating",
       attribute: null,
     } as const;
   }
 
   for (const attribute of scoped.options.settling ?? []) {
-    const marked = [...document.querySelectorAll(`[${attribute}]`)].find(
-      (element) => !scoped.isExcluded(element) && element.getAttribute("hidden") !== "until-found",
+    const marked = [...doc().querySelectorAll(`[${attribute}]`)].find(
+      (element) =>
+        !scoped.isExcluded(element) && unshadowed(element).getAttribute("hidden") !== "until-found",
     );
 
     if (marked !== undefined) return { element: marked, by: "marked", attribute } as const;

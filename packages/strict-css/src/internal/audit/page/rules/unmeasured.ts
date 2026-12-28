@@ -4,14 +4,14 @@
 import type { LocatedObservation, Page } from "../dom.ts";
 
 import { Unmeasured, UnmeasuredReason } from "../../finding.ts";
-import { observe, backdropName, describe, located, selectorOf } from "../dom.ts";
+import { observe, backdropName, describe, located, matches, selectorOf } from "../dom.ts";
 
 type What = Unmeasured["what"];
 
 /** Whether a person recorded `what` of the element as checked by eye. */
 export const isChecked = (page: Page, element: Element, what: What) =>
   Object.entries(page.options.checkedByEye ?? {}).some(
-    ([selector, checked]) => checked.includes(what) && element.matches(selector),
+    ([selector, checked]) => checked.includes(what) && matches(element, selector),
   );
 
 /** The option that records a check by eye, with a selector that finds the element. */

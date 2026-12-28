@@ -3,7 +3,7 @@
 
 import type { Page, Rgba } from "./dom.ts";
 
-import { ancestry, faded, over, style } from "./dom.ts";
+import { allIn, ancestry, doc, faded, matches, over, rectOf, style, unshadowed } from "./dom.ts";
 
 /** An element's box and the pseudo-elements that may draw its focus ring instead. */
 export const pseudos = [undefined, "::before", "::after"] as const;
@@ -42,7 +42,7 @@ export const behind = (page: Page, element: Element): Rgba | Element => {
 const isLayered = (element: Element, position: string) =>
   position === "absolute" ||
   position === "fixed" ||
-  element.matches(":popover-open, :modal, dialog[open]");
+  matches(element, ":popover-open, :modal, dialog[open]");
 
 /**
  * What `behind` gives, or the element that leaves the colors behind it unknown to computed
@@ -82,9 +82,9 @@ const positionedOf = (page: Page): ReadonlyArray<Element> => {
 
   if (known !== undefined) return known;
 
-  const found = [...document.querySelectorAll("*")].filter(
+  const found = [...doc().querySelectorAll("*")].filter(
     (element) =>
-      style(element).position !== "static" || element.matches(":popover-open, dialog[open]"),
+      style(element).position !== "static" || matches(element, ":popover-open, dialog[open]"),
   );
 
   positioned.set(page, found);
@@ -94,13 +94,13 @@ const positionedOf = (page: Page): ReadonlyArray<Element> => {
 
 // Whether a box paints anything: a fill, an image or a replaced element, its own or one it holds.
 const paintsAny = (page: Page, box: Element): boolean =>
-  [box, ...box.querySelectorAll("*")].some((part) => {
+  allIn(box).some((part) => {
     const { backgroundColor, backgroundImage } = style(part);
 
     return (
       backgroundImage !== "none" ||
       page.rgba(backgroundColor)[3] > 0 ||
-      part.matches("img, picture, video, canvas, svg, iframe, object, embed")
+      matches(part, "img, picture, video, canvas, svg, iframe, object, embed")
     );
   });
 
@@ -118,8 +118,8 @@ const coversMost = (box: DOMRect, other: DOMRect) => {
 // meet, the page hits the element before the other. Where no point tells, as where one of them
 // takes no pointer, a box out of the flow paints over the flow unless its z-index is negative.
 const liesUnder = (element: Element, other: Element): boolean => {
-  const own = element.getBoundingClientRect();
-  const theirs = other.getBoundingClientRect();
+  const own = rectOf(element);
+  const theirs = rectOf(other);
   const left = Math.max(own.left, theirs.left);
   const top = Math.max(own.top, theirs.top);
   const right = Math.min(own.right, theirs.right);
@@ -130,9 +130,13 @@ const liesUnder = (element: Element, other: Element): boolean => {
   for (const x of fractions) {
     for (const y of fractions) {
       if (right <= left || bottom <= top) continue;
-      const hits = document.elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y);
-      const mine = hits.findIndex((hit) => element.contains(hit) || hit.contains(element));
-      const yours = hits.findIndex((hit) => other.contains(hit));
+      const hits = doc().elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y);
+
+      const mine = hits.findIndex(
+        (hit) => unshadowed(element).contains(hit) || unshadowed(hit).contains(element),
+      );
+
+      const yours = hits.findIndex((hit) => unshadowed(other).contains(hit));
 
       if (mine < 0 || yours < 0) continue;
       isTold = true;
@@ -161,20 +165,20 @@ export const underlay = (page: Page, element: Element): Element | undefined => {
     return backgroundImage === "none" && page.rgba(backgroundColor)[3] === 1;
   });
 
-  const box = element.getBoundingClientRect();
+  const box = rectOf(element);
 
   const candidates = positionedOf(page).filter(
     (other) =>
       !holders.includes(other) &&
-      !element.contains(other) &&
-      (floor === undefined || floor.contains(other)) &&
-      other.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      coversMost(box, other.getBoundingClientRect()) &&
+      !unshadowed(element).contains(other) &&
+      (floor === undefined || unshadowed(floor).contains(other)) &&
+      unshadowed(other).checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      coversMost(box, rectOf(other)) &&
       paintsAny(page, other),
   );
 
   if (candidates.length === 0) return undefined;
-  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  unshadowed(element).scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
 
   return candidates.find((other) => liesUnder(element, other));
 };
@@ -184,10 +188,10 @@ export const underlay = (page: Page, element: Element): Element | undefined => {
  * such as a round slider thumb on a thin track, shows mostly what lies behind that parent.
  */
 export const holderOf = (element: Element): Element => {
-  const box = element.getBoundingClientRect();
+  const box = rectOf(element);
 
   const holds = (ancestor: Element) => {
-    const held = ancestor.getBoundingClientRect();
+    const held = rectOf(ancestor);
 
     return (
       held.left <= box.left &&
@@ -197,7 +201,7 @@ export const holderOf = (element: Element): Element => {
     );
   };
 
-  return ancestry(element).slice(1).find(holds) ?? document.documentElement;
+  return ancestry(element).slice(1).find(holds) ?? doc().documentElement;
 };
 
 /**
@@ -206,7 +210,7 @@ export const holderOf = (element: Element): Element => {
  * frames it.
  */
 export const boxOf = (element: Element): Element | undefined => {
-  const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+  const { left, top, right, bottom, width, height } = rectOf(element);
 
   if (!(element instanceof HTMLInputElement) || (width <= 1 && height <= 1)) return undefined;
   const computed = style(element);
@@ -220,7 +224,7 @@ export const boxOf = (element: Element): Element | undefined => {
     return undefined;
   }
 
-  const outer = box.getBoundingClientRect();
+  const outer = rectOf(box);
 
   return left >= outer.left - 1 &&
     top >= outer.top - 1 &&
@@ -232,17 +236,22 @@ export const boxOf = (element: Element): Element | undefined => {
 
 // The box `hairline` names around an input that draws no box of its own, such as a field that
 // holds chips beside its input: people see that box as the field.
-const frameOf = (page: Page, element: Element) =>
-  page.options.hairline !== undefined && element instanceof HTMLInputElement
-    ? (element.parentElement?.closest(page.options.hairline) ?? undefined)
+const frameOf = (page: Page, element: Element) => {
+  const { hairline } = page.options;
+
+  return hairline !== undefined && element instanceof HTMLInputElement
+    ? ancestry(element)
+        .slice(1)
+        .find((holder) => matches(holder, hairline))
     : undefined;
+};
 
 /**
  * What people see in an element's place: a visually hidden input's label, such as a file
  * drop's, the box an input is clipped away over, or the frame `hairline` names around it.
  */
 export const seen = (page: Page, element: Element): Element => {
-  const { width, height } = element.getBoundingClientRect();
+  const { width, height } = rectOf(element);
   const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
 
   return width <= 1 && height <= 1 && label !== undefined
@@ -253,9 +262,9 @@ export const seen = (page: Page, element: Element): Element => {
 /** Whether the element a point hits is the element, what people see of it, or its label. */
 export const reaches = (page: Page, element: Element, hit: Element | null): boolean =>
   hit !== null &&
-  (element.contains(hit) ||
+  (unshadowed(element).contains(hit) ||
     seen(page, element).contains(hit) ||
-    hit.closest("label")?.control === element);
+    unshadowed(hit).closest("label")?.control === element);
 
 // A transform or scale of 0 along either axis leaves a box no area to paint.
 const isFlat = ({ transform, scale }: CSSStyleDeclaration) => {
@@ -282,7 +291,7 @@ export const alphaOf = (element: Element, pseudo?: Pseudo): number => {
         computed.visibility !== "visible" ||
         isFlat(computed),
     ) ||
-    !element.checkVisibility({ visibilityProperty: pseudo === undefined }) ||
+    !unshadowed(element).checkVisibility({ visibilityProperty: pseudo === undefined }) ||
     matrix === null ||
     (matrix !== undefined && matrix.a * matrix.d - matrix.b * matrix.c === 0) ||
     // Firefox leaves a shape's CSS transform out of its screen matrix.
@@ -428,9 +437,9 @@ export const paintOf = (page: Page, element: Element): string =>
 
 /** The rectangles of an element's own text, one for each line, as high as the font. */
 export const textLines = (element: Element): ReadonlyArray<DOMRect> => {
-  const range = document.createRange();
+  const range = doc().createRange();
 
-  return [...element.childNodes]
+  return [...unshadowed(element).childNodes]
     .filter((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "")
     .flatMap((node) => {
       range.selectNodeContents(node);

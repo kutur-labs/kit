@@ -14,6 +14,8 @@ import type * as Scope from "effect/Scope";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
+import { doc, matches, rectOf, unshadowed } from "./dom.ts";
+
 export interface Sheets {
   /** The page's adopted stylesheets before the phase. */
   readonly adopted: ReadonlyArray<CSSStyleSheet>;
@@ -33,24 +35,21 @@ const hideFocusEvent = (event: Event) => {
 };
 
 export const blur = (): void => {
-  const { activeElement } = document;
+  const { activeElement } = doc();
 
   if (activeElement instanceof HTMLElement || activeElement instanceof SVGElement) {
-    activeElement.blur();
+    unshadowed(activeElement).blur();
   }
 };
 
 /** Focus as it was, with its :focus-visible state. */
 export const focusRestorer = (): (() => void) => {
-  const active = document.activeElement;
-  const wasFocusVisible = active?.matches(":focus-visible") ?? false;
+  const active = doc().activeElement;
+  const wasFocusVisible = active !== null && matches(active, ":focus-visible");
 
   return () => {
-    if (
-      (active instanceof HTMLElement || active instanceof SVGElement) &&
-      active !== document.body
-    ) {
-      active.focus({ preventScroll: true, focusVisible: wasFocusVisible });
+    if ((active instanceof HTMLElement || active instanceof SVGElement) && active !== doc().body) {
+      unshadowed(active).focus({ preventScroll: true, focusVisible: wasFocusVisible });
     } else {
       blur();
     }
@@ -74,11 +73,13 @@ const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
     const adopted = [...document.adoptedStyleSheets];
     const restoreFocus = focusRestorer();
 
-    const scrolled = [...document.querySelectorAll("*")].flatMap((element) =>
-      element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth
-        ? [{ element, left: element.scrollLeft, top: element.scrollTop }]
-        : [],
-    );
+    const scrolled = [...doc().querySelectorAll("*")]
+      .map(unshadowed)
+      .flatMap((element) =>
+        element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth
+          ? [{ element, left: element.scrollLeft, top: element.scrollTop }]
+          : [],
+      );
 
     for (const type of focusEvents) window.addEventListener(type, hideFocusEvent, true);
     document.adoptedStyleSheets = [...adopted, still];
@@ -93,7 +94,7 @@ const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
 
       restoreFocus();
       // Restyle with transitions off, so restoring the page starts none.
-      document.documentElement.getBoundingClientRect();
+      rectOf(doc().documentElement);
       document.adoptedStyleSheets = adopted;
 
       for (const type of focusEvents) window.removeEventListener(type, hideFocusEvent, true);

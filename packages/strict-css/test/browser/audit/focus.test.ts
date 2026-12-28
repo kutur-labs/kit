@@ -636,14 +636,80 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       const found = [
         {
           rule: "Focus",
-          at: 'div#log "First Last"',
+          wcag: ["2.1.1"],
           message:
             'div#log "First Last" scrolls 224px down, and neither it nor anything in it is a stop for the keyboard, so keyboard users cannot read what it hides (WCAG 2.1.1). Chromium and Firefox may make it a stop themselves; Safari does not. Set tabindex="0" on it, with a role and a name, or let its content fit.',
         },
       ];
 
-      expect(yield* audit()).toEqual(found);
-      expect(yield* audit({ level: "AA" })).toEqual(found);
+      const read = (level: "AA" | "strict") =>
+        Audit.run({ level }).pipe(
+          Effect.map((findings) =>
+            findings.map(({ _tag: rule, wcag, message }) => ({ rule, wcag, message })),
+          ),
+        );
+
+      expect(yield* read("strict")).toEqual(found);
+      expect(yield* read("AA")).toEqual(found);
+    }),
+  );
+
+  // A form gives each field in place of the member of the DOM that has the field's name.
+  const membersOfTheDom = [HTMLElement, Element, Node].flatMap(({ prototype }) =>
+    Object.getOwnPropertyNames(prototype),
+  );
+
+  const shadowing = membersOfTheDom.map((name) => `<input type="hidden" name="${name}">`).join("");
+
+  it.effect("reports a form whose fields are named as each member of the DOM", () =>
+    Effect.gen(function* () {
+      render(
+        `<form id="log" style="height: 100px; overflow-y: auto">${shadowing}First<div style="height: 276px"></div>Last</form>`,
+      );
+
+      expect(membersOfTheDom).toEqual(
+        expect.arrayContaining([
+          "childNodes",
+          "contains",
+          "children",
+          "parentElement",
+          "getAttribute",
+        ]),
+      );
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  it.effect(
+    "reads the ring of a button in such a form, and puts back how far the form was scrolled",
+    () =>
+      Effect.gen(function* () {
+        render(
+          `<form id="log" style="height: 100px; overflow-y: auto">${shadowing}<button id="save" type="button" style="outline-offset: -2px">Save</button><div style="height: 276px"></div><p id="last">Last</p></form>`,
+        );
+        element("#last").scrollIntoView();
+        const { top } = element("#save").getBoundingClientRect();
+
+        expect(top).toBeLessThan(0);
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+        expect(element("#save").getBoundingClientRect().top).toBe(top);
+        element("#save").style.outline = "none";
+        expect((yield* reasons({ rules: ["Focus"] })).map(({ reason }) => reason._tag)).toEqual([
+          "Unchanged",
+        ]);
+      }),
+  );
+
+  it.effect("reads the document past forms named after its members", () =>
+    Effect.gen(function* () {
+      render(
+        `<form name="activeElement"></form><form name="getElementById"></form><input aria-label="Size" aria-activedescendant="none">${log('role="dialog" aria-label="Terms" tabindex="-1"')}`,
+      );
+      element("#log").focus();
+
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
+      element("#log").blur();
+      expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
     }),
   );
 

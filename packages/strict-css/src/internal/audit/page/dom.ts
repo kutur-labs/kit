@@ -81,8 +81,19 @@ export const unshadowed = <N extends Node>(node: N): N => {
       });
 };
 
-export const ancestry = (element: Element): ReadonlyArray<Element> =>
-  element.parentElement === null ? [element] : [element, ...ancestry(element.parentElement)];
+/** The document, with the members that a form named after one of them takes the place of. */
+export const doc = (): Document => unshadowed(document);
+
+export const matches = (node: Element, selector: string): boolean =>
+  unshadowed(node).matches(selector);
+
+export const rectOf = (node: Element): DOMRect => unshadowed(node).getBoundingClientRect();
+
+export const ancestry = (element: Element): ReadonlyArray<Element> => {
+  const { parentElement } = unshadowed(element);
+
+  return parentElement === null ? [element] : [element, ...ancestry(parentElement)];
+};
 
 // An element and those around it as the page is drawn, out through slots and shadow hosts.
 export const lineage = (node: Element): ReadonlyArray<Element> => {
@@ -91,6 +102,21 @@ export const lineage = (node: Element): ReadonlyArray<Element> => {
   const parent = assignedSlot ?? parentElement ?? (root instanceof ShadowRoot ? root.host : null);
 
   return parent === null ? [node] : [node, ...lineage(parent)];
+};
+
+/** Whether an element is painted in the top layer, beside what holds it in the document. */
+export const isTop = (node: Element): boolean =>
+  matches(node, ":modal") || matches(node, ":popover-open");
+
+/** The element with the focus, also in an open shadow root, or `null` where only the page has it. */
+export const innermost = (): Element | null => {
+  const { activeElement, documentElement, body } = doc();
+  let node = activeElement;
+
+  for (let next = node; next; next = unshadowed(next).shadowRoot?.activeElement ?? null)
+    node = next;
+
+  return node === body || node === documentElement ? null : node;
 };
 
 // Linux WebKit applies CSS zoom to client rectangles without exposing
@@ -122,14 +148,15 @@ const hasUniqueId = (element: Element): boolean => {
   const { id } = unshadowed(element);
 
   if (id === "") return false;
-  const matches = unshadowed(document).querySelectorAll(`#${CSS.escape(id)}`);
+  const matches = doc().querySelectorAll(`#${CSS.escape(id)}`);
 
   return matches.length === 1 && matches[0] === element;
 };
 
 // An id two elements share finds neither alone. `selectorOf` steps around it, and what names a
 // control by its id refuses it.
-export const sharesId = (element: Element): boolean => element.id !== "" && !hasUniqueId(element);
+export const sharesId = (element: Element): boolean =>
+  unshadowed(element).id !== "" && !hasUniqueId(element);
 
 // A selector that finds the element again: its id, or the path to it from the nearest ancestor
 // with one, or from the body, by each step's tag and place among its siblings.
@@ -139,7 +166,7 @@ export const selectorOf = (element: Element): string => {
   if (hasUniqueId(element)) return `#${CSS.escape(id)}`;
   const tag = CSS.escape(localName);
 
-  if (parent === null || element === unshadowed(document).body) return tag;
+  if (parent === null || element === doc().body) return tag;
   const place = [...unshadowed(parent).children].indexOf(element) + 1;
 
   return `${selectorOf(parent)} > ${tag}:nth-child(${place})`;
@@ -147,7 +174,7 @@ export const selectorOf = (element: Element): string => {
 
 export const subjectOf = (element: Element): Subject =>
   hasUniqueId(element)
-    ? Subject.cases.Id.make({ id: element.id })
+    ? Subject.cases.Id.make({ id: unshadowed(element).id })
     : Subject.cases.Selector.make({ selector: selectorOf(element) });
 
 // Keep the owner until focus and scrolling have been restored. Looking up its selector
@@ -157,8 +184,8 @@ export interface LocatedObservation extends Observation {
 }
 
 export const boxOf = (element: Element): Box | null => {
-  if (!element.isConnected) return null;
-  const { left, top, right, bottom } = element.getBoundingClientRect();
+  if (!unshadowed(element).isConnected) return null;
+  const { left, top, right, bottom } = rectOf(element);
   const x = Math.max(0, left);
   const y = Math.max(0, top);
   const width = Math.min(window.innerWidth, right) - x;
@@ -186,10 +213,13 @@ export const located = (element: Element): string => {
 // A box a finding names as what lies behind an element: its tag with its id, or with the
 // selector that finds it. Not by its text, which is the text of all it holds, the element's own
 // among it.
-export const backdropName = (element: Element): string =>
-  element.id === ""
-    ? `${element.tagName.toLowerCase()} at ${selectorOf(element)}`
-    : `${element.tagName.toLowerCase()}#${element.id}`;
+export const backdropName = (element: Element): string => {
+  const { id, tagName } = unshadowed(element);
+
+  return id === ""
+    ? `${tagName.toLowerCase()} at ${selectorOf(element)}`
+    : `${tagName.toLowerCase()}#${id}`;
+};
 
 // Which way to move a color so it stands apart from `fixed`: toward black where `fixed` stands
 // further from black than from white, else toward white. A border dark on a dark backdrop is
@@ -234,9 +264,9 @@ export const nextFrame: Effect.Effect<void> = Effect.callback<void>((resume) => 
 // dialog opened by a detached trigger is.
 export const named = (element: Element): ReadonlyArray<Element> =>
   ["aria-controls", "aria-owns"]
-    .flatMap((attribute) => (element.getAttribute(attribute) ?? "").split(/\s+/))
+    .flatMap((attribute) => (unshadowed(element).getAttribute(attribute) ?? "").split(/\s+/))
     .flatMap((id) => {
-      const panel = id === "" ? null : document.getElementById(id);
+      const panel = id === "" ? null : doc().getElementById(id);
 
       return panel === null ? [] : [panel];
     });
@@ -246,7 +276,10 @@ const withPanels = (
   added: ReadonlyArray<Element>,
 ): ReadonlySet<Element> => {
   const panels = added
-    .flatMap((element) => [element, ...element.querySelectorAll("[aria-controls], [aria-owns]")])
+    .flatMap((element) => [
+      element,
+      ...unshadowed(element).querySelectorAll("[aria-controls], [aria-owns]"),
+    ])
     .flatMap(named)
     .filter((panel) => !found.has(panel));
 
@@ -311,12 +344,18 @@ export const childrenOf = (element: Element): ReadonlyArray<Element> => {
   return [...children, ...(shadowRoot?.children ?? [])];
 };
 
+/** An element and every element under it, short of shadow roots. */
+export const allIn = (element: Element): ReadonlyArray<Element> => [
+  element,
+  ...unshadowed(element).querySelectorAll("*"),
+];
+
 // What draws itself with no element inside: a field, a picture, a frame.
 export const drawsItself =
   "input, textarea, select, button, img, svg, canvas, video, iframe, object, embed, progress, meter";
 
 const showsText = (element: Element) =>
-  [...element.childNodes].some(
+  [...unshadowed(element).childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
   );
 
@@ -327,16 +366,16 @@ const showsText = (element: Element) =>
 const isRendered = (scoped: Scoped) =>
   scoped.regions.some((region) =>
     flatTree(region).some((element) => {
-      const { width, height } = element.getBoundingClientRect();
+      const { width, height } = rectOf(element);
 
       return (
         !scoped.isExcluded(element) &&
-        element.checkVisibility({ visibilityProperty: true }) &&
+        unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
         (showsText(element) ||
           (width > 0 &&
             height > 0 &&
             (element !== region ||
-              (region.childElementCount === 0 && region.matches(drawsItself)))))
+              (unshadowed(region).childElementCount === 0 && matches(region, drawsItself)))))
       );
     }),
   );
@@ -372,7 +411,7 @@ export const scope = (options: Options, own: Own = noneOwn): Effect.Effect<Scope
 
     if (refused !== undefined) return Effect.fail(refused);
     const root = options.root ?? "body";
-    const roots = [...document.querySelectorAll(root)];
+    const roots = [...doc().querySelectorAll(root)];
 
     if (roots.length === 0) {
       return Effect.fail(
@@ -383,15 +422,17 @@ export const scope = (options: Options, own: Own = noneOwn): Effect.Effect<Scope
     const { exclude } = options;
     const regions = [...withPanels(new Set(roots), roots)];
 
-    const matches = (selector: string) =>
-      regions.some(
-        (region) => region.closest(selector) !== null || region.querySelector(selector) !== null,
-      );
+    const isMatching = (selector: string) =>
+      regions
+        .map(unshadowed)
+        .some(
+          (region) => region.closest(selector) !== null || region.querySelector(selector) !== null,
+        );
 
     const unmatched = [
       ...complexSelectors(own.exclude ?? "").map((selector) => ["exclude", selector] as const),
       ...own.checkedByEye.map((selector) => ["checkedByEye", selector] as const),
-    ].find(([, selector]) => !matches(selector));
+    ].find(([, selector]) => !isMatching(selector));
 
     if (unmatched !== undefined) {
       const [option, selector] = unmatched;
@@ -404,18 +445,19 @@ export const scope = (options: Options, own: Own = noneOwn): Effect.Effect<Scope
     }
 
     const isExcluded = (element: Element) =>
-      exclude !== undefined && element.closest(exclude) !== null;
+      exclude !== undefined && unshadowed(element).closest(exclude) !== null;
 
     return Effect.succeed({
       options,
       regions,
       isExcluded,
       isInScope: (element) =>
-        regions.some((region) => region.contains(element)) && !isExcluded(element),
+        regions.some((region) => unshadowed(region).contains(element)) && !isExcluded(element),
       isScoped: (path) =>
         path.some((target) => target instanceof Element && regions.includes(target)) &&
         !path.some(
-          (target) => target instanceof Element && exclude !== undefined && target.matches(exclude),
+          (target) =>
+            target instanceof Element && exclude !== undefined && matches(target, exclude),
         ),
     });
   });
@@ -436,7 +478,7 @@ const engineOf = () => {
 // An input clipped to a pixel that is out of the tab order and hidden from screen readers holds
 // a form's value and nothing else: nobody sees it, tabs to it or hears of it.
 const isFormValue = (element: Element) => {
-  const { width, height } = element.getBoundingClientRect();
+  const { width, height } = rectOf(element);
 
   return (
     element instanceof HTMLInputElement &&
@@ -488,10 +530,10 @@ const formControl = "button, input, select, textarea, fieldset, optgroup, option
  * is not among them.
  */
 export const openModals = (): ReadonlyArray<Element> =>
-  [...document.querySelectorAll('[aria-modal="true"]')].filter(
+  [...doc().querySelectorAll('[aria-modal="true"]')].filter(
     (modal) =>
-      modal.closest('[aria-hidden="true"], [inert]') === null &&
-      modal.checkVisibility({ visibilityProperty: true }),
+      unshadowed(modal).closest('[aria-hidden="true"], [inert]') === null &&
+      unshadowed(modal).checkVisibility({ visibilityProperty: true }),
   );
 
 /**
@@ -500,8 +542,8 @@ export const openModals = (): ReadonlyArray<Element> =>
  * Focus asks the page whether focus is taken back (`trapped` in rules/focus.ts).
  */
 export const isBehindModal = (element: Element): boolean =>
-  element.closest('[aria-hidden="true"]') !== null &&
-  openModals().some((modal) => !modal.contains(element));
+  unshadowed(element).closest('[aria-hidden="true"]') !== null &&
+  openModals().some((modal) => !unshadowed(modal).contains(element));
 
 /**
  * What WCAG's exception for inactive components covers: a control the platform disables, by its
@@ -510,18 +552,21 @@ export const isBehindModal = (element: Element): boolean =>
  * what the `disabled` option names. A `disabled` attribute or aria-disabled on a generic box
  * disables nothing: a control inside it stays enabled.
  */
-export const isDisabled = (options: Options, element: Element): boolean =>
-  (element.matches(formControl)
-    ? element.matches(":disabled")
-    : element.closest(":disabled") !== null) ||
-  element.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
-  element.closest("[inert]") !== null ||
-  (options.disabled !== undefined && element.closest(options.disabled) !== null);
+export const isDisabled = (options: Options, element: Element): boolean => {
+  const node = unshadowed(element);
+
+  return (
+    (node.matches(formControl) ? node.matches(":disabled") : node.closest(":disabled") !== null) ||
+    node.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
+    node.closest("[inert]") !== null ||
+    (options.disabled !== undefined && node.closest(options.disabled) !== null)
+  );
+};
 
 // WebKit can match the media query without actually replacing author colors.
 export const unsupportedPalette = () => {
   if (!matchMedia("(forced-colors: active)").matches) return undefined;
-  const probe = document.body.appendChild(document.createElement("div"));
+  const probe = doc().body.appendChild(doc().createElement("div"));
 
   try {
     probe.style.cssText =
@@ -535,7 +580,7 @@ export const unsupportedPalette = () => {
 
 export const colorReader = () => {
   // Colors, read through a canvas, which parses every syntax a computed style may hold.
-  const canvas = document.createElement("canvas");
+  const canvas = doc().createElement("canvas");
   canvas.width = 1;
   canvas.height = 1;
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -562,7 +607,7 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
     if (!rgba)
       return Effect.fail(new AuditError({ reason: AuditErrorReason.cases.NoCanvas.make({}) }));
 
-    const probe = document.body.appendChild(document.createElement("div"));
+    const probe = doc().body.appendChild(doc().createElement("div"));
     probe.style.backgroundColor = "Canvas";
     const pageCanvas = rgba(style(probe).backgroundColor);
 
@@ -575,22 +620,20 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
       );
 
     const isLive = (element: Element) =>
-      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      unshadowed(element).checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
       !isDisabled(scoped.options, element);
 
-    const elements = [
-      ...new Set(scoped.regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
-    ].filter((element) => !scoped.isExcluded(element) && isLive(element) && !isFormValue(element));
+    const elements = [...new Set(scoped.regions.flatMap(allIn))].filter(
+      (element) => !scoped.isExcluded(element) && isLive(element) && !isFormValue(element),
+    );
 
     const live = new Set(elements);
 
-    const faded = [
-      ...new Set(scoped.regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
-    ].filter(
+    const faded = [...new Set(scoped.regions.flatMap(allIn))].filter(
       (element) =>
         !live.has(element) &&
         !scoped.isExcluded(element) &&
-        element.checkVisibility({ visibilityProperty: true }) &&
+        unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
         !isDisabled(scoped.options, element) &&
         !isFormValue(element),
     );
@@ -612,27 +655,39 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
 // Only the terminal edge gets this allowance, independently of spacing tolerance.
 export const scrollport = (root: Element, axis: "x" | "y" | "both" | undefined) => {
   const rounding = 0.499;
-  const box = root.getBoundingClientRect();
-  const left = box.left + root.clientLeft;
-  const top = box.top + root.clientTop;
+  const box = rectOf(root);
+
+  const {
+    clientLeft,
+    clientTop,
+    clientWidth,
+    clientHeight,
+    scrollLeft,
+    scrollTop,
+    scrollWidth,
+    scrollHeight,
+  } = unshadowed(root);
+
+  const left = box.left + clientLeft;
+  const top = box.top + clientTop;
   const css = style(root);
 
   const endX =
     (axis === "x" || axis === "both") &&
     ["auto", "scroll"].includes(css.overflowX) &&
-    Math.abs(root.scrollLeft) === root.scrollWidth - root.clientWidth;
+    Math.abs(scrollLeft) === scrollWidth - clientWidth;
 
   const endY =
     (axis === "y" || axis === "both") &&
-    root.scrollTop > 0 &&
+    scrollTop > 0 &&
     ["auto", "scroll"].includes(css.overflowY) &&
-    root.scrollTop === root.scrollHeight - root.clientHeight;
+    scrollTop === scrollHeight - clientHeight;
 
   return {
-    left: left - (endX && root.scrollLeft < 0 ? rounding : 0),
-    right: left + root.clientWidth + (endX && root.scrollLeft > 0 ? rounding : 0),
+    left: left - (endX && scrollLeft < 0 ? rounding : 0),
+    right: left + clientWidth + (endX && scrollLeft > 0 ? rounding : 0),
     top,
-    bottom: top + root.clientHeight + (endY ? rounding : 0),
+    bottom: top + clientHeight + (endY ? rounding : 0),
   };
 };
 

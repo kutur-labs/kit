@@ -15,7 +15,19 @@ import * as Predicate from "effect/Predicate";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
 import { coverageOf, statementCoverageOf, StatementsRead } from "../protocol.ts";
-import { ancestry, audited, boxOf, describe, Dom, measure, rendered, scope } from "./dom.ts";
+import {
+  allIn,
+  ancestry,
+  audited,
+  boxOf,
+  describe,
+  doc,
+  Dom,
+  measure,
+  rendered,
+  scope,
+  unshadowed,
+} from "./dom.ts";
 import { drawingsOf } from "./drawings.ts";
 import * as Pixels from "./pixels.ts";
 import { clipped } from "./rules/clipped.ts";
@@ -69,7 +81,7 @@ const stale = (manifest: Manifest): Effect.Effect<void, AuditError> => {
 
   if (stylesheet === null) return Effect.void;
 
-  const linked = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].flatMap(
+  const linked = [...doc().querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].flatMap(
     (link) => {
       const { pathname } = new URL(link.href, location.href);
 
@@ -150,8 +162,8 @@ export const program: (
 
     // Shown elements in scope, disabled ones too: a statement may hold of a disabled control.
     const shown = page.regions
-      .flatMap((region) => [region, ...region.querySelectorAll("*")])
-      .filter((element) => !page.isExcluded(element) && element.checkVisibility());
+      .flatMap(allIn)
+      .filter((element) => !page.isExcluded(element) && unshadowed(element).checkVisibility());
 
     const unreached = yield* run("Focus", Focus.unreachable());
     const held = isRun("Focus") ? yield* Focus.trapped() : new Set<Element>();

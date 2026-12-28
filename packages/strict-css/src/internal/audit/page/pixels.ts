@@ -16,7 +16,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { nextFrame, over, ratio, selectorOf, subjectOf } from "./dom.ts";
+import { doc, nextFrame, over, ratio, rectOf, selectorOf, subjectOf, unshadowed } from "./dom.ts";
 import * as Still from "./still.ts";
 
 /** A rectangle of the viewport, in CSS px. */
@@ -55,8 +55,8 @@ const failed = (host: string, cause: unknown) =>
 
 // The viewport less its scrollbars, in whole CSS px.
 const viewport = (): Rect => {
-  const width = visualViewport?.width ?? document.documentElement.clientWidth;
-  const height = visualViewport?.height ?? document.documentElement.clientHeight;
+  const width = visualViewport?.width ?? doc().documentElement.clientWidth;
+  const height = visualViewport?.height ?? doc().documentElement.clientHeight;
 
   return { x: 0, y: 0, width: Math.floor(width), height: Math.floor(height) };
 };
@@ -296,7 +296,7 @@ const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Held> => {
 };
 
 const blur = (): void => {
-  const { activeElement } = document;
+  const { activeElement } = doc();
 
   if (activeElement instanceof HTMLElement || activeElement instanceof SVGElement) {
     activeElement.blur();
@@ -365,7 +365,7 @@ export const answer = Effect.fn("Audit.pixels")(function* (asks: ReadonlyArray<A
       // in the viewport with it: scrolled in to the nearest edge, a field far down the page
       // would leave its ring's outer side outside the screenshot.
       for (const question of asks) {
-        question.element.scrollIntoView({
+        unshadowed(question.element).scrollIntoView({
           block: "center",
           inline: "center",
           behavior: "instant",
@@ -461,8 +461,8 @@ export const glyphsOf = (
 export const viewportBox = (): Box => ({
   left: 0,
   top: 0,
-  right: document.documentElement.clientWidth,
-  bottom: document.documentElement.clientHeight,
+  right: doc().documentElement.clientWidth,
+  bottom: doc().documentElement.clientHeight,
 });
 
 /** The part two boxes share, which may be empty. */
@@ -707,7 +707,7 @@ export const isReachable = (
   element: Element,
   reaches: (hit: Element | null) => boolean,
 ): boolean => {
-  const shown = meet(element.getBoundingClientRect(), viewportBox());
+  const shown = meet(rectOf(element), viewportBox());
 
   if (shown.right <= shown.left || shown.bottom <= shown.top) return false;
   const fractions = [1 / 6, 1 / 2, 5 / 6];
@@ -715,7 +715,7 @@ export const isReachable = (
   return fractions.some((x) =>
     fractions.some((y) =>
       reaches(
-        document.elementFromPoint(
+        doc().elementFromPoint(
           shown.left + (shown.right - shown.left) * x,
           shown.top + (shown.bottom - shown.top) * y,
         ),

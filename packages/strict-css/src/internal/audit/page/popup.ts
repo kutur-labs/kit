@@ -8,30 +8,27 @@ import {
   childrenOf,
   clipMarginOf,
   describe,
+  doc,
   drawsItself,
   flatTree,
+  innermost,
+  isTop,
   lineage,
   located,
+  matches,
+  rectOf,
   style,
   unshadowed,
 } from "./dom.ts";
 import { meet } from "./pixels.ts";
 import { isRunning } from "./settle.ts";
 
-const doc = () => unshadowed(document);
-
 const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   one.length === other.length && one.every((value, index) => value === other[index]);
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-const matches = (node: Element, selector: string) => unshadowed(node).matches(selector);
-
 const isModal = (node: Element) => matches(node, ":modal");
-
-const isTop = (node: Element) => isModal(node) || matches(node, ":popover-open");
-
-const rectOf = (node: Element) => unshadowed(node).getBoundingClientRect();
 
 // An element of the top layer is painted beside the page, so the opacity of what holds it in the
 // document does not count. `checkVisibility` counts it, and the one of an element without a box.
@@ -69,16 +66,6 @@ const hideable = (node: Element) =>
         (read("position-area") !== "none" || !["normal", "none"].includes(read("position-anchor"))))
     );
   });
-
-const innermost = () => {
-  const { activeElement, documentElement, body } = doc();
-  let node = activeElement;
-
-  for (let next = node; next; next = unshadowed(next).shadowRoot?.activeElement ?? null)
-    node = next;
-
-  return node === body || node === documentElement ? null : node;
-};
 
 // The modal dialog that makes all beside it inert, also from a shadow root. Of several open ones
 // it is the one with the focus or the trigger. No property tells the order of the others.
