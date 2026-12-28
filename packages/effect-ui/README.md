@@ -473,7 +473,7 @@ export const Profile = Html.component({
 - Do not give the button to the `close` part of a `Dialog`, `AlertDialog`, `Drawer` or `Popover`. That part cannot be turned off: each press sends `RequestedClose`, also with `.disabled(true)` chained. Send a message of your own from the button's `onPress`. If the popup has to stay open while the button waits, ignore `RequestedClose` in `update` too: Escape still sends it.
 - Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
 - Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Chain `.attr("readonly", "")` on the text inputs instead.
-- Before the page's script runs, `aria-disabled` stops no submit. Leave a submit button native if the server renders it disabled. The button above is enabled when the page loads.
+- Before the page's script runs, `aria-disabled` stops no submit. A `FormRoot` sends nothing then, but a form that names its method is sent. Leave a submit button native if the server renders it disabled. The button above is enabled when the page loads.
 
 With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
 
