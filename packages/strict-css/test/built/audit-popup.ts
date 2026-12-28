@@ -536,6 +536,18 @@ const tests = (engine: Engine) => {
           closed = () => setTimeout(() => actions.focus({ preventScroll: true }), 200);`,
       },
       {
+        // The fade keeps the page from its rest until the item goes.
+        name: "a menu that draws its focused item anew and gives it the focus late",
+        script: `
+          opened = () => {
+            menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 400).onfinish = () => {
+              const fresh = item.cloneNode(true);
+              menu.replaceChildren(fresh);
+              setTimeout(() => fresh.focus({ preventScroll: true }), 300);
+            };
+          };`,
+      },
+      {
         name: "a menu whose fade a script leaves running once it has closed",
         script: `
           opened = () => menu.getAnimations().forEach((fade) => fade.cancel());

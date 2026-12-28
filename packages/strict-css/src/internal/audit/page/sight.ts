@@ -353,6 +353,10 @@ export const restOf = async (
       throw new Error(
         `The page did not come to rest within 5 seconds after ${after}${moving ? `: ${describe(moving)} is still animating` : ""}`,
       );
+
+    // What was due may be undone, as when the focus leaves with its element and comes back later.
+    if (equal === 0) hasTurned = false;
+
     hasTurned ||= elapsed > 1000 || (await isDue());
     const next = reading();
     equal = isSame(next, last) && hasTurned && !moving ? equal + 1 : 0;
