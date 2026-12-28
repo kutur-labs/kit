@@ -328,7 +328,27 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    // The move from one button to the other fires no `focusin` outside the shadow root, so only the
+    // The field is off the page before a `focusin` could reach the window.
+    it.effect("reports a field that Tab enters and that removes itself on its focus", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, {
+          markup: '<input id="gone" aria-label="Gone" onfocus="this.remove()">',
+        });
+        yield* Effect.promise(() => page.locator("#remove").blur());
+
+        const entered = Effect.promise(async () => {
+          await page.keyboard.press("Tab");
+          await page.locator("#gone").waitFor({ state: "detached" });
+        });
+
+        expect(yield* Audit.focusKept(entered).pipe(Effect.provide(hosted(page)))).toEqual(
+          lost("is no longer on the page", 'input#gone "Gone"'),
+        );
+      }),
+    );
+
+    // The move from one button to the other fires no `focus` outside the shadow root, so only the
     // key pressed on the second tells of it before the loss.
     it.effect("reports a button in a shadow root that its own press removes", () =>
       Effect.gen(function* () {
