@@ -1,11 +1,11 @@
 // Runs in Chromium: the Dialog's transitions, which key on the transition status effect/ui/kit
-// hands the view, the raised surface and the corner button `DialogContent` draws.
+// hands the view, the raised surface, the corner button `DialogContent` draws and the footer.
 
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { Project } from "../app/project.ts";
 import {
@@ -172,5 +172,28 @@ it.live("draws the corner button quiet, in the popup's top corner at its end", (
       yield* Effect.promise(() => expect.element(title).not.toBeInTheDocument());
       root.remove();
     }
+  }),
+);
+
+it.live("stacks the footer's buttons in the order Tab takes where they do not fit in a row", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Project, { open: false }, root);
+    yield* open(root);
+
+    const popup = popupOf(root) ?? root;
+    const cancel = htmlElement(page.getByRole("button", { name: "Cancel" }));
+    const confirm = htmlElement(page.getByRole("button", { name: "Delete", exact: true }));
+
+    // Too narrow for both buttons beside each other.
+    popup.style.inlineSize = "8rem";
+    yield* focusByKeyboard(cancel);
+    yield* Effect.promise(() => userEvent.tab());
+
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      cancel.getBoundingClientRect().bottom,
+    );
   }),
 );

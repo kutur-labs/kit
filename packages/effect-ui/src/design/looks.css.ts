@@ -937,9 +937,11 @@ export const modal = {
     insetBlockStart: cornerInset,
     insetInlineEnd: cornerInset,
   }),
+  // Buttons that do not fit in a row stack as they are written, which is the order Tab takes:
+  // `wrap-reverse` would draw the last, the main one, above the first.
   footer: Look.make({
     display: "flex",
-    flexWrap: "wrap-reverse",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: space.x2,
   }),
