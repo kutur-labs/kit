@@ -10,7 +10,7 @@ import { Note, Watch } from "./app/note.ts";
 
 it.effect("leaves a popup's mounts to the app, and none for its scene to account for", () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(Note, {});
+    const scene = yield* HtmlScene.make(Note, { popup: "popover" });
     const popup = Locator.text("Remember the milk.");
 
     scene.click("Note").expect(popup).toExist().mounted(Watch);

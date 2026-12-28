@@ -147,7 +147,9 @@ export const AutocompletePositioner = <Msg>(
   Style.on(h, "div", positioner, {
     override: options.style,
     part: autocomplete.positioner,
-  }).children(OpenInSight(h, { props: { openMethod: autocomplete.openMethod, keepsFocus: true } }));
+  }).children(
+    OpenInSight(h, { props: { openMethod: autocomplete.openMethod, opener: "focused" } }),
+  );
 
 /**
  * What `AutocompletePopup` and `AutocompleteContent` take: the field's `size`, where the field was

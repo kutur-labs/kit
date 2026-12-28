@@ -16,6 +16,7 @@ import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
 import { Message as TagsMessage, Tags } from "../app/tags.ts";
+import { Tips } from "../app/tips.ts";
 import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
 import { far, focused, isInWindow, isSeen, popupOf, restPointer, tall } from "./popups.ts";
 
@@ -221,31 +222,79 @@ describe.each(fields)("$popup that the app opens by its state after a key", ({ s
   );
 });
 
-// The popup looks for its trigger around the focus last, for the area of a ContextMenu.
-it.live("a Popover without a trigger scrolls to no other popup's trigger that has the focus", () =>
-  Effect.gen(function* () {
-    const root = yield* container();
+// What effect/ui/kit marks as open for another popup: each has the focus or, for the area, had it.
+const others = [
+  {
+    other: "the trigger of an open Popover",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Row, { popup: "popover" }, root, { key: "other" })),
+    trigger: button,
+    opens: press("{Enter}"),
+    // The popup takes the focus from it.
+    back: true,
+  },
+  {
+    // The box around the input has the mark too.
+    other: "the input of an open Combobox",
+    mount: (root: Element) =>
+      Effect.asVoid(
+        BrowserHost.mountEffect(City, { open: false, values: [], text: "" }, root, {
+          key: "other",
+        }),
+      ),
+    trigger: () => page.getByRole("combobox").element(),
+    opens: press("{ArrowDown}"),
+    back: false,
+  },
+  {
+    // The focus alone opens it.
+    other: "a button with an open Tooltip",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Tips, { open: null }, root, { key: "other" })),
+    trigger: () => page.getByRole("button", { name: "Bold" }).element(),
+    opens: Effect.void,
+    back: false,
+  },
+  {
+    other: "the area of an open ContextMenu",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Document, { open: null }, root, { key: "other" })),
+    trigger: () => page.getByLabelText("report.pdf").element(),
+    opens: press("{Shift>}{F10}{/Shift}"),
+    back: false,
+  },
+];
 
-    yield* restPointer;
+const notes = [{ popup: "popover" }, { popup: "menu" }] as const;
 
-    const { send } = yield* BrowserHost.mountEffect(Note, {}, root, { key: "note" });
-    yield* BrowserHost.mountEffect(Row, { popup: "popover" }, tall(root), { key: "row" });
+describe.each(notes)("a $popup without a trigger that a key opens", ({ popup }) => {
+  it.live.each(others)("does not scroll to $other", ({ mount, trigger, opens, back }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
 
-    yield* focusByKeyboard(button());
-    yield* press("{Enter}");
-    yield* eventually(() => isSeen(popupOf(focused())), true);
-    yield* focusByKeyboard(button());
-    scrollTo({ top: reading, behavior: "instant" });
-    yield* settle;
-    expect(focused()).toBe(button());
-    expect(button().getAttribute("aria-expanded")).toBe("true");
-    expect(isInWindow(button())).toBe(false);
+      yield* restPointer;
 
-    send(NoteMessage.Pressed());
-    yield* eventually(() => page.getByText("Remember the milk.").query() !== null, true);
-    yield* stays;
-  }),
-);
+      const { send } = yield* BrowserHost.mountEffect(Note, { popup }, root, { key: "note" });
+      const block = tall(root);
+
+      yield* mount(block);
+      yield* focusByKeyboard(trigger());
+
+      yield* opens;
+      yield* eventually(() => popupIn(block) !== null, true);
+      yield* back ? focusByKeyboard(trigger()) : Effect.void;
+      yield* settle;
+      scrollTo({ top: reading, behavior: "instant" });
+      yield* settle;
+      expect(trigger().hasAttribute("data-popup-open")).toBe(true);
+      expect(isInWindow(trigger())).toBe(false);
+
+      send(NoteMessage.Pressed());
+      yield* eventually(() => page.getByText("Remember the milk.").query() !== null, true);
+      yield* stays;
+    }),
+  );
+});
 
 describe.each(kinds)("a $popup the app opens by its state", ({ popup }) => {
   it.live("leaves the page to a modal dialog in a shadow root", () =>

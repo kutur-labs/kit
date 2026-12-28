@@ -14,6 +14,7 @@ import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message as RowMessage, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
 import { Tags } from "../app/tags.ts";
+import { Tips } from "../app/tips.ts";
 import { container, eventually, focusByKeyboard, settle } from "./page.ts";
 import {
   far,
@@ -575,6 +576,51 @@ it.live("gives the keys to a ContextMenu whose area was scrolled away while it l
     expect(isInWindow(area)).toBe(false);
     yield* press("{Shift>}{F10}{/Shift}");
     yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+  }),
+);
+
+// effect/ui/kit marks the button as it marks the area, and the button is nearer to the focus.
+it.live("brings a ContextMenu's area into view from a button in it that has an open Tooltip", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+    yield* BrowserHost.mountEffect(Document, { open: null }, tall(root), { key: "document" });
+
+    const area = page.getByLabelText("report.pdf").element();
+    const block = area.appendChild(document.createElement("div"));
+
+    yield* BrowserHost.mountEffect(Tips, { open: null }, block, { key: "tips" });
+
+    const bold = page.getByRole("button", { name: "Bold" }).element();
+
+    yield* focusByKeyboard(bold);
+    yield* eventually(() => bold.hasAttribute("data-popup-open"), true);
+    scrolledTo("end", document.documentElement);
+    yield* settle;
+    expect(bold.hasAttribute("data-popup-open")).toBe(true);
+    expect(isInWindow(area)).toBe(false);
+
+    yield* press("{Shift>}{F10}{/Shift}");
+    yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+    expect(isInWindow(area)).toBe(true);
+  }),
+);
+
+// As an assistive technology asks for the menu, which need not move the focus first.
+it.live("opens a ContextMenu in sight for a `contextmenu` event that no pointer made", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+    yield* BrowserHost.mountEffect(Document, { open: null }, tall(root));
+
+    const area = page.getByLabelText("report.pdf").element();
+
+    expect(isInWindow(area)).toBe(false);
+    area.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true }));
+    yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+    expect(isInWindow(area)).toBe(true);
   }),
 );
 

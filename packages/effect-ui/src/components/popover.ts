@@ -46,7 +46,7 @@ export const PopoverPositioner = <Msg>(
   options: Recipe.Options<typeof positioner> = {},
 ) =>
   Style.on(h, "div", positioner, { override: options.style, part: popover.positioner }).children(
-    OpenInSight(h, { props: { openMethod: popover.openMethod } }),
+    OpenInSight(h, { props: { openMethod: popover.openMethod, opener: "trigger" } }),
   );
 
 /** What `PopoverPopup` and `PopoverContent` take: an override of the panel. */

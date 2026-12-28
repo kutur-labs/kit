@@ -105,12 +105,12 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // and 944,186 / 321,068 of JS (size is no constraint now).
 // A key on the trigger of a menu, a select or a popover brings it into view: 945,729 of JS.
 // So does one on the area of a context menu and in the field of a combobox or an autocomplete:
-// 946,182 / 321,629 of JS.
+// 946,360 / 321,708 of JS.
 const held = {
   cssBytes: 60_900,
   cssGzip: 11_500,
-  jsBytes: 946_200,
-  jsGzip: 321_700,
+  jsBytes: 946_400,
+  jsGzip: 321_800,
   classBytes: 805_000,
   htmlGzip: 183_200,
 };

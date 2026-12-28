@@ -189,7 +189,7 @@ export const ComboboxPositioner = <Msg>(
   Style.on(h, "div", positioner, {
     override: options.style,
     part: combobox.positioner,
-  }).children(OpenInSight(h, { props: { openMethod: combobox.openMethod, keepsFocus: true } }));
+  }).children(OpenInSight(h, { props: { openMethod: combobox.openMethod, opener: "focused" } }));
 
 /**
  * What `ComboboxPopup` and `ComboboxContent` take: the field's `size`, where the field was
