@@ -11,6 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { City, Message as CityMessage } from "../app/city.ts";
 import { Document } from "../app/document.ts";
 import { Filters } from "../app/filters.ts";
+import { Message as NoteMessage, Note } from "../app/note.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
@@ -219,6 +220,32 @@ describe.each(fields)("$popup that the app opens by its state after a key", ({ s
     }),
   );
 });
+
+// The popup looks for its trigger around the focus last, for the area of a ContextMenu.
+it.live("a Popover without a trigger scrolls to no other popup's trigger that has the focus", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* restPointer;
+
+    const { send } = yield* BrowserHost.mountEffect(Note, {}, root, { key: "note" });
+    yield* BrowserHost.mountEffect(Row, { popup: "popover" }, tall(root), { key: "row" });
+
+    yield* focusByKeyboard(button());
+    yield* press("{Enter}");
+    yield* eventually(() => isSeen(popupOf(focused())), true);
+    yield* focusByKeyboard(button());
+    scrollTo({ top: reading, behavior: "instant" });
+    yield* settle;
+    expect(focused()).toBe(button());
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+    expect(isInWindow(button())).toBe(false);
+
+    send(NoteMessage.Pressed());
+    yield* eventually(() => page.getByText("Remember the milk.").query() !== null, true);
+    yield* stays;
+  }),
+);
 
 describe.each(kinds)("a $popup the app opens by its state", ({ popup }) => {
   it.live("leaves the page to a modal dialog in a shadow root", () =>
