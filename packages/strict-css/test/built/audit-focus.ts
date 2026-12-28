@@ -137,7 +137,8 @@ const tests = (engine: Engine) => {
           findings: lost("is no longer on the page", 'button#second "Remove Grace"'),
         },
         {
-          // No event tells the page of the move. The loss comes once the action has ended.
+          // No event tells the page of the move. The loss comes with the first frame that the check
+          // waits for, so after the action however long that takes.
           name: "a loss after a move in a shadow root",
           markup: '<div id="host"></div>',
           press: `
@@ -146,7 +147,11 @@ const tests = (engine: Engine) => {
           const [one, two] = root.children;
           one.focus();
           two.focus();
-          afterFade(2000, () => two.remove())`,
+          const { requestAnimationFrame } = window;
+          window.requestAnimationFrame = (step) => {
+            two.remove();
+            return requestAnimationFrame(step);
+          }`,
           findings: lost("is no longer on the page", 'button#two "Two"'),
         },
         {
