@@ -1,11 +1,17 @@
-import type { ListedKeys } from "./listing.ts";
+import type { ListRequest } from "./listing.ts";
 import type { Objects } from "@alchemy.run/cloudflare/R2";
 
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { IncompleteListing, isWellFormed } from "./listing.ts";
+import {
+  IncompleteListing,
+  isWellFormed,
+  largestPage,
+  listedFrom,
+  UnexpectedListing,
+} from "./listing.ts";
 
 // What a listing of R2 says is checked as R2 wrote it. The HTTP client of alchemy gives
 // an object without a key an empty one, and takes a listing that goes on and does not
@@ -70,35 +76,88 @@ const decodeText = Option.liftThrowable((body: Uint8Array) =>
   new TextDecoder("utf-8", { fatal: true }).decode(body),
 );
 
-/** What the answers of R2 to one listing say, over its API or through its binding. */
-export const listingOf = (limit: number) => {
-  let isFullAndSilent = false;
+/** The most keys R2 is asked for at once. It can answer with fewer and go on. */
+export const largestAnswer = largestPage;
 
-  return {
-    /** Why what the API of R2 answers with is not handed on to a client, if it is not. */
-    refusalOfBody: (body: Uint8Array): IncompleteListing | undefined => {
-      const answer = Option.flatMap(decodeText(body), decodeAnswer);
+/** Why what the API of R2 answers a listing with is not handed on to a client, if it is not. */
+export const refusalOfBody = (body: Uint8Array): IncompleteListing | undefined => {
+  const answer = Option.flatMap(decodeText(body), decodeAnswer);
 
-      if (Option.isNone(answer)) return new IncompleteListing();
+  if (Option.isNone(answer)) return new IncompleteListing();
 
-      // The clients of Cloudflare take one without a cursor for the last page. A full one that says
-      // no more can as well be cut, and to ask for the next costs a request at most, as that
-      // begins after the last key and not at a cursor.
-      isFullAndSilent =
-        answer.value.success &&
-        answer.value.result_info?.is_truncated === undefined &&
-        answer.value.result.length === limit;
+  if (!answer.value.success) return undefined;
 
-      return undefined;
-    },
-    /** The keys in what a client of R2 answers with. Fails unless it says whether and where it goes on. */
-    keysOf: (answer: Objects): Effect.Effect<ListedKeys, IncompleteListing> =>
-      decodeBinding(answer).pipe(
-        Effect.map(({ objects, truncated }) => ({
-          keys: objects.map(({ key }) => key),
-          goesOn: truncated || isFullAndSilent,
-        })),
-        Effect.mapError(() => new IncompleteListing()),
-      ),
-  };
+  const { result, result_info: info } = answer.value;
+
+  // The clients of Cloudflare take one without a cursor for the last page. A full one that says
+  // no more can as well be cut, and nothing says where to go on.
+  return info?.is_truncated === undefined && result.length >= largestAnswer
+    ? new IncompleteListing()
+    : undefined;
 };
+
+/** One answer of R2 to a listing. It has more where there is a cursor for the next. */
+interface Answered {
+  readonly keys: ReadonlyArray<string>;
+  readonly next: string | undefined;
+}
+
+/**
+ * The keys in one answer, and where R2 goes on after it. Fails unless the answer says that, and
+ * for one that comes back to a place it was at, which would never end.
+ */
+const readAnswer = (
+  answer: Objects,
+  prefix: string,
+  past: ReadonlySet<string>,
+): Effect.Effect<Answered, IncompleteListing | UnexpectedListing> =>
+  decodeBinding(answer).pipe(
+    Effect.mapError(() => new IncompleteListing()),
+    Effect.flatMap(({ objects, truncated, cursor }): ReturnType<typeof readAnswer> => {
+      const keys = objects.map(({ key }) => key);
+      const next = truncated ? cursor : undefined;
+
+      if (!keys.every((key) => key.startsWith(prefix))) return Effect.fail(new UnexpectedListing());
+
+      return next !== undefined && past.has(next)
+        ? Effect.fail(new IncompleteListing())
+        : Effect.succeed({ keys, next });
+    }),
+  );
+
+/**
+ * The keys that a listing asks for, from all that R2 has under its prefix.
+ *
+ * R2 does not say in which order it lists. Its documentation has "ordered
+ * lexicographically" and no more, and what buckets answer with differs: some sort by the
+ * bytes of a key, and some have `a/1` after `a/10`, as if each key ended in `:7e`. So no key
+ * tells which others have been listed: after `a/10`, a page that ends says nothing of `a/1`, and
+ * one that starts after a key can lack others that belong there. What R2 documents is that a
+ * cursor goes on where an answer ended, so all answers are read, and the first keys in the order
+ * of a listing are kept.
+ *
+ * https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#r2listoptions
+ * https://github.com/varveio/swath/pull/703
+ */
+export const listedBy = Effect.fnUntraced(function* <E>(
+  ask: (cursor: string | undefined) => Effect.Effect<Objects, E>,
+  request: ListRequest,
+) {
+  const past = new Set<string>();
+  let kept: ReadonlyArray<string> = [];
+  let cursor: string | undefined;
+
+  do {
+    const { keys, next } = yield* Effect.flatMap(ask(cursor), (answer) =>
+      readAnswer(answer, request.prefix, past),
+    );
+
+    // One more than the page has tells whether others follow.
+    kept = listedFrom([...kept, ...keys], { ...request, limit: request.limit + 1 }).keys;
+    cursor = next;
+
+    if (next !== undefined) past.add(next);
+  } while (cursor !== undefined);
+
+  return listedFrom(kept, request);
+});

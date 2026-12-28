@@ -245,11 +245,18 @@ const account = Effect.flatten(Cloudflare.CloudflareEnvironment).pipe(
 // The emulated bucket has no such API. What R2 says of a page there is documented as optional, so
 // the pages are read from R2 itself, and a failure shows what it said.
 test.skipIf(!live)(
-  "lists an empty prefix, a page that is cut and the last ones over the API of R2",
+  "lists an empty prefix, a page and the last one over the API of R2, which cuts its answers",
   Effect.gen(function* () {
     const { bucketName } = yield* stack;
     const { accountId, token } = yield* account;
-    const bucket = yield* bucketOver(r2ClientOf(token, accountId, bucketName));
+    const client = r2ClientOf(token, accountId, bucketName);
+
+    // Two keys an answer, so that R2 has to go on.
+    const bucket = yield* bucketOver({
+      ...client,
+      list: (options) => client.list({ ...options, limit: 2 }),
+    });
+
     const fetch = yield* FetchHttpClient.Fetch;
 
     const [prefix, keys] = ["over-http/", ["over-http/a", "over-http/b", "over-http/c"]];
@@ -294,19 +301,11 @@ test.skipIf(!live)(
       expect(page, answers).toEqual(Result.succeed(expected));
     }
 
-    // Of a full page, R2 can leave out that it is the last. The one after it is empty then.
-    const { page, answers } = yield* listed({ limit: 3 });
-
-    expect(
-      Result.map(page, (full) => full.keys),
-      answers,
-    ).toEqual(Result.succeed(keys));
-
-    const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 3 })).pipe(
+    const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 2 })).pipe(
       Effect.provideService(Private, bucket),
     );
 
-    expect(all, answers).toEqual(keys);
+    expect(all).toEqual(keys);
   }),
   { timeout },
 );

@@ -178,25 +178,21 @@ it.live("lists the keys that the API of R2 answers with, without the size of its
         result_info: { cursor, is_truncated: cursor !== undefined },
       });
 
-    const listed = yield* Stream.runCollect(
-      AssetBucket.keys(Private, { prefix: "a/", limit: 2 }),
-    ).pipe(
+    const listed = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix: "a/" })).pipe(
       Effect.provideService(Private, yield* r2),
       Effect.provideService(FetchHttpClient.Fetch, (input) => {
         const { searchParams } = new URL(input instanceof Request ? input.url : input);
 
-        asked.push(
-          ["prefix", "start_after", "per_page"].map((name) => searchParams.get(name)).join(),
-        );
+        asked.push(["prefix", "cursor", "per_page"].map((name) => searchParams.get(name)).join());
 
         return Promise.resolve(
-          searchParams.has("start_after") ? page(["a/3"]) : page(["a/1", "a/2"], "more"),
+          searchParams.has("cursor") ? page(["a/3"]) : page(["a/1", "a/2"], "more"),
         );
       }),
     );
 
     expect(listed).toEqual(["a/1", "a/2", "a/3"]);
-    expect(asked).toEqual(["a/,,2", "a/,a/2,2"]);
+    expect(asked).toEqual(["a/,,1000", "a/,more,1000"]);
   }),
 );
 
@@ -261,8 +257,8 @@ it.live.each([
   }),
 );
 
-const listing = (answer: () => Response, options?: AssetBucket.ListOptions) =>
-  Effect.flatMap(r2, (bucket) => bucket.list(options)).pipe(
+const listing = (answer: () => Response) =>
+  Effect.flatMap(r2, (bucket) => bucket.list()).pipe(
     Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(answer())),
   );
 
@@ -307,46 +303,32 @@ const silent = [
 ];
 
 it.live.each(silent)(
-  "asks the API of R2 for the keys after a full page that says $answer",
+  "proves nothing if the API of R2 has as many keys as it was asked for and says $answer",
   ({ info }) =>
     Effect.gen(function* () {
-      const stored = ["a/1", "a/2", "a/3", "a/4"];
-      const asked: Array<string | null> = [];
+      const stored = Array.from({ length: 1000 }, (_, index) => `a/${1000 + index}`);
 
-      const listed = yield* Stream.runCollect(AssetBucket.keys(Private, { limit: 2 })).pipe(
-        Effect.provideService(Private, yield* r2),
-        Effect.provideService(FetchHttpClient.Fetch, (input) => {
-          const { searchParams } = new URL(input instanceof Request ? input.url : input);
-          const after = searchParams.get("start_after");
+      const answer = (keys: ReadonlyArray<string>) => () =>
+        new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
 
-          asked.push(after);
-
-          const result = stored
-            .filter((key) => after === null || key > after)
-            .slice(0, 2)
-            .map((key) => ({ key }));
-
-          return Promise.resolve(new Response(envelope({ result, result_info: info })));
-        }),
-      );
-
-      expect(listed).toEqual(stored);
-      // The last one is empty, as nothing said that the second ends.
-      expect(asked).toEqual([null, "a/2", "a/4"]);
+      expect(yield* Effect.flip(listing(answer(stored)))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
+      });
+      expect(yield* listing(answer(stored.slice(1)))).toEqual({
+        keys: stored.slice(1),
+        next: Option.none(),
+      });
     }),
 );
 
 // Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
-it.live.each([
-  ...silent.map((one) => ({ ...one, limit: 3 })),
-  { answer: "that it ends", info: { is_truncated: false }, limit: 2 },
-])(
-  "takes a listing of the API of R2 that has 2 of $limit keys and says $answer for one that ends",
-  ({ info, limit }) =>
+it.live.each([...silent, { answer: "that it ends", info: { is_truncated: false } }])(
+  "takes a listing of the API of R2 that has 2 keys and says $answer for one that ends",
+  ({ info }) =>
     Effect.gen(function* () {
       const listed = yield* listing(
         () => new Response(envelope({ result: objects, result_info: info })),
-        { limit },
       );
 
       expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
