@@ -379,7 +379,7 @@ export const Invite = <Msg>(
 
 **Until its component is live, a form stays on the page.** `FormRoot` has `method="dialog"`: while the page has no script yet, if the script failed and while the instance waits for its Layer, the browser sends nothing and keeps what was typed. A press then does nothing and is not repeated later, so a page that loads slowly has to say that it is still loading.
 
-To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, which puts each named value into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that acts on the values and answers with a 303 to the next page. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`.
+To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, which puts each named value into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that acts on the values and answers with a 303 to the next page. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no event, so `Form` reports nothing and the method decides.
 
 `dialog` closes a `<dialog>` element around the form. The Dialog, AlertDialog, Drawer and Popover of this package are not such elements. A `<dialog>` of your own that is open before the component is live closes when its form is sent.
 
