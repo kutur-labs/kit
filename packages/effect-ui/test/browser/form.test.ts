@@ -32,6 +32,8 @@ it.live("keeps what was typed in a form sent before it is live, and reports the 
 
     yield* instance.adopted;
     yield* Effect.promise(() => expect.element(email).toHaveValue("ada@example.com"));
+    // Neither submit is repeated, so the press below is what the form reports.
+    expect(root.querySelector("output")?.textContent).toBe("");
 
     yield* Effect.promise(() => submit.click());
     yield* eventually(
