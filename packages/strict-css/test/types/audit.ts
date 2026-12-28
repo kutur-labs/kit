@@ -285,11 +285,15 @@ export const focusVerdict: Effect.Effect<
 // An effect of any value fits one of `void`, so the type above does not hold what the check gives.
 export const givesNothing: Effect.Success<typeof keepsFocus> extends void ? true : never = true;
 
+// A call would infer an effect of unknown types, and one that names its types would not try an
+// overload without type parameters. As a function of options it fits if any of its signatures does.
+type TakesOptions = (options: Record<string, never>) => void;
+
 // @ts-expect-error -- The check takes an action, and an object of options is none.
-export const focusOfOptions = Audit.checkFocusKept({});
+export const checkOfOptions: TakesOptions = Audit.checkFocusKept;
 
 // @ts-expect-error -- So does what gives the findings.
-export const findingsOfOptions = Audit.focusKept({});
+export const findingsOfOptions: TakesOptions = Audit.focusKept;
 
 // @ts-expect-error -- The check has no options after the action.
 export const focusWithOptions = Audit.checkFocusKept(action, {});
