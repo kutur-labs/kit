@@ -49,7 +49,7 @@ const answer = (
     workflow_runs?: ReadonlyArray<object>;
     jobs?: ReadonlyArray<Job>;
   }>,
-) => Response.json(body);
+) => JSON.stringify(body);
 
 // GitHub's API as the script asks it: the runs of ci.yml for a commit, and the jobs of an attempt,
 // in pages of `perPage`. It answers what GitHub would to the filters the script passes, and counts
@@ -85,7 +85,7 @@ const fakeApi = (runs: ReadonlyArray<Observed>, perPage = 100) => {
       ({ run }) => run.id === Number(attempt?.[1]) && run.run_attempt === Number(attempt?.[2]),
     );
 
-    if (observed === undefined) return new Response(null, { status: 404 });
+    if (observed === undefined) throw new Error(`gh: Not Found (HTTP 404) for ${path}`);
     const page = Number(url.searchParams.get("page") ?? "1");
 
     return answer({
@@ -486,9 +486,13 @@ await test("the jobs of an attempt are read from every page, and pages that disa
 
   await assert.rejects(observe(malformed, push));
 
-  const refused: Api = async () => new Response(null, { status: 502 });
+  const refused: Api = async () => {
+    throw new Error("gh: Bad Gateway (HTTP 502)");
+  };
 
-  await assert.rejects(observe(refused, push), /GitHub answered 502/);
+  await assert.rejects(observe(refused, push), /HTTP 502/);
+
+  await assert.rejects(observe(async () => "<html>", push));
 });
 
 // A clock that sleeps by moving its time on.

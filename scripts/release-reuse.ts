@@ -9,13 +9,17 @@
 // condition on github.event_name, github.ref or the event's payload agrees, and both run every
 // Turbo task with nothing restored (TURBO_FORCE). scripts/release-reuse.test.ts holds ci.yml and
 // the setup action to that, and release.yml's `verify` and `publish` to their conditions.
+import { execFile } from "node:child_process";
 import { appendFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
 
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 
 import { readWorkflow } from "./workflow-yaml.ts";
+
+const run = promisify(execFile);
 
 export const ciPath = ".github/workflows/ci.yml";
 
@@ -281,28 +285,19 @@ export function judgePush(
     : { kind: "refused", reason: reasons };
 }
 
-// Asks one path of GitHub's REST API. Its answer is decoded where it is read.
-export type Api = (path: string) => Promise<Response>;
+// Asks one path of GitHub's REST API and gives the answer's text, which is decoded where it is
+// read. A request that GitHub refuses rejects.
+export type Api = (path: string) => Promise<string>;
 
-export const githubApi =
-  (token: string): Api =>
-  (path) =>
-    fetch(`https://api.github.com${path}`, {
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${token}`,
-        "x-github-api-version": "2022-11-28",
-      },
-      signal: AbortSignal.timeout(30_000),
-    });
+// `gh` reads the token from GH_TOKEN and is on GitHub's runners.
+export const githubApi: Api = async (path) => {
+  const { stdout } = await run("gh", ["api", path], { timeout: 60_000 });
 
-const read = async <A>(api: Api, path: string, schema: Schema.Decoder<A>): Promise<A> => {
-  const response = await api(path);
-
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
-
-  return Schema.decodeUnknownSync(schema)(await response.json());
+  return stdout;
 };
+
+const read = async <A>(api: Api, path: string, schema: Schema.Decoder<A>): Promise<A> =>
+  Schema.decodeSync(Schema.fromJsonString(schema))(await api(path));
 
 // Every job of the run's latest attempt, from as many pages as that takes. The pages must agree on
 // the count and hold each job once, or the list could be missing a job that failed.
@@ -382,7 +377,7 @@ export const limits: Limits = {
 
 export type Clock = Readonly<{ now: () => number; sleep: (ms: number) => Promise<void> }>;
 
-const realClock: Clock = { now: () => Date.now(), sleep: (ms) => sleep(ms) };
+const realClock: Clock = { now: () => performance.now(), sleep: (ms) => sleep(ms) };
 
 // Looks at the push's runs until one is verified or the decision is left to the full call.
 export async function waitForCi(
@@ -447,7 +442,7 @@ async function main() {
     throw new Error("Set GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA");
   const push = { repository: GITHUB_REPOSITORY, sha: GITHUB_SHA };
   const expected = releaseJobs(await readWorkflow(ciPath, CiWorkflow));
-  const api = githubApi(GH_TOKEN);
+  const api = githubApi;
   const log = (line: string) => process.stderr.write(`${line}\n`);
 
   log(`Required jobs: ${expected.required.join(", ")}`);
