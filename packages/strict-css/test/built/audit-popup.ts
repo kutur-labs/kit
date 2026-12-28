@@ -410,6 +410,9 @@ const tests = (engine: Engine) => {
 
     const inWindow = { scrolled: false } as const;
 
+    const turn =
+      "@keyframes turn{to{transform:rotate(1turn)}} #mark{animation:turn 1s linear infinite}";
+
     const cases: ReadonlyArray<
       Partial<Fixture> & {
         readonly name: string;
@@ -1378,6 +1381,46 @@ const tests = (engine: Engine) => {
         script: `item.innerHTML = '<div id="mark"></div>';`,
       },
       {
+        ...wrapped,
+        name: "a list beside a mark that turns for ever, in a wrapper that has no box",
+        css: `${turn} #mark{position:fixed;top:80px;width:40px;height:10px}`,
+        script: `${wrapped.script}
+          field.addEventListener("keydown", ({ key }) => {
+            if (key !== "ArrowDown") return;
+            wrap.insertAdjacentHTML("afterbegin", '<div id="mark"></div>');
+            wrap.lastChild.style.top = "0px";
+          });`,
+        options: wrapped.own,
+      },
+      {
+        name: "a menu whose trigger has no height and holds a mark that turns for ever",
+        css: `${turn} ${flat.css} #mark{display:block;width:40px;height:10px}`,
+        around: () =>
+          inMain('<button id="actions"><span id="label">Actions</span><i id="mark"></i></button>'),
+      },
+      {
+        name: "a menu whose color changes for ever while a script moves it out of the window",
+        css: "@keyframes glow{to{background-color:#def}} #menu{animation:glow 1s linear infinite}",
+        script: `
+          const move = (top) => {
+            at(top);
+            if (top > -60) requestAnimationFrame(() => move(top - 10));
+          };
+          place = () => move(150);`,
+        opened: 1,
+        findings: [hidden("Enter")],
+      },
+      {
+        name: "a menu that an animation ends at opacity 0, beside a form named timeline",
+        markup: '<form name="timeline"></form>',
+        script: `opened = () => menu.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 600, easing: "steps(1)", fill: "forwards" },
+        );`,
+        opened: 1,
+        findings: [hidden("Enter"), lost("Enter", undrawn('div#item "Rename"'))],
+      },
+      {
         name: "a menu that opens with Escape and closes with it",
         script: `actions.addEventListener("keydown", ({ key }) => {
           if (key === "Escape") show();
@@ -1646,7 +1689,7 @@ const tests = (engine: Engine) => {
 
     // Fields named as the members of the DOM that would read or scroll their form.
     const fields =
-      "assignedSlot checkVisibility children clientHeight clientTop focus getAttribute getBoundingClientRect getClientRects getRootNode id innerText isConnected localName matches parentElement scrollBy scrollHeight scrollLeft scrollTo scrollTop shadowRoot tagName"
+      "assignedSlot checkVisibility children clientHeight clientTop focus getAnimations getAttribute getBoundingClientRect getClientRects getRootNode id innerText isConnected localName matches parentElement scrollBy scrollHeight scrollLeft scrollTo scrollTop shadowRoot tagName"
         .split(" ")
         .map((name) => `<input type="hidden" name="${name}">`)
         .join("");
@@ -1765,6 +1808,27 @@ const tests = (engine: Engine) => {
         result: "AuditError",
         message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
         left: { scrolled: ["html 120", "div 7"], focus: "actions" },
+      },
+      {
+        name: "refuses a page that moves the focus once it hears of it",
+        script: `closed = () => {
+          actions.focus({ preventScroll: true });
+          if (dataset.opened === "2")
+            window.before.onfocus = () => queueMicrotask(() => actions.focus({ preventScroll: true }));
+        };`,
+        result: "AuditError",
+        message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
+        left: { scrolled: ["html 120", "div 7"], focus: "actions" },
+      },
+      {
+        name: "refuses a page that scrolls once it hears of the scroll",
+        script: `closed = () => {
+          actions.focus({ preventScroll: true });
+          if (dataset.opened === "2") addEventListener("scroll", () => scrollTo(0, 100), { once: true });
+        };`,
+        result: "AuditError",
+        message: /: html.* is scrolled to 0, 100 instead of 0, 120$/,
+        left: { scrolled: ["html 100", "div 7"], focus: "before" },
       },
       {
         name: "refuses a page that became shorter",
@@ -1915,6 +1979,12 @@ const tests = (engine: Engine) => {
           css: "#list{display:block;position:fixed;top:80px;opacity:0}",
           open: 'actions.ariaExpanded = "true";',
           close: "actions.ariaExpanded = null;",
+        },
+        {
+          name: "whose sheet gives it a size at opacity 0",
+          css: "#list{display:block;position:fixed;top:80px;opacity:0;scale:0} .open #list{scale:1}",
+          open: 'holder.className = "open";',
+          close: 'holder.className = "";',
         },
         {
           name: "whose sheet makes it visible at opacity 0",

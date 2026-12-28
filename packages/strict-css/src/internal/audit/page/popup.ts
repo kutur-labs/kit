@@ -365,7 +365,7 @@ const focused = () => innermost() ?? doc().querySelector("html:focus, body:focus
 const named = (node: Element | null) => (node ? located(node) : "nothing");
 
 // Any box may scroll when the focus moves into a popup, so every offset is kept. Answers how to put
-// them back, which tells what is not as before.
+// them back, and what tells which is not as before.
 const keep = () => {
   const boxes = flatTree(doc().documentElement).map((node) => {
     const { scrollLeft: left, scrollTop: top } = unshadowed(node);
@@ -388,15 +388,17 @@ const keep = () => {
         unshadowed(node).scrollTo({ left, top, behavior: "instant" }),
   );
 
-  return () => {
-    for (const putBack of [refocus, ...offsets]) {
+  const putBack = () => {
+    for (const step of [refocus, ...offsets]) {
       try {
-        putBack();
+        step();
       } catch {
-        // A page may replace what one of these calls. What it left undone is read below.
+        // A page may replace what one of these calls. `misplaced` reads what it left undone.
       }
     }
+  };
 
+  const misplaced = () => {
     const now = focused();
 
     if (now !== focus) return `the focus is on ${named(now)} instead of ${named(focus)}`;
@@ -411,6 +413,8 @@ const keep = () => {
 
     return undefined;
   };
+
+  return { putBack, misplaced };
 };
 
 // What a finite animation still moves. One of a script runs on in a popup that has closed.
@@ -431,16 +435,42 @@ const visibility = (node: Element) => [
   isVisible(node),
 ];
 
+// What an animation may change without moving a box, and what else a keyframe names.
+const inPlace =
+  /color|background|opacity|shadow|filter|fill|stroke|^(?:offset|computedOffset|easing|composite)$/i;
+
+// Whether an endless animation, such as that of a spinner, goes on moving the box of an element.
+const isTurning = (node: Element) =>
+  unshadowed(node)
+    .getAnimations()
+    .some(
+      ({ playState, effect }) =>
+        playState === "running" &&
+        effect instanceof KeyframeEffect &&
+        effect.getComputedTiming().iterations === Infinity &&
+        effect.getKeyframes().some((step) => Object.keys(step).some((name) => !inPlace.test(name))),
+    );
+
+const placeOf = (node: Element) => {
+  const { left, top, width, height } = rectOf(node);
+
+  return [left, top, width, height].map(Math.round);
+};
+
 // What shows of an element and where. One without a box of its own, such as the holder of a portal,
-// is where its children are. Inside a box that shows, something may turn for ever.
-const outline = (node: Element): ReadonlyArray<unknown> => {
-  const rect = rectOf(node);
-  const { left, top, width, height } = rect;
+// is where its children are. Something may turn for ever: inside a box that shows, or as one here.
+const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
+  const isMoving = isHeldTurning || isTurning(node);
 
-  if (isDrawn(node) && hasArea(rect))
-    return [node, true, ...[left, top, width, height].map(Math.round)];
+  if (isDrawn(node) && hasArea(rectOf(node)))
+    return [node, true, ...(isMoving ? [] : placeOf(node))];
 
-  return [node, false, ...visibility(node), ...childrenOf(node).flatMap(outline)];
+  return [
+    node,
+    false,
+    ...visibility(node),
+    ...childrenOf(node).flatMap((child) => outline(child, isMoving)),
+  ];
 };
 
 // All that a key may change on an element itself. The order of its attributes tells nothing.
@@ -465,17 +495,17 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   const shows = () => isSeen(popups().flatMap(flatTree).filter(isDrawn));
 
   popups();
-  const putBack = keep();
+  const { putBack, misplaced } = keep();
+  const outlines = (nodes: ReadonlyArray<Element>) => nodes.flatMap((node) => outline(node));
+  const shown = () => [innermost(), ...outlines(popups())];
 
-  const restore = () => {
-    const left = putBack();
-
-    if (left !== undefined) throw new Error(`The page could not be put back: ${left}`);
-  };
-
-  const shown = () => [innermost(), ...popups().flatMap(outline)];
   // What a key that opens the popup changes, and what it was before the key.
-  const state = () => [...shown(), ...[...triggers(), ...popups()].flatMap(signature)];
+  const state = () => [
+    ...shown(),
+    ...popups().flatMap((node) => (isTurning(node) ? [] : placeOf(node))),
+    ...[...triggers(), ...popups()].flatMap(signature),
+  ];
+
   let before: ReadonlyArray<unknown> = [];
   let isUnseen = false;
 
@@ -510,7 +540,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
   };
 
   // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const reading = () => [...shown(), ...triggers().flatMap(outline)];
+  const reading = () => [...shown(), ...outlines(triggers())];
 
   // Gives the page up to a second to bring about what `isDue` waits for. Then no finite animation
   // may run, and six frames in a row have to read the same: a component places a popup, hides it
@@ -538,6 +568,15 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
       equal = isSame(next, last) && hasTurned && !moving ? equal + 1 : 0;
       last = next;
     }
+  };
+
+  // The page hears of the focus and the scroll that are put back in frames after that.
+  const restore = async () => {
+    putBack();
+    await rest("the scroll back");
+    const left = misplaced();
+
+    if (left !== undefined) throw new Error(`The page could not be put back: ${left}`);
   };
 
   // Focuses the trigger as Tab does.
@@ -602,8 +641,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
       await leaveWindow(away);
 
       if (!away) {
-        restore();
-        await rest("the scroll back");
+        await restore();
         await enter();
       }
 
@@ -628,7 +666,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
 
       return [target];
     },
-    // Puts the page back and answers what it could not.
+    // For a host that closes in the middle of a check.
     putBack,
     // Puts the page back, once it has closed the popup where it `isClosing`.
     finish: async (isClosing: boolean) => {
@@ -642,7 +680,7 @@ export const watchPopup = ({ trigger: target, popup, scrolled = true }: PopupOpt
         throw cause;
       }
 
-      restore();
+      await restore();
     },
   };
 };
