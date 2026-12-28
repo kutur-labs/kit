@@ -213,6 +213,17 @@ it.live.each([
   { answer: "has a word for whether it goes on", info: { is_truncated: "false" } },
   { answer: "has nothing for whether it goes on", info: { is_truncated: null } },
   { answer: "has no word for where it goes on", info: { cursor: 1 } },
+  { answer: "has as many keys as it can have, and does not say more", info: { per_page: 2 } },
+  { answer: "has more keys than it can have", info: { is_truncated: false, per_page: 1 } },
+  {
+    answer: "goes on after more keys than it can have",
+    info: { is_truncated: true, cursor: "more", per_page: 1 },
+  },
+  {
+    answer: "has a word for how many keys it can have",
+    info: { is_truncated: false, per_page: "20" },
+  },
+  { answer: "can have a part of a key", info: { is_truncated: false, per_page: 2.5 } },
   {
     answer: "has the start of some keys, and does not say whether it goes on",
     info: { delimited: ["a/b/"] },
@@ -294,10 +305,18 @@ it.live.each([
   }),
 );
 
+const manyKeys = Array.from({ length: 1001 }, (_, index) => `a/${1e4 + index}`);
+const fullPage = manyKeys.slice(0, 1000);
+
+const answerOf = (keys: ReadonlyArray<string>, info: Schema.Json | undefined) =>
+  new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
+
 const silent = [
   { answer: "nothing of its page", info: undefined },
   { answer: "null of its page", info: null },
-  { answer: "only how many keys it has", info: { per_page: 2 } },
+  { answer: "only that it can have 1000", info: { per_page: 1000 } },
+  { answer: "only that it can have 2000", info: { per_page: 2000 } },
+  { answer: "null for how many it can have", info: { per_page: null } },
   { answer: "no cursor", info: { cursor: null } },
   { answer: "an empty cursor", info: { cursor: "" } },
 ];
@@ -306,30 +325,59 @@ it.live.each(silent)(
   "proves nothing if the API of R2 has as many keys as it was asked for and says $answer",
   ({ info }) =>
     Effect.gen(function* () {
-      const stored = Array.from({ length: 1000 }, (_, index) => `a/${1000 + index}`);
-
-      const answer = (keys: ReadonlyArray<string>) => () =>
-        new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
-
-      expect(yield* Effect.flip(listing(answer(stored)))).toMatchObject({
+      expect(yield* Effect.flip(listing(() => answerOf(fullPage, info)))).toMatchObject({
         operation: "list",
         reason: "IncompleteListing",
       });
-      expect(yield* listing(answer(stored.slice(1)))).toEqual({
-        keys: stored.slice(1),
+      expect(yield* listing(() => answerOf(fullPage.slice(1), info))).toEqual({
+        keys: fullPage.slice(1),
         next: Option.none(),
       });
     }),
 );
 
+it.live(
+  "takes 1000 keys from the API of R2 where it says whether it goes on, and refuses 1001",
+  () =>
+    Effect.gen(function* () {
+      const last = { is_truncated: false, per_page: 1000 };
+      const cut = { is_truncated: true, cursor: "more", per_page: 1000 };
+
+      expect(yield* listing(() => answerOf(fullPage, last))).toEqual({
+        keys: fullPage,
+        next: Option.none(),
+      });
+
+      let requests = 0;
+
+      const page = yield* listing(() => {
+        requests += 1;
+
+        return requests === 1 ? answerOf(fullPage, cut) : answerOf(manyKeys.slice(1000), last);
+      });
+
+      expect(page).toEqual({ keys: fullPage, next: Option.fromUndefinedOr(fullPage.at(-1)) });
+      expect(requests).toBe(2);
+
+      for (const info of [undefined, { is_truncated: false }])
+        expect(yield* Effect.flip(listing(() => answerOf(manyKeys, info)))).toMatchObject({
+          operation: "list",
+          reason: "UnexpectedListing",
+        });
+    }),
+);
+
 // Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
-it.live.each([...silent, { answer: "that it ends", info: { is_truncated: false } }])(
+it.live.each([
+  ...silent,
+  { answer: "only that it can have 3", info: { per_page: 3 } },
+  { answer: "that it ends", info: { is_truncated: false } },
+  { answer: "that it ends and can have no more", info: { is_truncated: false, per_page: 2 } },
+])(
   "takes a listing of the API of R2 that has 2 keys and says $answer for one that ends",
   ({ info }) =>
     Effect.gen(function* () {
-      const listed = yield* listing(
-        () => new Response(envelope({ result: objects, result_info: info })),
-      );
+      const listed = yield* listing(() => answerOf(["a/1", "a/2"], info));
 
       expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
     }),

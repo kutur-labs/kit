@@ -57,7 +57,8 @@ const byUnits = (one: string, other: string) => {
 };
 
 // Cloudflare documents no more than that a list is "ordered lexicographically". The second fits
-// every listing in https://github.com/varveio/swath/pull/703, taken from a bucket on 2026-11-27.
+// the listings of one bucket that https://github.com/varveio/swath/pull/703 measured over the S3
+// API on 2026-11-27. Which of them a bucket has that the binding lists has not been seen.
 const sortings: ReadonlyArray<Sorting> = [
   { sorting: "the bytes of its keys", textOf: (key) => key, compare: byBytes },
   {
@@ -121,13 +122,27 @@ it.effect.each(sortings.flatMap((sorting) => [1000, 3].map((most) => ({ ...sorti
 /** All keys of a bucket of R2, a page of `limit` at a time. */
 const keysOf = (limit: number) => Stream.runCollect(AssetBucket.keys(ContractBucket, { limit }));
 
-// R2 can have a key after longer ones that start with it, and one that is not in NFC far from
-// where its bytes are: the sign of kelvin has the bytes of a late key, and is a K in NFC.
+// The second order has a key after longer ones that start with it, and one that is not in NFC far
+// from where its bytes are: the sign of kelvin has the bytes of a late key, and is a K in NFC. The
+// third has the last key here, which takes two units, before the one that its bytes come after.
 it.effect.each(sortings)(
   "leaves out no key between the pages of an R2 bucket that sorts by $sorting",
   (sorting) =>
     Effect.gen(function* () {
-      const stored = ["J", "L", "a", "a/1", "a/10", "a/2", "e\u0301", "z", "\u212a"];
+      const stored = [
+        "J",
+        "L",
+        "a",
+        "a/1",
+        "a/10",
+        "a/2",
+        "e\u0301",
+        "z",
+        "\u212a",
+        "\ue000",
+        "\u{10000}",
+      ];
+
       const { layer } = bucketOf(sorting, stored, 1000);
 
       for (const limit of [1, 2, 4, 1000])
@@ -149,25 +164,107 @@ it.effect("asks R2 for all keys under the prefix for each page", () =>
   }),
 );
 
+/** What a bucket lists under `p/` where R2 gives these answers, one for each request. */
+const listingOf = (answers: ReadonlyArray<R2.Objects>, options?: AssetBucket.ListOptions) => {
+  const left = answers.values();
+
+  return ContractBucket.use((bucket) => bucket.list({ prefix: "p/", ...options })).pipe(
+    Effect.provide(
+      layerOf({
+        // One more than there are would go on for ever.
+        list: () =>
+          Effect.suspend(() => {
+            const { value } = left.next();
+
+            return value === undefined
+              ? Effect.die("asked after the last answer")
+              : Effect.succeed(value);
+          }),
+        put: unused,
+        delete: unused,
+      }),
+    ),
+  );
+};
+
+/** As many keys, in the order of a listing. */
+const manyKeys = (count: number) => Array.from({ length: count }, (_, index) => `p/${1e4 + index}`);
+
 it.effect.each([
-  { answer: "goes on where it was", later: answerOf(["p/b"], "1"), reason: "IncompleteListing" },
-  { answer: "has a key again", later: answerOf(["p/a"]), reason: "UnorderedListing" },
-  { answer: "has a key without the prefix", later: answerOf(["b"]), reason: "UnexpectedListing" },
+  { answer: "goes on where it was", later: [answerOf(["p/b"], "1")], reason: "IncompleteListing" },
+  {
+    answer: "goes on where it was two answers ago",
+    later: [answerOf(["p/b"], "2"), answerOf(["p/c"], "1")],
+    reason: "IncompleteListing",
+  },
+  { answer: "has a key again", later: [answerOf(["p/a"])], reason: "UnorderedListing" },
+  { answer: "has a key without the prefix", later: [answerOf(["b"])], reason: "UnexpectedListing" },
+  {
+    answer: "has more keys than R2 can list at once",
+    later: [answerOf(manyKeys(1001))],
+    reason: "UnexpectedListing",
+  },
 ])("proves nothing if a later answer of R2 $answer", ({ later, reason }) =>
   Effect.gen(function* () {
-    const listing = (second: R2.Objects) =>
-      Effect.flatMap(ContractBucket, (bucket) => bucket.list({ prefix: "p/" })).pipe(
-        Effect.provide(
-          layerOf({
-            list: (options) =>
-              Effect.succeed(options?.cursor === undefined ? answerOf(["p/a"], "1") : second),
-            put: unused,
-            delete: unused,
-          }),
-        ),
-      );
+    const first = answerOf(["p/a"], "1");
 
-    expect((yield* listing(answerOf(["p/b"]))).keys).toEqual(["p/a", "p/b"]);
-    expect(yield* Effect.flip(listing(later))).toMatchObject({ operation: "list", reason });
+    expect((yield* listingOf([first, answerOf(["p/b"])])).keys).toEqual(["p/a", "p/b"]);
+    expect(yield* Effect.flip(listingOf([first, ...later]))).toMatchObject({
+      operation: "list",
+      reason,
+    });
+  }),
+);
+
+it.effect("takes 1000 keys from one answer of R2, and refuses 1001 for a page of any size", () =>
+  Effect.gen(function* () {
+    const keys = manyKeys(1001);
+    const most = keys.slice(0, 1000);
+
+    expect(yield* listingOf([answerOf(most)])).toEqual({ keys: most, next: Option.none() });
+    expect(yield* listingOf([answerOf(most, "1"), answerOf(keys.slice(1000))])).toEqual({
+      keys: most,
+      next: Option.fromUndefinedOr(most.at(-1)),
+    });
+
+    for (const limit of [1, 1000])
+      expect(yield* Effect.flip(listingOf([answerOf(keys)], { limit }))).toMatchObject({
+        reason: "UnexpectedListing",
+      });
+  }),
+);
+
+it.effect.each([
+  { place: "in two answers", limit: 1, answers: [answerOf(["p/a"], "1"), answerOf(["p/a"])] },
+  { place: "in one answer", limit: 1, answers: [answerOf(["p/a", "p/a"])] },
+  {
+    place: "before another key",
+    limit: 2,
+    answers: [answerOf(["p/b", "p/c"], "1"), answerOf(["p/a", "p/b"])],
+  },
+])("names no next page after a last key that R2 has twice $place", ({ limit, answers }) =>
+  Effect.gen(function* () {
+    expect(yield* Effect.flip(listingOf(answers, { limit }))).toMatchObject({
+      operation: "list",
+      reason: "UnorderedListing",
+    });
+  }),
+);
+
+it.effect("refuses a key that R2 has twice in the page it belongs to, and in no other", () =>
+  Effect.gen(function* () {
+    const answers = [answerOf(["p/a", "p/b", "p/b", "p/c"])];
+
+    expect(yield* listingOf(answers, { limit: 1 })).toEqual({
+      keys: ["p/a"],
+      next: Option.some("p/a"),
+    });
+    expect(yield* Effect.flip(listingOf(answers, { limit: 1, after: "p/a" }))).toMatchObject({
+      reason: "UnorderedListing",
+    });
+    expect(yield* listingOf(answers, { limit: 1, after: "p/b" })).toEqual({
+      keys: ["p/c"],
+      next: Option.none(),
+    });
   }),
 );

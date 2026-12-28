@@ -11,6 +11,7 @@ import {
   largestPage,
   listedFrom,
   UnexpectedListing,
+  UnorderedListing,
 } from "./listing.ts";
 
 // What a listing of R2 says is checked as R2 wrote it. The HTTP client of alchemy gives
@@ -45,17 +46,22 @@ const Binding = Schema.Union([
 
 const decodeBinding = Schema.decodeUnknownEffect(Binding);
 
+/** The most keys an answer can have, which R2 need not say. */
+const PerPage = Schema.optional(Schema.NullOr(Schema.Int));
+
 // Its schema has the info, and each field in it, as optional.
 // https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
 const Info = Schema.Union([
   Schema.Struct({
     is_truncated: Schema.Literal(true),
     cursor: Schema.NonEmptyString,
+    per_page: PerPage,
     delimited: NoPrefixes,
   }),
   Schema.Struct({
     is_truncated: Schema.optional(Schema.Literal(false)),
     cursor: nowhere,
+    per_page: PerPage,
     delimited: NoPrefixes,
   }),
 ]);
@@ -89,11 +95,14 @@ export const refusalOfBody = (body: Uint8Array): IncompleteListing | undefined =
 
   const { result, result_info: info } = answer.value;
 
-  // The clients of Cloudflare take one without a cursor for the last page. A full one that says
-  // no more can as well be cut, and nothing says where to go on.
-  return info?.is_truncated === undefined && result.length >= largestAnswer
-    ? new IncompleteListing()
-    : undefined;
+  const most = info?.per_page ?? Infinity;
+
+  // The clients of Cloudflare take one without a cursor for the last page. One with as many keys
+  // as it can have that says no more can as well be cut, and nothing says where to go on.
+  const isFullAndSilent =
+    info?.is_truncated === undefined && result.length === Math.min(most, largestAnswer);
+
+  return isFullAndSilent || result.length > most ? new IncompleteListing() : undefined;
 };
 
 /** One answer of R2 to a listing. It has more where there is a cursor for the next. */
@@ -103,8 +112,9 @@ interface Answered {
 }
 
 /**
- * The keys in one answer, and where R2 goes on after it. Fails unless the answer says that, and
- * for one that comes back to a place it was at, which would never end.
+ * The keys in one answer, and where R2 goes on after it. Fails unless the answer says that, for
+ * one that comes back to a place it was at, which would never end, and for one with more keys than
+ * R2 was asked for.
  */
 const readAnswer = (
   answer: Objects,
@@ -117,7 +127,8 @@ const readAnswer = (
       const keys = objects.map(({ key }) => key);
       const next = truncated ? cursor : undefined;
 
-      if (!keys.every((key) => key.startsWith(prefix))) return Effect.fail(new UnexpectedListing());
+      if (keys.length > largestAnswer || !keys.every((key) => key.startsWith(prefix)))
+        return Effect.fail(new UnexpectedListing());
 
       return next !== undefined && past.has(next)
         ? Effect.fail(new IncompleteListing())
@@ -128,13 +139,15 @@ const readAnswer = (
 /**
  * The keys that a listing asks for, from all that R2 has under its prefix.
  *
- * R2 does not say in which order it lists. Its documentation has "ordered
- * lexicographically" and no more, and what buckets answer with differs: some sort by the
- * bytes of a key, and some have `a/1` after `a/10`, as if each key ended in `:7e`. So no key
- * tells which others have been listed: after `a/10`, a page that ends says nothing of `a/1`, and
- * one that starts after a key can lack others that belong there. What R2 documents is that a
- * cursor goes on where an answer ended, so all answers are read, and the first keys in the order
- * of a listing are kept.
+ * R2 does not say in which order it lists. Its documentation has "ordered lexicographically" and
+ * no more. The one bucket whose order is published sorted as if each key ended in `:7e`, with
+ * `a/1` after `a/10`. In such an order no key tells which others have been listed: after `a/10`,
+ * an answer that ends says nothing of `a/1`, and one that starts after a key can lack others that
+ * belong there. What R2 documents is that a cursor goes on where an answer ended, so all answers
+ * are read, and the first keys in the order of a listing are kept.
+ *
+ * Only those and the cursors are remembered, so a key that R2 has twice is seen where it belongs
+ * to the page, and not where it is before or past it.
  *
  * https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#r2listoptions
  * https://github.com/varveio/swath/pull/703
@@ -152,12 +165,15 @@ export const listedBy = Effect.fnUntraced(function* <E>(
       readAnswer(answer, request.prefix, past),
     );
 
-    // One more than the page has tells whether others follow.
+    // One more than the page has tells whether others follow, or the last one is there twice.
     kept = listedFrom([...kept, ...keys], { ...request, limit: request.limit + 1 }).keys;
     cursor = next;
 
     if (next !== undefined) past.add(next);
   } while (cursor !== undefined);
 
-  return listedFrom(kept, request);
+  // To go on after a key that is there twice would tell of a page that need not be there.
+  return kept.some((key, index) => key === kept[index - 1])
+    ? yield* new UnorderedListing()
+    : listedFrom(kept, request);
 });

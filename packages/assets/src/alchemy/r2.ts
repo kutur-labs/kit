@@ -1,5 +1,5 @@
 import type * as AssetSigning from "../AssetSigning.ts";
-import type { IncompleteListing, UnexpectedListing } from "../internal/listing.ts";
+import type { ListingRefusal } from "../internal/listing.ts";
 import type {
   Bucket,
   BucketCorsRule,
@@ -57,11 +57,10 @@ class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsu
 type Failure =
   | AssetBucket.BodyFailed
   | ConditionalWriteUnsupported
-  | IncompleteListing
+  | ListingRefusal
   | ObjectRefusal
   | R2Error
-  | RedirectRefused
-  | UnexpectedListing;
+  | RedirectRefused;
 
 /** The HTTP metadata R2 stores with an object and serves with it. */
 type HttpMetadata = Exclude<NonNullable<PutOptions["httpMetadata"]>, Headers>;
