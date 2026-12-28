@@ -278,7 +278,7 @@ const variants: ReadonlyArray<F.Finding> = [
     [
       F.FocusReason.cases.Thin.make({ width: 1, required: 2 }),
       F.FocusReason.cases.Covered.make({ reached: 0, points: 9 }),
-      F.FocusReason.cases.Unreachable.make({ overflowX: 0, overflowY: 200 }),
+      F.FocusReason.cases.Unreachable.make({ overflowX: 40, overflowY: 200 }),
       F.FocusReason.cases.Unchanged.make({}),
       F.FocusReason.cases.LowContrast.make({
         ...measurement,
@@ -463,11 +463,12 @@ it.each([
   ["Focus.SmallChange", { area: 2, changed: 6, contrast: 1.8 }],
   ["Focus.Thin", { width: 1.5 }],
   ["Focus.Covered", { reached: 1 }],
-  ["Focus.Unreachable", { overflowX: 0, overflowY: 120 }],
+  ["Focus.Unreachable", { overflowX: 20 }],
+  ["Focus.Unreachable", { overflowX: 20, overflowY: 120 }],
   ["Statement.DrawnSmaller", { drawn: 18, fontSize: 20, scale: 0.9 }],
   ["Statement.KeptLow", { contrast: 2.5, ink: "#444444", fill: "#ffffff" }],
   ["Nesting.Sampled", { contrast: 2.5, ink: "#444444", backdrop: "#ffffff" }],
-] as const)("tracks the measured improvement and regression for %s", (key, fields) => {
+] as const)("tracks the measured improvement and regression for %s as %j", (key, fields) => {
   const finding = variants.find((item) => `${item._tag}.${item.reason._tag}` === key);
 
   if (finding === undefined) throw new Error(`Missing ${key} fixture`);

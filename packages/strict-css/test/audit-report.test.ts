@@ -143,6 +143,30 @@ describe("formatText", () => {
     expect(lines.filter((line) => line.includes("/account"))).toHaveLength(1);
   });
 
+  it("prints how far a box the keyboard does not reach scrolls on each axis, in px", () => {
+    const scroller = (overflowX: number, overflowY: number) =>
+      snapshot([
+        {
+          subject: Subject.cases.Id.make({ id: "log" }),
+          finding: new F.Focus({
+            at: "div#log",
+            message: "Focus.",
+            pseudo: null,
+            wcag: ["2.1.1"],
+            reason: F.FocusReason.cases.Unreachable.make({ overflowX, overflowY }),
+          }),
+        },
+      ]);
+
+    expect(Audit.formatText(Audit.diff(scroller(40, 200), scroller(20, 120))).split("\n")).toEqual(
+      expect.arrayContaining([
+        "Improved (1)",
+        "    overflowX: 40px → 20px",
+        "    overflowY: 200px → 120px",
+      ]),
+    );
+  });
+
   it("tells apart two measures that two decimals print alike, and names a reason that changed", () => {
     const close = Audit.diff(snapshot([edge(2)]), snapshot([edge(2.0001)]));
 
