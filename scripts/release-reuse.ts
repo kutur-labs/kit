@@ -8,7 +8,10 @@
 // The push's run executes at least what the call executes: both see the same push event, so every
 // condition on github.event_name, github.ref or the event's payload agrees, and both run every
 // Turbo task with nothing restored (TURBO_FORCE). scripts/release-reuse.test.ts holds ci.yml and
-// the setup action to that, and release.yml's `verify` and `publish` to their conditions.
+// the setup action to that, and release.yml's `verify` and `publish` to their conditions. It lists
+// each read of what can differ between the two, the call's inputs and secrets and the workflow's
+// name and run, in ci.yml and every local action it uses, so a new read fails it until this
+// argument is checked again.
 import { execFile } from "node:child_process";
 import { appendFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -131,6 +134,9 @@ export function releaseJobs(workflow: CiWorkflow): ReleaseJobs {
   const repeated = names.filter((name, index) => names.indexOf(name) !== index);
 
   if (repeated.length > 0) throw new Error(`ci.yml names more than one job ${repeated.join(", ")}`);
+
+  // With nothing required, any run of the push would pass, even one that has not started.
+  if (required.length === 0) throw new Error("ci.yml has no job that a release waits for");
 
   return { required, skipped };
 }
@@ -289,9 +295,12 @@ export function judgePush(
 // read. A request that GitHub refuses rejects.
 export type Api = (path: string) => Promise<string>;
 
+// The longest one request may take before it counts as a failed look.
+export const requestTimeout = 60_000;
+
 // `gh` reads the token from GH_TOKEN and is on GitHub's runners.
 export const githubApi: Api = async (path) => {
-  const { stdout } = await run("gh", ["api", path], { timeout: 60_000 });
+  const { stdout } = await run("gh", ["api", path], { timeout: requestTimeout });
 
   return stdout;
 };
@@ -365,9 +374,9 @@ export type Limits = Readonly<{
 // after the push in the runs from 52099308695 to 52297939253, the first with the jobs ci.yml has
 // now, and in 406 to 1121 seconds in the 30 such runs that succeeded before them. A run waits for
 // the one before it in its concurrency group, which made up to 347 seconds of those. The deadline
-// is above all of them; past it, the release calls ci.yml, which takes about as long again. A run
-// is listed in the second of its push, as the release run is, so a few minutes without one mean
-// there is none.
+// is above all of them, and counts from the script's start, a minute or two after the push; past
+// it, the release calls ci.yml, which takes about as long again. A run is listed in the second of
+// its push, as the release run is, so a few minutes without one mean there is none.
 export const limits: Limits = {
   deadline: 30 * 60_000,
   grace: 3 * 60_000,

@@ -17,6 +17,7 @@ import {
   limits,
   observe,
   releaseJobs,
+  requestTimeout,
   waitForCi,
   type Api,
   type Observed,
@@ -176,43 +177,86 @@ await test("a job whose name or condition the script cannot read makes it throw"
     () => releaseJobs({ jobs: { ...ci.jobs, other: { name: "check" } } }),
     /more than one job check/,
   );
+
+  // A ci.yml whose jobs a release all leaves out would accept a run that has not started.
+  const { r2 } = ci.jobs;
+
+  assert.ok(r2 !== undefined);
+  assert.throws(() => releaseJobs({ jobs: { r2 } }), /no job that a release waits for/);
 });
 
+// The local actions and called workflows that a file uses, and those they use in turn.
+async function localUses(file: string, found: Set<string> = new Set()): Promise<Set<string>> {
+  for (const [, path] of (await readFile(file, "utf8")).matchAll(
+    /^\s*(?:-\s+)?uses:\s*["']?\.\/([^\s"'@]+)/gm,
+  )) {
+    const used = /\.ya?ml$/.test(path ?? "") ? `${path}` : `${path}/action.yml`;
+
+    if (!found.has(used)) {
+      found.add(used);
+      await localUses(used, found);
+    }
+  }
+
+  return found;
+}
+
 // The push's run and the call see the same push event, so a condition on github.event_name,
-// github.ref or the event agrees in both. What differs is the call's input, the workflow's name
-// and the run. These are where ci.yml and its actions read them; a new use needs the argument in
-// release-reuse.ts checked again.
+// github.ref or the event agrees in both. What differs is what the call passes, its inputs and
+// secrets, and the workflow's name and run. This lists each read of them, in any syntax, in ci.yml
+// and in every local action it uses, with the job of ci.yml that reads it. A new read needs the
+// argument in release-reuse.ts checked again.
 await test("the release input and the workflow's name change only Turbo's cache and r2", async () => {
-  const files = [
-    ciPath,
-    ".github/actions/setup/action.yml",
-    ".github/actions/browsers/action.yml",
-    ".github/actions/save-turbo-cache/action.yml",
+  const actions = await localUses(ciPath);
+
+  assert.ok(actions.has(".github/actions/setup/action.yml"), [...actions].join(", "));
+
+  const differing = [
+    /\bgithub\s*(?:\.|\[\s*['"])\s*(?:workflow|run_)/i,
+    /\bGITHUB_(?:WORKFLOW|RUN_)/i,
+    /\bsecrets\b/,
+    /\b(?:github|inputs|secrets)\s*\[/,
+    /\(\s*(?:github|inputs|secrets)\s*\)/,
   ];
 
   const uses: Array<string> = [];
 
-  for (const file of files) {
-    const lines = (await readFile(file, "utf8")).split("\n");
+  for (const file of [ciPath, ...[...actions].sort()]) {
+    // In ci.yml, the job whose lines these are, or none above its jobs.
+    let jobs = false;
+    let where = file;
 
-    lines.forEach((line, index) => {
-      if (/^\s*#/.test(line)) return;
+    for (const line of (await readFile(file, "utf8")).split("\n")) {
+      if (/^\s*#/.test(line)) continue;
 
-      if (/inputs\.release|github[._]workflow|github[._]run_/i.test(line))
-        uses.push(`${file}: ${line.trim()}`);
-      else if (/^\s*if:/.test(line) && /\binputs\./.test(line) && file === ciPath)
-        uses.push(`${file}:${index + 1}: ${line.trim()}`);
-    });
+      if (file === ciPath && /^\S/.test(line)) {
+        jobs = /^jobs:/.test(line);
+        where = file;
+      }
+      const id = /^ {2}([\w-]+):/.exec(line);
+
+      if (jobs && id !== null) where = `${file} jobs.${id[1]}`;
+
+      // ci.yml's `inputs` are the call's. An action's are what ci.yml passes it, listed there.
+      if (
+        differing.some((pattern) => pattern.test(line)) ||
+        (file === ciPath && /\binputs\b/.test(line))
+      )
+        uses.push(`${where}: ${line.trim()}`);
+    }
   }
 
   assert.deepEqual(uses, [
+    `${ciPath}: inputs:`,
     `${ciPath}: group: \${{ github.workflow }}-\${{ github.ref }}`,
-    `${ciPath}: turbo-cache: \${{ !inputs.release }}`,
-    `${ciPath}: turbo-cache: \${{ !inputs.release }}`,
-    `${ciPath}: turbo-cache: \${{ !inputs.release }}`,
-    `${ciPath}: RUN_ID: \${{ github.run_id }}`,
-    `${ciPath}: RUN_ATTEMPT: \${{ github.run_attempt }}`,
-    `${ciPath}: if: github.event_name != 'pull_request' && !inputs.release && github.ref == 'refs/heads/main'`,
+    `${ciPath} jobs.check: turbo-cache: \${{ !inputs.release }}`,
+    `${ciPath} jobs.browser: turbo-cache: \${{ !inputs.release }}`,
+    `${ciPath} jobs.gallery: turbo-cache: \${{ !inputs.release }}`,
+    `${ciPath} jobs.gallery-report: RUN_ID: \${{ github.run_id }}`,
+    `${ciPath} jobs.gallery-report: RUN_ATTEMPT: \${{ github.run_attempt }}`,
+    `${ciPath} jobs.r2: if: github.event_name != 'pull_request' && !inputs.release && github.ref == 'refs/heads/main'`,
+    `${ciPath} jobs.r2: CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}`,
+    `${ciPath} jobs.r2: CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}`,
     ".github/actions/setup/action.yml: PREFIX: turbo-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}${{ inputs.cache-scope && format('-{0}', inputs.cache-scope) || '' }}@",
     '.github/actions/setup/action.yml: echo "key=$PREFIX$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"',
   ]);
@@ -319,6 +363,36 @@ await test("a push's run with a job that failed or was cancelled is refused at o
   };
 
   assert.equal((await look([running], run.run.head_sha, ownJobs(run))).kind, "refused");
+});
+
+await test("a required job that was skipped, or a job ci.yml does not name, is not a pass", async () => {
+  const green = await recorded(52099308695);
+  const sha = green.run.head_sha;
+
+  const skipped = {
+    run: green.run,
+    jobs: green.jobs.map((job) => (job.name === "check" ? { ...job, conclusion: "skipped" } : job)),
+  };
+
+  const verdict = await look([skipped], sha);
+
+  assert.equal(verdict.kind, "refused");
+  assert.match("reason" in verdict ? verdict.reason : "", /check is skipped/);
+
+  // A job of a newer ci.yml, which a release at this commit cannot know it waits for.
+  const check = green.jobs.find(({ name }) => name === "check");
+
+  assert.ok(check !== undefined);
+  const extra = { ...check, id: 1, name: "lint" };
+  const completed = { run: green.run, jobs: [...green.jobs, extra] };
+  const unknown = await look([completed], sha);
+
+  assert.equal(unknown.kind, "refused");
+  assert.match("reason" in unknown ? unknown.reason : "", /lint that ci\.yml does not name/);
+
+  const running = { ...completed, run: { ...green.run, status: "in_progress", conclusion: null } };
+
+  assert.equal((await look([running], sha)).kind, "pending");
 });
 
 await test("a run of an older ci.yml is refused for the jobs it lacks or has besides", async () => {
@@ -703,6 +777,9 @@ const ReleaseWorkflow = Schema.Struct({
       permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       "timeout-minutes": Schema.optional(Schema.Int),
       outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      uses: Schema.optional(Schema.String),
+      with: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+      secrets: Schema.optional(Schema.Unknown),
     }),
   ),
 });
@@ -717,6 +794,30 @@ const job = (id: string) => {
   return found;
 };
 
+// What the call can pass: one input, and no secret, so the push's run has every secret it has.
+await test("a release calls ci.yml with its one input and no secret", async () => {
+  const called = await readWorkflow(
+    ciPath,
+    Schema.Struct({
+      on: Schema.Struct({
+        workflow_call: Schema.Struct({
+          inputs: Schema.Record(Schema.String, Schema.Unknown),
+          secrets: Schema.optional(Schema.Unknown),
+        }),
+      }),
+    }),
+  );
+
+  assert.deepEqual(Object.keys(called.on.workflow_call.inputs), ["release"]);
+  assert.equal(called.on.workflow_call.secrets, undefined);
+
+  const verify = job("verify");
+
+  assert.equal(verify.uses, `./${ciPath}`);
+  assert.deepEqual(verify.with, { release: true });
+  assert.equal(verify.secrets, undefined);
+});
+
 await test("publish keeps its permissions and environment, and reuse reads no more than it needs", () => {
   assert.deepEqual(job("publish").permissions, { contents: "write", "id-token": "write" });
   assert.equal(job("publish").environment, "npm");
@@ -726,10 +827,11 @@ await test("publish keeps its permissions and environment, and reuse reads no mo
   assert.deepEqual(job("reuse").permissions, { contents: "read", actions: "read" });
   assert.equal(job("reuse").outputs?.["verified"], "${{ steps.ci.outputs.verified }}");
   // The script gives up before the job's limit, so a slow wait ends in the full call and not in a
-  // job that timed out.
+  // job that timed out. Its last look starts within an interval of the deadline and makes up to
+  // three requests where the push has two runs; five minutes are left for the setup.
   assert.ok(
     (job("reuse")["timeout-minutes"] ?? 0) * 60_000 >=
-      limits.deadline + limits.interval + 4 * 60_000,
+      limits.deadline + limits.interval + 3 * requestTimeout + 5 * 60_000,
   );
 });
 

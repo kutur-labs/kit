@@ -56,11 +56,12 @@ jobs:
     # shows each of those jobs succeeded on this commit; scripts/release-reuse.ts says what it
     # accepts and why the run is as strong as the call. In any other case it sets `verified` to
     # false and `verify` runs. The script waits at most 30 minutes, and the limit leaves time for
-    # the setup.
+    # the setup and the requests of its last look. A re-run of the release reuses the same run of
+    # the push, however old: it is of the same commit, and `publish` builds without a cache.
     needs: plan
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read

@@ -13,7 +13,9 @@ on:
   # cannot verify that run, calls this workflow. So a job added here is one a release waits for,
   # and the script reads this file for their names: a condition that leaves a job out of a
   # release must hold `!inputs.release` as a term joined with `&&`, as `r2`'s does.
-  # scripts/release-reuse.test.ts holds that the push's run executes all that the call does.
+  # scripts/release-reuse.test.ts lists every read of what differs between the push's run and the
+  # call (the call's inputs and secrets, the workflow's name and run) here and in the local
+  # actions this uses; a new read fails it until the reuse is checked against it.
   #
   # In a called workflow `github` is the caller's: `github.workflow` is `Release` and
   # `github.event_name` is `push`. The steps for pull requests are skipped, every task runs, and
