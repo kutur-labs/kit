@@ -22,8 +22,7 @@ export const Upload = Html.component({
     disabled: Schema.optional(Schema.Boolean),
     /**
      * After this many accepted files, further choices are turned off. It never splits a choice:
-     * files chosen or dropped together are each accepted or rejected on their own. When left out,
-     * choices stay on.
+     * files chosen or dropped together are each accepted or rejected on their own.
      */
     room: Schema.optional(Schema.Int),
   }),
