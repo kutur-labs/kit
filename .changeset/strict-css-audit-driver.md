@@ -8,7 +8,7 @@
 - An effect or a layer you annotate by hand names both services where it drives the page: `Audit.Host | Audit.Driver`. That includes a group whose options' type says `states: "all"` or holds a `sequence`.
 - A layer that wraps the host of `Audit.layerPlaywright` needs `Layer.provideMerge` in place of `Layer.provide` to keep the driver.
 - `Audit.Host` keeps its optional `page`, and a check drives the page of the host it measures through. A host that wraps another spreads it, `Audit.Host.of({ ...host, screenshot })`, to keep the page. If the driver is there and the host has no page, as one built without the spread, the check fails with an `AuditError` of reason `InvalidOption` before it resizes the window or sends an input.
-- `Audit.PlaywrightPage` requires the members the checks drive, which each page of Playwright has: `locator`, `mouse`, `keyboard`, `touchscreen`, `viewportSize` and `setViewportSize`. A page you write by hand needs them too.
+- `Audit.PlaywrightPage` requires the members the checks drive, which each page of Playwright has: `locator`, `mouse`, `keyboard`, `touchscreen`, `viewportSize` and `setViewportSize`. A page you write by hand needs them too. It also needs four methods that were optional within them: `keyboard.up`, `mouse.click`, `locator().click` and `locator().tap`.
 - `Audit.InteractionPage` is gone. Name `Audit.PlaywrightPage`.
 - The locator of `Audit.PlaywrightPage` has no `focus` and no `press`. Call `page.locator(selector).focus()` and `page.locator(selector).press(key)` on the `Page` of Playwright that you give the layer.
 

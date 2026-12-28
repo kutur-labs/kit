@@ -311,6 +311,41 @@ describe("the packed package, installed outside the workspace", () => {
     expect(`${styles}${views}`).not.toMatch(/internal\/|dist\//);
   });
 
+  // The type of an export can name a declaration that `Audit` does not export. A call works, and a
+  // library that exports the value again emits no declarations.
+  it("names no declaration of Audit that a library cannot, apart from five schemas", async () => {
+    await mkdir(path.join(app, "every"));
+    await writeFile(
+      path.join(app, "every/every.ts"),
+      'import * as Audit from "@kutur-kit/strict-css/Audit";\n\nexport const every = { ...Audit };\n',
+    );
+    await writeFile(
+      path.join(app, "every/tsconfig.json"),
+      JSON.stringify({
+        extends: "../tsconfig.json",
+        compilerOptions: { noEmit: false, declaration: true, emitDeclarationOnly: true },
+        include: ["every.ts"],
+      }),
+    );
+
+    const emitted = await run("pnpm", ["exec", "tsrs", "-p", "every"], app);
+
+    const unnamed = [...emitted.output.matchAll(/ (?:using name|reference to) '(\w+)'/g)].map(
+      ([, name]) => name,
+    );
+
+    // The schemas behind the audit's diffs. Take a name out once `Audit` exports it.
+    expect(new Set(unnamed), emitted.output).toEqual(
+      new Set([
+        "ContextChangeSchema",
+        "CoverageChangeSchema",
+        "ObservationSchema",
+        "OptionChangeSchema",
+        "StatementDiffSchema",
+      ]),
+    );
+  });
+
   it("builds the app with the plugin: a stylesheet, and a bundle with no authoring module", async () => {
     const built = await run("pnpm", ["exec", "vite", "build"], app);
 

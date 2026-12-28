@@ -2932,10 +2932,12 @@ type Driven =
   | { readonly states: "all" }
   | { readonly sequence: NonNullable<GroupOptions["sequence"]> };
 
-interface AuditOfGroup<A> {
+// A type alias, which a consumer's declarations spell out: an interface is TS4023 in a library that
+// exports the check again.
+type AuditOfGroup<A> = {
   (group: GroupOptions & Driven): Effect.Effect<A, AuditError | GeometryFailed, Host | Driver>;
   (group: GroupOptions): Effect.Effect<A, AuditError | GeometryFailed, Host>;
-}
+};
 
 /** Report the inputs and measurements observed during this run, including missing samples. */
 export const auditGroup: AuditOfGroup<GroupCoverage> = (group: GroupOptions) =>
