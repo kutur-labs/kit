@@ -262,6 +262,13 @@ export const needsAsAction: [Needed, Needed] extends [
   ? true
   : never = true;
 
+export const givesAll: [ReadonlyArray<Audit.GeometryFinding>, void] extends [
+  Effect.Success<typeof focusOfAction>,
+  Effect.Success<typeof keepsFocus>,
+]
+  ? true
+  : never = true;
+
 // They give, fail with and need no more than that.
 export const focusFindings: Effect.Effect<
   ReadonlyArray<Audit.GeometryFinding>,
@@ -279,7 +286,10 @@ export const focusVerdict: Effect.Effect<
 export const givesNothing: Effect.Success<typeof keepsFocus> extends void ? true : never = true;
 
 // @ts-expect-error -- The check takes an action, and an object of options is none.
-export const focusOfOptions = Audit.checkFocusKept<void, never, never>({});
+export const focusOfOptions = Audit.checkFocusKept({});
+
+// @ts-expect-error -- So does what gives the findings.
+export const findingsOfOptions = Audit.focusKept({});
 
 // @ts-expect-error -- The check has no options after the action.
 export const focusWithOptions = Audit.checkFocusKept(action, {});
