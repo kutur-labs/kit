@@ -323,7 +323,7 @@ export const Email = <Msg>(
 
 **Set `described: true` when you render `FieldDescription`.** Effect UI uses this flag to generate `aria-describedby`. Without it, the field fails to render with `Field: the description was drawn without the described prop`. TypeScript cannot catch this because both configurations expose the same parts.
 
-A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts as every root does. `FormActions` is the row of its buttons. A submit reports the values of the form's named controls, so each control has a `name`.
+A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts as every root does. `FormActions` is the row of its buttons. A submit reports the values of the form's named controls, so each control whose value you read there has a `name`.
 
 <!-- demo: packages/effect-ui/test/usage/form.ts -->
 
@@ -376,6 +376,14 @@ export const Invite = <Msg>(
       ),
   });
 ```
+
+**Until its component is live, a form stays on the page.** `FormRoot` has `method="dialog"`: while the page has no script yet, if the script failed and while the instance waits for its Layer, the browser sends nothing and keeps what was typed. A press then does nothing and is not repeated later, so a page that loads slowly has to say that it is still loading.
+
+To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, which puts each named value into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that acts on the values and answers with a 303 to the next page. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`.
+
+`dialog` closes a `<dialog>` element around the form. The Dialog, AlertDialog, Drawer and Popover of this package are not such elements. A `<dialog>` of your own that is open before the component is live closes when its form is sent.
+
+`Form` puts each named value into the message it reports, which the message log keeps. Leave the `name` off a password or a code and read the value from the model. The browser does not send a control without a `name` either.
 
 Components of one kind side by side, as two `Field`s in one form, each take a `key` in their options. Without one, effect/ui logs `renders two children at Field[]` and leaves the whole form out of the page; the types do not say so. A `key` chained on what a draw function returns keys that element, not a component.
 
