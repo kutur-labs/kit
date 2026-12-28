@@ -42,6 +42,7 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Page 12">2</button>
       <button aria-label="Start">Art</button>
       <button aria-label="Download the specification">Download specification</button>
+      <button aria-label="Download specification">Specification download</button>
       <button aria-label="Cancel edit">Cancellation</button>
       <button aria-label="Version v20">v2</button>
       <button aria-label="Contact us">Q&A</button>
@@ -58,7 +59,7 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="More info">ℹ️ Help</button>
       <input onPaste={event => event.preventDefault()} />
     </main>;`,
-    reported: [...docsRules, ...Array.from({ length: 19 }, () => "docs(label-in-name)")],
+    reported: [...docsRules, ...Array.from({ length: 20 }, () => "docs(label-in-name)")],
   },
   {
     file: "apps/docs/src/valid.tsx",
@@ -106,6 +107,7 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="">Cancel</button>
       <button aria-label="   ">Cancel</button>
       <button aria-label="Open">Open i\u20DD</button>
+      <button aria-label="Open">Open i\u20E3</button>
       <button aria-label="Submit (save draft)">Save draft</button>
       <button aria-label="Save (draft) now">Save now</button>
       <button aria-label="Save &amp; close">Save close</button>

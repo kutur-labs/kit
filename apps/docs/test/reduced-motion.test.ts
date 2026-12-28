@@ -14,13 +14,14 @@ it.effect("turns off a smooth scroll set by a utility", () =>
     const { page } = yield* open(Audit.variation("reduced-motion"), "/");
 
     const read = () =>
-      page.locator("main").evaluate((node) => getComputedStyle(node).scrollBehavior);
+      page.locator(".kit-home").evaluate((node) => getComputedStyle(node).scrollBehavior);
 
     const [reduced, full] = yield* Effect.promise(async () => {
-      // The layer of Tailwind's utilities. Tailwind reads this file too and would write a utility
-      // that it names into the site's stylesheet, so the rule selects the element.
+      // The layer of Tailwind's utilities, and a class, as a utility is one. Tailwind reads this file
+      // too and would write a utility that it names into the site's stylesheet, so the rule names a
+      // class of the homepage that is no utility.
       await page.addStyleTag({
-        content: "@layer utilities { main { scroll-behavior: smooth } }",
+        content: "@layer utilities { .kit-home { scroll-behavior: smooth } }",
       });
       const reduced = await read();
       await page.emulateMedia({ reducedMotion: "no-preference" });
