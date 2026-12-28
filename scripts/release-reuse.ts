@@ -12,11 +12,19 @@
 import { appendFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 
 import { readWorkflow } from "./workflow-yaml.ts";
 
 export const ciPath = ".github/workflows/ci.yml";
+
+const Scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+
+// The two forms of a matrix that ci.yml uses: a list of `include` entries, or axes of values. A
+// struct ignores keys it does not name, so `legs` counts them.
+const Include = Schema.Struct({ include: Schema.Array(Schema.Record(Schema.String, Scalar)) });
+const Matrix = Schema.Union([Include, Schema.Record(Schema.String, Schema.Array(Scalar))]);
 
 // The part of ci.yml that names its jobs and says which a release call leaves out.
 export const CiWorkflow = Schema.Struct({
@@ -25,14 +33,13 @@ export const CiWorkflow = Schema.Struct({
     Schema.Struct({
       name: Schema.optional(Schema.String),
       if: Schema.optional(Schema.String),
-      strategy: Schema.optional(
-        Schema.Struct({ matrix: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)) }),
-      ),
+      strategy: Schema.optional(Schema.Struct({ matrix: Schema.optional(Matrix) })),
     }),
   ),
 });
 
 export type CiWorkflow = typeof CiWorkflow.Type;
+
 type CiJob = CiWorkflow["jobs"][string];
 
 export type ReleaseJobs = Readonly<{
@@ -42,34 +49,21 @@ export type ReleaseJobs = Readonly<{
   skipped: ReadonlyArray<string>;
 }>;
 
-const scalar = (value: unknown) => {
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
-    return String(value);
-  throw new Error(`A matrix value is not a scalar: ${JSON.stringify(value)}`);
-};
-
-// The values of each leg of a matrix. Only the two forms ci.yml uses are read, a list of `include`
-// entries or one axis; any other would expand in ways this does not follow, so it throws.
-function legs(id: string, matrix: Record<string, unknown>) {
+// The values of each leg of a matrix. Only a list of `include` entries alone or one axis alone is
+// read; any other form would expand in ways this does not follow, so it throws.
+function legs(id: string, matrix: typeof Matrix.Type) {
   const keys = Object.keys(matrix);
 
   if (keys.length !== 1) throw new Error(`The matrix of ${id} has ${keys.length} keys`);
-  const [key = ""] = keys;
-  const values = matrix[key];
 
-  if (!Array.isArray(values) || values.length === 0)
-    throw new Error(`The matrix of ${id} is not a list`);
+  if (Schema.is(Include)(matrix))
+    return matrix.include.map(
+      (entry) => new Map(Object.entries(entry).map(([key, value]) => [key, String(value)])),
+    );
 
-  if (key === "include") {
-    return values.map((entry: unknown) => {
-      if (typeof entry !== "object" || entry === null || Array.isArray(entry))
-        throw new Error(`An entry of the matrix of ${id} is not a map`);
-
-      return new Map(Object.entries(entry).map(([name, value]) => [name, scalar(value)]));
-    });
-  }
-
-  return values.map((value: unknown) => new Map([[key, scalar(value)]]));
+  return Object.entries(matrix).flatMap(([key, values]) =>
+    values.map((value) => new Map([[key, String(value)]])),
+  );
 }
 
 // The names a push's run gives the job: one, or one per leg of its matrix. A matrix job whose name
@@ -138,34 +132,35 @@ export function releaseJobs(workflow: CiWorkflow): ReleaseJobs {
 }
 
 // What GitHub's REST API answers, as much of it as the decision reads. Extra fields are ignored.
-const Run = Schema.Struct({
-  id: Schema.Number,
+export const Run = Schema.Struct({
+  id: Schema.Int,
   path: Schema.String,
   event: Schema.String,
   head_branch: Schema.NullOr(Schema.String),
   head_sha: Schema.String,
   status: Schema.NullOr(Schema.String),
   conclusion: Schema.NullOr(Schema.String),
-  run_attempt: Schema.Number,
+  run_attempt: Schema.Int,
   repository: Schema.Struct({ full_name: Schema.String }),
   head_repository: Schema.NullOr(Schema.Struct({ full_name: Schema.String })),
 });
 
-const RunList = Schema.Struct({ total_count: Schema.Number, workflow_runs: Schema.Array(Run) });
+const RunList = Schema.Struct({ total_count: Schema.Int, workflow_runs: Schema.Array(Run) });
 
-const Job = Schema.Struct({
-  id: Schema.Number,
-  run_id: Schema.Number,
-  run_attempt: Schema.Number,
+export const Job = Schema.Struct({
+  id: Schema.Int,
+  run_id: Schema.Int,
+  run_attempt: Schema.Int,
   name: Schema.String,
   status: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
   head_sha: Schema.String,
 });
 
-const JobPage = Schema.Struct({ total_count: Schema.Number, jobs: Schema.Array(Job) });
+const JobPage = Schema.Struct({ total_count: Schema.Int, jobs: Schema.Array(Job) });
 
 export type Run = typeof Run.Type;
+
 export type Job = typeof Job.Type;
 
 export type Push = Readonly<{ repository: string; sha: string }>;
@@ -188,6 +183,21 @@ export const isPushRun = (run: Run, push: Push) =>
   run.event === "push" &&
   run.head_branch === "main" &&
   run.head_sha === push.sha;
+
+// Why a run with no failed job is not verified yet, or undefined where nothing is left.
+function unsettledBy(
+  unknown: Job | undefined,
+  missing: string | undefined,
+  running: Job | undefined,
+) {
+  if (unknown !== undefined) return `it lists a job ${unknown.name} that ci.yml does not name`;
+
+  if (missing !== undefined) return `it lists no job ${missing}`;
+
+  if (running !== undefined) return `${running.name} is ${running.status}`;
+
+  return undefined;
+}
 
 // Judges one run by the jobs of its latest attempt. A job that an attempt re-ran keeps its id
 // from that attempt; one kept from an earlier attempt is listed in the latest with that attempt's
@@ -235,17 +245,12 @@ export function judgeRun(observed: Observed, push: Push, expected: ReleaseJobs):
   const known = [...expected.required, ...expected.skipped];
   const unknown = jobs.find((job) => !known.includes(job.name));
   const missing = expected.required.find((name) => byName(name).length === 0);
+
   const running = jobs.find(
     (job) => expected.required.includes(job.name) && job.status !== "completed",
   );
-  const unsettled =
-    unknown === undefined
-      ? missing === undefined
-        ? running === undefined
-          ? undefined
-          : `${running.name} is ${running.status}`
-        : `it lists no job ${missing}`
-      : `it lists a job ${unknown.name} that ci.yml does not name`;
+
+  const unsettled = unsettledBy(unknown, missing, running);
 
   if (unsettled === undefined) return { kind: "verified", run: run.id, attempt: run.run_attempt };
 
@@ -276,13 +281,13 @@ export function judgePush(
     : { kind: "refused", reason: reasons };
 }
 
-// Reads one path of GitHub's REST API.
-export type Api = (path: string) => Promise<unknown>;
+// Asks one path of GitHub's REST API. Its answer is decoded where it is read.
+export type Api = (path: string) => Promise<Response>;
 
 export const githubApi =
-  (token: string, request: typeof fetch = fetch): Api =>
-  async (path) => {
-    const response = await request(`https://api.github.com${path}`, {
+  (token: string): Api =>
+  (path) =>
+    fetch(`https://api.github.com${path}`, {
       headers: {
         accept: "application/vnd.github+json",
         authorization: `Bearer ${token}`,
@@ -291,10 +296,13 @@ export const githubApi =
       signal: AbortSignal.timeout(30_000),
     });
 
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
+const read = async <A>(api: Api, path: string, schema: Schema.Decoder<A>): Promise<A> => {
+  const response = await api(path);
 
-    return response.json();
-  };
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
+
+  return Schema.decodeUnknownSync(schema)(await response.json());
+};
 
 // Every job of the run's latest attempt, from as many pages as that takes. The pages must agree on
 // the count and hold each job once, or the list could be missing a job that failed.
@@ -302,10 +310,10 @@ async function attemptJobs(api: Api, repository: string, run: Run) {
   const jobs: Array<Job> = [];
 
   for (let page = 1; page <= 10; page++) {
-    const answer = Schema.decodeUnknownSync(JobPage)(
-      await api(
-        `/repos/${repository}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`,
-      ),
+    const answer = await read(
+      api,
+      `/repos/${repository}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`,
+      JobPage,
     );
 
     jobs.push(...answer.jobs);
@@ -318,6 +326,7 @@ async function attemptJobs(api: Api, repository: string, run: Run) {
     if (answer.jobs.length === 0 || jobs.length > answer.total_count)
       throw new Error(`The pages of the jobs of run ${run.id} disagree on their count`);
   }
+
   throw new Error(`Run ${run.id} lists more than 1000 jobs`);
 }
 
@@ -329,8 +338,11 @@ export async function observe(api: Api, push: Push): Promise<ReadonlyArray<Obser
     branch: "main",
     per_page: "100",
   });
-  const listing = Schema.decodeUnknownSync(RunList)(
-    await api(`/repos/${push.repository}/actions/workflows/ci.yml/runs?${query}`),
+
+  const listing = await read(
+    api,
+    `/repos/${push.repository}/actions/workflows/ci.yml/runs?${query.toString()}`,
+    RunList,
   );
 
   if (listing.total_count !== listing.workflow_runs.length)
@@ -368,7 +380,7 @@ export const limits: Limits = {
   errors: 3,
 };
 
-export type Clock = Readonly<{ now: () => number; sleep: (ms: number) => Promise<unknown> }>;
+export type Clock = Readonly<{ now: () => number; sleep: (ms: number) => Promise<void> }>;
 
 const realClock: Clock = { now: () => Date.now(), sleep: (ms) => sleep(ms) };
 
@@ -414,6 +426,17 @@ export async function waitForCi(
   }
 }
 
+const summary = (verdict: Verdict, push: Push) =>
+  Match.value(verdict).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      verified: ({ run, attempt }) =>
+        `The release reuses run ${run}, attempt ${attempt}: each job it waits for succeeded on ${push.sha}.`,
+      refused: ({ reason }) => `The release calls ci.yml: ${reason}.`,
+      pending: ({ reason }) => `Not decided yet: ${reason}.`,
+      missing: ({ reason }) => `Not decided yet: ${reason}.`,
+    }),
+  );
+
 // Prints `verified=true` or `verified=false` for GITHUB_OUTPUT, and the reason to stderr and the
 // job's summary. A local run reads GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN too; with `--once`
 // it looks once and prints the verdict as it stands.
@@ -428,15 +451,12 @@ async function main() {
   const log = (line: string) => process.stderr.write(`${line}\n`);
 
   log(`Required jobs: ${expected.required.join(", ")}`);
+
   const verdict = process.argv.includes("--once")
     ? judgePush(await observe(api, push), push, expected)
     : await waitForCi(api, push, expected, { log });
-  const line =
-    verdict.kind === "verified"
-      ? `The release reuses run ${verdict.run}, attempt ${verdict.attempt}: each job it waits for succeeded on ${push.sha}.`
-      : verdict.kind === "refused"
-        ? `The release calls ci.yml: ${verdict.reason}.`
-        : `Not decided yet: ${verdict.reason}.`;
+
+  const line = summary(verdict, push);
 
   log(`${verdict.kind}: ${line}`);
 

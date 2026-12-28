@@ -10,6 +10,8 @@ import * as Schema from "effect/Schema";
 
 import {
   CiWorkflow,
+  Job,
+  Run,
   ciPath,
   judgePush,
   limits,
@@ -17,10 +19,8 @@ import {
   releaseJobs,
   waitForCi,
   type Api,
-  type Job,
   type Observed,
   type ReleaseJobs,
-  type Run,
 } from "./release-reuse.ts";
 import { readWorkflow } from "./workflow-yaml.ts";
 
@@ -28,58 +28,70 @@ const repository = "kutur-labs/kit";
 
 const Fixture = Schema.fromJsonString(
   Schema.Struct({
-    run: Schema.Unknown,
-    jobs: Schema.Struct({ total_count: Schema.Number, jobs: Schema.Array(Schema.Unknown) }),
+    run: Run,
+    jobs: Schema.Struct({ total_count: Schema.Int, jobs: Schema.Array(Job) }),
   }),
 );
 
-// A run as recorded, typed as the script reads it. Tests that change a field say why.
-const recorded = async (id: number): Promise<{ run: Run; jobs: Array<Job> }> => {
+// A run as recorded, read as the script reads it. Tests that change a field say why.
+const recorded = async (id: number): Promise<Observed> => {
   const { run, jobs } = Schema.decodeSync(Fixture)(
     await readFile(`scripts/fixtures/release-reuse/run-${id}.json`, "utf8"),
   );
 
-  return { run: run as Run, jobs: jobs.jobs as Array<Job> };
+  return { run, jobs: jobs.jobs };
 };
+
+// A listing of runs or a page of jobs, as GitHub sends it.
+const answer = (
+  body: Readonly<{
+    total_count: number;
+    workflow_runs?: ReadonlyArray<object>;
+    jobs?: ReadonlyArray<Job>;
+  }>,
+) => Response.json(body);
 
 // GitHub's API as the script asks it: the runs of ci.yml for a commit, and the jobs of an attempt,
 // in pages of `perPage`. It answers what GitHub would to the filters the script passes, and counts
 // the requests.
 const fakeApi = (runs: ReadonlyArray<Observed>, perPage = 100) => {
   const requests: Array<string> = [];
+
   const api: Api = async (path) => {
     requests.push(path);
     const url = new URL(path, "https://api.github.com");
+
     const listing = /^\/repos\/([^/]+\/[^/]+)\/actions\/workflows\/ci\.yml\/runs$/.exec(
       url.pathname,
     );
 
     if (listing !== null) {
-      const workflowRuns = runs
-        .map(({ run }) => run)
-        .filter(
-          (run) =>
-            run.repository.full_name === listing[1] &&
-            run.path === ciPath &&
-            run.head_sha === url.searchParams.get("head_sha") &&
-            run.event === url.searchParams.get("event") &&
-            run.head_branch === url.searchParams.get("branch"),
-        );
+      const workflowRuns = runs.flatMap(({ run }) =>
+        run.repository.full_name === listing[1] &&
+        run.path === ciPath &&
+        run.head_sha === url.searchParams.get("head_sha") &&
+        run.event === url.searchParams.get("event") &&
+        run.head_branch === url.searchParams.get("branch")
+          ? [run]
+          : [],
+      );
 
-      return { total_count: workflowRuns.length, workflow_runs: workflowRuns };
+      return answer({ total_count: workflowRuns.length, workflow_runs: workflowRuns });
     }
+
     const attempt = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(url.pathname);
+
     const observed = runs.find(
       ({ run }) => run.id === Number(attempt?.[1]) && run.run_attempt === Number(attempt?.[2]),
     );
 
-    if (observed === undefined) throw new Error(`GitHub answered 404 to ${path}`);
+    if (observed === undefined) return new Response(null, { status: 404 });
     const page = Number(url.searchParams.get("page") ?? "1");
 
-    return {
+    return answer({
       total_count: observed.jobs.length,
       jobs: observed.jobs.slice((page - 1) * perPage, page * perPage),
-    };
+    });
   };
 
   return { api, requests };
@@ -96,7 +108,7 @@ const look = async (runs: ReadonlyArray<Observed>, sha: string, expected = curre
 
 // The jobs a release call of an older ci.yml ran, by the run's own list: all but `r2`.
 const ownJobs = ({ jobs }: Observed): ReleaseJobs => ({
-  required: jobs.map(({ name }) => name).filter((name) => name !== "r2"),
+  required: jobs.flatMap(({ name }) => (name === "r2" ? [] : [name])),
   skipped: ["r2"],
 });
 
@@ -177,6 +189,7 @@ await test("the release input and the workflow's name change only Turbo's cache 
     ".github/actions/browsers/action.yml",
     ".github/actions/save-turbo-cache/action.yml",
   ];
+
   const uses: Array<string> = [];
 
   for (const file of files) {
@@ -238,13 +251,16 @@ await test("a push's run restores no Turbo result and forces every task", async 
 
     for (const step of job.steps) assert.equal(step.env?.["TURBO_FORCE"], undefined, id);
   }
+
   const setup = await readWorkflow(
     ".github/actions/setup/action.yml",
     Schema.Struct({ runs: Schema.Struct({ steps: Steps }) }),
   );
+
   const restores = setup.runs.steps.filter(({ uses }) =>
     uses?.startsWith("actions/cache/restore@"),
   );
+
   const [newest, ...after] = restores;
 
   assert.equal(newest?.id, "newest");
@@ -266,6 +282,7 @@ await test("a push's run whose jobs a release waits for all succeeded is verifie
       attempt: 1,
     });
   }
+
   const failed = await recorded(52297939253);
 
   assert.equal(failed.run.conclusion, "failure");
@@ -293,6 +310,7 @@ await test("a push's run with a job that failed or was cancelled is refused at o
 
   // A job that fails while others still run decides the run.
   const run = await recorded(51864956321);
+
   const running = {
     run: { ...run.run, status: "in_progress", conclusion: null },
     jobs: run.jobs.map((job) =>
@@ -306,10 +324,12 @@ await test("a push's run with a job that failed or was cancelled is refused at o
 await test("a run of an older ci.yml is refused for the jobs it lacks or has besides", async () => {
   // 51866656581 has `browser (effect-ui)` and `browser (gallery)` and no gallery-report.
   const run = await recorded(51866656581);
+
   const passed = {
     run: { ...run.run, conclusion: "success" },
     jobs: run.jobs.map((job) => ({ ...job, conclusion: "success" })),
   };
+
   const verdict = await look([passed], run.run.head_sha);
 
   assert.equal(verdict.kind, "refused");
@@ -326,6 +346,7 @@ await test("a run that is not ci.yml's for this push to main counts as none", as
 
   const green = await recorded(52099308695);
   const sha = green.run.head_sha;
+
   const others: ReadonlyArray<readonly [string, Run]> = [
     ["of another commit", { ...green.run, head_sha: "0".repeat(40) }],
     ["of another workflow", { ...green.run, path: ".github/workflows/release.yml" }],
@@ -338,10 +359,13 @@ await test("a run that is not ci.yml's for this push to main counts as none", as
   for (const [label, run] of others) {
     // The listing's own filters are trusted with nothing: the script checks what it lists.
     const push = { repository, sha };
+
     const listed: Api = async (path) =>
-      path.includes("/actions/workflows/")
-        ? { total_count: 1, workflow_runs: [run] }
-        : { total_count: green.jobs.length, jobs: green.jobs };
+      answer(
+        path.includes("/actions/workflows/")
+          ? { total_count: 1, workflow_runs: [run] }
+          : { total_count: green.jobs.length, jobs: green.jobs },
+      );
 
     assert.equal(judgePush(await observe(listed, push), push, current).kind, "missing", label);
   }
@@ -375,6 +399,7 @@ await test("a run's latest attempt counts with the jobs it kept from an earlier 
 
     assert.equal((await look([stray], run.head_sha)).kind, "refused", label);
   }
+
   const check = jobs.find(({ name }) => name === "check");
 
   assert.ok(check !== undefined);
@@ -403,18 +428,21 @@ await test("a run cancelled by a newer push, or before it started, is refused", 
 await test("a run that has not decided is waited for, and two runs of the push are judged apart", async () => {
   const green = await recorded(52099308695);
   const sha = green.run.head_sha;
+
   const running = {
     run: { ...green.run, id: green.run.id + 1, status: "in_progress", conclusion: null },
-    jobs: green.jobs.map((job) => ({
-      ...job,
-      run_id: green.run.id + 1,
-      ...(job.name === "gallery-report" ? { status: "queued", conclusion: null } : {}),
-    })),
+    jobs: green.jobs.map((job) =>
+      job.name === "gallery-report"
+        ? { ...job, run_id: green.run.id + 1, status: "queued", conclusion: null }
+        : { ...job, run_id: green.run.id + 1 },
+    ),
   };
+
   // A matrix not yet expanded is listed by its template's name.
   const template = running.jobs.find(({ name }) => name.startsWith("browser"));
 
   assert.ok(template !== undefined);
+
   const unexpanded = {
     run: running.run,
     jobs: [
@@ -422,7 +450,9 @@ await test("a run that has not decided is waited for, and two runs of the push a
       { ...template, name: "browser (${{ matrix.suite }})", status: "queued", conclusion: null },
     ],
   };
+
   const failed = await recorded(51864956321);
+
   const failedHere = {
     run: { ...failed.run, id: 3, head_sha: sha },
     jobs: failed.jobs.map((job) => ({ ...job, run_id: 3, head_sha: sha })),
@@ -444,15 +474,21 @@ await test("the jobs of an attempt are read from every page, and pages that disa
   assert.equal(paged.requests.filter((path) => path.includes("/jobs")).length, 3);
 
   const shrinking: Api = async (path) =>
-    path.includes("/actions/workflows/")
-      ? { total_count: 1, workflow_runs: [green.run] }
-      : { total_count: green.jobs.length + 1, jobs: path.endsWith("page=1") ? green.jobs : [] };
+    answer(
+      path.includes("/actions/workflows/")
+        ? { total_count: 1, workflow_runs: [green.run] }
+        : { total_count: green.jobs.length + 1, jobs: path.endsWith("page=1") ? green.jobs : [] },
+    );
 
   await assert.rejects(observe(shrinking, push), /disagree/);
 
-  const malformed: Api = async () => ({ total_count: 1, workflow_runs: [{ id: "x" }] });
+  const malformed: Api = async () => answer({ total_count: 1, workflow_runs: [{ id: "x" }] });
 
   await assert.rejects(observe(malformed, push));
+
+  const refused: Api = async () => new Response(null, { status: 502 });
+
+  await assert.rejects(observe(refused, push), /GitHub answered 502/);
 });
 
 // A clock that sleeps by moving its time on.
@@ -475,19 +511,23 @@ const fakeClock = () => {
 await test("waiting ends verified once the run decides, and refused at the deadline or without a run", async () => {
   const green = await recorded(52099308695);
   const push = { repository, sha: green.run.head_sha };
+
   const running = {
     run: { ...green.run, status: "in_progress", conclusion: null },
     jobs: green.jobs.map((job) =>
       job.name === "check" ? { ...job, status: "in_progress", conclusion: null } : job,
     ),
   };
+
   // The run as GitHub lists it on each look: running for three looks, then decided.
   let looks = 0;
+
   const deciding: Api = async (path) => {
     if (path.includes("/actions/workflows/")) looks += 1;
 
     return fakeApi([looks > 3 ? green : running]).api(path);
   };
+
   const decides = fakeClock();
 
   assert.deepEqual(await waitForCi(deciding, push, current, { clock: decides.clock }), {
@@ -515,6 +555,7 @@ await test("failed looks are retried a few times in a row, and never verify", as
   const green = await recorded(52099308695);
   const push = { repository, sha: green.run.head_sha };
   const healthy = fakeApi([green]).api;
+
   // Fails the first `count` looks, then answers.
   const failing = (count: number): Api => {
     let failures = 0;
@@ -556,6 +597,7 @@ function evaluate(source: string, context: Context): boolean {
       .trim()
       .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
       .match(/'[^']*'|&&|\|\||==|!=|!|\(|\)|[\w.-]+\(\)|[\w.-]+/g) ?? [];
+
   let position = 0;
   const next = () => tokens[position++];
   const peek = () => tokens[position];
@@ -592,6 +634,7 @@ function evaluate(source: string, context: Context): boolean {
 
     return path[3] === undefined ? need.result : (need.outputs[path[3]] ?? "");
   };
+
   const comparison = (): string | boolean => {
     const left = primary();
     const operator = peek();
@@ -603,6 +646,7 @@ function evaluate(source: string, context: Context): boolean {
 
     return operator === "==" ? equal : !equal;
   };
+
   const and = (): string | boolean => {
     let value = comparison();
 
@@ -615,6 +659,7 @@ function evaluate(source: string, context: Context): boolean {
 
     return value;
   };
+
   const or = (): string | boolean => {
     let value = and();
 
@@ -627,6 +672,7 @@ function evaluate(source: string, context: Context): boolean {
 
     return value;
   };
+
   const value = or();
 
   assert.equal(position, tokens.length, `unread tokens in ${source}`);
@@ -651,13 +697,14 @@ const ReleaseWorkflow = Schema.Struct({
       if: Schema.optional(Schema.String),
       environment: Schema.optional(Schema.String),
       permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-      "timeout-minutes": Schema.optional(Schema.Number),
+      "timeout-minutes": Schema.optional(Schema.Int),
       outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     }),
   ),
 });
 
 const release = await readWorkflow(".github/workflows/release.yml", ReleaseWorkflow);
+
 const job = (id: string) => {
   const found = release.jobs[id];
 
@@ -691,6 +738,7 @@ await test("publish runs only on a verified reuse or a successful verify, for ev
     { result: "failure", outputs: {} },
     { result: "cancelled", outputs: {} },
   ];
+
   const reuseResults = [
     { result: "success", outputs: { verified: "true" } },
     { result: "success", outputs: { verified: "false" } },
@@ -700,40 +748,53 @@ await test("publish runs only on a verified reuse or a successful verify, for ev
     { result: "failure", outputs: {} },
     { result: "cancelled", outputs: {} },
   ];
-  const ranResults = ["success", "failure", "cancelled"];
-  const outcomes = new Set<string>();
-  let combinations = 0;
 
-  for (const cancelled of [false, true])
-    for (const plan of planResults) {
+  const ranResults = ["success", "failure", "cancelled"];
+
+  // Every state the four can be in, each job's result following from its own condition.
+  const states = [false, true].flatMap((cancelled) =>
+    planResults.flatMap((plan) => {
       const reuseRuns = runs(job("reuse").if ?? "", { cancelled, needs: { plan } });
 
-      for (const reuse of reuseRuns ? reuseResults : [{ result: "skipped", outputs: {} }]) {
+      return (reuseRuns ? reuseResults : [{ result: "skipped", outputs: {} }]).flatMap((reuse) => {
         const verifyRuns = runs(job("verify").if ?? "", { cancelled, needs: { plan, reuse } });
-        const verified = reuse.result === "success" && reuse.outputs.verified === "true";
-        const planned = plan.result === "success" && plan.outputs.publish === "true";
 
-        // Where the release would publish and the reuse is not verified, the full call runs.
-        assert.equal(verifyRuns, !cancelled && planned && !verified);
+        return (verifyRuns ? ranResults : ["skipped"]).map((result) => ({
+          cancelled,
+          plan,
+          reuse,
+          verifyRuns,
+          verify: { result, outputs: {} },
+        }));
+      });
+    }),
+  );
 
-        for (const result of verifyRuns ? ranResults : ["skipped"]) {
-          const verify = { result, outputs: {} };
-          const publishes = runs(job("publish").if ?? "", {
-            cancelled,
-            needs: { plan, reuse, verify },
-          });
+  const outcomes = new Set<string>();
 
-          combinations += 1;
-          outcomes.add(String(publishes));
-          assert.equal(
-            publishes,
-            !cancelled && planned && ((verified && result === "skipped") || result === "success"),
-            JSON.stringify({ cancelled, plan, reuse, verify }),
-          );
-        }
-      }
-    }
+  for (const { cancelled, plan, reuse, verifyRuns, verify } of states) {
+    const verified = reuse.result === "success" && reuse.outputs.verified === "true";
+    const planned = plan.result === "success" && plan.outputs.publish === "true";
+
+    const publishes = runs(job("publish").if ?? "", {
+      cancelled,
+      needs: { plan, reuse, verify },
+    });
+
+    const label = JSON.stringify({ cancelled, plan, reuse, verify });
+
+    // Where the release would publish and the reuse is not verified, the full call runs.
+    assert.equal(verifyRuns, !cancelled && planned && !verified, label);
+    assert.equal(
+      publishes,
+      !cancelled &&
+        planned &&
+        ((verified && verify.result === "skipped") || verify.result === "success"),
+      label,
+    );
+    outcomes.add(String(publishes));
+  }
 
   assert.deepEqual([...outcomes].sort(), ["false", "true"]);
-  assert.ok(combinations > 20);
+  assert.ok(states.length > 20);
 });
