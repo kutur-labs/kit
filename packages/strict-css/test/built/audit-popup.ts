@@ -1584,6 +1584,13 @@ const tests = (engine: Engine) => {
         findings: [hidden(`Enter${scrolledOut}`, "#list")],
       },
       {
+        // The first scroll of the window does not move the trigger, so the check goes no further.
+        name: "a menu beside a scroller that takes its trigger out and sticks for longer than a window",
+        css: `article{height:400vh} header{position:sticky;top:0;height:100px;overflow:auto} header::after{content:'';display:block;height:120px}`,
+        around: (trigger) => `<article><header>${trigger}</header></article><main></main>`,
+        script: "place = () => at(actions.parentNode.getBoundingClientRect().bottom);",
+      },
+      {
         name: "a menu hidden with a trigger that keeps the focus out of the window, but no further away",
         script: `${hidesWithTrigger}
           addEventListener("scroll", () => { if (scrollY > 200) actions.blur(); });`,

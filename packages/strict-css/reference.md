@@ -1511,11 +1511,11 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 Both need `Audit.layerPlaywright` and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
 
-`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and a window further where the page allows. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+`scrolled`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
 - "cannot be scrolled out of the window". Put content below it, or pass `scrolled: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
 - "loses the focus when it is scrolled out of the window".
-- "can be scrolled out of sight", with `scrolled: false`, or where it shows again or loses the focus further on.
+- "can be scrolled out of sight", with `scrolled: false`, or where it shows again or loses the focus further on for good.
 
 The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no doctype. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
 
@@ -1526,7 +1526,7 @@ The reason is the same if `trigger` is not one element, takes no focus or shows 
 Limits:
 
 - Readers scroll differently where the page snaps or handles the wheel. The check never scrolls up: a trigger near the end of a page stays, and none is read below the window.
-- Where the visit is less than a window further, part of a popup that follows its trigger may show and pass.
+- Where the visit is less than a window further, a popup that follows its trigger may show and pass.
 - Set `overflow: hidden` on `html` to lock the window in every engine. The check also takes as locked a window whose `body` hides its overflow while `html` or `body` is contained, as by `container-type`, and in WebKit one whose `html` sets only `overflow-y: clip`. In Firefox it passes a popup that a fixed, contained `body` clips away.
 - A popup passes if it shows in part, lies behind another element or is a transparent layer: name the drawn element. A turned or rounded box can pass by an empty corner, as can one that `clip`, `clip-path`, `mask`, `filter` or `backface-visibility` hides.
 - A child that escapes a clipping trigger or focused element, as a fixed one does, is not followed.
