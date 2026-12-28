@@ -1142,9 +1142,11 @@ const startsAtEnd = (scroller: Element) => {
   const isFlex = display === "flex" || display === "inline-flex";
   const isMainBack = isFlex && flexDirection.endsWith("-reverse");
   const isCrossBack = isFlex && flexWrap === "wrap-reverse";
+
   const [inlineFlip, blockFlip] = flexDirection.startsWith("row")
     ? [isMainBack, isCrossBack]
     : [isCrossBack, isMainBack];
+
   const isInlineBack = ((direction === "rtl") !== (writingMode === "sideways-lr")) !== inlineFlip;
   const isBlockBack = writingMode.endsWith("-rl") !== blockFlip;
 
