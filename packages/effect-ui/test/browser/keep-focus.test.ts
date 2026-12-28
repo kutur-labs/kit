@@ -10,6 +10,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { closable, Invited } from "../app/invited.ts";
 import { Upload } from "../app/upload.ts";
+import { Visit } from "../app/visit.ts";
 import { triggered, Waiting } from "../app/waiting.ts";
 import { Profile, SaveName } from "../guide/saving.ts";
 import { container, eventually, focusByKeyboard, htmlElement, settle } from "./page.ts";
@@ -143,4 +144,19 @@ it.live.each(closable)("keeps the focus on a waiting button in %s, and answers o
 // The limit the README states. Once the part refuses the press, the README's advice can go.
 it.live.each(closable)("sends a waiting button's press through the close part of %s", (of) =>
   answers(of, true, 2),
+);
+
+// A limit the README states: effect/ui/kit disables the arrow natively. Once this fails, the
+// README's "A calendar's month arrow loses the focus" can go.
+it.live("loses the focus from a calendar's arrow that reaches the month of max", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Visit, { value: null, max: "2026-12-18" }, root);
+    yield* focusByKeyboard(named("Next month"));
+    yield* press("{Enter}");
+    yield* eventually(() => root.querySelector("h2")?.textContent, "December 2026");
+    yield* settle;
+    expect(document.activeElement).toBe(document.body);
+  }),
 );
