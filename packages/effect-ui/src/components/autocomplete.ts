@@ -11,6 +11,7 @@ import type * as UiAutocomplete from "effect/ui/kit/Autocomplete";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Chevron, Cross } from "../design/icons.ts";
+import { OpenInSight } from "../design/open-in-sight.ts";
 import {
   clear,
   empty,
@@ -132,12 +133,23 @@ export const AutocompleteTrigger = <Msg>(
     }).children(Chevron(h)),
   );
 
-/** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places under the field. Its place is not an override's to set. A key on
+ * the input or the arrow button brings that into view as the popup opens, unless the parts leave out
+ * `openMethod`.
+ */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner">,
+  autocomplete: Pick<AutocompleteParts, "positioner"> &
+    Partial<Pick<AutocompleteParts, "openMethod">>,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: autocomplete.positioner });
+) =>
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: autocomplete.positioner,
+  }).children(
+    OpenInSight(h, { props: { openMethod: autocomplete.openMethod, opener: "focused" } }),
+  );
 
 /**
  * What `AutocompletePopup` and `AutocompleteContent` take: the field's `size`, where the field was
@@ -169,7 +181,8 @@ export const AutocompletePopup = <Msg>(
 /** The popup in its positioner: chain `AutocompleteEmpty`, `AutocompleteList` and `AutocompleteStatus` on it. */
 export const AutocompleteContent = <Msg>(
   h: Html.H<Msg>,
-  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus">,
+  autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus"> &
+    Partial<Pick<AutocompleteParts, "openMethod">>,
   options: AutocompletePopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

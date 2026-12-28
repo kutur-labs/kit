@@ -12,6 +12,8 @@ export interface Popup {
   readonly name: string;
   readonly mount: (root: Element) => Effect.Effect<void, never, Scope.Scope>;
   readonly trigger: () => HTMLElement | SVGElement;
+  /** The key on the trigger that opens the popup. */
+  readonly opens: string;
   /** What picks the item after the first, once the popup shows. */
   readonly picks: string;
   /** What the page says once it is picked. */
@@ -26,6 +28,7 @@ const region = (aligned: boolean): Popup => ({
   mount: (root) =>
     Effect.asVoid(BrowserHost.mountEffect(Region, { open: false, value: null, aligned }, root)),
   trigger: () => page.getByRole("combobox", { name: "Region" }).element(),
+  opens: "{Enter}",
   picks: "{ArrowDown}{Enter}",
   picked: (root) => root.querySelector("[data-select-value]")?.textContent,
   pick: "Paris",
@@ -36,9 +39,19 @@ export const popups: ReadonlyArray<Popup> = [
     name: "a Menu",
     mount: (root) => Effect.asVoid(BrowserHost.mountEffect(Document, { open: null }, root)),
     trigger: () => page.getByRole("button", { name: "Actions" }).element(),
+    opens: "{Enter}",
     picks: "{ArrowDown}{Enter}",
     picked: (root) => root.querySelector("output")?.textContent,
     pick: "Chose Duplicate.",
+  },
+  {
+    name: "a ContextMenu",
+    mount: (root) => Effect.asVoid(BrowserHost.mountEffect(Document, { open: null }, root)),
+    trigger: () => page.getByLabelText("report.pdf").element(),
+    opens: "{Shift>}{F10}{/Shift}",
+    picks: "{ArrowDown}{Enter}",
+    picked: (root) => root.querySelector("output")?.textContent,
+    pick: "Chose Delete.",
   },
   region(true),
   region(false),
@@ -46,6 +59,7 @@ export const popups: ReadonlyArray<Popup> = [
     name: "a Popover",
     mount: (root) => Effect.asVoid(BrowserHost.mountEffect(Share, { open: false }, root)),
     trigger: () => page.getByRole("button", { name: "Share…" }).element(),
+    opens: "{Enter}",
     picks: "{Enter}",
     // Its first button closes it. An arrow key would scroll the page.
     picked: () => page.getByRole("dialog").query()?.textContent ?? null,

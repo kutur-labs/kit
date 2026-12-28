@@ -39,7 +39,7 @@ export const cities = [
 
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 
-const Message = UiSchema.TaggedEnum({
+export const Message = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
   Picked: { values: Schema.Array(Schema.String) },

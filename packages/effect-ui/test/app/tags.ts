@@ -34,7 +34,7 @@ export const tags = [
   { value: "notes", label: "notes" },
 ];
 
-const Message = UiSchema.TaggedEnum({
+export const Message = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
   Updated: { text: Schema.String },

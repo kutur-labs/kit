@@ -1,6 +1,6 @@
-// Runs in every engine: what does not move the page or close a popup. The package scrolls for one
-// thing alone, a key on a trigger out of sight (open-in-sight.test.ts). A popup that the app opens
-// by its state scrolls nothing, and one that is open stays with the app, wherever its trigger goes.
+// Runs in every engine: what does not move the page or close a popup. The package scrolls for a key
+// on a trigger out of sight (open-in-sight.test.ts), and for a popup that still counts as a key's
+// when the app opens it. One that is open stays with the app, wherever its trigger goes.
 
 import { it } from "@effect/vitest";
 import { Effect, type Scope } from "effect";
@@ -8,12 +8,15 @@ import { BrowserHost, HtmlHydrate, HtmlServer } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { City } from "../app/city.ts";
+import { City, Message as CityMessage } from "../app/city.ts";
 import { Document } from "../app/document.ts";
 import { Filters } from "../app/filters.ts";
+import { Message as NoteMessage, Note } from "../app/note.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
+import { Message as TagsMessage, Tags } from "../app/tags.ts";
+import { Tips } from "../app/tips.ts";
 import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
 import { far, focused, isInWindow, isSeen, popupOf, restPointer, tall } from "./popups.ts";
 
@@ -157,6 +160,139 @@ describe.each([
 
         yield* scrolls ? bringsOption(root) : stays;
       }),
+  );
+});
+
+const fields = [
+  {
+    popup: "Combobox",
+    show: (root: Element) =>
+      Effect.map(
+        BrowserHost.mountEffect(City, { open: false, values: [], text: "" }, root),
+        ({ send }) => ({
+          open: () => send(CityMessage.Opened()),
+          close: () => send(CityMessage.Closed()),
+        }),
+      ),
+  },
+  {
+    popup: "Autocomplete",
+    show: (root: Element) =>
+      Effect.map(BrowserHost.mountEffect(Tags, { open: false, text: "" }, root), ({ send }) => ({
+        open: () => send(TagsMessage.Opened()),
+        close: () => send(TagsMessage.Closed()),
+      })),
+  },
+];
+
+// effect/ui/kit reports the key as what opens each list after it, so only the focus tells.
+describe.each(fields)("$popup that the app opens by its state after a key", ({ show }) => {
+  it.live.each([
+    { rests: "is still in the input", scrolls: true },
+    { rests: "has left the input", scrolls: false },
+  ])("scrolls ($scrolls) if the focus $rests", ({ scrolls }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+
+      const { open, close } = yield* show(tall(root));
+      const next = root.appendChild(document.createElement("button"));
+      const input = page.getByRole("combobox").element();
+
+      input.scrollIntoView({ block: "center", behavior: "instant" });
+      yield* focusByKeyboard(input);
+      yield* press("{ArrowDown}");
+      yield* eventually(() => isSeen(popupIn(root)), true);
+      close();
+      // effect/ui/kit takes the layer away as it emits `Settled`, and forgets the option the keys
+      // were on, which it would scroll to.
+      yield* eventually(() => popupIn(root), null);
+      expect(focused()).toBe(input);
+
+      if (!scrolls) next.focus({ preventScroll: true });
+      yield* settle;
+
+      scrollTo({ top: reading, behavior: "instant" });
+      open();
+      yield* eventually(() => popupIn(root) !== null, true);
+
+      yield* scrolls ? eventually(() => isInWindow(input), true) : stays;
+    }),
+  );
+});
+
+// What effect/ui/kit marks as open for another popup: each has the focus or, for the area, had it.
+const others = [
+  {
+    other: "the trigger of an open Popover",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Row, { popup: "popover" }, root, { key: "other" })),
+    trigger: button,
+    opens: press("{Enter}"),
+    // The popup takes the focus from it.
+    back: true,
+  },
+  {
+    // The box around the input has the mark too.
+    other: "the input of an open Combobox",
+    mount: (root: Element) =>
+      Effect.asVoid(
+        BrowserHost.mountEffect(City, { open: false, values: [], text: "" }, root, {
+          key: "other",
+        }),
+      ),
+    trigger: () => page.getByRole("combobox").element(),
+    opens: press("{ArrowDown}"),
+    back: false,
+  },
+  {
+    // The focus alone opens it.
+    other: "a button with an open Tooltip",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Tips, { open: null }, root, { key: "other" })),
+    trigger: () => page.getByRole("button", { name: "Bold" }).element(),
+    opens: Effect.void,
+    back: false,
+  },
+  {
+    other: "the area of an open ContextMenu",
+    mount: (root: Element) =>
+      Effect.asVoid(BrowserHost.mountEffect(Document, { open: null }, root, { key: "other" })),
+    trigger: () => page.getByLabelText("report.pdf").element(),
+    opens: press("{Shift>}{F10}{/Shift}"),
+    back: false,
+  },
+];
+
+const notes = [{ popup: "popover" }, { popup: "menu" }] as const;
+
+describe.each(notes)("a $popup without a trigger that a key opens", ({ popup }) => {
+  it.live.each(others)("does not scroll to $other", ({ mount, trigger, opens, back }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+
+      const { send } = yield* BrowserHost.mountEffect(Note, { popup }, root, { key: "note" });
+      const block = tall(root);
+
+      yield* mount(block);
+      yield* focusByKeyboard(trigger());
+
+      yield* opens;
+      yield* eventually(() => popupIn(block) !== null, true);
+      yield* back ? focusByKeyboard(trigger()) : Effect.void;
+      yield* settle;
+      scrollTo({ top: reading, behavior: "instant" });
+      yield* settle;
+      expect(trigger().hasAttribute("data-popup-open")).toBe(true);
+      expect(isInWindow(trigger())).toBe(false);
+
+      send(NoteMessage.Pressed());
+      yield* eventually(() => page.getByText("Remember the milk.").query() !== null, true);
+      yield* stays;
+    }),
   );
 });
 
