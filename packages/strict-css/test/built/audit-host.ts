@@ -15,6 +15,7 @@ import { Effect, Exit, Fiber, Layer, Predicate, Scope } from "effect";
 import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
 import { ratio } from "../../src/internal/color.ts";
+import { untyped } from "../untyped.ts";
 import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
 
 // Two screenshots compared by their digests, so one that differs prints two lines and not two PNGs.
@@ -1955,6 +1956,26 @@ const tests = (engine: Engine) => {
         yield* check;
         yield* fixture(page, css + "#a{width:79.625px}i{background:blue}", "<i></i>");
         yield* check;
+      }),
+    );
+
+    it.effect("refuses untyped options that compare fills and name no state", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* fixture(page);
+
+        const options = { ...group, paint: "pixels", selectionContrast: 1.5 } as const;
+        const unnamed: ReturnType<typeof Audit.checkGroup> = untyped(Audit.checkGroup)(options);
+        const failure = yield* Effect.flip(unnamed.pipe(Effect.provide(hosted(page))));
+
+        expect(Predicate.isTagged(failure, "AuditError") && failure.reason._tag).toBe(
+          "InvalidOption",
+        );
+        expect(failure.message).toContain("selectionContrast requires distinct");
+
+        yield* Audit.checkGroup({ ...options, distinct: "aria-selected" }).pipe(
+          Effect.provide(hosted(page)),
+        );
       }),
     );
 

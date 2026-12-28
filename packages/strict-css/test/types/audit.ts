@@ -207,6 +207,20 @@ export const contrastWithoutPixels = Audit.checkGroup({
 // @ts-expect-error -- A selection count needs a state attribute.
 export const unnamedSelection = Audit.checkGroup({ ...controls, selection: "single" });
 
+export const namedFill = Audit.checkGroup({
+  ...controls,
+  paint: "pixels",
+  distinct: "aria-pressed",
+  selectionContrast: 1.5,
+});
+
+// @ts-expect-error -- A fill ratio between states needs the attribute that tells them apart.
+export const unnamedFill = Audit.checkGroup({
+  ...controls,
+  paint: "pixels",
+  selectionContrast: 1.5,
+});
+
 export const centered = Audit.checkGeometry({
   ...controls,
   paint: "pixels",
