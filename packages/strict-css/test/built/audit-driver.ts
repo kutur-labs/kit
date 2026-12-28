@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 
 import { afterAll, beforeAll, expect } from "@effect/vitest";
 import { Effect, Layer, Predicate } from "effect";
-import { chromium, firefox, webkit, type Browser, type BrowserType } from "playwright";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 
 import * as Audit from "../../src/Audit.ts";
 
@@ -16,6 +16,20 @@ export const hosted = (page: Audit.PlaywrightPage) =>
     Audit.layerPlaywright(page),
     Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
   );
+
+/** The page with members of its own, as a test has the driver fail, wait or note what it does. */
+export const driven = (page: Page, own: Partial<Audit.PlaywrightPage>): Audit.PlaywrightPage => ({
+  addInitScript: page.addInitScript.bind(page),
+  evaluate: page.evaluate.bind(page),
+  screenshot: page.screenshot.bind(page),
+  viewportSize: page.viewportSize.bind(page),
+  setViewportSize: page.setViewportSize.bind(page),
+  locator: page.locator.bind(page),
+  keyboard: page.keyboard,
+  mouse: page.mouse,
+  touchscreen: page.touchscreen,
+  ...own,
+});
 
 export const rejected = <A, E, R>(effect: Effect.Effect<A, E, R>, defect: string) =>
   effect.pipe(

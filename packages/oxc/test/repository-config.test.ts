@@ -26,39 +26,100 @@ type Case = Readonly<{
 
 const docsRules = [
   "jsx-a11y(no-aria-hidden-on-focusable)",
-  "docs(minmax-fr-tracks)",
   "docs(dynamic-viewport)",
-  "docs(visible-focus)",
-  "docs(reduced-motion-scroll)",
   "docs(label-in-name)",
-  "docs(stable-live-region)",
   "docs(no-paste-block)",
 ];
 
 const cases: ReadonlyArray<Case> = [
   {
     file: "apps/docs/src/broken.tsx",
-    code: `export const page = (ready) => <main className="min-h-screen scroll-smooth">
-      <Link className="grid sm:grid-cols-[10rem_1fr]">Packages</Link>
+    code: `export const page = <main className="min-h-screen">
       <button aria-hidden="true">Hidden</button>
-      <button aria-label="Close" className="focus:outline-none">Cancel</button>
+      <button aria-label="Close">Cancel</button>
+      <a href="/" aria-label="Close">Cancel</a>
+      <button aria-label="Next page">2</button>
+      <button aria-label="Page 12">2</button>
+      <button aria-label="Start">Art</button>
+      <button aria-label="Download the specification">Download specification</button>
+      <button aria-label="Download specification">Specification download</button>
+      <button aria-label="Cancel edit">Cancellation</button>
+      <button aria-label="Version v20">v2</button>
+      <button aria-label="Contact us">Q&A</button>
+      <button aria-label="Page 12">②</button>
+      <button aria-label="Next page">②</button>
+      <button aria-label="Page 12">２</button>
+      <button aria-label="Next page">２</button>
+      <button aria-label="Page 2">１２</button>
+      <button aria-label="Page 2">⑫</button>
+      <button aria-label="Version v12">v２</button>
+      <button aria-label="Open">Open 1️⃣</button>
+      <button aria-label="…">Cancel</button>
+      <button aria-label="Delete">🗑️ Remove</button>
+      <button aria-label="More info">ℹ️ Help</button>
       <input onPaste={event => event.preventDefault()} />
-      {ready && <div role="status">Done</div>}
     </main>;`,
-    reported: docsRules,
-  },
-  {
-    file: "apps/docs/src/result.tsx",
-    code: `export const result = (ready) => <div>{ready && <output>Done</output>}</div>;`,
-    reported: ["docs(stable-live-region)"],
+    reported: [...docsRules, ...Array.from({ length: 20 }, () => "docs(label-in-name)")],
   },
   {
     file: "apps/docs/src/valid.tsx",
-    code: `export const page = (ready, props) => <main className="min-h-dvh sm:grid-cols-[10rem_minmax(0,1fr)] motion-safe:scroll-smooth">
-      <button aria-label="Cancel edit" className="focus:outline-none focus-visible:ring-2">Cancel</button>
+    code: `export const page = (props) => <main className="min-h-dvh">
+      <button aria-label="Cancel edit">Cancel</button>
+      <button aria-label="Search the docs">Docs</button>
+      <button aria-label="Search the docs">Search…</button>
+      <button aria-label="Close">×</button>
+      <button aria-label="…">×</button>
+      <button aria-label="Close">&times;</button>
+      <button aria-label="Close">&#215;</button>
+      <button aria-label="Close">X</button>
+      <button aria-label="Close">X\u0301</button>
+      <button aria-label="Delete">🗑️</button>
+      <button aria-label="Next page">Next ➡️</button>
+      <button aria-label="Save to disk">Save💾to disk</button>
+      <button aria-label="More info">ℹ️ More</button>
+      <button aria-label="Go to step 1">1️⃣</button>
+      <button aria-label="Page 2 of 12">2</button>
+      <button aria-label="Start the art tour">Art tour</button>
+      <button aria-label="Monday">Mon</button>
+      <button aria-label="System information">Sys info</button>
+      <button aria-label="Page 2">②</button>
+      <button aria-label="Page 2">２</button>
+      <button aria-label="Page 12">⑫</button>
+      <button aria-label="Page 2">❷</button>
+      <button aria-label="Next page">❷</button>
+      <button aria-label="Page 2">⓶</button>
+      <button aria-label="Step 1">⑴</button>
+      <button aria-label="Half">½</button>
+      <button aria-label="10^2">10²</button>
+      <button aria-label="1, 2">①②</button>
+      <button aria-label="Page ②">Page 2</button>
+      <button aria-label="Close">İ</button>
+      <button aria-label="Close">E\u0301</button>
+      <button aria-label="iptal et">İptal</button>
+      <button aria-label="STRASSE">Straße</button>
+      <button aria-label="Schließen">Straße</button>
+      <button aria-label="Upload a resume">Re\u0301sume\u0301</button>
+      <button aria-label="Straße">STRAẞE</button>
+      <button aria-label="Next page">Ｎｅｘｔ</button>
+      <button aria-label="PDFをダウンロード">PDF</button>
+      <button aria-label="Read the documentation">docu\u00ADmentation</button>
+      <button aria-label="Open issue 5">№ 5</button>
+      <button aria-label="">Cancel</button>
+      <button aria-label="   ">Cancel</button>
+      <button aria-label="Open">Open i\u20DD</button>
+      <button aria-label="Open">Open i\u20E3</button>
+      <button aria-label="Submit (save draft)">Save draft</button>
+      <button aria-label="Save (draft) now">Save now</button>
+      <button aria-label="Save &amp; close">Save close</button>
+      <button aria-label="Show the files">Files (all)</button>
+      <button aria-label="Terms and conditions">Terms &amp; conditions</button>
+      <button aria-label="Page 12">1<b>2</b></button>
+      <button aria-label="Close">{props.label}</button>
+      <button aria-label="Close" aria-labelledby="cancel">Cancel</button>
+      <button {...props} aria-label="Close">Cancel</button>
       <button {...props} aria-label="Close">{props.label}</button>
+      <section aria-label="Close">Cancel</section>
       <input onPaste={event => { event.preventDefault(); props.insert(event); }} />
-      <div role="status">{ready && "Done"}</div>
     </main>;`,
     reported: [],
     clean: docsRules,

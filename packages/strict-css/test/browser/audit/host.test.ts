@@ -2,7 +2,7 @@
 // motion recorder's lifetime and the refusals of a run that cannot know what moved.
 
 import { it, layer } from "@effect/vitest";
-import { Effect, Exit, Layer, Scope } from "effect";
+import { Effect, Exit, Layer, Predicate, Scope } from "effect";
 import { describe, expect } from "vitest";
 import { page, server } from "vitest/browser";
 
@@ -44,10 +44,65 @@ it.effect("distinguishes a scrollable region from page overflow", () =>
   }).pipe(Effect.provide(Audit.layerVitest(page))),
 );
 
-it.effect("cannot press the key of a popup check", () =>
+// `tabs` and `toggleGroup` return `GroupOptions`, whose type does not say whether the group is
+// driven, so the types leave this refusal to the run. The groups have a fault or no root, which the
+// check finds at rest: the missing driver has to be reported before it.
+it.effect("checks a group at rest and refuses to drive it", () =>
   Effect.gen(function* () {
-    const error = yield* Effect.flip(Audit.checkPopup({ trigger: "#actions", popup: "#menu" }));
-    expect(error.message).toBe("Cannot check the popup. It requires Audit.layerPlaywright(page).");
+    render(
+      '<div id="bar" style="display: flex; gap: 8px"><button>A</button><button>B</button></div>',
+    );
+    const group = { root: "#bar", items: "button", axis: "row", gap: 8 } as const;
+    yield* Audit.checkGroup(group);
+
+    const faulty = { ...group, gap: 2 };
+    const measured = yield* Effect.flip(Audit.checkGroup(faulty));
+    expect(measured._tag).toBe("GeometryFailed");
+
+    const missing = { ...group, root: "#missing" };
+    const unfound = yield* Effect.flip(Audit.checkGroup(missing));
+    expect(unfound.message).toContain("Expected one #missing, found 0");
+
+    const driven: ReadonlyArray<Audit.GroupOptions> = [
+      { ...faulty, states: "all" },
+      { ...faulty, states: "all", pointer: "touch", clickOutcome: "press" },
+      { ...missing, states: "all" },
+      { ...faulty, sequence: [{ hover: "#bar > button" }] },
+    ];
+
+    for (const options of driven) {
+      const refused = yield* Effect.flip(Audit.checkGroup(options));
+
+      expect(Predicate.isTagged(refused, "AuditError") && refused.reason._tag).toBe(
+        "InvalidOption",
+      );
+      expect(refused.message).toContain("requires Audit.Driver from Audit.layerPlaywright(page)");
+    }
+  }).pipe(Effect.provide(Audit.layerVitest(page))),
+);
+
+// `checkControls` takes its groups as `GroupOptions`, so its type refuses no driven one. The fault
+// of the driven group must not hide the missing driver.
+it.effect("refuses to drive a declared group of checkControls", () =>
+  Effect.gen(function* () {
+    render(
+      '<div id="bar" style="display: flex; gap: 8px"><button>A</button><button>B</button></div>',
+    );
+    const group = { root: "#bar", items: "button", axis: "row", gap: 8 } as const;
+    yield* Audit.checkControls({ root: "body", groups: [group] });
+
+    const driven: Audit.GroupOptions = {
+      ...group,
+      gap: 2,
+      sequence: [{ hover: "#bar > button" }],
+    };
+
+    const refused = yield* Effect.flip(
+      Audit.checkControls({ root: "body", groups: [group, driven] }),
+    );
+
+    expect(Predicate.isTagged(refused, "AuditError") && refused.reason._tag).toBe("InvalidOption");
+    expect(refused.message).toContain("requires Audit.Driver from Audit.layerPlaywright(page)");
   }).pipe(Effect.provide(Audit.layerVitest(page))),
 );
 

@@ -19,17 +19,21 @@ declare const commands: typeof browserCommands;
 // holds, which is the same class.
 export const host = Audit.layerPlaywright(page);
 
+// Each page lacks only what its comment names.
+declare const uninjected: Omit<Page, "addInitScript">;
+
+declare const unseen: Omit<Page, "screenshot">;
+
+declare const undriven: Pick<Page, "addInitScript" | "evaluate" | "screenshot">;
+
 // @ts-expect-error -- a page that cannot add an init script is no host
-Audit.layerPlaywright({
-  evaluate: page.evaluate.bind(page),
-  screenshot: page.screenshot.bind(page),
-});
+Audit.layerPlaywright(uninjected);
 
 // @ts-expect-error -- a page that cannot take a screenshot gives the audit no pixels
-Audit.layerPlaywright({
-  evaluate: page.evaluate.bind(page),
-  addInitScript: page.addInitScript.bind(page),
-});
+Audit.layerPlaywright(unseen);
+
+// @ts-expect-error -- a page with no window size, keyboard or mouse cannot be driven
+Audit.layerPlaywright(undriven);
 
 // Vitest's page, from `vitest/browser`, is what its host calls.
 export const vitestHost = Audit.layerVitest(vitestPage);
@@ -105,9 +109,10 @@ export const extended: ReadonlyArray<Audit.Variation> = [
 ];
 
 // Defaults: a preset and an app's own, in order, given to the one host of a scope.
-export const defaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerPlaywright(page, {
-  defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
-});
+export const defaults: Layer.Layer<Audit.Host | Audit.Driver, Audit.AuditError> =
+  Audit.layerPlaywright(page, {
+    defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
+  });
 
 export const vitestDefaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerVitest(
   vitestPage,
@@ -207,6 +212,20 @@ export const contrastWithoutPixels = Audit.checkGroup({
 // @ts-expect-error -- A selection count needs a state attribute.
 export const unnamedSelection = Audit.checkGroup({ ...controls, selection: "single" });
 
+export const namedFill = Audit.checkGroup({
+  ...controls,
+  paint: "pixels",
+  distinct: "aria-pressed",
+  selectionContrast: 1.5,
+});
+
+// @ts-expect-error -- A fill ratio between states needs the attribute that tells them apart.
+export const unnamedFill = Audit.checkGroup({
+  ...controls,
+  paint: "pixels",
+  selectionContrast: 1.5,
+});
+
 export const centered = Audit.checkGeometry({
   ...controls,
   paint: "pixels",
@@ -220,8 +239,11 @@ export const missingPixels = Audit.checkGroup({ ...controls, optical: {} });
 export const wrongAxis = Audit.controlRow({ root: "#bar", axis: "column" });
 
 // The page is the host's, and the key is Enter where none is named.
-export const opensPopup: Effect.Effect<void, Audit.GeometryFailed | Audit.AuditError, Audit.Host> =
-  Audit.checkPopup({ trigger: "#actions", popup: "#menu" });
+export const opensPopup: Effect.Effect<
+  void,
+  Audit.GeometryFailed | Audit.AuditError,
+  Audit.Host | Audit.Driver
+> = Audit.checkPopup({ trigger: "#actions", popup: "#menu" });
 
 // @ts-expect-error -- The audit guesses no popup from the trigger.
 export const unnamedPopup = Audit.checkPopup({ trigger: "#actions" });
@@ -238,6 +260,90 @@ export const popupOfWord = Audit.checkPopup({
   // @ts-expect-error -- Whether the trigger can be scrolled out is a yes or a no.
   canScrollOut: "yes",
 });
+
+// The window's size, the keys and the mouse are Playwright's, so its layer alone gives the driver.
+declare const scenario: Audit.Scenario;
+
+declare const fixture: Audit.ScenarioFixture;
+
+// `ReturnType` reads the last signature, so an annotation by it asks for the driver at rest too.
+const annotatedCheck: ReturnType<typeof Audit.checkGroup> = Audit.checkGroup(controls);
+
+const annotatedAudit: ReturnType<typeof Audit.auditGroup> = Audit.auditGroup(controls);
+
+const driving = {
+  widths: Audit.checkWidths([320], Audit.checkGeometry(controls)),
+  breakpoints: Audit.breakpoints(),
+  scenario: Audit.verifyScenario(scenario, fixture),
+  popup: Audit.popup({ trigger: "#actions", popup: "#menu" }),
+  checkPopup: Audit.checkPopup({ trigger: "#actions", popup: "#menu" }),
+  interactions: Audit.interactions(controls),
+  checkInteractions: Audit.checkInteractions(controls),
+  states: Audit.checkGroup({ ...controls, states: "all" }),
+  sequence: Audit.checkGroup({ ...controls, sequence: [{ click: "#save" }] }),
+  auditedStates: Audit.auditGroup({ ...controls, states: "all" }),
+  auditedSequence: Audit.auditGroup({ ...controls, sequence: [{ hover: "#save" }] }),
+  eachChecked: Effect.forEach([{ ...controls, states: "all" as const }], (group) =>
+    Audit.checkGroup(group),
+  ),
+  eachAudited: Effect.forEach([{ ...controls, states: "all" as const }], (group) =>
+    Audit.auditGroup(group),
+  ),
+  // Passed as they are where the callback's requirements are inferred, the two ask for the driver of
+  // any group, so a driven one cannot slip through.
+  passedChecked: Effect.forEach([{ ...controls, states: "all" as const }], Audit.checkGroup),
+  passedAudited: Effect.forEach([{ ...controls, states: "all" as const }], Audit.auditGroup),
+  passedAtRest: Effect.forEach([controls], Audit.checkGroup),
+  annotatedCheck,
+  annotatedAudit,
+};
+
+// A group at rest needs no driver, nor does one whose type does not say whether it is driven.
+const resting = {
+  group: Audit.checkGroup({ ...controls, states: "rest" }),
+  row: Audit.checkGroup(Audit.controlRow({ root: "#bar" })),
+  tabs: Audit.checkGroup({ ...tabsContract, states: "rest" }),
+  coverage: Audit.auditGroup(controls),
+  each: Effect.forEach([controls], (group) => Audit.checkGroup(group)),
+  controls: Audit.checkControls({ root: "main" }),
+};
+
+// A limit: a callback parameter that names the host alone takes the signature of a group at rest. The
+// driven group it is called with compiles under Vitest and fails at run with `InvalidOption`.
+const callWithDriven = <A>(
+  check: (
+    group: typeof controls & { readonly states: "all" },
+  ) => Effect.Effect<A, Audit.AuditError | Audit.GeometryFailed, Audit.Host>,
+) => check({ ...controls, states: "all" });
+
+export const hiding = {
+  checked: callWithDriven(Audit.checkGroup),
+  audited: callWithDriven(Audit.auditGroup),
+};
+
+// Whether each check runs with nothing but the host, or lacks a service that the host does not give.
+type Under<L extends Layer.Layer<never, unknown>, Checks> = {
+  readonly [K in keyof Checks]: [Exclude<Effect.Services<Checks[K]>, Layer.Success<L>>] extends [
+    never,
+  ]
+    ? "runs"
+    : "lacks";
+};
+
+declare const drivenInPlaywright: Under<typeof host, typeof driving>;
+
+declare const drivenInVitest: Under<typeof vitestHost, typeof driving>;
+
+declare const restingInVitest: Under<typeof vitestHost, typeof resting>;
+
+export const drivenRun: Record<keyof typeof driving, "runs"> = drivenInPlaywright;
+
+export const drivenLack: Record<keyof typeof driving, "lacks"> = drivenInVitest;
+
+export const restingRun: Record<keyof typeof resting, "runs"> = restingInVitest;
+
+// @ts-expect-error -- The page is the host's, so a check takes none.
+export const pageGiven = Audit.checkInteractions(page, controls);
 
 // The check fails as its action does, and needs what that needs.
 declare const action: Effect.Effect<string, "stopped", FileSystem.FileSystem>;

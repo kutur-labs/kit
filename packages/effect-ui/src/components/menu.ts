@@ -65,7 +65,9 @@ export const MenuPositioner = <Msg>(
 
       return showsAfresh(menu) ? placed.attr("data-anchor-hidden", undefined) : placed;
     },
-  }).children(OpenInSight(h, { props: { openMethod: menu.openMethod } }));
+  }).children(
+    OpenInSight(h, { props: { openMethod: menu.openMethod, opener: "trigger or area" } }),
+  );
 
 /**
  * What `MenuPopup` and `MenuContent` take: the `size` of the items and an override. The popup

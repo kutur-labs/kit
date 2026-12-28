@@ -85,7 +85,7 @@ export const SelectPositioner = <Msg>(
 
       return showsAfresh(select) ? placed.attr("data-anchor-hidden", undefined) : placed;
     },
-  }).children(OpenInSight(h, { props: { openMethod: select.openMethod } }));
+  }).children(OpenInSight(h, { props: { openMethod: select.openMethod, opener: "trigger" } }));
 
 /**
  * What `SelectPopup` and `SelectContent` take: the trigger's `size`, where the trigger was given

@@ -7,7 +7,16 @@ import { describe, expect, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
-import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
+import {
+  driven,
+  type Engine,
+  hosted,
+  html,
+  opening,
+  own,
+  rejected,
+  serving,
+} from "./audit-driver.ts";
 
 // Where a key that leaves the document goes.
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
@@ -1706,17 +1715,6 @@ const tests = (engine: Engine) => {
         })),
       );
 
-    // The host's page, with another way to press a key.
-    const withKeyboard = (
-      page: Page,
-      press: (key: string) => Promise<void>,
-    ): Audit.PlaywrightPage => ({
-      addInitScript: page.addInitScript.bind(page),
-      evaluate: page.evaluate.bind(page),
-      screenshot: page.screenshot.bind(page),
-      keyboard: { press },
-    });
-
     // Interrupts a check that a press of a key holds: the page hears the key after the interruption.
     const interruptedAt = Effect.fn(function* (
       page: Page,
@@ -1731,15 +1729,20 @@ const tests = (engine: Engine) => {
 
       let presses = 0;
 
-      const watched = withKeyboard(page, async (name) => {
-        if (name === key) presses++;
+      const watched = driven(page, {
+        keyboard: {
+          up: page.keyboard.up.bind(page.keyboard),
+          press: async (name) => {
+            if (name === key) presses++;
 
-        if (name === key && presses === times) {
-          Deferred.doneUnsafe(pressing, Effect.void);
-          await released;
-        }
+            if (name === key && presses === times) {
+              Deferred.doneUnsafe(pressing, Effect.void);
+              await released;
+            }
 
-        await page.keyboard.press(name);
+            await page.keyboard.press(name);
+          },
+        },
       });
 
       const fiber = yield* Audit.popup({ ...options, ...own }).pipe(
@@ -2768,27 +2771,6 @@ const tests = (engine: Engine) => {
             yield* Effect.promise(() => page.evaluate(() => document.body.dataset["keys"])),
           ).toBeUndefined();
         }),
-    );
-
-    it.effect("refuses a driver without a keyboard", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {});
-
-        const deaf: Audit.PlaywrightPage = {
-          addInitScript: page.addInitScript.bind(page),
-          evaluate: page.evaluate.bind(page),
-          screenshot: page.screenshot.bind(page),
-        };
-
-        const refused = yield* rejected(
-          Audit.checkPopup(options).pipe(Effect.provide(hosted(deaf))),
-          "a missing keyboard",
-        );
-
-        expect(refused.message).toContain("Playwright keyboard.press");
-        expect(yield* left(page)).toMatchObject({ focus: "" });
-      }),
     );
   });
 };

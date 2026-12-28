@@ -616,8 +616,11 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // Markdown formatters take, and the options of `formatHtml` and `writeHtml` by the
       // artifact's kind, `HtmlOptions<T>` and `WriteHtmlOptions<T>` (their module 5,158, from
       // 2,710) (size is no constraint now).
-      // The check of the focus after an action: 1,184,279 bytes measured, from 1,179,870 with the
-      // popup check, of which `Audit` is 39,500: `focusKept` and `checkFocusKept` (861), the reason
+      // The driver as a service: 1,180,905 bytes measured, 991 more than without it, of which
+      // `Audit` is 39,700: `Driver` with its documentation and the signatures of a
+      // group's check, less `InteractionPage` (size is no constraint now).
+      // The check of the focus after an action: 1,185,314 bytes measured, 4,409 more than without
+      // it, of which `Audit` is 40,561: `focusKept` and `checkFocusKept` (861), the reason
       // `FocusCheckFailed` (453), the request (270), and the page's modules of the focus and of
       // what shows (2,825) (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_190_000);

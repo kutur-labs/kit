@@ -590,6 +590,7 @@ export class Host extends Context.Service<
   Host,
   {
     readonly name: string;
+    /** The Playwright page that `run` measures. A check that drives the page drives this one. */
     readonly page?: PlaywrightPage;
     /** One run in the page: a JSON request in, a JSON response out. */
     readonly run: (request: string) => Effect.Effect<string, AuditError>;
@@ -756,9 +757,7 @@ export const layerVitest = (
  * @since 0.1.0
  * @category host
  */
-export interface PlaywrightPage extends Partial<InteractionPage> {
-  readonly viewportSize?: () => { width: number; height: number } | null;
-  readonly setViewportSize?: (size: { width: number; height: number }) => Promise<void>;
+export interface PlaywrightPage {
   readonly addInitScript: (script: { readonly content: string }) => Promise<Disposable>;
   readonly evaluate: {
     <R>(expression: string): Promise<R>;
@@ -773,7 +772,39 @@ export interface PlaywrightPage extends Partial<InteractionPage> {
     readonly scale: "css";
     readonly animations: "disabled";
   }) => Promise<Uint8Array>;
+  readonly viewportSize: () => { width: number; height: number } | null;
+  readonly setViewportSize: (size: { width: number; height: number }) => Promise<void>;
+  readonly locator: (selector: string) => {
+    readonly click: () => Promise<void>;
+    readonly tap: () => Promise<void>;
+    readonly hover: () => Promise<void>;
+    readonly blur: () => Promise<void>;
+    readonly evaluate: <A>(fn: (node: Element) => A | Promise<A>) => Promise<A>;
+  };
+  readonly keyboard: {
+    readonly press: (key: string) => Promise<void>;
+    readonly up: (key: string) => Promise<void>;
+  };
+  readonly mouse: {
+    readonly click: (x: number, y: number) => Promise<void>;
+    readonly down: () => Promise<void>;
+    readonly up: () => Promise<void>;
+    readonly move: (x: number, y: number) => Promise<void>;
+  };
+  readonly touchscreen: { readonly tap: (x: number, y: number) => Promise<void> };
 }
+
+/**
+ * Says that the page can be driven from outside: its window resized, its mouse, keyboard and touch
+ * screen used. A check that requires it does not compile under `layerVitest`, whose program runs in
+ * the page. It holds nothing. The page to drive is `Host`'s own: a second one here could come from
+ * another layer than the host, and a check would drive one page and measure the other. Public so a
+ * program's requirements can be named; its only constructor is `layerPlaywright`.
+ *
+ * @since 0.5.0
+ * @category host
+ */
+export class Driver extends Context.Service<Driver, true>()("@kutur-kit/strict-css/Audit/Driver") {}
 
 /**
  * What `addInitScript` returns from Playwright 1.65 on.
@@ -925,7 +956,7 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
  * before the first navigation, so the recorder runs before the app renders. Expressions go into
  * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
  * The program reads the page's pixels through `page.screenshot`, called back from the page for
- * the run.
+ * the run. The layer also provides `Driver`, which the checks that drive the page require.
  *
  * @since 0.1.0
  * @category host
@@ -933,7 +964,8 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
 export const layerPlaywright = (
   page: PlaywrightPage,
   options?: HostOptions,
-): Layer.Layer<Host, AuditError> => withDefaults(playwrightHost(page), options);
+): Layer.Layer<Host | Driver, AuditError> =>
+  Layer.merge(withDefaults(playwrightHost(page), options), Layer.succeed(Driver)(true));
 
 const encodeRequest = Schema.encodeSync(RequestJson);
 
@@ -1347,7 +1379,11 @@ type PaintOptions = (
   | { readonly paint: "pixels" }
 ) &
   (
-    | { readonly indicator?: undefined; readonly selection?: undefined }
+    | {
+        readonly indicator?: undefined;
+        readonly selection?: undefined;
+        readonly selectionContrast?: undefined;
+      }
     | { readonly distinct: NonNullable<MeasuredGeometry["distinct"]> }
   );
 
@@ -1553,31 +1589,6 @@ export const checkStability = <A, E, R>(
   during: Effect.Effect<A, E, R>,
 ) => record(options, "rest", during).pipe(Effect.flatMap(assertGeometry));
 
-export interface InteractionPage {
-  readonly keyboard?:
-    | {
-        readonly press: (key: string) => Promise<void>;
-        readonly up?: (key: string) => Promise<void>;
-      }
-    | undefined;
-  readonly locator: (selector: string) => {
-    readonly click?: () => Promise<void>;
-    readonly tap?: () => Promise<void>;
-    readonly press?: (key: string) => Promise<void>;
-    readonly hover: () => Promise<void>;
-    readonly focus: () => Promise<void>;
-    readonly blur: () => Promise<void>;
-    readonly evaluate: <A>(fn: (node: Element) => A | Promise<A>) => Promise<A>;
-  };
-  readonly touchscreen?: { readonly tap: (x: number, y: number) => Promise<void> } | undefined;
-  readonly mouse: {
-    readonly click?: (x: number, y: number) => Promise<void>;
-    readonly down: () => Promise<void>;
-    readonly up: () => Promise<void>;
-    readonly move: (x: number, y: number) => Promise<void>;
-  };
-}
-
 const focusVisible = (node: Element) => {
   if (node instanceof HTMLElement || node instanceof SVGElement) node.focus({ focusVisible: true });
 };
@@ -1638,13 +1649,13 @@ const motion = async (node: Element) => {
   await Promise.allSettled(active.map((animation) => animation.finished));
 };
 
-const settleGroup = (page: InteractionPage, options: GeometryOptions) =>
+const settleGroup = (page: PlaywrightPage, options: GeometryOptions) =>
   page.locator(options.root).evaluate(options.transientOverlap ? motion : transitions);
 
-const leaveGroup = (page: InteractionPage) =>
+const leaveGroup = (page: PlaywrightPage) =>
   Effect.tryPromise({ try: () => page.mouse.move(-1, -1), catch: hostFailed("playwright") });
 
-const restBeforeHover = (page: InteractionPage, options: GeometryOptions) =>
+const restBeforeHover = (page: PlaywrightPage, options: GeometryOptions) =>
   options.hoverContrast
     ? leaveGroup(page).pipe(
         Effect.andThen(
@@ -1659,7 +1670,7 @@ const restBeforeHover = (page: InteractionPage, options: GeometryOptions) =>
 
 /** Drives real pointer and focus states on an isolated Playwright test page. */
 const visitStates = (
-  page: InteractionPage,
+  page: PlaywrightPage,
   options: GeometryOptions,
   onReport: (png: string) => void,
   log?: Observation[],
@@ -1762,12 +1773,24 @@ const visitStates = (
     return findings;
   });
 
-export const interactions = (page: InteractionPage, options: GeometryOptions) =>
-  visitStates(page, options, () => undefined);
+// The page of the host that measures. A host built by hand, or a Vitest one, has none and can stand
+// inside a layer that gives the driver.
+const pageOfHost = Effect.flatMap(Host, ({ page }) =>
+  page
+    ? Effect.succeed(page)
+    : Effect.fail(
+        invalidGeometry("Requires an Audit.Host with a page, as Audit.layerPlaywright(page) gives"),
+      ),
+);
 
-/** Check enabled items on the same Playwright page as the host. Fails if a state is unreachable. */
-export const checkInteractions = (page: InteractionPage, options: GeometryOptions) =>
-  Effect.suspend(() => {
+const browserPage = Effect.andThen(Driver, pageOfHost);
+
+export const interactions = (options: GeometryOptions) =>
+  Effect.flatMap(browserPage, (page) => visitStates(page, options, () => undefined));
+
+/** Check enabled items by hover, focus and press. Fails if a state is unreachable. */
+export const checkInteractions = (options: GeometryOptions) =>
+  Effect.flatMap(browserPage, (page) => {
     let screenshot: string | undefined;
 
     return visitStates(page, options, (png) => {
@@ -1788,14 +1811,6 @@ export class ContentFailed extends Schema.TaggedError<
   }
 }
 
-const browserPage = Effect.gen(function* () {
-  const { page } = yield* Host;
-
-  return yield* page
-    ? Effect.succeed(page)
-    : Effect.fail(invalidGeometry("Requires Audit.layerPlaywright(page)"));
-});
-
 /** Temporarily replace leaf text and check for collapsed or clipped boxes. */
 export const checkContent: (
   options: ContentOptions,
@@ -1810,22 +1825,20 @@ export const checkContent: (
 export const checkWidths = <A, E, R>(
   widths: readonly [number, ...number[]],
   check: Effect.Effect<A, E, R>,
-) =>
+): Effect.Effect<void, E | AuditError | GeometryFailed, R | Host | Driver> =>
   Effect.gen(function* () {
     const page = yield* browserPage;
-    const size = page.viewportSize?.();
-    const resize = page.setViewportSize?.bind(page);
+    const size = page.viewportSize();
 
     const viewport = yield* size &&
-    resize &&
     widths.length &&
     widths.every((width) => Number.isSafeInteger(width) && width > 0)
-      ? Effect.succeed({ size, resize })
+      ? Effect.succeed(size)
       : Effect.fail(invalidGeometry("Expected a resizable viewport and positive integer widths"));
 
     const change = (width: number) =>
       Effect.tryPromise({
-        try: () => viewport.resize({ ...viewport.size, width }),
+        try: () => page.setViewportSize({ ...viewport, width }),
         catch: hostFailed("playwright"),
       }).pipe(Effect.uninterruptible);
 
@@ -1847,7 +1860,7 @@ export const checkWidths = <A, E, R>(
           ),
         ),
       { discard: true },
-    ).pipe(Effect.ensuring(change(viewport.size.width).pipe(Effect.orDie)));
+    ).pipe(Effect.ensuring(change(viewport.width).pipe(Effect.orDie)));
   });
 
 /** Resize one HTML container in CSS pixels. Restore its styles on every exit. */
@@ -1995,18 +2008,19 @@ export const toggleGroup = ({
 
 type Step = NonNullable<GroupOptions["sequence"]>[number];
 
-const driver = Effect.gen(function* () {
-  const page = yield* browserPage;
-
-  return yield* page.locator && page.mouse
-    ? Effect.succeed({
-        locator: page.locator.bind(page),
-        mouse: page.mouse,
-        keyboard: page.keyboard,
-        touchscreen: page.touchscreen,
-      })
-    : Effect.fail(invalidGeometry("Expected Playwright locator and mouse support"));
-});
+// A group at rest runs under either host, so only one that drives the page asks for the driver.
+const driver = Effect.flatMap(
+  Effect.serviceOption(Driver),
+  Option.match({
+    onNone: () =>
+      Effect.fail(
+        invalidGeometry(
+          'states: "all" or a sequence, which requires Audit.Driver from Audit.layerPlaywright(page)',
+        ),
+      ),
+    onSome: () => pageOfHost,
+  }),
+);
 
 /** A trigger, the popup its key opens, the key and whether the check can scroll the trigger away. */
 export interface PopupOptions {
@@ -2034,22 +2048,12 @@ export interface PopupOptions {
  * the trigger scrolled out of the window.
  * Runs on the page of `Audit.layerPlaywright`. It puts back the scroll offsets and the focus, and
  * not what the keys changed on the page. Fails with an AuditError of reason `PopupCheckFailed` where
- * it cannot check the popup or, without a finding, cannot put the page back.
+ * it cannot check the popup or, without a finding, cannot put the page back, and of reason
+ * `InvalidOption` where the host has no page.
  */
-export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host> =>
+export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError, Host | Driver> =>
   Effect.gen(function* () {
-    const { page } = yield* Host;
-
-    const keyboard = yield* page?.keyboard
-      ? Effect.succeed(page.keyboard)
-      : Effect.fail(
-          popupFailed(
-            page
-              ? "It requires Playwright keyboard.press."
-              : "It requires Audit.layerPlaywright(page).",
-          ),
-        );
-
+    const { keyboard } = yield* browserPage;
     const { key = "Enter", canScrollOut = true } = options;
     const id = String(++recording);
     const ask = (step: PopupStep) => requestGeometry({ op: "popup", id, step });
@@ -2058,7 +2062,7 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
     // Playwright leaves the keys before the last one down where it does not know the last.
     const release = Effect.forEach(
       [...key.matchAll(/(.[^+]*)\+/g)].reverse(),
-      ([, held = ""]) => Effect.ignore(Effect.tryPromise(async () => keyboard.up?.(held))),
+      ([, held = ""]) => Effect.ignore(Effect.tryPromise(() => keyboard.up(held))),
       { discard: true },
     );
 
@@ -2163,7 +2167,7 @@ const selectedOutcome = (attribute: GeometryOptions["distinct"]) => {
 };
 
 const expectedAfter = (
-  item: ReturnType<InteractionPage["locator"]>,
+  item: ReturnType<PlaywrightPage["locator"]>,
   step: Step,
   mode: ClickOutcome,
   attribute: GeometryOptions["distinct"],
@@ -2237,7 +2241,7 @@ const changedPeers = (before: Keys, after: Keys, target: string | undefined) => 
 };
 
 const sequenceStep = (
-  page: InteractionPage,
+  page: PlaywrightPage,
   step: Step,
   options: GeometryOptions,
   mode: ClickOutcome,
@@ -2261,13 +2265,9 @@ const sequenceStep = (
 
     const action = Effect.tryPromise({
       try: async () => {
-        if (touch) {
-          if (!item.tap) throw new Error("The locator cannot tap " + selector);
-          await item.tap();
-        } else if (state === "click") {
-          if (!item.click) throw new Error("The locator cannot click " + selector);
-          await item.click();
-        } else await item.hover();
+        if (touch) await item.tap();
+        else if (state === "click") await item.click();
+        else await item.hover();
 
         await settleGroup(page, options);
 
@@ -2472,7 +2472,6 @@ const checkKeyboard = (
         const before = yield* read;
 
         const action = drive(async () => {
-          if (!page.keyboard) throw new Error("Keyboard checks require Playwright keyboard.press");
           await page.keyboard.press(key);
           await settleGroup(page, options);
         });
@@ -2596,7 +2595,7 @@ const removeStops = () => {
 };
 
 const crossBoundary = (
-  page: InteractionPage,
+  page: PlaywrightPage,
   options: GeometryOptions,
   read: ReturnType<typeof readMembers>,
   exit: TabKey,
@@ -2609,7 +2608,6 @@ const crossBoundary = (
 
     const trapped = yield* Effect.tryPromise({
       try: async () => {
-        if (!page.keyboard) throw new Error("Keyboard checks require Playwright keyboard.press");
         const documentRoot = page.locator("html");
         const prefix = (await documentRoot.evaluate(addStops)) ? "Alt+" : "";
 
@@ -2705,7 +2703,7 @@ const observeActivation = (
   );
 };
 
-const pressDisabled = async (page: InteractionPage, target: string, touch: boolean) => {
+const pressDisabled = async (page: PlaywrightPage, target: string, touch: boolean) => {
   const point = await page.locator("css=" + target).evaluate((node) => {
     node.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     const box = node.getBoundingClientRect();
@@ -2717,15 +2715,14 @@ const pressDisabled = async (page: InteractionPage, target: string, touch: boole
 
   if (!point) return false;
 
-  if (touch && page.touchscreen) await page.touchscreen.tap(point.x, point.y);
-  else if (!touch && page.mouse.click) await page.mouse.click(point.x, point.y);
-  else throw new Error("Missing Playwright input for disabled item");
+  if (touch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
 
   return true;
 };
 
 const checkPointer = (
-  page: InteractionPage,
+  page: PlaywrightPage,
   options: GeometryOptions,
   mode: NonNullable<ClickOutcome>,
   touch: boolean,
@@ -2771,9 +2768,8 @@ const checkPointer = (
 
               return;
             }
-          } else if (touch && item.tap) await item.tap();
-          else if (!touch && item.click) await item.click();
-          else throw new Error("Missing Playwright locator." + input);
+          } else if (touch) await item.tap();
+          else await item.click();
           await settleGroup(page, options);
 
           if (touch && options.paint === "pixels") await item.evaluate(settleTap);
@@ -2901,6 +2897,11 @@ const runGroup = Effect.fn("Audit.auditGroup")(function* (
     ...rest
   } = group;
 
+  const all = states === "all";
+
+  // Before any measurement, whose findings would hide a missing driver until they are fixed.
+  yield* all || sequence ? driver : Effect.void;
+
   const options = {
     focusObscured: true,
     containment: true,
@@ -2914,8 +2915,6 @@ const runGroup = Effect.fn("Audit.auditGroup")(function* (
   const observations: Observation[] = [];
   const initial = yield* readMembers(watchOptions(options), options.distinct ?? "aria-pressed");
   const members = initial.members.map((member) => member.selector);
-
-  const all = states === "all";
 
   const mouse = Effect.gen(function* () {
     const page = yield* driver;
@@ -2956,8 +2955,27 @@ const runGroup = Effect.fn("Audit.auditGroup")(function* (
   return coverage;
 });
 
+// The groups that always drive the page. One typed as `GroupOptions` alone, as `tabs` returns it,
+// may be at rest: it compiles under either host, and `runGroup` refuses it where the driver is
+// missing.
+type Driven =
+  | { readonly states: "all" }
+  | { readonly sequence: NonNullable<GroupOptions["sequence"]> };
+
+// A call takes the first signature that fits, so none takes the last. TypeScript reads the last one
+// where it infers a callback's requirements, as in `Effect.forEach`, whatever the group: it asks for
+// the driver, so a driven group does not compile under Vitest there either. A limit: a callback
+// parameter typed with `Host` alone takes the middle signature, which hides the driver. A type alias,
+// which a consumer's declarations spell out: an interface is TS4023 in a library that exports the
+// check again.
+type AuditOfGroup<A> = {
+  (group: GroupOptions & Driven): Effect.Effect<A, AuditError | GeometryFailed, Host | Driver>;
+  (group: GroupOptions): Effect.Effect<A, AuditError | GeometryFailed, Host>;
+  (group: GroupOptions): Effect.Effect<A, AuditError | GeometryFailed, Host | Driver>;
+};
+
 /** Report the inputs and measurements observed during this run, including missing samples. */
-export const auditGroup = (group: GroupOptions) =>
+export const auditGroup: AuditOfGroup<GroupCoverage> = (group: GroupOptions) =>
   Effect.suspend(() => {
     const measurements: Measurement[] = [];
 
@@ -3047,7 +3065,8 @@ export const checkControls = (options: ControlsOptions) =>
   );
 
 /** Check a row or column. Explicit sequences run before the automatic keyboard and pointer checks. */
-export const checkGroup = (group: GroupOptions) => auditGroup(group).pipe(Effect.asVoid);
+export const checkGroup: AuditOfGroup<void> = (group: GroupOptions) =>
+  auditGroup(group).pipe(Effect.asVoid);
 
 export {
   checkScenarios,

@@ -113,7 +113,7 @@ export const AlertDialogPage = Html.component({
           id: "danger",
           heading: "An answer that destroys",
           caption:
-            "The destructive answer takes the danger tone, solid, last in the footer. On a narrow screen the answers stack, the main one on top.",
+            "The destructive answer takes the danger tone, solid, last in the footer. On a narrow screen the answers stack, the main one last.",
           code: 'Button(h, { variant: "solid", tone: "danger", onPress })',
         },
         AlertDialog(h, {

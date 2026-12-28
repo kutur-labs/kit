@@ -291,6 +291,11 @@ describe("the packed package, installed outside the workspace", () => {
     const geometry = await readFile(path.join(app, "types/declared/geometry.d.ts"), "utf8");
     expect(geometry).toContain("Geometry.Group<");
     expect(geometry).not.toMatch(/internal\/|dist\//);
+    // A member of the host under a symbol that the package does not export was TS4023 here.
+    const audit = await readFile(path.join(app, "types/declared/audit.d.ts"), "utf8");
+    expect(audit).toContain('export declare const wrap: (host: Audit.Host["Service"]) =>');
+    expect(audit).toContain("readonly page?: Audit.PlaywrightPage;");
+    expect(audit).not.toMatch(/internal\/|dist\//);
     const styles = await readFile(path.join(app, "types/declared/declared.css.d.ts"), "utf8");
     const views = await readFile(path.join(app, "types/declared/declared.d.ts"), "utf8");
 
@@ -304,6 +309,48 @@ describe("the packed package, installed outside the workspace", () => {
     expect(views).toContain("Style.SealedElement<Msg, Style.Drawn, Html.Events, HTMLDivElement,");
     expect(views).toContain("export declare const drawn: Drawing.Drawing;");
     expect(`${styles}${views}`).not.toMatch(/internal\/|dist\//);
+  });
+
+  // The type of an export can name a declaration that `Audit` does not export. A call works, and a
+  // library that exports the value again emits no declarations.
+  it("names no declaration of Audit that a library cannot, apart from five schemas", async () => {
+    await mkdir(path.join(app, "every"));
+    await writeFile(
+      path.join(app, "every/every.ts"),
+      'import * as Audit from "@kutur-kit/strict-css/Audit";\n\nexport const every = { ...Audit };\n',
+    );
+    await writeFile(
+      path.join(app, "every/tsconfig.json"),
+      JSON.stringify({
+        extends: "../tsconfig.json",
+        compilerOptions: { noEmit: false, declaration: true, emitDeclarationOnly: true },
+        include: ["every.ts"],
+      }),
+    );
+
+    const emitted = await run("pnpm", ["exec", "tsrs", "-p", "every"], app);
+
+    // The schemas behind the audit's diffs. Take a name out once `Audit` exports it.
+    const schemas = new Set([
+      "ContextChangeSchema",
+      "CoverageChangeSchema",
+      "ObservationSchema",
+      "OptionChangeSchema",
+      "StatementDiffSchema",
+    ]);
+
+    // An error that names none of the five stays a whole line: the compiler has more ways to
+    // refuse a declaration than a pattern lists, and some name a path or nothing.
+    const refused = emitted.output
+      .split("\n")
+      .filter((line) => /error TS\d+:/.test(line))
+      .map((line) => {
+        const name = / (?:using name|reference to) '([^']+)'/.exec(line)?.[1];
+
+        return name !== undefined && schemas.has(name) ? name : line;
+      });
+
+    expect(new Set(refused), emitted.output).toEqual(schemas);
   });
 
   it("builds the app with the plugin: a stylesheet, and a bundle with no authoring module", async () => {

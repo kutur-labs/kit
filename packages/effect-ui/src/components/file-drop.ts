@@ -18,6 +18,10 @@ export type FileDropParts = Component.Headless.Parts<typeof UiFileDrop.FileDrop>
  * The `<div>` files are dropped on. It centres what it holds: put the trigger in it, as
  * `fileDrop.trigger(Button(h, { props: { disabled: fileDrop.disabled } }))`, and a line that
  * says what it takes. Its edge turns solid in the accent while files are dragged over it.
+ *
+ * A choice that disables the zone, as while the files are on their way, takes the focus from the
+ * trigger. Give its `Button` `focusableWhenDisabled: true` beside `disabled` there. The zone has
+ * to be disabled too: the trigger of an enabled one opens the file picker.
  */
 export const FileDropRoot = <Msg>(
   h: Html.H<Msg>,

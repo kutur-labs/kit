@@ -214,7 +214,7 @@ Chain attributes and children on the returned element. Functions ending in `Cont
 Use the recipe for classes and styles. Chain ordinary attributes such as keys and IDs on the returned element. The binding protects classes, inline styles and state attributes from later writes.
 
 - For a menu trigger, pass a styled element to the part, as in `menu.trigger({ element: Button(h, { icon: "end" }) })`.
-- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`.
+- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`. For a trigger that is disabled while it waits, see [A button that waits](#a-button-that-waits).
 - To attach field behavior before checkbox behavior, use `CheckboxRoot(h, checkbox, { part: field.control })`.
 - If a component needs an ID during setup, supply it through `part`. For example, `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })` lets the stepper buttons find the input.
 
@@ -379,13 +379,118 @@ export const Invite = <Msg>(
 
 **Until its component is live, a form stays on the page.** `FormRoot` has `method="dialog"`: while the page has no script yet, if the script failed and while the instance waits for its Layer, the browser sends nothing and keeps what was typed. A press then does nothing and is not repeated later, so a page that loads slowly has to say that it is still loading.
 
-To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
+To let the browser send the form until then, name the method in the chain, or as the `formmethod` of one submit button, which overrides the form's. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
 
 `dialog` closes a `<dialog>` element around the form. The Dialog, AlertDialog, Drawer and Popover of this package are not such elements. A `<dialog>` of your own that is open before the component is live closes when its form is sent.
 
 `Form` reports in one message the values that the form would send, except files. Leave the `name` off a password: this keeps the value out of that message, and the browser does not send it either. An `onUpdate` that reports the value still puts it into your own messages, and a message log that the app provides records them. Carry the value as `Schema.Redacted` in your messages and your model.
 
 Components of one kind side by side, as two `Field`s in one form, each take a `key` in their options. Without one, effect/ui logs `renders two children at Field[]` and leaves the whole form out of the page; the types do not say so. A `key` chained on what a draw function returns keys that element, not a component.
+
+### A button that waits
+
+A browser takes the focus from a button that turns `disabled`, and Enter and Space no longer reach it. Pass `focusableWhenDisabled: true` beside `disabled` for such a button. It then has `aria-disabled` in place of `disabled`, keeps the focus and cancels its presses.
+
+<!-- demo: packages/effect-ui/test/guide/saving.ts -->
+
+```ts
+// A form whose button its own press disables, while the save runs. The button keeps the focus, so
+// Enter sends the form again once the save is done. The field is read-only meanwhile.
+
+import { Button } from "@kutur-kit/ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/ui/form";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+const Message = UiSchema.TaggedEnum({
+  Typed: { name: Schema.String },
+  Submitted: {},
+  Saved: { name: Schema.String },
+});
+
+/** The save, which the app provides with `SaveName.toLayer`. */
+export class SaveName extends Command.Service<SaveName>()("profile/SaveName", {
+  args: { name: Schema.String },
+  success: Message,
+}) {}
+
+export const Profile = Html.component({
+  name: "Profile",
+  model: Schema.Struct({
+    name: Schema.String,
+    saving: Schema.Boolean,
+    saved: Schema.NullOr(Schema.String),
+  }),
+  message: Message,
+  // Leaving the page cancels the save, so the form that Back brings back waits for none.
+  restore: (model) => ({ ...model, saving: false }),
+}).make({
+  init: () => ({ name: "", saving: false, saved: null }),
+
+  update: {
+    Typed: ($, { name }) => $.evolve({ name }),
+    // A script's `requestSubmit()` does not go through the button.
+    Submitted: ($) =>
+      $.model.saving
+        ? $.model
+        : $.evolve({ saving: true }).run(SaveName.make({ name: $.model.name })),
+    Saved: ($, { name }) => $.evolve({ saving: false, saved: name }),
+  },
+
+  view: (h, model) =>
+    Form(h, {
+      onEmit: () => Message.Submitted(),
+      view: (form) =>
+        FormRoot(h, form).children(
+          Field(h, {
+            props: {},
+            view: (field) =>
+              FieldRoot(h, field).children(
+                FieldLabel(h, field).children("Name"),
+                FieldInput(h, field, {
+                  props: { value: model.name },
+                  onUpdate: ({ value }) => Message.Typed({ name: value }),
+                })
+                  .attrs({ name: "name", autocomplete: "name" })
+                  .attr("readonly", model.saving ? "" : undefined),
+              ),
+          }),
+          FormActions(h).children(
+            Button(h, {
+              variant: "solid",
+              props: { type: "submit", disabled: model.saving, focusableWhenDisabled: true },
+            }).children(model.saving ? "Saving…" : "Save"),
+            h.output.children(model.saved === null ? "" : `Saved as ${model.saved}.`),
+          ),
+        ),
+    }),
+});
+```
+
+Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order. With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
+
+Under a router, a model that waits for a Command of its `update` needs a `restore` such as the example's: leaving the page cancels the save, and Back brings the saved model back without starting the save again, so a restored `saving: true` would never end.
+
+**In a form:**
+
+- Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
+- Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Make the text inputs read-only instead, as the example does with `.attr("readonly", model.saving ? "" : undefined)`. `undefined` removes the attribute.
+- Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit, and the method decides whether the browser sends the form. A `FormRoot` has `dialog` by default, which sends nothing, and a `<form>` of your own has `get`. [A field and a form](#a-field-and-a-form) says how to set another, also for one button.
+
+**As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on can still ask for its popup or open the file picker. With `button` as the `Button` that has the pair:
+
+- `Menu` and `FileDrop` take `disabled` in their `props`.
+- `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.
+- `Dialog`, `AlertDialog` and `Drawer` have no such prop. Their trigger reads `disabled` from the element it is given, so chain it on the `Button`: `dialog.trigger(button.disabled(loading))`. The button is still drawn with `aria-disabled`.
+
+**As a detached trigger**, the button's `part`:
+
+- Give a `DialogTrigger` no `onPress` while the button waits: `DialogTrigger(h, { element, props: { open }, onPress: loading ? undefined : onPress })`. With one, the view throws when the button starts to wait, and effect/ui leaves the component out of the page.
+- Do not make a waiting button a `MenuTrigger` or a `PopoverTrigger`. Both take `aria-disabled` off the button, and their own `disabled` is the native one, which loses the focus. A `MenuTrigger` with an `onPress` also throws. Draw the button with `menu.trigger` or `popover.trigger` instead.
+
+**In a popup:** do not give the button to the `close` part of a `Dialog`, `AlertDialog`, `Drawer` or `Popover`. That part cannot be turned off: each press sends `RequestedClose`, also with `.disabled(true)` chained. Send a message of your own from the button's `onPress`. If the popup has to stay open while the button waits, ignore `RequestedClose` in `update` too: Escape still sends it.
 
 ### A select and a menu
 
@@ -401,9 +506,11 @@ Each component emits its own events, and `onEmit` names every one: one the app h
 
 Give the component an `items` array with a `value` and `label` per item. Effect UI uses these for keyboard navigation, typeahead and the select trigger. Chain the rendered items onto `SelectContent` or `MenuContent`. `SelectItem` takes the whole item and displays its label. `MenuItem` takes the value. Add the label and any shortcut as children.
 
-A key that opens a Menu, a Select or a Popover from its trigger first brings the trigger into view. Someone who tabs to a button, scrolls on and presses Enter gets the popup beside the button, with the focus in it. A click that no pointer made, as an assistive technology's, counts as a key. The page and each scrolling box around the trigger scroll at once and no further than needed, with the browser's own `scrollIntoView`. Nothing scrolls to a trigger whose middle shows. Set `scroll-padding` where a sticky header covers a part of the page. There the page may move for a trigger that shows but has `pointer-events: none`.
+A key that opens a Menu, a Select or a Popover from its trigger first brings the trigger into view. Someone who tabs to a button, scrolls on and presses Enter gets the popup beside the button, with the focus in it. For a ContextMenu, the trigger is the area. For a Combobox and an Autocomplete, it is the input or the arrow button, whichever has the focus. With `multiple`, chips on the lines above the input may stay out of sight. A click that no pointer made, as an assistive technology's, counts as a key. So does a `contextmenu` event on the area whose `pointerType` is the empty string. Nothing scrolls to the arrow button where such a click on it leaves the focus elsewhere.
 
-This package scrolls for nothing else. A pointer is on the trigger already. An app that opens a popup by its state scrolls to it first where that is wanted. See [Popups out of sight](#popups-out-of-sight).
+The page and each scrolling box around the trigger scroll at once and no further than needed, with the browser's own `scrollIntoView`. Nothing scrolls to a trigger whose middle shows. For a trigger larger than the window, that is the middle of the part in the window. Set `scroll-padding` where a sticky header covers a part of the page. There the page may move for a trigger that shows but has `pointer-events: none`.
+
+This package scrolls for nothing else. A pointer is on the trigger already. An app that opens a popup by its state scrolls to it first where that is wanted. The page may still move: effect/ui/kit scrolls to an option or focuses a day as some popups open. See [Popups out of sight](#popups-out-of-sight).
 
 <!-- demo: packages/effect-ui/test/usage/select.ts -->
 
@@ -1155,9 +1262,10 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 - **An override is for every width.** strict-css has no condition for a viewport below a width, so an override that holds on a narrow screen alone states the wide screen's value under `Cond.minWidth`.
 - **Only lint keeps a view to a drawn function where one exists.** `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look. The rule reads the direct form: a part kept in a variable or taken from a parts object given to a helper is not seen.
 - **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. The audit's `Focus` rule reports the ones behind as covered: audit a page with its toasts spread.
+- **A calendar's month arrow loses the focus at `min` and `max`.** effect/ui/kit sets the native `disabled` on the previous and next arrows of `Calendar`, `RangeCalendar` and `DatePicker` there, so the press that shows the last month leaves the keyboard without a focused control in Chromium, Firefox and WebKit. Effect fixed this after 4.2.2 ([Effect-TS/effect#12434](https://github.com/Effect-TS/effect/pull/12434)), so the limit ends with the release that has the fix. Until then, PageUp and PageDown on a day turn the months and keep the focus. A view that draws the calendar's elements itself can put a `Button` in an arrow's place, with the props of [A button that waits](#a-button-that-waits) and a message that sets `month`.
 - **WebKit before Safari 18.2 shows its own scrollbars in a ScrollArea**, beside the drawn ones: effect/ui/kit hides them with `scrollbar-width: none`, which those versions do not read.
-- **Only a popup in this package's positioner brings its trigger into view.** Draw it with a function such as `SelectContent` or `SelectPositioner`. The positioner holds an empty `<span hidden>` for this before its other children. The span finds the trigger by the `aria-controls` and `aria-expanded` that effect/ui/kit sets on it, so leave these as they are. A view that builds the object a positioner reads puts `openMethod` in it, and `transitionStatus` for a Menu, a ContextMenu and a Select.
-- **A popup that the app opens soon after a key may count as the key's.** effect/ui/kit reports the key as what opens a Menu, a Select or a Popover until the one the key opened has finished closing and emits `Settled`. Where the app turned the key's `RequestedOpen` down, it does so until the trigger loses the focus. The page scrolls to the trigger of a popup that the app opens by its state before that.
+- **Only a popup in this package's positioner brings its trigger into view.** Draw it with a function such as `SelectContent` or `SelectPositioner`. The positioner holds an empty `<span hidden>` for this before its other children. The span finds the trigger by the `aria-controls` and `aria-expanded` that effect/ui/kit sets on it, and the area of a ContextMenu by the `data-menu-context` and `data-menu-active` it sets there, so leave these as they are. A view that builds the object a positioner reads puts `openMethod` in it, and `transitionStatus` for a Menu, a ContextMenu and a Select. Without `openMethod`, this package does not scroll to the trigger. effect/ui/kit can still scroll to an option.
+- **A popup that the app opens soon after a key may count as the key's.** effect/ui/kit reports the key as what opens a Menu, a ContextMenu, a Select or a Popover until the one the key opened has finished closing and emits `Settled`. Where the app turned the key's `RequestedOpen` down, it does so until the trigger loses the focus. The page scrolls to the trigger of a popup that the app opens by its state before that. For a Combobox and an Autocomplete, effect/ui/kit reports what it read the last request to open one as, also a request that the app turned down, until the next request from the field. It reads a key as the keyboard's, and text that is typed, pasted or dropped into the input. The page scrolls to the input or the arrow button of one that the app opens while the focus is on it.
 - **A box that snaps may rest past the trigger.** With `scroll-snap-type`, the browser goes from the place that shows the trigger to the nearest place the box rests at. Give the trigger a `scroll-snap-align` of its own to have it rest there.
 - **A frame that is out of sight stays there** while the trigger is in view in the frame's own document.
 
@@ -1165,15 +1273,17 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 
 This package does not change what effect/ui/kit 4.2.2 does with a popup in these cases:
 
-- **The app opens it by its state.** It opens beside its trigger, wherever that is, also over a modal dialog. The page does not scroll, except for a DatePicker and a Select. effect/ui/kit focuses a day in a DatePicker, and the browser scrolls there. Where an option of a Select had the focus as the Select last closed, as after a key opened it, effect/ui/kit brings that option into view as the app opens the Select again, until the trigger loses the focus once the Select has closed.
-- **A key opens a Combobox, an Autocomplete or a DatePicker.** Their parts do not say whether their trigger or the app opened them. The browser scrolls to the day a DatePicker focuses and to the option the keys are on, which may leave the field itself out of sight. Typing brings the field back.
-- **A key opens a ContextMenu whose area is out of sight.** It opens hidden, without the focus, and no page scrolls to the area.
+- **The app opens it by its state.** It opens beside its trigger, wherever that is, also over a modal dialog. This package does not scroll to the trigger, except for a popup that counts as a key's, as [Limitations](#limitations) says of one that opens soon after a key. effect/ui/kit still moves the page for some. It focuses a day in a DatePicker, and the browser scrolls there. It can scroll to the option that is highlighted as the list of a Combobox or an Autocomplete first shows, as the first one is with `autoHighlight: "always"`, unless the list is `virtualized`. Where an option of a Select had the focus as the Select last closed, as after a key opened it, effect/ui/kit brings that option into view as the app opens the Select again, until the trigger loses the focus once the Select has closed.
+- **A key opens a DatePicker.** Its parts do not say whether its trigger or the app opened it. The browser scrolls to the day that takes the focus, which may leave the field itself out of sight.
+- **A click that no pointer made on the arrow button opens a Combobox, and the focus stays elsewhere.** This package does not scroll to the button. Where a selected value is among the options shown and the list is not `virtualized`, effect/ui/kit can scroll to its option, which may leave the field itself out of sight.
+- **A `contextmenu` event on an area out of sight has a `pointerType` that is not the empty string, or none.** effect/ui/kit reads it as a pointer's: a plain `MouseEvent` counts as made by the last pointer that was pressed, or by a mouse. This package does not scroll to the area, and the menu may open hidden, without the focus. The Pointer Events specification asks for the empty string where no pointing device made the event, but Chromium 161 sends `mouse` for Shift+F10 and the context menu key. Those two keys bring the area into view all the same, as effect/ui/kit reads them when they are pressed. Which event an assistive technology sends in each browser is not known.
+- **Escape is pressed on the arrow button of a Combobox or an Autocomplete, or on a chip of a Combobox with `multiple`.** On the page, it leaves the list open. Inside a Dialog, it closes the whole Dialog, and the list with it. In the input, Escape closes only the list.
 - **A pointer opens a Menu or a Select whose trigger was out of sight when it last showed.** It shows, but the focus does not move into it, so the keys do not reach it. A key that opens it moves the focus.
 - **A Select beside its trigger is in a sticky header.** effect/ui/kit brings the active option into view as the list opens. Under `scroll-padding`, that may move the page.
 - **The trigger of a closing Menu or Select is scrolled away just before a key reopens it, in the same frame.** In WebKit, the popup may show without the focus.
 - **The app scrolls that trigger away just after the key, in the same frame.** The popup may stay visible beside the hidden trigger until the trigger has been in view again.
 - **The trigger is scrolled out of sight while the popup is open.** The popup stays open and asks for no close. A Combobox, an Autocomplete and a DatePicker go with their trigger and keep the focus. effect/ui/kit marks a Menu, a Select and a Popover with `data-anchor-hidden`, and this package hides what is marked, as it does a Tooltip and a PreviewCard. The browser then takes the focus from what was focused in it. Scrolled back, the popup shows again without the focus. Escape closes a Menu and a Popover from there, but not a Select. A modal Menu or Select locks the page, so this takes `modal: false` or a scroll of the app's.
-- **No scroll brings the trigger into view.** A box with `overflow: clip` hides it, or it is in a panel that is still off the screen, such as a Drawer that starts to slide in. A Menu, a Select and a Popover open hidden, show once the trigger does and may lack the focus. A closing Menu or Select that a key reopens may show there if its trigger has `pointer-events: none`.
+- **No scroll brings the trigger into view.** A box with `overflow: clip` hides it, or it is in a panel that is still off the screen, such as a Drawer that starts to slide in. A Menu, a ContextMenu, a Select and a Popover open hidden, show once the trigger does and may lack the focus. A closing Menu or Select that a key reopens may show there if its trigger has `pointer-events: none`.
 - **A box cuts the popup off.** With `topLayer: false`, the box that clips the trigger clips the popup too, and the focus may be on a part of it that nobody sees.
 - **The popup is in a shadow root.** The focus stays on the trigger of a Menu and a ContextMenu, whose items take a pointer alone, and Escape does not close a DatePicker. effect/ui/kit looks their parts up through `document`. A Select, a Combobox, an Autocomplete and a Popover work there.
 - **A box around it has CSS `zoom`.** The popup lies off its trigger: effect/ui/kit writes the window's pixels as the popup's own, which `zoom` multiplies. A `scale` has no such effect.

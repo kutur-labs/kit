@@ -98,7 +98,7 @@ export function GalleryPreview({ page, title }: { page: string; title: string })
         ref={observeExample}
       />
       {overlay && (
-        <a className={ui.secondary} href={src}>
+        <a className={ui.secondaryWrapped} href={src}>
           Open {title} in a full page
         </a>
       )}
