@@ -19,7 +19,9 @@ it.effect("fits the homepage on both sides of each breakpoint", () =>
     );
 
     yield* Audit.breakpoints().pipe(
-      Effect.flatMap((widths) => Audit.checkWidths([640, ...widths], fits)),
+      Effect.flatMap((widths) =>
+        Audit.checkWidths([640, ...widths.filter((width) => width !== 640)], fits),
+      ),
       Effect.provide(host),
     );
   }),
