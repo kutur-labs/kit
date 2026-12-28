@@ -7,9 +7,9 @@ import type * as DateTime from "effect/DateTime";
 import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiCalendar from "effect/ui/kit/Calendar";
+import type * as View from "effect/ui/View";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
-import * as View from "effect/ui/View";
 
 import { ChevronLeft, ChevronRight } from "../design/icons.ts";
 import { button } from "./button.css.ts";
@@ -74,62 +74,30 @@ const stepProps = {
   disabled: undefined,
 } as const;
 
-// Whether effect/ui/kit marks a part as disabled, which the parts object carries no value for. It
-// is read from an element that is never drawn: a drawn one is `Style.on`'s to build.
-const isDisabled = <Msg>(probe: View.Content<Msg>) =>
-  View.children([probe]).some(
-    (node) => "attrs" in node && node.attrs["data-disabled"] !== undefined,
-  );
-
-// An arrow, with `aria-disabled` in place of `disabled` at a bound's month. A browser takes the
-// focus from a button that turns `disabled`, and the press that shows the last month would lose
-// the keyboard its place. The arrow takes a press at the bound instead, and effect/ui/kit's
-// `update` refuses the step. An arrow of a disabled calendar keeps `disabled`, as its days do.
-const stepOf = <Msg>(
-  h: Html.H<Msg>,
-  calendar: Partial<Pick<CalendarParts, "root">>,
-  part: CalendarParts["previous" | "next"],
-) => {
-  const atBound =
-    isDisabled(part(h.button)) &&
-    !(calendar.root !== undefined && isDisabled(calendar.root(h.div)));
-
-  return (element: Style.Lend<Html.H<Msg>["button"]>) =>
-    atBound ? part(element).disabled(false).attr("aria-disabled", "true") : part(element);
-};
-
 /**
- * The button that shows the month before, at the start of the first month's heading. At `min`'s
- * month it is disabled with `aria-disabled` and keeps the focus. In a disabled calendar it is
- * `disabled`, which it reads from the calendar's `root`.
+ * The button that shows the month before, at the start of the first month's heading. effect/ui/kit
+ * disables it at `min`'s month.
  */
 export const CalendarPrevious = <Msg>(
   h: Html.H<Msg>,
-  calendar: Pick<CalendarParts, "previous"> & Partial<Pick<CalendarParts, "root">>,
+  calendar: Pick<CalendarParts, "previous">,
   options: CalendarStepOptions = {},
 ) =>
   Style.on(h, "button", button, {
     props: stepProps,
     override: step.previous,
-    part: stepOf(h, calendar, calendar.previous),
+    part: calendar.previous,
   })
     .attr("aria-label", options.label ?? "Previous month")
     .children(Style.on(h, "span", arrow).children(ChevronLeft(h)));
 
-/**
- * The button that shows the month after, at the end of the last month's heading. It is disabled at
- * `max`'s month as `CalendarPrevious` is at `min`'s.
- */
+/** The button that shows the month after, at the end of the last month's heading. */
 export const CalendarNext = <Msg>(
   h: Html.H<Msg>,
-  calendar: Pick<CalendarParts, "next"> & Partial<Pick<CalendarParts, "root">>,
+  calendar: Pick<CalendarParts, "next">,
   options: CalendarStepOptions = {},
 ) =>
-  Style.on(h, "button", button, {
-    props: stepProps,
-    override: step.next,
-    part: stepOf(h, calendar, calendar.next),
-  })
+  Style.on(h, "button", button, { props: stepProps, override: step.next, part: calendar.next })
     .attr("aria-label", options.label ?? "Next month")
     .children(Style.on(h, "span", arrow).children(ChevronRight(h)));
 

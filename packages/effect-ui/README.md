@@ -477,8 +477,6 @@ export const Profile = Html.component({
 
 With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
 
-The arrows of `Calendar`, `RangeCalendar` and `DatePicker` keep the focus this way at the months of `min` and `max`.
-
 ### A select and a menu
 
 A Select and a Menu are controlled: `open` is a prop, and the app holds it. effect/ui/kit asks for a change with `RequestedOpen` and `RequestedClose`, and draws nothing open until the app passes `open: true` back. The value of a Select is a prop too, which the app sets when the select emits `Picked`.

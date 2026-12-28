@@ -101,21 +101,16 @@ export const heading = Recipe.make(parts.heading, {
   }),
 });
 
-// An arrow at a bound's month, which stays focusable. In a disabled calendar it is `disabled`.
-const atBound = Cond.and(Cond.aria("disabled", "true"), Cond.not(Cond.disabled));
-
-// An arrow's corner is a day's. effect/ui/kit hands the view no value for an arrow that is
-// disabled, so the arrow dims on the attribute.
+// An arrow's corner is a day's. effect/ui/kit disables an arrow at a bound's month and hands the
+// view no value for it, so the arrow dims on the attribute.
 const stepLook = Look.merge(
   corner.item,
-  // It fades, as it takes no input (S4), but not while it shows the focus ring.
-  Focus.shown({
-    opacity: { [Cond.disabled]: 0.5, [atBound]: { rest: 0.5, [Cond.focusVisible]: 1 } },
-  }),
+  // A month's arrow disabled at the end of the range fades: it takes no input (S4).
+  Focus.shown({ opacity: { [Cond.disabled]: 0.5 } }),
   Look.make({
     gridRowStart: 1,
-    contrast: { [Cond.disabled]: Contrast.inactive, [atBound]: Contrast.inactive },
-    pointerEvents: { [Cond.disabled]: "none", [atBound]: "none" },
+    contrast: { [Cond.disabled]: Contrast.inactive },
+    pointerEvents: { [Cond.disabled]: "none" },
   }),
 );
 

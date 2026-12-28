@@ -104,13 +104,11 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // Effect 4.2.2 and the mark of a calendar's focused day under forced colors: 60,781 bytes of CSS,
 // and 944,186 / 321,068 of JS (size is no constraint now).
 // A key on the trigger of a menu, a select or a popover brings it into view: 945,729 of JS.
-// A calendar's arrow at `min` or `max` keeps the focus, and dims but for its focus ring: 60,989 /
-// 11,503 of CSS and 321,592 of gzipped JS.
 const held = {
-  cssBytes: 61_100,
-  cssGzip: 11_550,
+  cssBytes: 60_900,
+  cssGzip: 11_500,
   jsBytes: 946_000,
-  jsGzip: 321_700,
+  jsGzip: 321_500,
   classBytes: 805_000,
   htmlGzip: 183_200,
 };

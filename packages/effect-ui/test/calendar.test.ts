@@ -183,9 +183,8 @@ describe("Calendar", () => {
 
       expect(past.attributes.has("disabled")).toBe(true);
       expect(named(bounded, "Sunday, 8 November 2026").attributes.has("disabled")).toBe(false);
-      expect(previous.attributes.has("disabled")).toBe(false);
-      expect(previous.attributes.get("aria-disabled")).toBe("true");
-      expect(named(bounded, "Next month").attributes.has("aria-disabled")).toBe(false);
+      expect(previous.attributes.has("disabled")).toBe(true);
+      expect(named(bounded, "Next month").attributes.has("disabled")).toBe(false);
       expect(days(disabled).every((day) => day.attributes.has("disabled"))).toBe(true);
 
       // The kit hands the view no value for either, so both dim on the attribute.
@@ -195,16 +194,6 @@ describe("Calendar", () => {
         "pointer-events:none",
       ]);
       expect(valueOf(past, "opacity")).toBeUndefined();
-    }),
-  );
-
-  it.effect("keeps an arrow at a bound out of the tab order while the calendar is disabled", () =>
-    Effect.gen(function* () {
-      const all = yield* visit({ value: null, min: "2026-11-08", disabled: true });
-      const previous = named(all, "Previous month");
-
-      expect(previous.attributes.has("disabled")).toBe(true);
-      expect(previous.attributes.has("aria-disabled")).toBe(false);
     }),
   );
 

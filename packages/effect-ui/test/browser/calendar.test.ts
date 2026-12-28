@@ -15,7 +15,6 @@ import {
   eventually,
   focusByKeyboard,
   heightOf,
-  htmlElement,
   isClear,
   media,
   pairFillOf,
@@ -136,10 +135,8 @@ it.live("dims and disables the days past its bounds and the arrow at a bound's m
 
     expect(before).toBeDisabled();
     expect(getComputedStyle(before).opacity).toBe("0.5");
-    // The arrow stays focusable: test/browser/keep-focus.test.ts holds why.
-    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    expect(previous).toBeDisabled();
     expect(getComputedStyle(previous).opacity).toBe("0.5");
-    expect(getComputedStyle(previous).pointerEvents).toBe("none");
     expect(
       getComputedStyle(page.getByRole("button", { name: "Next month" }).element()).opacity,
     ).toBe("1");
@@ -153,18 +150,6 @@ it.live("dims and disables the days past its bounds and the arrow at a bound's m
     sunday.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     yield* Effect.promise(() => page.elementLocator(day("Monday, 16 November 2026")).click());
     yield* eventually(() => output(root), "2026-11-16");
-  }),
-);
-
-it.live("rings a bound's arrow under the keyboard, and does not dim the ring", () =>
-  Effect.gen(function* () {
-    yield* mounted({ value: null, min: "2026-11-08" });
-
-    const previous = htmlElement(page.getByRole("button", { name: "Previous month" }));
-
-    yield* focusByKeyboard(previous);
-    expect(ringOf(previous)).toBe("outside");
-    expect(getComputedStyle(previous).opacity).toBe("1");
   }),
 );
 

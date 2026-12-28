@@ -9,10 +9,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { closable, Invited } from "../app/invited.ts";
-import { Stay } from "../app/stay.ts";
-import { Trip } from "../app/trip.ts";
 import { Upload } from "../app/upload.ts";
-import { Visit } from "../app/visit.ts";
 import { triggered, Waiting } from "../app/waiting.ts";
 import { Profile, SaveName } from "../guide/saving.ts";
 import { container, eventually, focusByKeyboard, htmlElement, settle } from "./page.ts";
@@ -34,21 +31,6 @@ const keepsFocus = (button: HTMLElement) =>
     button.addEventListener("keydown", ({ key }) => keys.push(key), { once: true });
     yield* press("{Enter}");
     expect(keys).toEqual(["Enter"]);
-  });
-
-// Presses an arrow of a calendar with the keyboard and holds that it reached its bound's month.
-const reaches = (root: Element, arrow: string, month: string) =>
-  Effect.gen(function* () {
-    const heading = () => root.querySelector("h2")?.textContent;
-    const button = named(arrow);
-
-    yield* focusByKeyboard(button);
-    yield* press("{Enter}");
-    yield* eventually(heading, month);
-    yield* keepsFocus(button);
-    // The press at the bound turned no month.
-    yield* settle;
-    expect(heading()).toBe(month);
   });
 
 it.live("keeps the focus on a form's button while the form saves, and sends it again after", () =>
@@ -92,37 +74,6 @@ it.live("keeps the focus on a form's button while the form saves, and sends it a
     yield* eventually(() => root.querySelector("output")?.textContent, "Saved as Ada.");
     yield* press("{Enter}");
     yield* eventually(() => saves, ["Ada", "Ada"]);
-  }),
-);
-
-it.live("keeps the focus on a calendar's arrow that reaches the month of max", () =>
-  Effect.gen(function* () {
-    const root = yield* container();
-
-    yield* BrowserHost.mountEffect(Visit, { value: null, max: "2026-12-18" }, root);
-    yield* reaches(root, "Next month", "December 2026");
-  }),
-);
-
-it.live("keeps the focus on a range calendar's arrow that reaches the month of min", () =>
-  Effect.gen(function* () {
-    const root = yield* container();
-
-    yield* BrowserHost.mountEffect(Stay, { value: null, min: "2026-10-05" }, root);
-    yield* reaches(root, "Previous month", "October 2026");
-  }),
-);
-
-it.live("keeps the focus on a date picker's arrow that comes back to the month of min", () =>
-  Effect.gen(function* () {
-    const root = yield* container();
-
-    yield* BrowserHost.mountEffect(Trip, { back: null, due: null, open: false }, root);
-    yield* Effect.promise(() => page.getByRole("button", { name: "Choose the due date" }).click());
-    yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), true);
-    yield* Effect.promise(() => page.getByRole("button", { name: "Next month" }).click());
-    yield* eventually(() => root.querySelector("h2")?.textContent, "December 2026");
-    yield* reaches(root, "Previous month", "November 2026");
   }),
 );
 

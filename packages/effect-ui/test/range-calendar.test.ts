@@ -28,16 +28,6 @@ const visit = drawn((h) =>
   }),
 );
 
-// A calendar whose previous arrow is at the month of `min`.
-const bounded = (disabled: boolean) =>
-  drawn((h) =>
-    RangeCalendar(h, {
-      props: { ...shown, value: null, min: at("2026-11-08"), disabled },
-      onEmit: { Picked: done, RequestedMonth: done },
-      view: (range) => RangeCalendarContent(h, range),
-    }),
-  );
-
 const days = (all: ReadonlyArray<Rendered>) =>
   all.filter((element) => element.tag === "button" && element.ancestors[0]?.tag === "td");
 
@@ -122,19 +112,6 @@ describe("RangeCalendar", () => {
       expect(filled).toHaveLength(1);
       expect(faint).toHaveLength(1);
       expect(filled).not.toEqual(faint);
-    }),
-  );
-
-  it.effect("keeps an arrow at a bound out of the tab order while the calendar is disabled", () =>
-    Effect.gen(function* () {
-      const previous = (all: ReadonlyArray<Rendered>) =>
-        withAttribute(all, "aria-label", "Previous month").attributes;
-
-      const enabled = previous(yield* bounded(false));
-      const disabled = previous(yield* bounded(true));
-
-      expect([enabled.has("disabled"), enabled.get("aria-disabled")]).toEqual([false, "true"]);
-      expect([disabled.has("disabled"), disabled.has("aria-disabled")]).toEqual([true, false]);
     }),
   );
 });

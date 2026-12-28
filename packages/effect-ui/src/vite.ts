@@ -68,7 +68,6 @@ const linkedRuntime = [
   "effect/Schema",
   "effect/ui/Component",
   "effect/ui/Mount",
-  "effect/ui/View",
   "effect/ui/html/Html",
 ];
 
