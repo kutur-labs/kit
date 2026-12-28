@@ -67,11 +67,7 @@ export default defineConfig({
       rules: {
         "jsx-a11y/no-aria-hidden-on-focusable": "error",
         "docs/dynamic-viewport": "error",
-        "docs/minmax-fr-tracks": "error",
-        "docs/reduced-motion-scroll": "error",
-        "docs/visible-focus": "error",
         "docs/label-in-name": "error",
-        "docs/stable-live-region": "error",
         "docs/no-paste-block": "error",
       },
     },

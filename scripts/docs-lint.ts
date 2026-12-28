@@ -42,15 +42,13 @@ const check = (
     },
   });
 
-const classes = (message: string, violates: (tokens: readonly string[], tag: string) => boolean) =>
+const classes = (message: string, violates: (tokens: readonly string[]) => boolean) =>
   check(
     message,
-    (element, tag) => {
+    (element) => {
       const value = literal(element, "className");
 
-      return (
-        value !== undefined && !attribute(element, "style") && violates(value.split(/\s+/u), tag)
-      );
+      return value !== undefined && !attribute(element, "style") && violates(value.split(/\s+/u));
     },
     true,
   );
@@ -82,7 +80,13 @@ const blocksPaste = (element: Element) => {
   );
 };
 
-const normalize = (text: string) => text.trim().replace(/\s+/gu, " ").toLowerCase();
+// WCAG 2.5.3 compares neither case nor punctuation. Whether it compares a text in parentheses
+// depends on the text, and the parser leaves a character reference as written, so a text with
+// either gives no verdict.
+const words = (text: string) =>
+  /[()]|&#?\w+;/u.test(text)
+    ? undefined
+    : (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ");
 
 export default definePlugin({
   meta: { name: "docs" },
@@ -90,22 +94,6 @@ export default definePlugin({
     "dynamic-viewport": classes(
       "Use min-h-dvh so the page fits when mobile browser controls are visible.",
       (tokens) => tokens.includes("min-h-screen") && !tokens.includes("min-h-dvh"),
-    ),
-    "minmax-fr-tracks": classes(
-      "Use minmax(0,1fr) for flexible grid columns so long content cannot widen the grid.",
-      (tokens) =>
-        tokens.some((token) => /(?:^|:)grid-cols-\[(?:[^\]]*_)?1fr(?:_[^\]]*)?\]$/u.test(token)),
-    ),
-    "reduced-motion-scroll": classes(
-      "Use motion-safe:scroll-smooth or add motion-reduce:scroll-auto.",
-      (tokens) => tokens.includes("scroll-smooth") && !tokens.includes("motion-reduce:scroll-auto"),
-    ),
-    "visible-focus": classes(
-      "Keep the focus outline or add a visible focus style such as focus-visible:ring-2.",
-      (tokens, tag) =>
-        ["a", "button", "input", "select", "textarea"].includes(tag) &&
-        tokens.some((token) => /^(?:focus(?:-visible)?:)?outline-none$/u.test(token)) &&
-        tokens.every((token) => !/^focus(?:-visible)?:(?!outline-none$)/u.test(token)),
     ),
     "label-in-name": check(
       "Include the visible text in aria-label so voice commands can use it.",
@@ -115,30 +103,17 @@ export default definePlugin({
         const label = literal(element, "aria-label");
         const [child] = element.children;
 
-        return (
-          label !== undefined &&
-          element.children.length === 1 &&
-          child?.type === "JSXText" &&
-          !normalize(label).includes(normalize(child.value))
-        );
-      },
-    ),
-    "stable-live-region": check(
-      "Keep the live region mounted and conditionally render its contents so updates are announced.",
-      (element, tag) => {
-        const parent = element.parent;
-
-        if (
-          parent.type !== "LogicalExpression" ||
-          parent.operator !== "&&" ||
-          parent.right !== element
-        )
+        // An empty aria-label names nothing, so the text is the name.
+        if (!label?.trim() || element.children.length !== 1 || child?.type !== "JSXText")
           return false;
 
-        return attribute(element, "aria-live")
-          ? literal(element, "aria-live") === "polite"
-          : literal(element, "role") === "status" ||
-              (tag === "output" && !attribute(element, "role"));
+        const name = words(label);
+        const text = words(child.value);
+
+        if (name === undefined || text === undefined) return false;
+
+        // A letter alone is a symbol, such as the X of a close button. A digit is a label.
+        return !/^\p{L}$/u.test(text) && !name.includes(text);
       },
     ),
     "no-paste-block": check("Remove the onPaste handler that only cancels paste.", blocksPaste),

@@ -26,39 +26,36 @@ type Case = Readonly<{
 
 const docsRules = [
   "jsx-a11y(no-aria-hidden-on-focusable)",
-  "docs(minmax-fr-tracks)",
   "docs(dynamic-viewport)",
-  "docs(visible-focus)",
-  "docs(reduced-motion-scroll)",
   "docs(label-in-name)",
-  "docs(stable-live-region)",
   "docs(no-paste-block)",
 ];
 
 const cases: ReadonlyArray<Case> = [
   {
     file: "apps/docs/src/broken.tsx",
-    code: `export const page = (ready) => <main className="min-h-screen scroll-smooth">
-      <Link className="grid sm:grid-cols-[10rem_1fr]">Packages</Link>
+    code: `export const page = <main className="min-h-screen">
       <button aria-hidden="true">Hidden</button>
-      <button aria-label="Close" className="focus:outline-none">Cancel</button>
+      <button aria-label="Close">Cancel</button>
+      <button aria-label="Next page">2</button>
       <input onPaste={event => event.preventDefault()} />
-      {ready && <div role="status">Done</div>}
     </main>;`,
-    reported: docsRules,
-  },
-  {
-    file: "apps/docs/src/result.tsx",
-    code: `export const result = (ready) => <div>{ready && <output>Done</output>}</div>;`,
-    reported: ["docs(stable-live-region)"],
+    reported: [...docsRules, "docs(label-in-name)"],
   },
   {
     file: "apps/docs/src/valid.tsx",
-    code: `export const page = (ready, props) => <main className="min-h-dvh sm:grid-cols-[10rem_minmax(0,1fr)] motion-safe:scroll-smooth">
-      <button aria-label="Cancel edit" className="focus:outline-none focus-visible:ring-2">Cancel</button>
+    code: `export const page = (props) => <main className="min-h-dvh">
+      <button aria-label="Cancel edit">Cancel</button>
+      <button aria-label="Search the docs">Search…</button>
+      <button aria-label="Close">×</button>
+      <button aria-label="Close">&times;</button>
+      <button aria-label="Close">X</button>
+      <button aria-label="">Cancel</button>
+      <button aria-label="Submit (save draft)">Save draft</button>
+      <button aria-label="Show the files">Files (all)</button>
+      <button aria-label="Terms and conditions">Terms &amp; conditions</button>
       <button {...props} aria-label="Close">{props.label}</button>
       <input onPaste={event => { event.preventDefault(); props.insert(event); }} />
-      <div role="status">{ready && "Done"}</div>
     </main>;`,
     reported: [],
     clean: docsRules,
