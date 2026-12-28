@@ -38,9 +38,10 @@ const cases: ReadonlyArray<Case> = [
       <button aria-hidden="true">Hidden</button>
       <button aria-label="Close">Cancel</button>
       <button aria-label="Next page">2</button>
+      <button aria-label="Delete">🗑️ Remove</button>
       <input onPaste={event => event.preventDefault()} />
     </main>;`,
-    reported: [...docsRules, "docs(label-in-name)"],
+    reported: [...docsRules, "docs(label-in-name)", "docs(label-in-name)"],
   },
   {
     file: "apps/docs/src/valid.tsx",
@@ -50,8 +51,14 @@ const cases: ReadonlyArray<Case> = [
       <button aria-label="Close">×</button>
       <button aria-label="Close">&times;</button>
       <button aria-label="Close">X</button>
+      <button aria-label="Delete">🗑️</button>
+      <button aria-label="Next page">Next ➡️</button>
+      <button aria-label="More info">ℹ️ More</button>
+      <button aria-label="Go to step 1">1️⃣</button>
       <button aria-label="">Cancel</button>
       <button aria-label="Submit (save draft)">Save draft</button>
+      <button aria-label="Save (draft) now">Save now</button>
+      <button aria-label="Save &amp; close">Save close</button>
       <button aria-label="Show the files">Files (all)</button>
       <button aria-label="Terms and conditions">Terms &amp; conditions</button>
       <button {...props} aria-label="Close">{props.label}</button>

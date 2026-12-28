@@ -80,13 +80,20 @@ const blocksPaste = (element: Element) => {
   );
 };
 
-// WCAG 2.5.3 compares neither case nor punctuation. Whether it compares a text in parentheses
-// depends on the text, and the parser leaves a character reference as written, so a text with
-// either gives no verdict.
+// WCAG 2.5.3 compares neither case, punctuation nor symbols. Unicode counts parts of an emoji as
+// marks (U+FE0F, U+20E3) and one emoji, U+2139, as a letter, so those are removed by name. Whether
+// a text in parentheses is compared depends on the text, and the parser leaves a character
+// reference as written, so a text with either gives no verdict.
 const words = (text: string) =>
   /[()]|&#?\w+;/u.test(text)
     ? undefined
-    : (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ");
+    : (
+        text
+          .toLowerCase()
+          .replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
+          .replace(/\p{Extended_Pictographic}/gu, " ")
+          .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []
+      ).join(" ");
 
 export default definePlugin({
   meta: { name: "docs" },
