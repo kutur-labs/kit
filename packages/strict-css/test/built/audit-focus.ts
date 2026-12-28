@@ -528,6 +528,37 @@ const tests = (engine: Engine) => {
         }).pipe(Effect.provide(hosted(page)));
       }),
     );
+
+    // No standard says that a fullscreen element makes the rest inert, so the engine is asked too.
+    // One after the other: Firefox fills the screen with one page at a time.
+    it.effect.each([
+      { name: "a video", markup: '<video id="full"></video>' },
+      { name: "a div", markup: '<div id="full">Full</div>' },
+    ])(
+      "reports as inert a button beside $name that fills the screen",
+      ({ markup }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* draw(page, { markup, press: "remove.blur(); window.full.requestFullscreen()" });
+
+          const filled = pressed(page).pipe(
+            Effect.andThen(
+              Effect.promise(() => page.locator("#full:fullscreen").waitFor({ state: "attached" })),
+            ),
+          );
+
+          expect(yield* Audit.focusKept(filled).pipe(Effect.provide(hosted(page)))).toEqual(
+            lost("is inert"),
+          );
+
+          const focused = yield* Effect.promise(() =>
+            page.evaluate("window.remove.focus(); document.activeElement === window.remove"),
+          );
+
+          expect(focused).toBe(false);
+        }),
+      { concurrent: false },
+    );
   });
 };
 

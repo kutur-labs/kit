@@ -88,7 +88,9 @@ export const innermost = () => {
 };
 
 // The modal dialog that makes all beside it inert, also from a shadow root. Of several open ones
-// it is the one with the focus or the trigger. No property tells the order of the others.
+// it is the one with the focus or the trigger. No property tells the order of the others. `:modal`
+// matches a fullscreen element too: the standards do not call the rest inert then, but Chromium 161,
+// Firefox 162 and WebKit 27.2 give it neither the focus nor a hit.
 export const activeModal = (trigger: Element | null) => {
   for (const node of [innermost(), trigger]) {
     const modal = node && lineage(node).find(isModal);
@@ -100,7 +102,7 @@ export const activeModal = (trigger: Element | null) => {
 };
 
 // An open modal dialog makes all outside it inert. It is not inert with what holds it, only by an
-// attribute of its own (HTML, 6.3.1).
+// attribute of its own (HTML, 6.3.1). In the engines the same holds of a fullscreen element.
 export const isInert = (node: Element, modal: Element | undefined) => {
   const around = lineage(node);
   const end = modal ? around.indexOf(modal) : around.length - 1;
