@@ -296,9 +296,13 @@ const driving = {
   passedAtRest: Effect.forEach([controls], Audit.checkGroup),
   annotatedCheck,
   annotatedAudit,
+  // A check of the focus asks for the driver where its action does.
+  keptByDriven: Audit.focusKept(Audit.breakpoints()),
+  checkKeptByDriven: Audit.checkFocusKept(Audit.breakpoints()),
 };
 
-// A group at rest needs no driver, nor does one whose type does not say whether it is driven.
+// A group at rest needs no driver, nor does one whose type does not say whether it is driven. A check
+// of the focus needs none of its own: its action presses the keys.
 const resting = {
   group: Audit.checkGroup({ ...controls, states: "rest" }),
   row: Audit.checkGroup(Audit.controlRow({ root: "#bar" })),
@@ -306,6 +310,8 @@ const resting = {
   coverage: Audit.auditGroup(controls),
   each: Effect.forEach([controls], (group) => Audit.checkGroup(group)),
   controls: Audit.checkControls({ root: "main" }),
+  kept: Audit.focusKept(Effect.void),
+  checkKept: Audit.checkFocusKept(Effect.void),
 };
 
 // A limit: a callback parameter that names the host alone takes the signature of a group at rest. The

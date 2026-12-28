@@ -4,7 +4,7 @@
 import type { Page } from "playwright";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
 import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
@@ -492,6 +492,23 @@ const tests = (engine: Engine) => {
         });
         const press = Effect.promise(() => page.keyboard.press("Enter"));
         expect(yield* refusal(page, press)).toMatch(/navigation|The document changed/);
+      }),
+    );
+
+    // The host has the members of a Vitest one and comes without the driver.
+    it.effect("needs no driver and no page of its host, as the action presses the keys", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, { press: "remove.remove()" });
+
+        const undriven = Layer.effect(
+          Audit.Host,
+          Effect.map(Audit.Host, ({ run }) => Audit.Host.of({ name: "vitest", run })),
+        ).pipe(Layer.provide(Audit.layerPlaywright(page)));
+
+        expect(yield* Audit.focusKept(pressed(page)).pipe(Effect.provide(undriven))).toEqual(
+          lost("is no longer on the page"),
+        );
       }),
     );
 
