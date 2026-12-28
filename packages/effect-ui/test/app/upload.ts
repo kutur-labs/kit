@@ -20,7 +20,10 @@ export const Upload = Html.component({
   name: "Upload",
   props: Schema.Struct({
     disabled: Schema.optional(Schema.Boolean),
-    /** How many files it takes: the zone is disabled from then on. Any number when left out. */
+    /**
+     * How many files turn off further choices. It limits no single choice: files that are chosen or
+     * dropped together are all taken. When left out, choices stay on.
+     */
     room: Schema.optional(Schema.Int),
   }),
   model: Schema.Struct({
