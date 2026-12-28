@@ -616,8 +616,8 @@ it.live("brings the area that a key opens a ContextMenu from into view, not anot
     const root = yield* container();
 
     yield* restPointer;
-    // A menu is wider than its area, and this one has to fit in the window.
-    root.style.inlineSize = "20rem";
+    // A menu is wider than its area, and this one has to fit in the narrowest window.
+    root.style.inlineSize = "10rem";
     yield* BrowserHost.mountEffect(Files, {}, root);
 
     const first = page.getByLabelText("notes.txt").element();
