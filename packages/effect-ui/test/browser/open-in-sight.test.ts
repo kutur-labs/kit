@@ -10,6 +10,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { City } from "../app/city.ts";
 import { Document } from "../app/document.ts";
+import { Files } from "../app/files.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message as RowMessage, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
@@ -579,6 +580,8 @@ it.live("gives the keys to a ContextMenu whose area was scrolled away while it l
   }),
 );
 
+const leave = () => scrollTo({ top: 0, behavior: "instant" });
+
 // effect/ui/kit marks the button as it marks the area, and the button is nearer to the focus.
 it.live("brings a ContextMenu's area into view from a button in it that has an open Tooltip", () =>
   Effect.gen(function* () {
@@ -607,20 +610,70 @@ it.live("brings a ContextMenu's area into view from a button in it that has an o
   }),
 );
 
-// As an assistive technology asks for the menu, which need not move the focus first.
-it.live("opens a ContextMenu in sight for a `contextmenu` event that no pointer made", () =>
+// Every area of a menu names it, and only the one it opens from is marked as active.
+it.live("brings the area that a key opens a ContextMenu from into view, not another of its", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
     yield* restPointer;
-    yield* BrowserHost.mountEffect(Document, { open: null }, tall(root));
+    // A menu is wider than its area, and this one has to fit in the window.
+    root.style.inlineSize = "20rem";
+    yield* BrowserHost.mountEffect(Files, {}, root);
 
-    const area = page.getByLabelText("report.pdf").element();
+    const first = page.getByLabelText("notes.txt").element();
+    const second = page.getByLabelText("budget.csv").element();
 
-    expect(isInWindow(area)).toBe(false);
-    area.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true }));
+    second.style.marginBlock = `${far}px`;
+    yield* focusByKeyboard(second);
+    leave();
+    expect(isInWindow(first)).toBe(true);
+    expect(isInWindow(second)).toBe(false);
+
+    yield* press("{Shift>}{F10}{/Shift}");
+    yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+    expect(isInWindow(second)).toBe(true);
+  }),
+);
+
+const outOfSight = Effect.gen(function* () {
+  const root = yield* container();
+
+  yield* restPointer;
+  yield* BrowserHost.mountEffect(Document, { open: null }, tall(root));
+
+  const area = page.getByLabelText("report.pdf").element();
+
+  expect(isInWindow(area)).toBe(false);
+
+  return { root, area };
+});
+
+// The Pointer Events specification has this type for an event that no pointing device made, and the
+// event need not move the focus first.
+it.live("opens a ContextMenu in sight for a `contextmenu` event with an empty `pointerType`", () =>
+  Effect.gen(function* () {
+    const { area } = yield* outOfSight;
+
+    area.dispatchEvent(
+      new PointerEvent("contextmenu", { bubbles: true, cancelable: true, pointerType: "" }),
+    );
     yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
     expect(isInWindow(area)).toBe(true);
+  }),
+);
+
+// effect/ui/kit reads such an event as a pointer's.
+it.live("scrolls nothing for a `contextmenu` event without a `pointerType`", () =>
+  Effect.gen(function* () {
+    const { root, area } = yield* outOfSight;
+    const at = scrollY;
+
+    area.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    yield* eventually(() => layerIn(root) !== null, true);
+    yield* settle;
+    yield* settle;
+    expect(scrollY).toBe(at);
+    expect(isInWindow(area)).toBe(false);
   }),
 );
 
@@ -636,8 +689,6 @@ const isAllThere = () => {
 
   return popup !== null && getComputedStyle(popup).opacity === "1";
 };
-
-const leave = () => scrollTo({ top: 0, behavior: "instant" });
 
 // It opens with where it was, too, where a key reopens it before it is gone.
 describe.each(navigated)("$popup that a key reopens while it is closing", (popup) => {
