@@ -279,7 +279,7 @@ export const focusVerdict: Effect.Effect<
 export const givesNothing: Effect.Success<typeof keepsFocus> extends void ? true : never = true;
 
 // @ts-expect-error -- The check takes an action, and an object of options is none.
-export const focusOfOptions = Audit.checkFocusKept({});
+export const focusOfOptions = Audit.checkFocusKept<void, never, never>({});
 
 // @ts-expect-error -- The check has no options after the action.
 export const focusWithOptions = Audit.checkFocusKept(action, {});
