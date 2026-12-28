@@ -712,6 +712,36 @@ describe.each(navigated)("$popup that a key reopens while it is closing", (popup
       expect(isHiddenWithTrigger(root)()).toBe(true);
     }),
   );
+
+  // No part of it shows, and no scroll brings it nearer. No hit test says so of a trigger that takes
+  // no pointer.
+  it.live("stays hidden while its trigger, taller than the window, ends at the window's edge", () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+      slowExit(root);
+      takesNoPointer(root);
+
+      const { close } = yield* show(root);
+
+      yield* focusByKeyboard(trigger());
+      yield* press("{Enter}");
+      yield* eventually(isAllThere, true);
+      trigger().style.cssText += "; position: fixed; block-size: 200vh; inset-block: auto 100%";
+      yield* eventually(isHiddenWithTrigger(root), true);
+      close();
+      yield* eventually(() => focused() === trigger(), true);
+      expect(trigger().getBoundingClientRect().bottom).toBe(0);
+
+      yield* press("{Enter}");
+      yield* eventually(() => trigger().getAttribute("aria-expanded"), "true");
+      expect(isHiddenWithTrigger(root)()).toBe(true);
+      yield* settle;
+      yield* settle;
+      expect(focused()).toBe(trigger());
+    }),
+  );
 });
 
 // effect/ui/kit goes on reporting the key as what opens the popup, so the page scrolls as for one.

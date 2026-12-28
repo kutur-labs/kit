@@ -63,9 +63,11 @@ const triggerOf = (
 };
 
 // The middle between two edges or, where the window is too small to show both, of the part that is
-// in the window. It lies outside the window where no part is in it.
+// in the window. Where no part is, as past an edge that they only touch, it lies outside the window.
 const middleOf = (start: number, end: number, size: number) =>
-  end - start > size ? (Math.max(start, 0) + Math.min(end, size)) / 2 : (start + end) / 2;
+  end - start > size && end > 0 && start < size
+    ? (Math.max(start, 0) + Math.min(end, size)) / 2
+    : (start + end) / 2;
 
 const pointOf = (trigger: Element) => {
   const { top, bottom, left, right } = trigger.getBoundingClientRect();
@@ -135,9 +137,9 @@ const BringTriggerIntoView = Mount.make(
  * loses the focus. A popup that the app opens by its state before that counts as the key's: nothing
  * in the page says otherwise, and a request that the app answers late looks the same.
  *
- * `opener` is "focused" for a combobox, whose popup leaves the focus in the field. effect/ui/kit
- * does not forget the key that opened one as it closes, so the page scrolls to its input or its
- * button only where that has the focus.
+ * `opener` is "focused" for a combobox. effect/ui/kit does not forget the key that opened one as it
+ * closes, so the page scrolls to its input or its button only where that has the focus. The focus is
+ * read before the popup shows. It moves into the popup of one with `inputInPopup` only after that.
  *
  * It is an element and a component of its own, so the positioner's `onMount` stays its caller's,
  * and a `Scene` of the caller's component has no mount to account for.
