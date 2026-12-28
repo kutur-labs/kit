@@ -19,17 +19,21 @@ declare const commands: typeof browserCommands;
 // holds, which is the same class.
 export const host = Audit.layerPlaywright(page);
 
+// Each page lacks only what its comment names.
+declare const uninjected: Omit<Page, "addInitScript">;
+
+declare const unseen: Omit<Page, "screenshot">;
+
+declare const undriven: Pick<Page, "addInitScript" | "evaluate" | "screenshot">;
+
 // @ts-expect-error -- a page that cannot add an init script is no host
-Audit.layerPlaywright({
-  evaluate: page.evaluate.bind(page),
-  screenshot: page.screenshot.bind(page),
-});
+Audit.layerPlaywright(uninjected);
 
 // @ts-expect-error -- a page that cannot take a screenshot gives the audit no pixels
-Audit.layerPlaywright({
-  evaluate: page.evaluate.bind(page),
-  addInitScript: page.addInitScript.bind(page),
-});
+Audit.layerPlaywright(unseen);
+
+// @ts-expect-error -- a page with no window size, keyboard or mouse cannot be driven
+Audit.layerPlaywright(undriven);
 
 // Vitest's page, from `vitest/browser`, is what its host calls.
 export const vitestHost = Audit.layerVitest(vitestPage);
@@ -105,9 +109,10 @@ export const extended: ReadonlyArray<Audit.Variation> = [
 ];
 
 // Defaults: a preset and an app's own, in order, given to the one host of a scope.
-export const defaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerPlaywright(page, {
-  defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
-});
+export const defaults: Layer.Layer<Audit.Host | Audit.Driver, Audit.AuditError> =
+  Audit.layerPlaywright(page, {
+    defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
+  });
 
 export const vitestDefaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerVitest(
   vitestPage,
@@ -234,8 +239,11 @@ export const missingPixels = Audit.checkGroup({ ...controls, optical: {} });
 export const wrongAxis = Audit.controlRow({ root: "#bar", axis: "column" });
 
 // The page is the host's, and the key is Enter where none is named.
-export const opensPopup: Effect.Effect<void, Audit.GeometryFailed | Audit.AuditError, Audit.Host> =
-  Audit.checkPopup({ trigger: "#actions", popup: "#menu" });
+export const opensPopup: Effect.Effect<
+  void,
+  Audit.GeometryFailed | Audit.AuditError,
+  Audit.Host | Audit.Driver
+> = Audit.checkPopup({ trigger: "#actions", popup: "#menu" });
 
 // @ts-expect-error -- The audit guesses no popup from the trigger.
 export const unnamedPopup = Audit.checkPopup({ trigger: "#actions" });
@@ -252,6 +260,58 @@ export const popupOfWord = Audit.checkPopup({
   // @ts-expect-error -- Whether the trigger can be scrolled out is a yes or a no.
   canScrollOut: "yes",
 });
+
+// The window's size, the keys and the mouse are Playwright's, so its layer alone gives the driver.
+declare const scenario: Audit.Scenario;
+
+declare const fixture: Audit.ScenarioFixture;
+
+const driving = {
+  widths: Audit.checkWidths([320], Audit.checkGeometry(controls)),
+  breakpoints: Audit.breakpoints(),
+  scenario: Audit.verifyScenario(scenario, fixture),
+  popup: Audit.popup({ trigger: "#actions", popup: "#menu" }),
+  checkPopup: Audit.checkPopup({ trigger: "#actions", popup: "#menu" }),
+  interactions: Audit.interactions(controls),
+  checkInteractions: Audit.checkInteractions(controls),
+  states: Audit.checkGroup({ ...controls, states: "all" }),
+  sequence: Audit.checkGroup({ ...controls, sequence: [{ click: "#save" }] }),
+  auditedStates: Audit.auditGroup({ ...controls, states: "all" }),
+  auditedSequence: Audit.auditGroup({ ...controls, sequence: [{ hover: "#save" }] }),
+};
+
+// A group at rest needs no driver, nor does one whose type does not say whether it is driven.
+const resting = {
+  group: Audit.checkGroup({ ...controls, states: "rest" }),
+  row: Audit.checkGroup(Audit.controlRow({ root: "#bar" })),
+  tabs: Audit.checkGroup({ ...tabsContract, states: "rest" }),
+  coverage: Audit.auditGroup(controls),
+  controls: Audit.checkControls({ root: "main" }),
+};
+
+// Whether each check runs with nothing but the host, or lacks a service that the host does not give.
+type Under<L extends Layer.Layer<never, unknown>, Checks> = {
+  readonly [K in keyof Checks]: [Exclude<Effect.Services<Checks[K]>, Layer.Success<L>>] extends [
+    never,
+  ]
+    ? "runs"
+    : "lacks";
+};
+
+declare const drivenInPlaywright: Under<typeof host, typeof driving>;
+
+declare const drivenInVitest: Under<typeof vitestHost, typeof driving>;
+
+declare const restingInVitest: Under<typeof vitestHost, typeof resting>;
+
+export const drivenRun: Record<keyof typeof driving, "runs"> = drivenInPlaywright;
+
+export const drivenLack: Record<keyof typeof driving, "lacks"> = drivenInVitest;
+
+export const restingRun: Record<keyof typeof resting, "runs"> = restingInVitest;
+
+// @ts-expect-error -- The page is the host's, so a check takes none.
+export const pageGiven = Audit.checkInteractions(page, controls);
 
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =

@@ -16,7 +16,16 @@ import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
 import { ratio } from "../../src/internal/color.ts";
 import { untyped } from "../untyped.ts";
-import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
+import {
+  driven,
+  type Engine,
+  hosted,
+  html,
+  opening,
+  own,
+  rejected,
+  serving,
+} from "./audit-driver.ts";
 
 // Two screenshots compared by their digests, so one that differs prints two lines and not two PNGs.
 const sha1 = (png: Uint8Array) => createHash("sha1").update(png).digest("hex");
@@ -1631,9 +1640,9 @@ const tests = (engine: Engine) => {
         const page = yield* opened();
         yield* fixture(page);
 
-        const driver = {
-          locator: page.locator.bind(page),
+        const jammed = driven(page, {
           mouse: {
+            click: page.mouse.click.bind(page.mouse),
             move: page.mouse.move.bind(page.mouse),
             down: page.mouse.down.bind(page.mouse),
             up: async () => {
@@ -1641,10 +1650,10 @@ const tests = (engine: Engine) => {
               throw new Error("release failed");
             },
           },
-        };
+        });
 
         const error = yield* Effect.flip(
-          Audit.checkInteractions(driver, group).pipe(Effect.provide(hosted(page))),
+          Audit.checkInteractions(group).pipe(Effect.provide(hosted(jammed))),
         );
 
         expect(error.message).toContain("release failed");
@@ -2713,7 +2722,7 @@ const tests = (engine: Engine) => {
 
         const typo = { ...options, tollerance: 1 };
         expect((yield* Effect.flip(Audit.geometry(typo)))._tag).toBe("AuditError");
-        const issues = yield* Audit.interactions(page, options);
+        const issues = yield* Audit.interactions(options);
         const rules = issues.map((issue) => issue._tag);
 
         expect(rules).toContain("Concentric");
@@ -2730,7 +2739,7 @@ const tests = (engine: Engine) => {
               "#bar{gap:2px}#bar button{border-radius:5px}#bar button:last-child:hover{width:70px}",
           }),
         );
-        expect(yield* Audit.interactions(page, options)).toEqual([]);
+        expect(yield* Audit.interactions(options)).toEqual([]);
 
         yield* Effect.promise(() =>
           page.addStyleTag({ content: "button+button{margin-left:-6px; margin-top:6px}" }),
@@ -2743,9 +2752,7 @@ const tests = (engine: Engine) => {
           page.setContent(html('<div id="bar"><span>Label</span></div>')),
         );
 
-        const skipped = yield* Effect.flip(
-          Audit.interactions(page, { root: "#bar", items: "span" }),
-        );
+        const skipped = yield* Effect.flip(Audit.interactions({ root: "#bar", items: "span" }));
 
         expect(skipped.message).toContain("focus");
       }).pipe(Effect.provide(Audit.layerPlaywright(page)));
