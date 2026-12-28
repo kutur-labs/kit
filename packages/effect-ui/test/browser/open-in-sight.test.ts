@@ -611,28 +611,30 @@ it.live("brings a ContextMenu's area into view from a button in it that has an o
 );
 
 // Every area of a menu names it, and only the one it opens from is marked as active.
-it.live("brings the area that a key opens a ContextMenu from into view, not another of its", () =>
-  Effect.gen(function* () {
-    const root = yield* container();
+it.live(
+  "brings the area that a key opens a ContextMenu from into view, not another area of that menu",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* container();
 
-    yield* restPointer;
-    // A menu is wider than its area, and this one has to fit in the narrowest window.
-    root.style.inlineSize = "10rem";
-    yield* BrowserHost.mountEffect(Files, {}, root);
+      yield* restPointer;
+      // A menu is wider than its area, and this one has to fit in the narrowest window.
+      root.style.inlineSize = "10rem";
+      yield* BrowserHost.mountEffect(Files, {}, root);
 
-    const first = page.getByLabelText("notes.txt").element();
-    const second = page.getByLabelText("budget.csv").element();
+      const first = page.getByLabelText("notes.txt").element();
+      const second = page.getByLabelText("budget.csv").element();
 
-    second.style.marginBlock = `${far}px`;
-    yield* focusByKeyboard(second);
-    leave();
-    expect(isInWindow(first)).toBe(true);
-    expect(isInWindow(second)).toBe(false);
+      second.style.marginBlock = `${far}px`;
+      yield* focusByKeyboard(second);
+      leave();
+      expect(isInWindow(first)).toBe(true);
+      expect(isInWindow(second)).toBe(false);
 
-    yield* press("{Shift>}{F10}{/Shift}");
-    yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
-    expect(isInWindow(second)).toBe(true);
-  }),
+      yield* press("{Shift>}{F10}{/Shift}");
+      yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+      expect(isInWindow(second)).toBe(true);
+    }),
 );
 
 const outOfSight = Effect.gen(function* () {

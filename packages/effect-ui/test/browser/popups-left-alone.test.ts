@@ -1,6 +1,6 @@
-// Runs in every engine: what does not move the page or close a popup. The package scrolls for one
-// thing alone, a key on a trigger out of sight (open-in-sight.test.ts). A popup that the app opens
-// by its state scrolls nothing, and one that is open stays with the app, wherever its trigger goes.
+// Runs in every engine: what does not move the page or close a popup. The package scrolls for a key
+// on a trigger out of sight (open-in-sight.test.ts), and for a popup that still counts as a key's
+// when the app opens it. One that is open stays with the app, wherever its trigger goes.
 
 import { it } from "@effect/vitest";
 import { Effect, type Scope } from "effect";
