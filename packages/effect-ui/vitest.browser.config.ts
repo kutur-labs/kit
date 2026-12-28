@@ -58,6 +58,14 @@ const chromiumOnly = [
 
 const browser = { enabled: true, headless: true, screenshotFailures: false } as const;
 
+// Firefox keeps what a form was sent with, for every page of the browser, and offers it in a popup
+// under a field of the same name about a tenth of a second after the field is filled. When the popup
+// opens over a button as Playwright presses it, the page gets the release without the press: no
+// click, no submit and no error (https://github.com/microsoft/playwright/issues/44265).
+const firefox = playwright({
+  launchOptions: { firefoxUserPrefs: { "browser.formfill.enable": false } },
+});
+
 // Chromium runs every test, the audit's own and the README's example of it among them, once per
 // variation, as the README tells apps to run their own. Firefox and WebKit run the components'
 // tests once each, as a person with a mouse on a light page has them.
@@ -101,7 +109,7 @@ export default defineConfig({
           browser: {
             ...browser,
             instances: [
-              { browser: "firefox" as const, provider: playwright() },
+              { browser: "firefox" as const, provider: firefox },
               { browser: "webkit" as const, provider: playwright() },
             ],
           },
