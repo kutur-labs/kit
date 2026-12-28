@@ -89,7 +89,7 @@ export const innermost = () => {
 
 // The modal dialog that makes all beside it inert, also from a shadow root. Of several open ones
 // it is the one with the focus or the trigger. No property tells the order of the others.
-const activeModal = (trigger: Element | null) => {
+export const activeModal = (trigger: Element | null) => {
   for (const node of [innermost(), trigger]) {
     const modal = node && lineage(node).find(isModal);
 
@@ -99,17 +99,17 @@ const activeModal = (trigger: Element | null) => {
   return flatTree(doc().documentElement).filter(isModal).at(-1);
 };
 
-const takesPointer = (node: Element, modal: Element | undefined) => {
+// An open modal dialog makes all outside it inert. It is not inert with what holds it, only by an
+// attribute of its own (HTML, 6.3.1).
+export const isInert = (node: Element, modal: Element | undefined) => {
   const around = lineage(node);
-  // An open modal dialog is not inert with what holds it.
   const end = modal ? around.indexOf(modal) : around.length - 1;
 
-  return (
-    style(node).pointerEvents !== "none" &&
-    end >= 0 &&
-    !around.slice(0, end + 1).some((holder) => matches(holder, "[inert]"))
-  );
+  return end < 0 || around.slice(0, end + 1).some((holder) => matches(holder, "[inert]"));
 };
+
+const takesPointer = (node: Element, modal: Element | undefined) =>
+  style(node).pointerEvents !== "none" && !isInert(node, modal);
 
 /** An element and the part of its box that shows. */
 interface Part {

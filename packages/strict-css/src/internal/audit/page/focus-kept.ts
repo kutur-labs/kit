@@ -6,9 +6,10 @@ import type { Box } from "./pixels.ts";
 import { focusLost, type GeometryFinding } from "../geometry.ts";
 import { located, unshadowed } from "./dom.ts";
 import {
+  activeModal,
   innermost,
   isFocusDrawn,
-  lineage,
+  isInert,
   matches,
   outline,
   partsOf,
@@ -28,7 +29,7 @@ const standingOf = (node: Element) => {
 
   if (matches(node, ":disabled")) return "is disabled";
 
-  if (lineage(node).some((holder) => matches(holder, "[inert]"))) return "is inert";
+  if (isInert(node, activeModal(node))) return "is inert";
 
   return isFocusDrawn(node) ? "is still on the page" : "is not drawn";
 };

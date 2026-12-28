@@ -95,6 +95,12 @@ const tests = (engine: Engine) => {
       press: "window.check.focus({ preventScroll: true })",
     });
 
+    // The focus on a button of a modal dialog inside an inert element, and then a step.
+    const dialog = (step: string) => ({
+      markup: '<div inert><dialog id="dialog"><button id="save">Save</button></dialog></div>',
+      press: `window.dialog.showModal(); window.save.focus(); ${step}`,
+    });
+
     it.effect.each<Fixture & { readonly name: string; readonly findings: ReturnType<typeof lost> }>(
       [
         {
@@ -120,6 +126,22 @@ const tests = (engine: Engine) => {
         },
         { name: "a hidden button", press: "remove.hidden = true", findings: lost("is not drawn") },
         { name: "an inert page", press: "main.inert = true", findings: lost("is inert") },
+        {
+          name: "a blurred button in a modal dialog, which an inert element around it leaves alone",
+          ...dialog("window.save.blur()"),
+          findings: lost("is still on the page", 'button#save "Save"'),
+        },
+        {
+          name: "a button in a modal dialog that is inert itself",
+          ...dialog("window.dialog.inert = true"),
+          findings: lost("is inert", 'button#save "Save"'),
+        },
+        {
+          name: "a button beside a modal dialog that takes no focus",
+          markup: '<dialog id="dialog" inert>Wait</dialog>',
+          press: "window.dialog.showModal(); remove.blur()",
+          findings: lost("is inert"),
+        },
         {
           name: "a button put back",
           press: "main.append(remove)",
