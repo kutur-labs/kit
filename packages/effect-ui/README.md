@@ -379,7 +379,7 @@ export const Invite = <Msg>(
 
 **Until its component is live, a form stays on the page.** `FormRoot` has `method="dialog"`: while the page has no script yet, if the script failed and while the instance waits for its Layer, the browser sends nothing and keeps what was typed. A press then does nothing and is not repeated later, so a page that loads slowly has to say that it is still loading.
 
-To let the browser send the form until then, name the method in the chain. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
+To let the browser send the form until then, name the method in the chain, or as the `formmethod` of one submit button, which overrides the form's. A search form takes `.attrs({ method: "get", action: "/search" })`, also in an instance that waits for its Layer. This puts the values that the form sends into the address. For `.attrs({ method: "post", action: "/subscribe" })` the server needs a route at that address that handles the POST. It can answer with a page or with a 303 to the next one. Once the component is live, `Form` reports each submit and the browser sends none, so the app goes on from `onEmit`. A script that calls `form.submit()` on the element is the exception: it fires no `submit` event, so `Form` reports nothing and the method decides.
 
 `dialog` closes a `<dialog>` element around the form. The Dialog, AlertDialog, Drawer and Popover of this package are not such elements. A `<dialog>` of your own that is open before the component is live closes when its form is sent.
 
@@ -477,7 +477,7 @@ Under a router, a model that waits for a Command of its `update` needs a `restor
 
 - Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
 - Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Make the text inputs read-only instead, as the example does with `.attr("readonly", model.saving ? "" : undefined)`. `undefined` removes the attribute.
-- Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit. A `FormRoot` sends nothing then, unless you give it the method `get` or `post` (see [A field and a form](#a-field-and-a-form)). A `<form>` of your own is sent, unless its method is `dialog`.
+- Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit, and the method decides whether the browser sends the form. A `FormRoot` has `dialog` by default, which sends nothing, and a `<form>` of your own has `get`. [A field and a form](#a-field-and-a-form) says how to set another, also for one button.
 
 **As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on still opens its popup or the file picker. With `button` as the `Button` that has the pair:
 
