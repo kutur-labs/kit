@@ -1536,6 +1536,25 @@ Limits:
 - The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
 - Six frames without a change count as rest, also once the page is put back. The check misses what a debounced handler or a late focus does later, and a new window.
 
+### Check that an action keeps the focus
+
+`Audit.checkFocusKept(during)` runs an action, such as `Effect.promise(() => page.keyboard.press("Enter"))`, waits until the page rests and reads what has the focus. On nothing, or on an element that is not drawn, it reports `KeyboardNavigation`. Where no part of the focused element shows in the window, it reports `FocusObscured`. For a focus on nothing it names the element last seen with it and what that element is now, such as disabled or no longer on the page. `Audit.focusKept` returns the findings. Both work with each host and need no build statements.
+
+Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back.
+
+It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
+
+"Drawn", "shows" and "rest" have the meaning and the limits they have for [a popup](#check-a-popup-that-a-key-opens). An element with no part wider and higher than one pixel, such as a visually hidden field, is not looked for in the window.
+
+Limits:
+
+- It judges where the focus ended, not whether that is the right place, whether it was away in between or what a screen reader says. Assert the landing with Playwright's `toBeFocused()`.
+- It does not check that the focused element shows a ring or that nothing covers it. `Audit.check` does both for controls, and neither for a heading with `tabindex="-1"`.
+- It knows what had the focus, not what was clicked. In WebKit a click on a button does not focus it and takes the focus off what had it.
+- A script that moves the focus inside one shadow root tells the page of no event. If the element it moved to is gone by the end of the action, the finding names the one before.
+- The focus in a frame or a closed shadow root counts as on the frame or the host. An `aria-activedescendant` is not followed.
+- What `during` scrolls out of the window counts as out of it too.
+
 ### Group options
 
 - `root` must select one container. `items` selects visible descendants. `checkGroup` checks the resting state by default. With Playwright, `states: "all"` also hovers, focuses and presses each enabled item. A `sequence` runs in order after those checks. Each step must select one enabled group item. Use a stable selector. A click can assert a boolean `aria-pressed`, `aria-selected`, `aria-checked` or `aria-expanded` value. Set `clickOutcome: "toggle"` to require a change in `aria-pressed`, `"press"` to require `aria-pressed="true"` or `"select"` to require the attribute named by `distinct` to become true. Selection defaults to `aria-selected`. An explicit `expect` takes precedence.

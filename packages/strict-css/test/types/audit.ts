@@ -239,6 +239,34 @@ export const popupOfWord = Audit.checkPopup({
   canScrollOut: "yes",
 });
 
+// The check fails as its action does, and needs what that needs.
+declare const action: Effect.Effect<string, "stopped", FileSystem.FileSystem>;
+
+export const focusOfAction = Audit.focusKept(action);
+
+export const keepsFocus = Audit.checkFocusKept(action);
+
+type Needed = Audit.Host | FileSystem.FileSystem;
+
+export const failsAsAction: ["stopped", "stopped"] extends [
+  Effect.Error<typeof focusOfAction>,
+  Effect.Error<typeof keepsFocus>,
+]
+  ? true
+  : never = true;
+
+export const needsAsAction: [Needed, Needed] extends [
+  Effect.Services<typeof focusOfAction>,
+  Effect.Services<typeof keepsFocus>,
+]
+  ? true
+  : never = true;
+
+// It takes an action, and an object of options is none.
+export const noFocusOptions: object extends Parameters<typeof Audit.checkFocusKept>[0]
+  ? never
+  : true = true;
+
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
   Audit.snapshot("account", { level: "AA" });

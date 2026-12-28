@@ -51,6 +51,21 @@ it.effect("cannot press the key of a popup check", () =>
   }).pipe(Effect.provide(Audit.layerVitest(page))),
 );
 
+it.effect("checks where an action leaves the focus", () =>
+  Effect.gen(function* () {
+    render('<h2 id="title" tabindex="-1">Members</h2><button id="remove">Remove Ada</button>');
+    const button = element("#remove");
+    button.focus();
+    yield* Audit.checkFocusKept(Effect.sync(() => element("#title").focus()));
+
+    button.focus();
+    const lost = yield* Effect.flip(Audit.checkFocusKept(Effect.sync(() => button.remove())));
+    expect(lost.message).toBe(
+      'KeyboardNavigation (keyboard) button#remove "Remove Ada": the focus is on nothing after the action. This element was last seen with it and is no longer on the page',
+    );
+  }).pipe(Effect.provide(Audit.layerVitest(page))),
+);
+
 layer(audited, { buildPerTest: true })("findings", (it) => {
   it.effect("are instances of their classes, with the measures beside the message", () =>
     Effect.gen(function* () {
