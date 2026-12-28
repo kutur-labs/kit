@@ -186,6 +186,9 @@ it.live("stacks the footer's buttons in the order Tab takes where they do not fi
     const cancel = htmlElement(page.getByRole("button", { name: "Cancel" }));
     const confirm = htmlElement(page.getByRole("button", { name: "Delete", exact: true }));
 
+    // Where both fit, they stand in one row.
+    expect(confirm.getBoundingClientRect().top).toBe(cancel.getBoundingClientRect().top);
+
     // Too narrow for both buttons beside each other.
     popup.style.inlineSize = "8rem";
     yield* focusByKeyboard(cancel);
