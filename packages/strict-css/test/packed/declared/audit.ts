@@ -4,6 +4,8 @@ import { Effect } from "effect";
 
 export const wrap = (host: Audit.Host["Service"]) => Audit.Host.of({ ...host, name: "wrapped" });
 
-export const current = Effect.gen(function* () {
+export const drawn = Effect.gen(function* () {
+  yield* Audit.layout;
+
   return yield* Audit.Host;
 });
