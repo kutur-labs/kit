@@ -1,5 +1,5 @@
 // A form whose button its own press disables, while the save runs. The button keeps the focus, so
-// Enter sends the form again once the save is done.
+// Enter sends the form again once the save is done. The field is read-only meanwhile.
 
 import { Button } from "@kutur-kit/ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
@@ -54,7 +54,9 @@ export const Profile = Html.component({
                 FieldInput(h, field, {
                   props: { value: model.name },
                   onUpdate: ({ value }) => Message.Typed({ name: value }),
-                }).attrs({ name: "name", autocomplete: "name" }),
+                })
+                  .attrs({ name: "name", autocomplete: "name" })
+                  .attr("readonly", model.saving ? "" : undefined),
               ),
           }),
           FormActions(h).children(

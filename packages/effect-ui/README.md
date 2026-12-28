@@ -214,7 +214,7 @@ Chain attributes and children on the returned element. Functions ending in `Cont
 Use the recipe for classes and styles. Chain ordinary attributes such as keys and IDs on the returned element. The binding protects classes, inline styles and state attributes from later writes.
 
 - For a menu trigger, pass a styled element to the part, as in `menu.trigger({ element: Button(h, { icon: "end" }) })`.
-- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`.
+- For a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, pass the trigger as the button’s `part`. For example, use `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Passing an already styled button to a detached trigger causes the error `Type 'Drawn' is not assignable to type 'never'`. For a trigger that is disabled while it waits, see [A button that waits](#a-button-that-waits).
 - To attach field behavior before checkbox behavior, use `CheckboxRoot(h, checkbox, { part: field.control })`.
 - If a component needs an ID during setup, supply it through `part`. For example, `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })` lets the stepper buttons find the input.
 
@@ -389,13 +389,13 @@ Components of one kind side by side, as two `Field`s in one form, each take a `k
 
 ### A button that waits
 
-A browser takes the focus from a button that turns `disabled`. A keyboard user who presses Save then has no place on the page, and a screen reader nothing to read. Pass `focusableWhenDisabled: true` beside `disabled` for such a button. It then has `aria-disabled` in place of `disabled`, keeps the focus and cancels its presses.
+A browser takes the focus from a button that turns `disabled`, and Enter and Space no longer reach it. Pass `focusableWhenDisabled: true` beside `disabled` for such a button. It then has `aria-disabled` in place of `disabled`, keeps the focus and cancels its presses.
 
 <!-- demo: packages/effect-ui/test/guide/saving.ts -->
 
 ```ts
 // A form whose button its own press disables, while the save runs. The button keeps the focus, so
-// Enter sends the form again once the save is done.
+// Enter sends the form again once the save is done. The field is read-only meanwhile.
 
 import { Button } from "@kutur-kit/ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/ui/field";
@@ -450,7 +450,9 @@ export const Profile = Html.component({
                 FieldInput(h, field, {
                   props: { value: model.name },
                   onUpdate: ({ value }) => Message.Typed({ name: value }),
-                }).attrs({ name: "name", autocomplete: "name" }),
+                })
+                  .attrs({ name: "name", autocomplete: "name" })
+                  .attr("readonly", model.saving ? "" : undefined),
               ),
           }),
           FormActions(h).children(
@@ -465,17 +467,26 @@ export const Profile = Html.component({
 });
 ```
 
-- Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order.
-- Turn the component's trigger off too when the button is one. The button cancels only its own press, and a trigger that is on still opens its popup or the file picker. With `button` as the `Button` that has the pair:
-  - `Menu` and `FileDrop` take `disabled` in their `props`.
-  - `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.
-  - `Dialog`, `AlertDialog` and `Drawer` have no such prop. Their trigger reads `disabled` from the element it is given, so chain it on the `Button`: `dialog.trigger(button.disabled(loading))`. The button is still drawn with `aria-disabled`.
-- Do not give the button to the `close` part of a `Dialog`, `AlertDialog`, `Drawer` or `Popover`. That part cannot be turned off: each press sends `RequestedClose`, also with `.disabled(true)` chained. Send a message of your own from the button's `onPress`. If the popup has to stay open while the button waits, ignore `RequestedClose` in `update` too: Escape still sends it.
-- Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
-- Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Chain `.attr("readonly", "")` on the text inputs instead.
-- Before the page's script runs, `aria-disabled` stops no submit. A `FormRoot` sends nothing then, but a form that names its method is sent. Leave a submit button native if the server renders it disabled. The button above is enabled when the page loads.
+Pass the pair to every button that its own press can disable: one that waits, and one such as "Remove" at the last row. Leave other disabled buttons native. They stay out of the tab order. With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
 
-With `focusableWhenDisabled: true`, a click handler chained on the button throws at render. Send the message from `onPress` or from the form's submit.
+**In a form:**
+
+- Ignore a second submit in `update`. A script's `requestSubmit()` and another submit button do not go through this one.
+- Do not disable the `Fieldset` around the button while it waits: that disables the button natively, and the focus is lost. Make the text inputs read-only instead, as the example does with `.attr("readonly", model.saving ? "" : undefined)`. `undefined` removes the attribute.
+- Leave a submit button native if the server renders it disabled: before the page's script runs, `aria-disabled` stops no submit. A `FormRoot` sends nothing then, unless you give it the method `get` or `post` (see [A field and a form](#a-field-and-a-form)). A `<form>` of your own is sent, unless its method is `dialog`.
+
+**As a trigger:** turn the component's trigger off too. The button cancels only its own press, and a trigger that is on still opens its popup or the file picker. With `button` as the `Button` that has the pair:
+
+- `Menu` and `FileDrop` take `disabled` in their `props`.
+- `popover.trigger` takes it beside `element`: `popover.trigger({ element: button, disabled: loading })`.
+- `Dialog`, `AlertDialog` and `Drawer` have no such prop. Their trigger reads `disabled` from the element it is given, so chain it on the `Button`: `dialog.trigger(button.disabled(loading))`. The button is still drawn with `aria-disabled`.
+
+**As a detached trigger**, the button's `part`:
+
+- Give a `DialogTrigger` no `onPress` while the button waits: `DialogTrigger(h, { element, props: { open }, onPress: loading ? undefined : onPress })`. With one, the view throws when the button starts to wait, and effect/ui leaves the component out of the page.
+- Do not make a waiting button a `MenuTrigger` or a `PopoverTrigger`. Both take `aria-disabled` off the button, and their own `disabled` is the native one, which loses the focus. A `MenuTrigger` with an `onPress` also throws. Draw the button with `menu.trigger` or `popover.trigger` instead.
+
+**In a popup:** do not give the button to the `close` part of a `Dialog`, `AlertDialog`, `Drawer` or `Popover`. That part cannot be turned off: each press sends `RequestedClose`, also with `.disabled(true)` chained. Send a message of your own from the button's `onPress`. If the popup has to stay open while the button waits, ignore `RequestedClose` in `update` too: Escape still sends it.
 
 ### A select and a menu
 

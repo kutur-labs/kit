@@ -3,11 +3,13 @@
 // written, so each case waits for two frames before it reads the focus.
 
 import { it } from "@effect/vitest";
-import { Deferred, Effect } from "effect";
+import { Cause, Deferred, Effect, Predicate } from "effect";
 import { BrowserHost } from "effect/ui/html";
+import * as MessageLog from "effect/ui/MessageLog";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { Detached } from "../app/detached.ts";
 import { closable, Invited } from "../app/invited.ts";
 import { Upload } from "../app/upload.ts";
 import { Visit } from "../app/visit.ts";
@@ -55,7 +57,10 @@ it.live("keeps the focus on a form's button while the form saves, and sends it a
     let submits = 0;
 
     form?.addEventListener("submit", () => (submits += 1));
-    yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
+
+    const field = htmlElement(page.getByRole("textbox", { name: "Name" }));
+
+    yield* Effect.promise(() => userEvent.fill(field, "Ada"));
 
     const button = named("Save");
 
@@ -64,6 +69,8 @@ it.live("keeps the focus on a form's button while the form saves, and sends it a
     yield* keepsFocus(button);
     // The button stopped the second press.
     expect(submits).toBe(1);
+    // The field takes no text while the name is on its way, and stays enabled.
+    expect(field.matches(":read-only:enabled")).toBe(true);
 
     // A submit that passes the button by reaches the form, and starts no second save.
     form?.requestSubmit();
@@ -73,6 +80,7 @@ it.live("keeps the focus on a form's button while the form saves, and sends it a
 
     yield* Deferred.succeed(finished, undefined);
     yield* eventually(() => root.querySelector("output")?.textContent, "Saved as Ada.");
+    expect(field.matches(":read-write")).toBe(true);
     yield* press("{Enter}");
     yield* eventually(() => saves, ["Ada", "Ada"]);
   }),
@@ -116,6 +124,83 @@ it.live.each(triggered)("keeps the focus on a waiting trigger of %s, and asks on
     yield* settle;
     expect(asked()).toBe("Asked 1");
   }),
+);
+
+// Presses a detached trigger once, and gives it with the count of its requests.
+const pressedDetached = (props: typeof Detached.props.Type) =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Detached, props, root);
+
+    const trigger = named("Open");
+
+    yield* focusByKeyboard(trigger);
+    yield* press("{Enter}");
+
+    return { root, trigger, asked: () => root.querySelector("output")?.textContent };
+  });
+
+it.live("keeps the focus on a waiting DialogTrigger that has no onPress, and asks once", () =>
+  Effect.gen(function* () {
+    const { trigger, asked } = yield* pressedDetached({ of: "DialogTrigger" });
+
+    yield* eventually(asked, "Asked 1");
+    yield* keepsFocus(trigger);
+    yield* settle;
+    expect(asked()).toBe("Asked 1");
+  }),
+);
+
+// The next three hold what the README warns about for detached triggers. Once one of them fails,
+// its warning can go.
+it.live.each(["DialogTrigger", "MenuTrigger"] as const)(
+  "draws no page once a waiting %s has an onPress",
+  (of) =>
+    Effect.gen(function* () {
+      const failures: Array<string> = [];
+
+      const log: MessageLog.MessageLog = {
+        enabled: true,
+        record: (entry) => {
+          if (Predicate.isTagged(entry, "Failed")) {
+            failures.push(`${entry.in}: ${Cause.pretty(entry.cause)}`);
+          }
+        },
+      };
+
+      const { root } = yield* pressedDetached({ of, keepsPress: true }).pipe(
+        Effect.provideService(MessageLog.MessageLog, log),
+      );
+
+      yield* eventually(() => failures.length, 1);
+      expect(failures[0]).toContain(`view: Error: ${of}: the element already handles`);
+      expect(root.childElementCount).toBe(0);
+    }),
+);
+
+it.live.each(["MenuTrigger", "PopoverTrigger"] as const)(
+  "takes aria-disabled off a waiting %s",
+  (of) =>
+    Effect.gen(function* () {
+      const { trigger, asked } = yield* pressedDetached({ of });
+
+      yield* eventually(asked, "Asked 1");
+      yield* settle;
+      expect(trigger.matches("[aria-disabled], :disabled")).toBe(false);
+    }),
+);
+
+it.live.each(["MenuTrigger", "PopoverTrigger"] as const)(
+  "loses the focus from a waiting %s that is disabled itself",
+  (of) =>
+    Effect.gen(function* () {
+      const { trigger } = yield* pressedDetached({ of, disabled: true });
+
+      yield* eventually(() => trigger.matches(":disabled"), true);
+      yield* settle;
+      expect(document.activeElement).toBe(document.body);
+    }),
 );
 
 // Presses a popup's waiting button twice and holds how many answers the popup's owner gets.
