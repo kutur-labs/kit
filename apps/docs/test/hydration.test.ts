@@ -17,18 +17,22 @@ it.effect("disables the playground before JavaScript loads", () =>
   }),
 );
 
-it.effect("holds the article in place while the table of contents arrives", () =>
+it.effect.each([
+  { part: "sidebar", selector: "[data-sidebar-placeholder]" },
+  { part: "table of contents", selector: "#nd-toc" },
+])("holds the article in place while the $part arrives", ({ selector }) =>
   Effect.gen(function* () {
-    // A long article can paint before the parser reaches the table of contents, and so before
-    // React hydrates. A page changed by hand and hydrated after it is one that React rebuilds.
+    // The browser can paint before the parser reaches the sidebar or, after a long article, the
+    // table of contents, and so before React hydrates. A page changed by hand and hydrated after
+    // it is one that React rebuilds.
     const { page, host } = yield* open(
       Audit.variation("light"),
       "/docs/effect-ui/components/forms",
       "missing",
     );
 
-    const toc = yield* Effect.promise(() =>
-      page.locator("#nd-toc").evaluateHandle((node) => {
+    const late = yield* Effect.promise(() =>
+      page.locator(selector).evaluateHandle((node) => {
         node.remove();
 
         return node;
@@ -40,7 +44,7 @@ it.effect("holds the article in place while the table of contents arrives", () =
       Effect.promise(() =>
         page.locator("#nd-docs-layout").evaluate((root, node) => {
           root.append(node);
-        }, toc),
+        }, late),
       ),
     ).pipe(Effect.provide(host));
   }),
