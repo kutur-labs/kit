@@ -1517,7 +1517,7 @@ Both need `Audit.layerPlaywright` and no build statements. Start with the popup 
 - "loses the focus when it is scrolled out of the window".
 - "can be scrolled out of sight", with `scrolled: false`, or where it shows again or loses the focus further on for good.
 
-The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no doctype. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
+The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no `document.scrollingElement`. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
 
 - A part shows if 1x1 CSS pixel of its box is inside the window and every box that clips it, and neither `display`, `visibility` nor an `opacity` of 0 hides it. The `opacity` around an open popover or modal dialog does not count, nor text directly in an element without a box or a height.
 - A focused element must have a box of that size or hold a drawn element that has one, also outside the window or clipped away by a box around it. A native field may have no size or an `opacity` of 0, as behind a drawn mark. The focus on `body` or `html` counts as on nothing, also with a `tabindex`.
