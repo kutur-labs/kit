@@ -45,8 +45,8 @@ it.effect("distinguishes a scrollable region from page overflow", () =>
 );
 
 // `tabs` and `toggleGroup` return `GroupOptions`, whose type does not say whether the group is
-// driven, so the types leave this refusal to the run. The group has a fault that the check finds
-// at rest: the missing driver has to be reported before it.
+// driven, so the types leave this refusal to the run. The groups have a fault or no root, which the
+// check finds at rest: the missing driver has to be reported before it.
 it.effect("checks a group at rest and refuses to drive it", () =>
   Effect.gen(function* () {
     render(
@@ -59,8 +59,14 @@ it.effect("checks a group at rest and refuses to drive it", () =>
     const measured = yield* Effect.flip(Audit.checkGroup(faulty));
     expect(measured._tag).toBe("GeometryFailed");
 
+    const missing = { ...group, root: "#missing" };
+    const unfound = yield* Effect.flip(Audit.checkGroup(missing));
+    expect(unfound.message).toContain("Expected one #missing, found 0");
+
     const driven: ReadonlyArray<Audit.GroupOptions> = [
       { ...faulty, states: "all" },
+      { ...faulty, states: "all", pointer: "touch", clickOutcome: "press" },
+      { ...missing, states: "all" },
       { ...faulty, sequence: [{ hover: "#bar > button" }] },
     ];
 
