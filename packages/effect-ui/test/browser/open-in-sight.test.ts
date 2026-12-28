@@ -8,10 +8,12 @@ import { BrowserHost, HtmlHydrate, HtmlServer } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { City } from "../app/city.ts";
 import { Document } from "../app/document.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message as RowMessage, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
+import { Tags } from "../app/tags.ts";
 import { container, eventually, focusByKeyboard, settle } from "./page.ts";
 import {
   far,
@@ -194,7 +196,7 @@ const pageStyles = Effect.addFinalizer(() =>
   Effect.sync(() => document.documentElement.removeAttribute("style")),
 );
 
-describe.each(popups)("$name", ({ name, mount, trigger, picks, picked, pick }) => {
+describe.each(popups)("$name", ({ name, mount, trigger, opens, picks, picked, pick }) => {
   it.live.each(placesOf(name))(
     "opens in sight and takes the keys from $place",
     ({ scene, drawnBy, dir }) =>
@@ -212,13 +214,80 @@ describe.each(popups)("$name", ({ name, mount, trigger, picks, picked, pick }) =
         leave(trigger());
         expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(false);
 
-        yield* press("{Enter}");
+        yield* press(opens);
         yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
         expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(true);
         expect(isInWindow(trigger())).toBe(true);
 
         yield* press(picks);
         yield* eventually(() => picked(block), pick);
+      }),
+  );
+});
+
+const city = (name: string, multiple: boolean, values: ReadonlyArray<string>) => ({
+  name,
+  arrow: "Show the cities",
+  mount: (root: Element) =>
+    BrowserHost.mountEffect(City, { open: false, values, text: "", multiple }, root),
+});
+
+const fields = [
+  city("a Combobox", false, []),
+  // Its input lies on the last line of the field, after the chips.
+  city("a Combobox with chips", true, ["krakow", "poznan"]),
+  {
+    name: "an Autocomplete",
+    arrow: "Show the tags",
+    mount: (root: Element) => BrowserHost.mountEffect(Tags, { open: false, text: "" }, root),
+  },
+];
+
+const sides: ReadonlyArray<Place> = ends.flatMap(({ end, side }) => [
+  { place: `${side} the window`, scene: inWindow(end) },
+  { place: `${side} the part a scrolling box shows`, scene: inBox(end) },
+]);
+
+const listOf = (trigger: Element) =>
+  document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+
+// The list of these leaves the focus in the field, so what the key was pressed on is brought into
+// view, and not the popup that holds the focus.
+describe.each(fields)("$name", ({ mount, arrow }) => {
+  const input = () => page.getByRole("combobox").element();
+  const button = () => page.getByRole("button", { name: arrow }).element();
+
+  const from = [
+    { key: "{ArrowDown}", on: "the input", trigger: input },
+    { key: "{ArrowUp}", on: "the input", trigger: input },
+    { key: "{Enter}", on: "the arrow button", trigger: button },
+  ];
+
+  it.live.each(from.flatMap((opening) => sides.map((place) => ({ ...opening, ...place }))))(
+    "opens in sight by $key on $on from $place",
+    ({ key, trigger, scene }) =>
+      Effect.gen(function* () {
+        const root = yield* container();
+
+        yield* restPointer;
+
+        const { block, leave, shows } = scene(root);
+
+        yield* mount(block);
+        yield* focusByKeyboard(trigger());
+        leave(trigger());
+        expect(isWithin(trigger().getBoundingClientRect(), shows())).toBe(false);
+
+        yield* press(key);
+        yield* eventually(
+          () => ({
+            list: isSeen(popupOf(listOf(trigger()))),
+            trigger: isWithin(trigger().getBoundingClientRect(), shows()),
+          }),
+          { list: true, trigger: true },
+        );
+        expect(isInWindow(trigger())).toBe(true);
+        expect(focused()).toBe(trigger());
       }),
   );
 });
@@ -484,7 +553,7 @@ it.live.each(navigated)(
     }),
 );
 
-it.live("gives the keys to a ContextMenu that a key opened out of sight before", () =>
+it.live("gives the keys to a ContextMenu whose area was scrolled away while it last showed", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -493,14 +562,17 @@ it.live("gives the keys to a ContextMenu that a key opened out of sight before",
 
     const area = page.getByLabelText("report.pdf").element();
 
+    area.scrollIntoView({ block: "center", behavior: "instant" });
     yield* focusByKeyboard(area);
     yield* press("{Shift>}{F10}{/Shift}");
+    yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
+    scrollTo({ top: 0, behavior: "instant" });
     yield* eventually(isHiddenWithTrigger(root), true);
     yield* press("{Escape}");
     yield* eventually(() => layerIn(root), null);
 
-    area.scrollIntoView({ block: "center", behavior: "instant" });
     yield* focusByKeyboard(area);
+    expect(isInWindow(area)).toBe(false);
     yield* press("{Shift>}{F10}{/Shift}");
     yield* eventually(() => isSeen(popupOf(focused())) && isSeen(focused()), true);
   }),

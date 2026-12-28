@@ -8,12 +8,13 @@ import { BrowserHost, HtmlHydrate, HtmlServer } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { City } from "../app/city.ts";
+import { City, Message as CityMessage } from "../app/city.ts";
 import { Document } from "../app/document.ts";
 import { Filters } from "../app/filters.ts";
 import { Message as RegionMessage, Region } from "../app/region.ts";
 import { Message, Row } from "../app/row.ts";
 import { Share } from "../app/share.ts";
+import { Message as TagsMessage, Tags } from "../app/tags.ts";
 import { container, eventually, focusByKeyboard, media, settle } from "./page.ts";
 import { far, focused, isInWindow, isSeen, popupOf, restPointer, tall } from "./popups.ts";
 
@@ -157,6 +158,65 @@ describe.each([
 
         yield* scrolls ? bringsOption(root) : stays;
       }),
+  );
+});
+
+const fields = [
+  {
+    popup: "Combobox",
+    show: (root: Element) =>
+      Effect.map(
+        BrowserHost.mountEffect(City, { open: false, values: [], text: "" }, root),
+        ({ send }) => ({
+          open: () => send(CityMessage.Opened()),
+          close: () => send(CityMessage.Closed()),
+        }),
+      ),
+  },
+  {
+    popup: "Autocomplete",
+    show: (root: Element) =>
+      Effect.map(BrowserHost.mountEffect(Tags, { open: false, text: "" }, root), ({ send }) => ({
+        open: () => send(TagsMessage.Opened()),
+        close: () => send(TagsMessage.Closed()),
+      })),
+  },
+];
+
+// effect/ui/kit reports the key as what opens each list after it, so only the focus tells.
+describe.each(fields)("$popup that the app opens by its state after a key", ({ show }) => {
+  it.live.each([
+    { rests: "is still in the input", scrolls: true },
+    { rests: "has left the input", scrolls: false },
+  ])("scrolls ($scrolls) if the focus $rests", ({ scrolls }) =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* restPointer;
+
+      const { open, close } = yield* show(tall(root));
+      const next = root.appendChild(document.createElement("button"));
+      const input = page.getByRole("combobox").element();
+
+      input.scrollIntoView({ block: "center", behavior: "instant" });
+      yield* focusByKeyboard(input);
+      yield* press("{ArrowDown}");
+      yield* eventually(() => isSeen(popupIn(root)), true);
+      close();
+      // effect/ui/kit takes the layer away as it emits `Settled`, and forgets the option the keys
+      // were on, which it would scroll to.
+      yield* eventually(() => popupIn(root), null);
+      expect(focused()).toBe(input);
+
+      if (!scrolls) next.focus({ preventScroll: true });
+      yield* settle;
+
+      scrollTo({ top: reading, behavior: "instant" });
+      open();
+      yield* eventually(() => popupIn(root) !== null, true);
+
+      yield* scrolls ? eventually(() => isInWindow(input), true) : stays;
+    }),
   );
 });
 

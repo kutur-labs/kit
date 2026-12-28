@@ -11,6 +11,7 @@ import type * as UiCombobox from "effect/ui/kit/Combobox";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, Cross } from "../design/icons.ts";
+import { OpenInSight } from "../design/open-in-sight.ts";
 import {
   chip,
   chipRemove,
@@ -175,12 +176,20 @@ export const ComboboxChip = <Msg>(
     part: (element) => combobox.chip({ element, value: option.value }),
   }).children(option.label, ComboboxChipRemove(h, combobox, option));
 
-/** The layer effect/ui/kit places under the field. Its place is not an override's to set. */
+/**
+ * The layer effect/ui/kit places under the field. Its place is not an override's to set. A key on
+ * the input or the arrow button brings that into view as the popup opens, unless the parts leave out
+ * `openMethod`.
+ */
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner">,
+  combobox: Pick<ComboboxParts, "positioner"> & Partial<Pick<ComboboxParts, "openMethod">>,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h, "div", positioner, { override: options.style, part: combobox.positioner });
+) =>
+  Style.on(h, "div", positioner, {
+    override: options.style,
+    part: combobox.positioner,
+  }).children(OpenInSight(h, { props: { openMethod: combobox.openMethod, keepsFocus: true } }));
 
 /**
  * What `ComboboxPopup` and `ComboboxContent` take: the field's `size`, where the field was
@@ -212,7 +221,8 @@ export const ComboboxPopup = <Msg>(
 /** The popup in its positioner: chain `ComboboxEmpty`, `ComboboxList` and `ComboboxStatus` on it. */
 export const ComboboxContent = <Msg>(
   h: Html.H<Msg>,
-  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus">,
+  combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus"> &
+    Partial<Pick<ComboboxParts, "openMethod">>,
   options: ComboboxPopupOptions = {},
 ) =>
   Style.on(h, "div", popup, {

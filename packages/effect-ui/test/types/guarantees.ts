@@ -1,4 +1,3 @@
-import type { Autocomplete } from "../../src/components/autocomplete.ts";
 import type { TooltipParts } from "../../src/components/tooltip.ts";
 // Every compile-time guarantee the package claims, as a mistake that must not compile. Each
 // `@ts-expect-error` fails the typecheck if its line starts compiling. The `ok` lines beside them
@@ -24,13 +23,25 @@ import {
 import * as alertDialog from "../../src/components/alert-dialog.css.ts";
 import { AlertDialogPopup, type AlertDialogParts } from "../../src/components/alert-dialog.ts";
 import * as autocomplete from "../../src/components/autocomplete.css.ts";
+import {
+  AutocompleteContent,
+  AutocompletePositioner,
+  type Autocomplete,
+  type AutocompleteParts,
+} from "../../src/components/autocomplete.ts";
 import { AvatarGroup, AvatarRoot, type AvatarParts } from "../../src/components/avatar.ts";
 import { button } from "../../src/components/button.css.ts";
 import { Button } from "../../src/components/button.ts";
 import * as collapsible from "../../src/components/collapsible.css.ts";
 import { CollapsiblePanel, type Collapsible } from "../../src/components/collapsible.ts";
 import * as combobox from "../../src/components/combobox.css.ts";
-import { ComboboxInputGroup, type Combobox } from "../../src/components/combobox.ts";
+import {
+  ComboboxContent,
+  ComboboxInputGroup,
+  ComboboxPositioner,
+  type Combobox,
+  type ComboboxParts,
+} from "../../src/components/combobox.ts";
 import * as dialogLooks from "../../src/components/dialog.css.ts";
 import {
   Dialog,
@@ -516,6 +527,8 @@ declare const bare: {
     PopoverParts,
     "portal" | "positioner" | "popup" | "transitionStatus" | "instant"
   >;
+  readonly combobox: Pick<ComboboxParts, "positioner" | "popup" | "transitionStatus">;
+  readonly autocomplete: Pick<AutocompleteParts, "positioner" | "popup" | "transitionStatus">;
 };
 
 export const ok63 = [
@@ -525,6 +538,10 @@ export const ok63 = [
   SelectContent(h, bare.select),
   PopoverPositioner(h, { positioner: bare.popover.positioner }),
   PopoverContent(h, bare.popover),
+  ComboboxPositioner(h, { positioner: bare.combobox.positioner }),
+  ComboboxContent(h, bare.combobox),
+  AutocompletePositioner(h, { positioner: bare.autocomplete.positioner }),
+  AutocompleteContent(h, bare.autocomplete),
 ];
 
 // @ts-expect-error -- a part the function draws is not

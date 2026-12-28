@@ -15,9 +15,15 @@ import * as Mount from "effect/ui/Mount";
 const isDrawn = (tree: Node): tree is Document | ShadowRoot => "elementsFromPoint" in tree;
 
 // The trigger that is open for the popup in `positioner`: it names the popup, or the list in it.
-// The area of a context menu names neither, so nothing scrolls for it.
-const triggerOf = (tree: Document | ShadowRoot, positioner: Element) =>
-  Array.from(tree.querySelectorAll('[aria-expanded="true"][aria-controls]')).find(
+// The input and the button of a combobox both do, and `keepsFocus` takes the one that has the focus
+// or none: effect/ui/kit goes on reporting a key as what opened a combobox where the app opens it
+// later, and only the focus tells the two apart.
+//
+// The area of a context menu names nothing. effect/ui/kit marks it as open, and the key was pressed
+// in it. The triggers of other popups have the same mark, and `aria-expanded` beside it. The field
+// around the input of an open combobox has the mark alone, as an area does.
+const triggerOf = (tree: Document | ShadowRoot, positioner: Element, keepsFocus: boolean) => {
+  const named = Array.from(tree.querySelectorAll('[aria-expanded="true"][aria-controls]')).filter(
     (element) =>
       !positioner.contains(element) &&
       element
@@ -26,14 +32,29 @@ const triggerOf = (tree: Document | ShadowRoot, positioner: Element) =>
         .some((id) => positioner.contains(tree.getElementById(id))),
   );
 
+  return keepsFocus
+    ? named.find((element) => element === tree.activeElement)
+    : (named[0] ?? tree.activeElement?.closest("[data-popup-open]:not([aria-expanded])"));
+};
+
+// The middle between two edges or, where the window is too small to show both, of the part that is
+// in the window. It lies outside the window where no part is in it.
+const middleOf = (start: number, end: number, size: number) =>
+  end - start > size ? (Math.max(start, 0) + Math.min(end, size)) / 2 : (start + end) / 2;
+
+const pointOf = (trigger: Element) => {
+  const { top, bottom, left, right } = trigger.getBoundingClientRect();
+  const { clientWidth, clientHeight } = trigger.ownerDocument.documentElement;
+
+  return { x: middleOf(left, right, clientWidth), y: middleOf(top, bottom, clientHeight) };
+};
+
 // What lies at the middle of `trigger`, from the top down. A trigger that is out of the window, or
 // that a box around it cuts off there, is not in it.
 const atMiddleOf = (tree: Document | ShadowRoot, trigger: Element) => {
-  const { top, bottom, left, right } = trigger.getBoundingClientRect();
+  const { x, y } = pointOf(trigger);
 
-  return tree
-    .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
-    .map((element) => trigger.contains(element));
+  return tree.elementsFromPoint(x, y).map((element) => trigger.contains(element));
 };
 
 // Whether the middle of `trigger` is in view, under a header or not. `atMiddleOf` never has a trigger
@@ -44,9 +65,8 @@ const isInView = (tree: Document | ShadowRoot, trigger: Element) => {
     return atMiddleOf(tree, trigger).includes(true);
   }
 
-  const { top, bottom, left, right } = trigger.getBoundingClientRect();
+  const { x, y } = pointOf(trigger);
   const { clientWidth, clientHeight } = trigger.ownerDocument.documentElement;
-  const [x, y] = [(left + right) / 2, (top + bottom) / 2];
 
   return x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight;
 };
@@ -56,16 +76,16 @@ const isInView = (tree: Document | ShadowRoot, trigger: Element) => {
 // on its way.
 const BringTriggerIntoView = Mount.make(
   "BringTriggerIntoView",
-  { beforeCommit: true },
-  (node: HTMLElement) =>
+  { args: { keepsFocus: Schema.Boolean }, beforeCommit: true },
+  (node: HTMLElement, { keepsFocus }) =>
     Effect.sync(() => {
       const tree = node.getRootNode();
 
       if (node.parentElement === null || !isDrawn(tree)) return;
 
-      const trigger = triggerOf(tree, node.parentElement);
+      const trigger = triggerOf(tree, node.parentElement, keepsFocus);
 
-      if (trigger === undefined) return;
+      if (trigger === undefined || trigger === null) return;
 
       // Not where the page shows the trigger, with nothing over it: under `scroll-padding`, Chromium
       // and WebKit scroll the page for a button in the sticky header that the padding is for. A
@@ -90,12 +110,19 @@ const BringTriggerIntoView = Mount.make(
  * loses the focus. A popup that the app opens by its state before that counts as the key's: nothing
  * in the page says otherwise, and a request that the app answers late looks the same.
  *
+ * `keepsFocus` is for a combobox, whose popup leaves the focus in the field. effect/ui/kit does not
+ * forget the key that opened one as it closes, so the page scrolls to its input or its button only
+ * where that has the focus.
+ *
  * It is an element and a component of its own, so the positioner's `onMount` stays its caller's,
  * and a `Scene` of the caller's component has no mount to account for.
  */
 export const OpenInSight = Html.component({
   name: "OpenInSight",
-  props: Schema.Struct({ openMethod: Schema.UndefinedOr(Schema.NullOr(Schema.String)) }),
+  props: Schema.Struct({
+    openMethod: Schema.UndefinedOr(Schema.NullOr(Schema.String)),
+    keepsFocus: Schema.optional(Schema.Boolean),
+  }),
   model: Schema.Struct({}),
   message: Schema.Never,
   restore: false,
@@ -105,15 +132,18 @@ export const OpenInSight = Html.component({
   view: (h) => {
     const marker = h.span.attr("hidden", "");
 
-    return h.props.openMethod === "keyboard" ? marker.onMount(BringTriggerIntoView()) : marker;
+    return h.props.openMethod === "keyboard"
+      ? marker.onMount(BringTriggerIntoView({ keepsFocus: h.props.keepsFocus === true }))
+      : marker;
   },
 });
 
 /**
  * Whether a key is opening a menu or a select that effect/ui/kit has not placed yet. Until then it
  * says where it was when it last showed, and one that showed out of sight would open hidden, and
- * take no focus. For what `BringTriggerIntoView` does not find: the area of a ContextMenu and, by its
- * hit test, a trigger that takes no pointer events.
+ * take no focus. For a trigger that `BringTriggerIntoView` does not find: the area of a ContextMenu
+ * is found by the focus alone. A combobox needs none of this as long as the look of its positioner
+ * has no `anchored`, which is what hides a popup by where it was.
  */
 export const showsAfresh = (popup: {
   readonly openMethod?: string | null | undefined;
