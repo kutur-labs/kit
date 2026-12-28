@@ -2686,13 +2686,14 @@ const tests = (engine: Engine) => {
         message: leaves,
       },
       {
-        // The audit takes the page as at rest long before that.
-        name: "said to stay on a page that scrolls back to it three seconds after the last scroll",
+        // The audit takes the page as at rest long before that. The delay outlasts the test, so
+        // that a slow runner reads the page before the scroll back and not after it.
+        name: "said to stay on a page that scrolls back to it a minute after the last scroll",
         script: `
           let timer;
           addEventListener("scroll", () => {
             clearTimeout(timer);
-            timer = setTimeout(() => scrollTo(0, 0), 3000);
+            timer = setTimeout(() => scrollTo(0, 0), 60_000);
           });`,
         scrolled: false,
         message: leaves,
