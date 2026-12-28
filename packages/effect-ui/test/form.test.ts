@@ -1,8 +1,9 @@
 // Form on the server, with no browser: the form, its fields and its row of actions.
 import { describe, expect, it } from "@effect/vitest";
+import { Form, FormRoot } from "@kutur-kit/ui/form";
 import { Effect } from "effect";
 
-import { did, drawn } from "./draw.ts";
+import { did, done, drawn } from "./draw.ts";
 import { valueOf, withText } from "./html.ts";
 import { Invite } from "./usage/form.ts";
 
@@ -24,6 +25,28 @@ describe("Form", () => {
       // Two fields side by side, each with its key: one without a key leaves the form out.
       expect(withText(all, "Name").ancestors[1]).toBe(form);
       expect(withText(all, "Email").ancestors[1]).toBe(form);
+    }),
+  );
+
+  it.effect("has the method dialog", () =>
+    Effect.gen(function* () {
+      const form = withText(yield* invite, "Email").ancestors[1];
+
+      expect(form?.attributes.get("method")).toBe("dialog");
+    }),
+  );
+
+  it.effect("leaves the method to the caller", () =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h) =>
+        Form(h, {
+          onEmit: done,
+          view: (form) =>
+            FormRoot(h, form).attrs({ method: "get", action: "/search" }).children("Search"),
+        }),
+      );
+
+      expect(withText(all, "Search").attributes.get("method")).toBe("get");
     }),
   );
 

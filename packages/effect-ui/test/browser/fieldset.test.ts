@@ -41,8 +41,6 @@ it.live("reports what was typed on submit, by the button and by Enter in a field
     yield* Effect.promise(() => name.fill("Grace Hopper"));
     yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
     yield* eventually(() => reported(root), "Signed up Grace Hopper, ada@example.com");
-    // The submit stayed on the page: the form has no action for the browser to load.
-    expect(location.pathname).not.toContain("?");
   }),
 );
 

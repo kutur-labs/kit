@@ -16,12 +16,18 @@ export type FormParts = Component.Headless.Parts<typeof UiForm.Form>;
 /**
  * The `<form>`. effect/ui/kit reports a submit with the values of its named controls and then
  * focuses the first invalid one, so the browser shows no messages of its own.
+ *
+ * Its method is `dialog`: sent before its component is live, it stays on the page and keeps what
+ * was typed, where a form without a method puts the values into the address. A form that the browser
+ * is to send names its method, also a search form in an instance that waits for its Layer:
+ * `.attrs({ method: "get", action: "/search" })`.
  */
 export const FormRoot = <Msg>(
   h: Html.H<Msg>,
   form: Pick<FormParts, "root">,
   options: Recipe.Options<typeof root> = {},
-) => Style.on(h, "form", root, { override: options.style, part: form.root });
+) =>
+  Style.on(h, "form", root, { override: options.style, part: form.root }).attr("method", "dialog");
 
 /** A `<div>` for the form's buttons, and an `<output>` that reports a submit beside them. */
 export const FormActions = <Msg>(
