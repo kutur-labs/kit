@@ -87,9 +87,11 @@ const blocksPaste = (element: Element) => {
 // report less: WCAG's Understanding 2.5.3 counts mathematical expressions such as A>B as labels.
 const words = (written: string) => {
   const found = written
-    // What draws nothing, such as a soft hyphen or the selector in an emoji, and the frame of a
-    // keycap, which leaves its digit: 1️⃣ is read as 1.
-    .replace(/[\p{Default_Ignorable_Code_Point}\p{Me}]/gu, "")
+    // The frame of a keycap, which leaves its digit: 1️⃣ is read as 1. Another enclosing mark stays
+    // with its letter, as in i⃝, and gives no verdict.
+    .replace(/(?<=[0-9#*]\uFE0F?)\u20E3/gu, "")
+    // What draws nothing, such as a soft hyphen or the selector in an emoji.
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
     // Unicode counts one emoji, U+2139, as a letter.
     .replace(/\p{Extended_Pictographic}/gu, " ")
     .match(/[\p{L}\p{M}\p{N}()]+|&#?\w+;/gu);
