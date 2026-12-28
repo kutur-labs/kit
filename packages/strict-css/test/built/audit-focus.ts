@@ -42,6 +42,17 @@ const tests = (engine: Engine) => {
             const afterFade = (duration, step) => {
               title.animate([{ opacity: 0.5 }, { opacity: 1 }], duration).onfinish = step;
             };
+            // Runs a step when a frame is asked for, counted from now. The check asks for its first
+            // one once the action has ended, so the step comes after that however long it takes.
+            const onFrame = (count, step) => {
+              const { requestAnimationFrame } = window;
+              let asked = 0;
+              window.requestAnimationFrame = (answer) => {
+                asked += 1;
+                if (asked === count) step();
+                return requestAnimationFrame(answer);
+              };
+            };
             remove.onclick = () => { ${press}; dataset.done = ""; };
             remove.focus();
           }</script>`),
@@ -159,8 +170,7 @@ const tests = (engine: Engine) => {
           findings: lost("is no longer on the page", 'button#second "Remove Grace"'),
         },
         {
-          // No event tells the page of the move. The loss comes with the first frame that the check
-          // waits for, so after the action however long that takes.
+          // No event tells the page of the move. The loss comes with the first frame of the wait.
           name: "a loss after a move in a shadow root",
           markup: '<div id="host"></div>',
           press: `
@@ -169,11 +179,20 @@ const tests = (engine: Engine) => {
           const [one, two] = root.children;
           one.focus();
           two.focus();
-          const { requestAnimationFrame } = window;
-          window.requestAnimationFrame = (step) => {
-            two.remove();
-            return requestAnimationFrame(step);
-          }`,
+          onFrame(1, () => two.remove())`,
+          findings: lost("is no longer on the page", 'button#two "Two"'),
+        },
+        {
+          // Only the reading of one frame tells of the move, as the loss comes with the next.
+          name: "a loss after a move in a shadow root during the wait",
+          markup: '<div id="host"></div>',
+          press: `
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<button id="one">One</button><button id="two">Two</button>';
+          const [one, two] = root.children;
+          one.focus();
+          onFrame(4, () => two.focus());
+          onFrame(5, () => two.remove())`,
           findings: lost("is no longer on the page", 'button#two "Two"'),
         },
         {
@@ -385,6 +404,27 @@ const tests = (engine: Engine) => {
         expect(yield* refusal(page, Effect.void)).toBe(
           "Cannot check the focus. Nothing had the focus during the action. Press a key on a focused element: WebKit does not focus a button that is clicked.",
         );
+      }),
+    );
+
+    it.effect("refuses an action that something takes the focus only after", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, { press: `remove.blur(); onFrame(1, () => ${land})` });
+        // The press takes the focus away before the check starts.
+        yield* pressed(page);
+        expect(yield* refusal(page, Effect.void)).toMatch(
+          /Nothing had the focus during the action/,
+        );
+
+        // The heading does take the focus with the frame that a check would wait for.
+        const landed = yield* Effect.promise(() =>
+          page.evaluate(
+            "new Promise((done) => requestAnimationFrame(() => done(document.activeElement.id)))",
+          ),
+        );
+
+        expect(landed).toBe("title");
       }),
     );
 

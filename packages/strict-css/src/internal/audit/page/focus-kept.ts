@@ -38,11 +38,28 @@ export const watchFocus = () => {
   let held: { readonly node: Element; readonly at: string } | undefined;
 
   // Described while it has the focus: one that is removed cannot be located later. A move inside
-  // one shadow root fires no `focusin` out here, and the next key tells of it.
+  // one shadow root fires no `focusin` out here: the next key or reading tells of it.
   const note = () => {
     const node = innermost();
 
     if (node) held = { node, at: located(node) };
+  };
+
+  const sample = () => {
+    const node = innermost();
+
+    if (node !== held?.node) note();
+
+    return node;
+  };
+
+  const holder = () => {
+    if (!held)
+      throw new Error(
+        "Nothing had the focus during the action. Press a key on a focused element: WebKit does not focus a button that is clicked.",
+      );
+
+    return held;
   };
 
   note();
@@ -58,16 +75,17 @@ export const watchFocus = () => {
       { _tag, at, property, expected: 1, actual: 0, state: "keyboard" as const },
     ];
 
-    const focus = innermost();
+    const focus = sample();
 
-    if (focus === null)
-      return held
-        ? found(
-            "KeyboardNavigation",
-            held.at,
-            `${focusLost} nothing after the action. This element was last seen with it and ${standingOf(held.node)}`,
-          )
-        : [];
+    if (focus === null) {
+      const { node, at } = holder();
+
+      return found(
+        "KeyboardNavigation",
+        at,
+        `${focusLost} nothing after the action. This element was last seen with it and ${standingOf(node)}`,
+      );
+    }
 
     if (!isFocusDrawn(focus))
       return found(
@@ -90,7 +108,7 @@ export const watchFocus = () => {
   };
 
   const reading = () => {
-    const focus = innermost();
+    const focus = sample();
 
     return focus ? outline(focus) : [focus];
   };
@@ -98,12 +116,9 @@ export const watchFocus = () => {
   const finish = async () => {
     try {
       note();
+      // Before the wait: what takes the focus from here on did not have it during the action.
+      holder();
       await restOf(reading, "the action", async () => (await read()).length === 0);
-
-      if (!held)
-        throw new Error(
-          "Nothing had the focus during the action. Press a key on a focused element: WebKit does not focus a button that is clicked.",
-        );
 
       return await read();
     } finally {

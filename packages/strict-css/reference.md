@@ -1542,7 +1542,7 @@ Limits:
 
 Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back.
 
-It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
+It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
 "Drawn", "shows" and "rest" have the meaning and the limits they have for [a popup](#check-a-popup-that-a-key-opens). An element with no part wider and higher than one pixel, such as a visually hidden field, is not looked for in the window.
 
@@ -1551,7 +1551,7 @@ Limits:
 - It judges where the focus ended, not whether that is the right place, whether it was away in between or what a screen reader says. Assert the landing with Playwright's `toBeFocused()`.
 - It does not check that the focused element shows a ring or that nothing covers it. `Audit.check` does both for controls, and neither for a heading with `tabindex="-1"`.
 - It knows what had the focus, not what was clicked. In WebKit a click on a button does not focus it and takes the focus off what had it.
-- A script that moves the focus inside one shadow root tells the page of no event. If the element it moved to is gone by the end of the action, the finding names the one before.
+- A script that moves the focus inside one shadow root tells the page of no event. If no key press or reading revealed the move before the element it moved to is gone, the finding names the one before. The check reads the page at the end of the action and in each frame while it waits.
 - The focus in a frame or a closed shadow root counts as on the frame or the host. An `aria-activedescendant` is not followed.
 - What `during` scrolls out of the window counts as out of it too.
 
