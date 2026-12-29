@@ -344,6 +344,9 @@ catalogs:
     '@types/react-dom':
       specifier: 19.3.0
       version: 19.3.0
+    '@types/semver':
+      specifier: 7.8.0
+      version: 7.8.0
     '@vitejs/plugin-react':
       specifier: 6.4.0
       version: 6.4.0
@@ -374,6 +377,9 @@ catalogs:
     publint:
       specifier: 0.3.25
       version: 0.3.25
+    semver:
+      specifier: 7.8.6
+      version: 7.8.6
     skills:
       specifier: 1.12.2
       version: 1.12.2
@@ -443,6 +449,9 @@ importers:
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.12
+      '@types/semver':
+        specifier: catalog:tooling
+        version: 7.8.0
       effect:
         specifier: catalog:runtime
         version: 4.2.2
@@ -461,6 +470,9 @@ importers:
       publint:
         specifier: catalog:tooling
         version: 0.3.25
+      semver:
+        specifier: catalog:tooling
+        version: 7.8.6
       skills:
         specifier: catalog:tooling
         version: 1.12.2
@@ -3288,6 +3300,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/ssh2@1.15.6':
     resolution: {integrity: sha512-oGdxhBqcRTwSTKFm+9EiKzkNVYRLEFkcW44lhguvBalGJbWfGnDt/ezwSUZc+SF9m9bMc3VyklNAtp7zICjS5w==}
@@ -8137,6 +8152,8 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/semver@7.8.0': {}
 
   '@types/ssh2@1.15.6':
     dependencies:
