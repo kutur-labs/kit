@@ -367,12 +367,18 @@ const isInView = (box: Element, around: ReadonlyArray<Element>) => {
 };
 
 const isJudged = (seen: Surroundings, box: Element) => {
-  if (!seen.isPlain || !(box instanceof HTMLElement) || !isLaidOutPlainly(box)) return false;
+  if (
+    !seen.isPlain ||
+    !(box instanceof HTMLElement) ||
+    !isPlain(box, plain, ["aria-label"]) ||
+    !isLaidOutPlainly(box)
+  )
+    return false;
+
   const around = aroundOf(box);
   const within = [...unshadowed(box).querySelectorAll("*")];
 
   return (
-    isPlain(box, plain, ["aria-label"]) &&
     within.every(isPlainWithin) &&
     around.every((element) =>
       isPlain(element, plainAround, ["aria-label", "aria-labelledby", "aria-describedby"]),
