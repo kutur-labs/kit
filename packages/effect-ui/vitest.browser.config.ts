@@ -58,6 +58,16 @@ const chromiumOnly = [
 
 const browser = { enabled: true, headless: true, screenshotFailures: false } as const;
 
+// Firefox can suggest a value that a form was sent with before, in another field of the same name.
+// With that history on, a press right after a fill sometimes reached the page as a release without
+// a press. Playwright reported a click, and the page got no click and no submit. With the history
+// off, none of 6,960 presses was lost. That the popup of the suggestion takes the press is likely
+// and was not observed. https://github.com/microsoft/playwright/issues/44265 describes the same
+// events.
+const firefox = playwright({
+  launchOptions: { firefoxUserPrefs: { "browser.formfill.enable": false } },
+});
+
 // Chromium runs every test, the audit's own and the README's example of it among them, once per
 // variation, as the README tells apps to run their own. Firefox and WebKit run the components'
 // tests once each, as a person with a mouse on a light page has them.
@@ -101,7 +111,7 @@ export default defineConfig({
           browser: {
             ...browser,
             instances: [
-              { browser: "firefox" as const, provider: playwright() },
+              { browser: "firefox" as const, provider: firefox },
               { browser: "webkit" as const, provider: playwright() },
             ],
           },
