@@ -1552,7 +1552,7 @@ Limits:
 
 - It judges where the focus ended, not whether that is the right place, whether it was away in between or what a screen reader says. Assert the landing with Playwright's `toBeFocused()`.
 - It does not check that the focused element shows a ring or that nothing covers it. `Audit.check` does both for controls, and neither for a heading with `tabindex="-1"`.
-- It knows what had the focus, not what was clicked. In WebKit a click on a button does not focus it and takes the focus off what had it.
+- It knows what had the focus, not what was clicked. Clicking a button can leave nothing focused in WebKit.
 - A script that moves the focus inside one shadow root tells the page of no event. If no key press or reading revealed the move before the element it moved to is gone, the finding names the one before. The check reads the page at the end of the action and in each frame while it waits.
 - The focus in a frame or a closed shadow root counts as on the frame or the host. An `aria-activedescendant` is not followed.
 - What `during` scrolls out of the window counts as out of it too.

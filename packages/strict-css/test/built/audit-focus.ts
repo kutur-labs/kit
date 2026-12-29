@@ -463,7 +463,7 @@ const tests = (engine: Engine) => {
         yield* draw(page, {});
         yield* Effect.promise(() => page.locator("#remove").blur());
         expect(yield* refusal(page, Effect.void)).toBe(
-          "Cannot check the focus. Nothing had the focus during the action. Press a key on a focused element: WebKit does not focus a button that is clicked.",
+          "Cannot check the focus. Nothing had the focus during the action. Clicking a button can leave nothing focused in WebKit. Press a key on a focused element.",
         );
       }),
     );
