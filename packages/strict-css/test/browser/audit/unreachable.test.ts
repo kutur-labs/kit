@@ -173,6 +173,8 @@ const marks = [
   `aria-live="polite"`,
 ];
 
+const editable = "-webkit-user-modify: read-write";
+
 // Styles that move, cut or hide what an element holds, or may. An engine that does not know one
 // draws the box as if it were not there, and reports it.
 const styles = [
@@ -180,7 +182,8 @@ const styles = [
   "translate: 1px",
   "rotate: 180deg",
   "scale: -1 1",
-  "offset-path: path('M100 12L900 12')",
+  // The place that the element has without it.
+  "offset-path: path('M0 0L9 0'); offset-anchor: 0 0",
   "perspective: 100px",
   "zoom: 1.1",
   "filter: blur(1px)",
@@ -193,12 +196,14 @@ const styles = [
   "column-width: 200px",
   "-webkit-line-clamp: 1; display: block",
   "interactivity: inert",
-  "-webkit-user-modify: read-write",
+  editable,
   "mask-border-source: linear-gradient(#000, #000)",
   "-webkit-mask-box-image-source: linear-gradient(#000, #000)",
 ];
 
 const isKnown = (declaration: string) => CSS.supports(declaration.split(";")[0] ?? "");
+
+const isEditable = (style: string) => style === editable;
 
 const [known, unknown] = [styles.filter(isKnown), styles.filter((style) => !isKnown(style))];
 
@@ -513,8 +518,10 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     {
       "no mark": box(),
       "a name": box("", inner, `aria-label="Log"`),
+      ...named(unknown.filter(isEditable), (style) => beside(`<p style="${style}">x</p>`)),
     },
     {
+      ...named(known.filter(isEditable), (style) => beside(`<p style="${style}">x</p>`)),
       // `display`, as an element with `popover` is not shown.
       ...named(
         marks.map((mark) => `${mark} on the box`),
@@ -930,6 +937,12 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
       false,
     ],
     ["below the window of a page cut at its side", "body { overflow-x: hidden; }", down, true],
+    [
+      "below a body as high as the window, whose overflow is the page's",
+      "html, body { height: 100%; } body { overflow-x: hidden; }",
+      down,
+      true,
+    ],
     [
       "below the window of a page and a body cut at their sides",
       "html, body { overflow-x: hidden; }",

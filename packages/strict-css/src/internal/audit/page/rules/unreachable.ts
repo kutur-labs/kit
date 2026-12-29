@@ -73,6 +73,7 @@ const still = {
   filter: ["none"],
   "clip-path": ["none"],
   "mask-image": ["none"],
+  // The standard's name for the next one. WebKit knows both and gives them one value.
   "mask-border-source": ["none"],
   "-webkit-mask-box-image-source": ["none"],
   contain: ["none"],
