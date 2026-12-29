@@ -773,7 +773,9 @@ await test(
       assert.equal(telemetry.abortedAtStart, false);
       assert.equal(telemetry.aborted, true);
       assert.ok(
-        telemetry.abortElapsedMs !== null && telemetry.abortElapsedMs >= 3500,
+        telemetry.abortElapsedMs !== null &&
+          telemetry.abortElapsedMs >= 3500 &&
+          telemetry.abortElapsedMs < 10_000,
         `expected cleanup abort near 5 s deadline, got ${String(telemetry.abortElapsedMs)} ms`,
       );
       assert.ok(
@@ -873,6 +875,7 @@ await test(
           "      resolve();",
           "    }",
           "  }, 25);",
+          "  poll.unref();",
           "});",
           `if (existsSync(${JSON.stringify(stopFile)}) || !existsSync(${JSON.stringify(dir)})) process.exit(0);`,
         ].join("\n"),
@@ -1270,8 +1273,17 @@ await test(
 
     const release = await startRelease(
       t,
-      { [name]: { ...many, latest: "0.3.0" }, "@kit/unread": oxc, "@kit/oxc": oxc },
-      (request) => (request === `GET ${tagsOf("@kit/unread")}` ? { status: "none" } : undefined),
+      {
+        [name]: { ...many, latest: "0.3.0" },
+        "@kit/unread": oxc,
+        "@kit/hung": oxc,
+        "@kit/oxc": oxc,
+      },
+      (request) =>
+        request === `GET ${tagsOf("@kit/unread")}` ||
+        request.endsWith("/exchange/package/@kit/hung")
+          ? { status: "none" }
+          : undefined,
     );
 
     const message = await failureOf(release.run("tags", "--time-limit", "12"));
@@ -1285,6 +1297,11 @@ await test(
       message,
       /^- @kit\/unread: the 12 seconds .* ran out before its tags were read\.$/m,
     );
+    assert.match(
+      message,
+      /^- @kit\/hung: the 12 seconds of the command ran out with alpha there at the last read\.$/m,
+    );
+    assert.deepEqual(release.tags("@kit/hung"), oxc);
     assert.doesNotMatch(message, /@kit\/oxc/);
 
     // The registry may have taken the removal that was under way.
