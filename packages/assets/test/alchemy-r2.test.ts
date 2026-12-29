@@ -272,8 +272,8 @@ const decodeError = Schema.decodeUnknownOption(
 );
 
 /**
- * What an effect ends with, and what the API of R2 answered it, with why the layer refuses each
- * answer, if it does. An error is not one of the answers, as the client can ask again after it.
+ * What an effect ends with, and what the API of R2 answered it, with what `refusalOfBody` makes of
+ * each answer. An error is not one of the answers, as the client can ask again after it.
  */
 const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -430,17 +430,20 @@ const summaryOf = (answer: Answer) => {
 
 const summariesOf = (answers: ReadonlyArray<Answer>) => answers.map(summaryOf).join(", then ");
 
-/** An answer with why the layer refuses it, if it does. */
+/** An answer with what `refusalOfBody` makes of it. */
 interface JudgedAnswer extends Answer {
   readonly refusal: ReturnType<typeof refusalOfBody>;
 }
 
-/** What an answer has, and whether the layer takes it. */
+/**
+ * What an answer has, and whether `refusalOfBody` takes it. That goes by this answer alone, and the
+ * layer also refuses a listing in which a cursor comes back.
+ */
 const judgementOf = (answer: JudgedAnswer) => {
   const { refusal } = answer;
   const verdict = refusal === undefined ? "takes" : `refuses with ${refusal._tag}`;
 
-  return `${summaryOf(answer)}, which the layer ${verdict}`;
+  return `${summaryOf(answer)}, which refusalOfBody ${verdict}`;
 };
 
 // The last key here comes in an answer with as many keys as R2 was asked for. On 2026-12-29 R2 sent
@@ -479,11 +482,12 @@ test.skipIf(!live)(
 
 // The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
 // has not been seen, so R2 is asked without the layer, which would hide it. The case prints what each
-// answer says, and whether the layer takes it, before it asserts anything. R2 can answer with fewer
-// keys than it was asked for. The case then fails, as it has not seen what it is for.
+// answer says, and whether `refusalOfBody` takes it, before it asserts anything. R2 can answer with
+// fewer keys than it was asked for. The case then fails, as it has not seen what it is for.
 //
 // Whatever R2 says there, the layer relies on it to say of each answer but the last that the listing
-// goes on, in an answer that the layer takes, and on its cursors to lead to every key once.
+// goes on, in an answer that the layer takes, and on its cursors to lead to every key once and never
+// to come back.
 //
 // If a full answer says nothing, one more request with `start_after` could tell whether it was the
 // last. It can only if R2 has there just the keys that the answer lacks, which is asserted for one
@@ -564,11 +568,17 @@ test.skipIf(!live)(
     const exact = yield* measure(keys.slice(0, -1));
 
     for (const { stored, answers, first, lacking, past, shown } of [above, exact]) {
+      const cursors = Arr.getSomes(answers.map(cursorOf));
+
       expect(
         first.length,
         `What R2 says after 1000 keys was not observed, as its first answer has another number.\n${shown}`,
       ).toBe(1000);
       expect(answers.map(saysOf), shown).toEqual(expectedOf(answers));
+      expect(
+        new Set(cursors).size,
+        `A cursor came back, and the layer refuses such a listing.\n${shown}`,
+      ).toBe(cursors.length);
       expect(Arr.sort(keysOf(answers), Order.String), shown).toEqual(stored);
       expect(keysOf(past), shown).toEqual(lacking);
     }
