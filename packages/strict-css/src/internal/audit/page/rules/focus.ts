@@ -29,13 +29,14 @@ import {
   innermost,
   isBehindModal,
   isInert,
-  isTop,
   lineage,
   matches,
   named,
   nextFrame,
   openModals,
+  opacityOf,
   over,
+  paintedIn,
   ratio,
   rectOf,
   scrollport,
@@ -81,7 +82,46 @@ type Found = LocatedObservation | Ask;
 
 type Focusable = HTMLElement | SVGElement;
 
-const roleOf = (element: Element) => unshadowed(element).getAttribute("role");
+// The roles of ARIA 1.3 that an element may have, but for those of its modules, which start with
+// `doc-` and `graphics-`.
+const roles = new Set(
+  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox comment complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading image img insertion link list listbox listitem log main mark marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript suggestion superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem".split(
+    " ",
+  ),
+);
+
+// The roles that fields have by their type, of those a rule asks for (HTML-AAM). One of another type
+// has another role or none.
+const fieldRoles = new Map([
+  ["text", "textbox"],
+  ["email", "textbox"],
+  ["tel", "textbox"],
+  ["url", "textbox"],
+  ["search", "searchbox"],
+  ["radio", "radio"],
+]);
+
+// The role of an element without the attribute, of those a rule asks for.
+const nativeRoleOf = (element: Element) => {
+  if (element instanceof HTMLTextAreaElement) return "textbox";
+
+  if (element instanceof HTMLDialogElement) return "dialog";
+
+  return element instanceof HTMLInputElement ? fieldRoles.get(element.type) : undefined;
+};
+
+// The role of an element: the first of its attribute that ARIA has, in any case of letters. What
+// takes the focus cannot give up the role it has by itself.
+const roleOf = (element: Element) => {
+  const role = (unshadowed(element).getAttribute("role") ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .find((name) => roles.has(name) || /^(?:doc|graphics)-/.test(name));
+
+  return role === undefined || role === "none" || role === "presentation"
+    ? nativeRoleOf(element)
+    : role;
+};
 
 const widgetRoles = new Set(
   "button link checkbox radio switch tab option menuitem menuitemcheckbox menuitemradio slider spinbutton gridcell treeitem combobox textbox searchbox".split(
@@ -93,9 +133,10 @@ const widgetRoles = new Set(
 const composites =
   "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]";
 
-// Natively focusable elements.
+// Natively focusable elements. Of the summaries only the first of a details is one, and of what
+// `contenteditable` is on only an editing host, whose value is one of these in any case of letters.
 const natives =
-  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"])';
+  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, details > summary:first-of-type, [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
 
 /** Natively focusable elements, and others a script focuses as widgets, such as roving items. */
 export const isFocusTarget = (element: Element): element is Focusable => {
@@ -182,16 +223,25 @@ const holdsPositioned = (computed: CSSStyleDeclaration): boolean => {
   );
 };
 
+// Whether a box clips what it holds on both axes without its overflow. `content-visibility: auto`
+// contains the paint of a box also while what it holds is laid out (CSS Containment 2, 4).
+const clipsWhole = (element: Element) =>
+  clipsPaint(element) || style(element).contentVisibility !== "visible";
+
 // The boxes that clip what a member draws outside its border box, nearest first: an ancestor
 // whose overflow is not visible, or that contains its paint, where it is or holds the member's
-// containing block. A box positioned absolutely escapes the overflow of a static ancestor.
+// containing block. A box positioned absolutely escapes the overflow of a static ancestor, and one
+// in the top layer every ancestor.
 const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<Element> => {
   const found: Array<Element> = [];
   let position = style(member).position;
 
-  for (const ancestor of around.slice(1)) {
+  for (const ancestor of paintedIn(around).slice(1)) {
     const computed = style(ancestor);
-    const { overflowX, overflowY, contain, clipPath } = computed;
+    const { overflowX, overflowY } = computed;
+
+    // It has no box to hold or to clip anything.
+    if (computed.display === "contents") continue;
 
     const isContaining =
       (position !== "fixed" && (position !== "absolute" || computed.position !== "static")) ||
@@ -199,14 +249,8 @@ const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<E
 
     if (!isContaining) continue;
 
-    if (
-      overflowX !== "visible" ||
-      overflowY !== "visible" ||
-      /\b(?:paint|strict|content)\b/.test(contain) ||
-      clipPath !== "none"
-    ) {
+    if (overflowX !== "visible" || overflowY !== "visible" || clipsWhole(ancestor))
       found.push(ancestor);
-    }
 
     position = computed.position;
   }
@@ -982,10 +1026,7 @@ const leastFactor = 0.5;
 // P2c, P3b: a button at an opacity of 0, inside a box at 0, and scaled to 4px wide kept the
 // browser's ring and were taken).
 const unseenOf = (element: Focusable): LocatedObservation | undefined => {
-  const opacity = ancestry(element).reduce(
-    (product, each) => product * Number(style(each).opacity),
-    1,
-  );
+  const opacity = opacityOf(lineage(element));
 
   const { width, height } = rectOf(element);
   const laidWidth = element instanceof HTMLElement ? unshadowed(element).offsetWidth : width;
@@ -1044,15 +1085,72 @@ const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
 // Whether an element holds another, or is it, as the page is drawn.
 const holds = (holder: Element, element: Element) => lineage(element).includes(holder);
 
+// Whether an element scrolls with a box around it, or is the box. One that is placed against
+// something further out, or is in the top layer, stays where it is, and the arrows pressed in it do
+// not scroll the box.
+const scrollsWith = (element: Element, scroller: Element) =>
+  element === scroller || clippersOf(element, lineage(element)).includes(scroller);
+
+const isDialog = (element: Element) => ["dialog", "alertdialog"].includes(roleOf(element) ?? "");
+
+const isAriaModal = (element: Element) =>
+  matches(element, '[aria-modal="true"]') && isDialog(element);
+
+const isAriaHidden = (element: Element) => matches(element, '[aria-hidden="true"]');
+
+// The native modal dialogs the page is in use in: the one on top and those in it, as the browser
+// makes the rest inert. No property tells which is on top, but no hit test finds what is inert.
+// Where it finds none of them, as out of the window, each that holds no other may be on top.
+const modalsInUse = (all: ReadonlyArray<Element>) => {
+  const open = all.filter((element) => matches(element, "dialog:modal"));
+
+  const found = open.filter((modal) => {
+    const root = unshadowed(modal).getRootNode();
+    const tree = root instanceof ShadowRoot ? root : doc();
+    const { left, right, top, bottom } = meet(rectOf(modal), viewportBox());
+
+    return tree.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(modal);
+  });
+
+  return found.length > 0
+    ? found
+    : open.filter((modal) => !open.some((other) => other !== modal && holds(modal, other)));
+};
+
+// Whether an element can be used: shown, neither disabled nor inert, and not behind a modal. The
+// box that scrolls and all that excuses it are asked this one question. Behind a modal is what the
+// browser makes inert, and behind an ARIA modal in use what the page hides with `aria-hidden`:
+// nothing else in the page says that such a dialog keeps the focus.
+const usable = () => {
+  const all = flatTree(doc().documentElement);
+  const modals = modalsInUse(all);
+
+  const isGiven = (element: Element, around: ReadonlyArray<Element>) =>
+    unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
+    !matches(element, ":disabled") &&
+    !isInert(around) &&
+    (modals.length === 0 || modals.some((modal) => around.includes(modal)));
+
+  const dialogs = all.filter((element) => {
+    if (!isAriaModal(element)) return false;
+    const around = lineage(element);
+
+    return isGiven(element, around) && !around.some(isAriaHidden);
+  });
+
+  return (element: Element) => {
+    const around = lineage(element);
+
+    return (
+      isGiven(element, around) &&
+      !(around.some(isAriaHidden) && dialogs.some((dialog) => !around.includes(dialog)))
+    );
+  };
+};
+
 // What a tab reaches with no tabindex: the native targets of focus, and what the browser itself
 // draws controls or a page in.
 const tabbed = `${natives}, iframe, audio[controls], video[controls]`;
-
-// Whether the keyboard may act on an element that it comes to.
-const isOperable = (element: Element) =>
-  unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
-  !matches(element, ":disabled") &&
-  !isInert(lineage(element));
 
 // NaN where the element has no tabindex, or one that is no number, which browsers ignore.
 const tabindexOf = (element: Element) =>
@@ -1065,30 +1163,18 @@ const isPassedOver = (holder: Element) =>
   matches(holder, "[tabindex]") &&
   !(tabindexOf(holder) >= 0);
 
-// Whether Tab comes to an element. `tabIndex` does not tell: it is -1 for an editing host, and for
-// a player in WebKit.
-const isTabStop = (element: Element) => {
-  const index = tabindexOf(element);
-
-  return (
-    (matches(element, tabbed) ? !(index < 0) : index >= 0) &&
-    isOperable(element) &&
-    !lineage(element).slice(1).some(isPassedOver)
-  );
-};
-
-// The items that ARIA gives each composite widget. The controls of a toolbar and what the cells of
-// a grid hold are of any role.
-const itemsOf = new Map([
-  ["tablist", "[role=tab]"],
-  ["radiogroup", "[role=radio], input[type=radio]"],
-  ["listbox", "[role=option]"],
-  ["menu", "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]"],
-  ["menubar", "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]"],
-  ["tree", "[role=treeitem]"],
-  ["toolbar", "*"],
-  ["grid", "*"],
-  ["treegrid", "*"],
+// The items that ARIA gives each composite widget, by their roles. The controls of a toolbar and
+// what the cells of a grid hold are of any role.
+const itemsOf = new Map<string, ReadonlySet<string> | "any">([
+  ["tablist", new Set(["tab"])],
+  ["radiogroup", new Set(["radio"])],
+  ["listbox", new Set(["option"])],
+  ["menu", new Set(["menuitem", "menuitemcheckbox", "menuitemradio"])],
+  ["menubar", new Set(["menuitem", "menuitemcheckbox", "menuitemradio"])],
+  ["tree", new Set(["treeitem"])],
+  ["toolbar", "any"],
+  ["grid", "any"],
+  ["treegrid", "any"],
 ]);
 
 const isComposite = (element: Element) => itemsOf.has(roleOf(element) ?? "");
@@ -1096,29 +1182,48 @@ const isComposite = (element: Element) => itemsOf.has(roleOf(element) ?? "");
 const isItemOf = (element: Element, composite: Element) => {
   const items = itemsOf.get(roleOf(composite) ?? "");
 
-  return items !== undefined && matches(element, items);
+  return items === "any" || (items?.has(roleOf(element) ?? "") ?? false);
 };
 
 // The composite widget nearest to an element, among those `around` it. One in another, as a listbox
-// in a cell of a grid, has a way in of its own: the arrows of the outer one stop at its cell.
-const widgetAmong = (around: ReadonlyArray<Element>) => around.find(isComposite);
+// in a cell of a grid, has a way in of its own: the arrows of the outer one stop at its cell. They
+// do not go into a dialog in it either.
+const widgetAmong = (around: ReadonlyArray<Element>) => {
+  const nearest = around.find((element) => isComposite(element) || isDialog(element));
+
+  return nearest !== undefined && isComposite(nearest) ? nearest : undefined;
+};
 
 const widgetAround = (element: Element) => widgetAmong(lineage(element).slice(1));
 
 // Whether the keyboard comes to an element: with Tab, or with the arrows as an item of a widget
 // that it is in or can enter, by the widget itself, by another of its items or, into a submenu, from
 // the menu around it. A script alone focuses any other element of a negative tabindex.
-const stopsWith = (focused: Element | null) => {
+const stopsWith = (focused: Element | null, isUsable: (element: Element) => boolean) => {
   const entered = new Map<Element, boolean>();
+
+  // `tabIndex` does not tell: it is -1 for an editing host, and for a player in WebKit.
+  const isTabStop = (element: Element) => {
+    const index = tabindexOf(element);
+
+    return (
+      (matches(element, tabbed) ? !(index < 0) : index >= 0) &&
+      isUsable(element) &&
+      !lineage(element).slice(1).some(isPassedOver)
+    );
+  };
+
   const isEntrance = (element: Element) => element === focused || isTabStop(element);
 
   const isOwnItem = (element: Element, composite: Element) =>
     isItemOf(element, composite) && widgetAround(element) === composite;
 
   const isSubmenuEntered = (composite: Element): boolean => {
-    const outer = matches(composite, "[role=menu]") ? widgetAround(composite) : undefined;
+    const outer = roleOf(composite) === "menu" ? widgetAround(composite) : undefined;
 
-    return outer !== undefined && matches(outer, "[role=menu], [role=menubar]") && isEntered(outer);
+    return (
+      outer !== undefined && ["menu", "menubar"].includes(roleOf(outer) ?? "") && isEntered(outer)
+    );
   };
 
   const isEntered = (composite: Element): boolean => {
@@ -1143,7 +1248,7 @@ const stopsWith = (focused: Element | null) => {
     isTabStop(element) ||
     (tabindexOf(element) < 0 &&
       isFocusTarget(element) &&
-      isOperable(element) &&
+      isUsable(element) &&
       isEnteredItem(element));
 };
 
@@ -1184,22 +1289,13 @@ const matrixOf = ({ transform, rotate, scale }: CSSStyleDeclaration) => {
   );
 };
 
-// The element and those around it whose styles reach what it paints. The top layer is painted
-// beside the page.
-const paintedIn = (element: Element) => {
-  const around = lineage(element);
-  const top = around.findIndex(isTop);
-
-  return top < 0 ? around : around.slice(0, top + 1);
-};
-
 const axesOf = (element: Element) => {
   const { left, right, top, bottom, width, height } = rectOf(element);
 
   const { offsetWidth, offsetHeight } =
     element instanceof HTMLElement ? unshadowed(element) : { offsetWidth: 0, offsetHeight: 0 };
 
-  const matrix = paintedIn(element)
+  const matrix = paintedIn(lineage(element))
     .flatMap((each) => matrixOf(style(each)) ?? [])
     .reduceRight((outer, inner) => outer.multiply(inner), new DOMMatrixReadOnly());
 
@@ -1228,7 +1324,7 @@ const clippedBy = (box: Box, clipper: Element): Box => {
   const { display, overflowX, overflowY } = style(clipper);
 
   if (["inline", "contents"].includes(display)) return box;
-  const isWhole = clipsPaint(clipper);
+  const isWhole = clipsWhole(clipper);
   const cutsX = isWhole || overflowX !== "visible";
   const cutsY = isWhole || overflowY !== "visible";
 
@@ -1260,49 +1356,73 @@ const linesOf = (element: Element): ReadonlyArray<Box> => {
   );
 };
 
-// What an element shows of its own: its lines of text, and its box where it draws itself.
-const contentOf = (element: Element): ReadonlyArray<Box> => [
-  ...linesOf(element).map((line) => clippedBy(line, element)),
-  ...(matches(element, drawsItself) ? [rectOf(element)] : []),
-];
+// What an element shows of its own beside its text: its box where it draws itself.
+const drawingOf = (element: Element): ReadonlyArray<Box> =>
+  matches(element, drawsItself) ? [rectOf(element)] : [];
 
-const insetOf = (value: string, size: number) => {
+const lengthOf = (value: string, size: number) => {
   const length = Number.parseFloat(value);
 
   return value.endsWith("%") ? (length * size) / 100 : length;
 };
 
-// Whether a clip path leaves nothing of an element and what it holds: a circle or an ellipse
-// without a radius, or an inset by px and percentages that takes the whole box. What another shape
-// leaves is not decided. The size is rounded, so half a pixel may be left.
+// The radius that a circle or an ellipse uses, from the distances of its center to the sides.
+const radiusOf = (value: string, sides: ReadonlyArray<number>, size: number) => {
+  if (value === "closest-side") return Math.min(...sides);
+
+  return value === "farthest-side" ? Math.max(...sides) : lengthOf(value, size);
+};
+
+const rounded = /^(circle|ellipse)\(([^()]*?)(?: ?\bat ([^()]+))?\)$/;
+
+// The radii that a clip path of a circle or an ellipse uses on a box of a size: across and down.
+const radiiOf = (clipPath: string, width: number, height: number): ReadonlyArray<number> => {
+  const [, name, given = "", center = "50% 50%"] = rounded.exec(clipPath) ?? [];
+
+  if (name === undefined) return [];
+  const [x = "", y = ""] = center.split(" ");
+  const left = lengthOf(x, width);
+  const top = lengthOf(y, height);
+  const across = [Math.abs(left), Math.abs(width - left)];
+  const down = [Math.abs(top), Math.abs(height - top)];
+  const [first = "closest-side", second = "closest-side"] = given === "" ? [] : given.split(" ");
+
+  return name === "circle"
+    ? [radiusOf(first, [...across, ...down], Math.hypot(width, height) / Math.SQRT2)]
+    : [radiusOf(first, across, width), radiusOf(second, down, height)];
+};
+
+// Whether a clip path leaves nothing of an element and what it holds: an inset that leaves less than
+// half a pixel, by which the DOM rounds the size of a box, or a circle or an ellipse with such a
+// radius, by px, percentages and the sides of the box. What another shape leaves is not decided.
 const isClippedAway = (element: Element): boolean => {
   const { clipPath, display } = style(element);
 
   if (clipPath === "none" || display === "contents") return false;
 
-  if (
-    /^(?:circle\(|ellipse\((?:(?:[\d.]+(?:px|%)|(?:closest|farthest)-side) )?)0(?:px|%)/.test(
-      clipPath,
-    )
-  )
-    return true;
-  const sides = /^inset\(([^()]+)\)$/.exec(clipPath)?.[1]?.split(" round ")[0]?.split(" ");
+  // Whatever box and center a shape names, it is empty without a radius.
+  if (/^(?:circle\(|ellipse\((?:(?!at )[^ ()]+ )?)0(?:px|%)[ )]/.test(clipPath)) return true;
 
-  if (sides === undefined || !(element instanceof HTMLElement)) return false;
-  const [top = "", right = top, bottom = top, left = right] = sides;
+  if (!(element instanceof HTMLElement)) return false;
   const { offsetWidth, offsetHeight } = unshadowed(element);
 
+  if (radiiOf(clipPath, offsetWidth, offsetHeight).some((radius) => radius < 0.5)) return true;
+  const sides = /^inset\(([^()]+)\)$/.exec(clipPath)?.[1]?.split(" round ")[0]?.split(" ");
+
+  if (sides === undefined) return false;
+  const [top = "", right = top, bottom = top, left = right] = sides;
+
   return (
-    insetOf(left, offsetWidth) + insetOf(right, offsetWidth) >= offsetWidth ||
-    insetOf(top, offsetHeight) + insetOf(bottom, offsetHeight) >= offsetHeight
+    lengthOf(left, offsetWidth) + lengthOf(right, offsetWidth) >= offsetWidth ||
+    lengthOf(top, offsetHeight) + lengthOf(bottom, offsetHeight) >= offsetHeight
   );
 };
 
 // Whether the reader sees what an element holds. One of `display: contents` has no box, so the box
 // around it is asked. `checkVisibility` is true of a box of `content-visibility: hidden`, as
 // `hidden="until-found"` sets, which shows nothing it holds. The property does not apply to an
-// inline element. A clip path cuts all that its element holds, also what is positioned against a
-// box around it.
+// inline element. An opacity and a clip path reach all that their element holds, also what is
+// positioned against a box around it.
 const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
   const holder = around.find((each) => style(each).display !== "contents");
 
@@ -1311,8 +1431,9 @@ const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
 
   return (
     (contentVisibility !== "hidden" || display === "inline") &&
-    unshadowed(holder).checkVisibility({ opacityProperty: true }) &&
-    !paintedIn(element).some(isClippedAway)
+    unshadowed(holder).checkVisibility() &&
+    opacityOf(around) > 0 &&
+    !paintedIn(around).some(isClippedAway)
   );
 };
 
@@ -1330,18 +1451,33 @@ const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
 
     return end < 0
       ? []
-      : contentOf(element).map((box) => clippers.slice(0, end).reduce(clippedBy, box));
+      : [...linesOf(element).map((line) => clippedBy(line, element)), ...drawingOf(element)].map(
+          (box) => clippers.slice(0, end).reduce(clippedBy, box),
+        );
   });
+
+// The axes a reader can scroll a box on.
+const axesScrolledBy = (element: Element) => {
+  const { overflowX, overflowY } = style(element);
+
+  return {
+    x: ["auto", "scroll"].includes(overflowX),
+    y: ["auto", "scroll"].includes(overflowY),
+  };
+};
+
+const isScroller = (element: Element) => {
+  const { x, y } = axesScrolledBy(element);
+
+  return x || y;
+};
 
 // What a reader can scroll a box by on each axis.
 const scrollOf = (element: Element) => {
   const { clientWidth, clientHeight, scrollWidth, scrollHeight } = unshadowed(element);
-  const { overflowX, overflowY } = style(element);
+  const { x, y } = axesScrolledBy(element);
 
-  return {
-    x: ["auto", "scroll"].includes(overflowX) ? scrollWidth - clientWidth : 0,
-    y: ["auto", "scroll"].includes(overflowY) ? scrollHeight - clientHeight : 0,
-  };
+  return { x: x ? scrollWidth - clientWidth : 0, y: y ? scrollHeight - clientHeight : 0 };
 };
 
 // Whether a box scrolls to the left, and up, from where it starts, as its text, its lines or its
@@ -1378,7 +1514,7 @@ const scrolledPast = (by: number, at: number, isBack: boolean, size: number, isE
 // What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
 // or a padding there hides nothing, and neither does content that no scroll shows, which is hidden
 // on purpose. The DOM rounds the sizes, so a pixel proves nothing.
-const hiddenBy = (scroller: Element) => {
+const pastEdgeOf = (scroller: Element) => {
   const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } =
     unshadowed(scroller);
 
@@ -1420,6 +1556,71 @@ const hiddenBy = (scroller: Element) => {
     : undefined;
 };
 
+// Whether a box of `content-visibility: auto` cuts what it holds. Its own size may do that, or the
+// one it has while it is away from the window, when it is laid out as if it were empty.
+const isCuttingOff = (box: Element) => {
+  if (style(box).contentVisibility !== "auto") return false;
+  const outer = grown(rectOf(box), 1);
+
+  return flatTree(box).some((element) =>
+    [...linesOf(element), ...drawingOf(element)].some((part) => !isWithin(part, outer)),
+  );
+};
+
+// The place of an element in its document or shadow root, as a selector.
+const pathOf = (element: Element): string => {
+  const { parentElement } = unshadowed(element);
+  const root = unshadowed(element).getRootNode();
+
+  if (parentElement === null && !(root instanceof ShadowRoot)) return ":root";
+  const { childNodes } = unshadowed(parentElement ?? root);
+  const place = [...childNodes].filter((node) => node instanceof Element).indexOf(element) + 1;
+
+  return `${parentElement === null ? ":host" : pathOf(parentElement)} > :nth-child(${place})`;
+};
+
+// The rule that lays a box of `content-visibility: auto` out with what it holds, contained as it is
+// then.
+const laidOut = (box: Element) => {
+  const { contain } = style(box);
+
+  const contained = /strict|content/.test(contain)
+    ? contain
+    : [...new Set([...contain.split(" "), "layout", "paint", "style"])]
+        .filter((value) => value !== "none")
+        .join(" ");
+
+  return `${pathOf(box)} { content-visibility: visible !important; contain: ${contained} !important; }`;
+};
+
+// What a box hides, with each box of `content-visibility: auto` in it laid out as it is once a scroll
+// brings it near. How near differs by engine: Chromium lays out such a box a window away, Firefox and
+// WebKit none out of sight. Only those that cut something are changed, for no longer than it takes to
+// measure: these take their size back, so nothing on the page moves.
+const hiddenBy = (scroller: Element, cutting: ReadonlyArray<Element>) => {
+  if (cutting.length === 0) return pastEdgeOf(scroller);
+
+  const held = [...new Set(cutting.map((box) => unshadowed(box).getRootNode()))].map((root) => {
+    const tree = root instanceof ShadowRoot ? root : doc();
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      cutting
+        .flatMap((box) => (unshadowed(box).getRootNode() === root ? [laidOut(box)] : []))
+        .join(" "),
+    );
+
+    return { tree, adopted: [...tree.adoptedStyleSheets], sheet };
+  });
+
+  try {
+    for (const { tree, adopted, sheet } of held) tree.adoptedStyleSheets = [...adopted, sheet];
+
+    return pastEdgeOf(scroller);
+  } finally {
+    for (const { tree, adopted } of held) tree.adoptedStyleSheets = adopted;
+  }
+};
+
 const isContained = (element: Element) => {
   const { contain, contentVisibility, containerType } = style(element);
 
@@ -1443,33 +1644,30 @@ const isViewport = (element: Element) => {
 };
 
 // A surface that takes the focus as it opens.
-const surface = 'dialog, [popover], [role="dialog"], [role="alertdialog"]';
+const isSurface = (element: Element) => isDialog(element) || matches(element, ":popover-open");
 
-// The fields that ARIA lets drive a list elsewhere.
-const fields = "input, textarea, [role=combobox], [role=textbox], [role=searchbox]";
+const surfaceAround = (element: Element) => lineage(element).find(isSurface);
 
-const lists = "[role=listbox], [role=tree], [role=grid], [role=treegrid]";
+// The widgets whose arrows a field may drive from outside, where it keeps the focus.
+const lists = new Set(["listbox", "tree", "grid"]);
 
-// The native modal dialogs the page is in use in: the one on top and those in it, as the browser
-// makes the rest inert. No property tells which is on top, but no hit test finds what is inert.
-// Where it finds none of them, as out of the window, each that holds no other may be on top.
-const modalsInUse = () => {
-  const open = flatTree(doc().documentElement).filter((element) =>
-    matches(element, "dialog:modal"),
-  );
+// Whether the boxes around an element leave nothing of it, out to the first that scrolls, which may
+// bring it into sight: a list that a collapsed box hides has a size of its own.
+const isCollapsed = (element: Element) => {
+  const clippers = clippersOf(element, lineage(element));
+  const end = clippers.findIndex(isScroller);
+  const around = end < 0 ? clippers : clippers.slice(0, end);
+  const { left, right, top, bottom } = around.reduce<Box>(clippedBy, rectOf(element));
 
-  const found = open.filter((modal) => {
-    const root = unshadowed(modal).getRootNode();
-    const tree = root instanceof ShadowRoot ? root : doc();
-    const { left, right, top, bottom } = meet(rectOf(modal), viewportBox());
-
-    return tree.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(modal);
-  });
-
-  return found.length > 0
-    ? found
-    : open.filter((modal) => !open.some((other) => other !== modal && holds(modal, other)));
+  return right - left <= 1 || bottom - top <= 1;
 };
+
+// Whether an element drives the list it controls: a combobox, or a text field that names the active
+// item. The list of a native combobox is its datalist, so its role alone says nothing of another.
+const isDriver = (element: Element) =>
+  matches(element, "[aria-activedescendant]")
+    ? ["combobox", "textbox", "searchbox"].includes(roleOf(element) ?? "")
+    : roleOf(element) === "combobox";
 
 /**
  * The boxes that scroll and that the keyboard does not reach. Judged from the markup, the same in
@@ -1479,65 +1677,75 @@ const modalsInUse = () => {
 export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* () {
   const page = yield* Dom;
   const focused = innermost();
-  const aroundFocus = focused === null ? [] : lineage(focused);
-  const isStop = stopsWith(focused);
+  const isUsable = usable();
+  const isStop = stopsWith(focused, isUsable);
 
   // What the arrows move through from an element that keeps the focus: the list that a field
   // controls, or a widget that names its active item, also while it has none. A dialog that a field
   // opens takes the focus instead.
-  const driven = [...doc().querySelectorAll('[role="combobox"], [aria-activedescendant]')].flatMap(
-    (owner) => {
-      const isNaming = unshadowed(owner).hasAttribute("aria-activedescendant");
+  const driven = [...doc().querySelectorAll("[role], [aria-activedescendant]")].flatMap((owner) => {
+    const isNaming = matches(owner, "[aria-activedescendant]");
+    const isWidget = isNaming && isComposite(owner);
 
-      if (!(isStop(owner) || (owner === focused && isNaming))) return [];
+    if (!isWidget && !isDriver(owner)) return [];
 
-      if (isComposite(owner)) return [owner];
+    if (!(isStop(owner) || (owner === focused && isNaming))) return [];
 
-      return matches(owner, fields) ? named(owner).filter((list) => matches(list, lists)) : [];
-    },
-  );
+    if (isWidget) return [owner];
+
+    return page.isDisabled(owner)
+      ? []
+      : named(owner).filter(
+          (list) =>
+            lists.has(roleOf(list) ?? "") &&
+            page.isLive(list) &&
+            isUsable(list) &&
+            !isCollapsed(list),
+        );
+  });
 
   // A list in the box, or the one the box is in: a widget inside that list has a way in of its own.
   const isDriven = (element: Element) => {
     const widget = widgetAmong(lineage(element));
 
-    return driven.some((list) => list === widget || holds(element, list));
+    return driven.some((list) => list === widget || scrollsWith(list, element));
   };
 
   // A scroller on a surface that has the focus or in it, or one around an ARIA modal that has it.
   const isOpened = (element: Element) => {
-    if (!aroundFocus.includes(element)) return false;
-    const opened = lineage(element).find((holder) => matches(holder, surface));
-    const modal = aroundFocus.find((holder) => matches(holder, '[aria-modal="true"]'));
+    if (focused === null || !scrollsWith(focused, element)) return false;
+    const opened = surfaceAround(element);
+    const modal = lineage(focused).find(isAriaModal);
 
     return (
-      (opened !== undefined && aroundFocus.find((holder) => matches(holder, surface)) === opened) ||
+      (opened !== undefined && surfaceAround(focused) === opened) ||
       (modal !== undefined && holds(element, modal))
     );
   };
 
-  const modals = modalsInUse();
-
-  const isOutOfUse = (element: Element) =>
-    isBehindModal(element) || (modals.length > 0 && !modals.some((modal) => holds(modal, element)));
-
   const isReached = (element: Element) =>
-    flatTree(element).some(isStop) || isDriven(element) || isOpened(element);
+    flatTree(element).some((each) => isStop(each) && scrollsWith(each, element)) ||
+    isDriven(element) ||
+    isOpened(element);
 
   const found = page.elements.flatMap((element) => {
+    if (!isScroller(element) || isViewport(element)) return [];
     const { x, y } = scrollOf(element);
+    // A box may come to scroll only once what it holds has its size.
+    const cutting = flatTree(element).filter(isCuttingOff);
 
-    if (Math.max(x, y) <= 1 || isViewport(element) || isOutOfUse(element) || isReached(element))
-      return [];
-    const hidden = hiddenBy(element);
+    if (Math.max(x, y) <= 1 && cutting.length === 0) return [];
+
+    if (!isUsable(element) || isReached(element)) return [];
+    const hidden = hiddenBy(element, cutting);
 
     return hidden === undefined ? [] : [{ element, ...hidden }];
   });
 
-  // A stop in the innermost box reaches the ones around it too.
+  // A stop in the innermost box reaches the ones around it that it scrolls with too.
   return found
     .filter(({ element }) =>
-      found.every((other) => other.element === element || !holds(element, other.element)),
+      found.every((other) => other.element === element || !scrollsWith(other.element, element)),
     )
     .map(({ element, overflowX, overflowY }) => {
       const ways = [

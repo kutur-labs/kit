@@ -3,7 +3,20 @@
 
 import type { Page, Rgba } from "./dom.ts";
 
-import { allIn, ancestry, doc, faded, matches, over, rectOf, style, unshadowed } from "./dom.ts";
+import {
+  allIn,
+  ancestry,
+  doc,
+  faded,
+  lineage,
+  matches,
+  opacityOf,
+  over,
+  paintedIn,
+  rectOf,
+  style,
+  unshadowed,
+} from "./dom.ts";
 
 /** An element's box and the pseudo-elements that may draw its focus ring instead. */
 export const pseudos = [undefined, "::before", "::after"] as const;
@@ -281,6 +294,7 @@ const isFlat = ({ transform, scale }: CSSStyleDeclaration) => {
  */
 export const alphaOf = (element: Element, pseudo?: Pseudo): number => {
   const own = pseudo === undefined ? [] : [style(element, pseudo)];
+  const around = lineage(element);
   const matrix = element instanceof SVGGraphicsElement ? element.getScreenCTM() : undefined;
 
   const isHidden =
@@ -295,14 +309,11 @@ export const alphaOf = (element: Element, pseudo?: Pseudo): number => {
     matrix === null ||
     (matrix !== undefined && matrix.a * matrix.d - matrix.b * matrix.c === 0) ||
     // Firefox leaves a shape's CSS transform out of its screen matrix.
-    ancestry(element).some((current) => isFlat(style(current)));
+    paintedIn(around).some((current) => isFlat(style(current)));
 
   return isHidden
     ? 0
-    : [...own, ...ancestry(element).map((current) => style(current))].reduce(
-        (alpha, { opacity }) => alpha * Number.parseFloat(opacity),
-        1,
-      );
+    : own.reduce((alpha, { opacity }) => alpha * Number(opacity), opacityOf(around));
 };
 
 /**

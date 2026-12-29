@@ -490,6 +490,21 @@ layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it
     }),
   );
 
+  it.effect("reports a faint field in a slot, until the box around the slot is inert", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" id="host"><input aria-label="Name" style="height: 44px; border: 1px solid #eee; background: #fff"></div>`,
+      );
+      const box = document.createElement("div");
+      box.append(document.createElement("slot"));
+      element("#host").attachShadow({ mode: "open" }).append(box);
+
+      expect(yield* audit({ rules: ["Edge"] })).toHaveLength(1);
+      box.inert = true;
+      expect(yield* audit({ rules: ["Edge"] })).toEqual([]);
+    }),
+  );
+
   it.effect("passes a faint control the disabled option marks, and reports it without", () =>
     Effect.gen(function* () {
       render(

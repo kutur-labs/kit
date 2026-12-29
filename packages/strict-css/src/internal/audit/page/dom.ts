@@ -119,16 +119,38 @@ export const isTop = (node: Element): boolean =>
   matches(node, ":modal") || matches(node, ":popover-open");
 
 /**
+ * An element and those around it whose styles reach what it paints, of those given from it out: what
+ * is in the top layer is painted beside the page.
+ */
+export const paintedIn = (around: ReadonlyArray<Element>): ReadonlyArray<Element> => {
+  const top = around.findIndex(isTop);
+
+  return top < 0 ? around : around.slice(0, top + 1);
+};
+
+/**
+ * The opacity an element is painted at, from 0 to 1, by it and those `around` it, from the element
+ * out. One without a box fades nothing. `checkVisibility` counts such a one in Chromium and WebKit,
+ * and in every engine what is around the top layer.
+ */
+export const opacityOf = (around: ReadonlyArray<Element>): number =>
+  paintedIn(around)
+    .map((holder) => style(holder))
+    .reduce(
+      (product, { display, opacity }) =>
+        display === "contents" ? product : product * Number(opacity),
+      1,
+    );
+
+/**
  * Whether the browser gives an element no input, by the `inert` of one of those `around` it, from
  * the element out. A native modal dialog is in use in an inert page: its own attribute counts, and
  * none around it.
  */
 export const isInert = (around: ReadonlyArray<Element>): boolean => {
-  const modal = around.findIndex((holder) => matches(holder, "dialog:modal"));
+  const inert = around.findIndex((holder) => matches(holder, "[inert]"));
 
-  return (modal < 0 ? around : around.slice(0, modal + 1)).some((holder) =>
-    matches(holder, "[inert]"),
-  );
+  return inert >= 0 && !around.slice(0, inert).some((holder) => matches(holder, "dialog:modal"));
 };
 
 /** The element with the focus, also in an open shadow root, or `null` where only the page has it. */
@@ -583,7 +605,7 @@ export const isDisabled = (options: Options, element: Element): boolean => {
   return (
     (node.matches(formControl) ? node.matches(":disabled") : node.closest(":disabled") !== null) ||
     node.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
-    (node.closest("[inert]") !== null && isInert(ancestry(element))) ||
+    isInert(lineage(element)) ||
     (options.disabled !== undefined && node.closest(options.disabled) !== null)
   );
 };
@@ -644,8 +666,11 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
         new AuditError({ reason: AuditErrorReason.cases.ForcedColorsUnemulated.make({ engine }) }),
       );
 
+    // Few elements are at opacity 0, so only for these are all those around them read.
     const isLive = (element: Element) =>
-      unshadowed(element).checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      unshadowed(element).checkVisibility({ visibilityProperty: true }) &&
+      (unshadowed(element).checkVisibility({ opacityProperty: true }) ||
+        opacityOf(lineage(element)) > 0) &&
       !isDisabled(scoped.options, element);
 
     const elements = [...new Set(scoped.regions.flatMap(allIn))].filter(
@@ -717,10 +742,10 @@ export const scrollport = (root: Element, axis: "x" | "y" | "both" | undefined) 
 };
 
 // How far past its padding box a box clips what it holds: its overflow-clip-margin, where it
-// clips by `overflow: clip` on an axis or by paint containment, and 0 where it scrolls or
-// hides. An engine without the property clips at the padding box.
+// clips by `overflow: clip` on an axis or by paint containment, as `content-visibility` sets it
+// too, and 0 where it scrolls or hides. An engine without the property clips at the padding box.
 export const clipMarginOf = (clipper: Element): number => {
-  const { overflowX, overflowY, contain } = style(clipper);
+  const { overflowX, overflowY, contain, contentVisibility } = style(clipper);
   const margin = style(clipper).getPropertyValue("overflow-clip-margin");
 
   const isClip =
@@ -729,7 +754,7 @@ export const clipMarginOf = (clipper: Element): number => {
       (overflowX === "clip" || overflowY === "clip")) ||
     (overflowX === "visible" &&
       overflowY === "visible" &&
-      /\b(?:paint|strict|content)\b/.test(contain));
+      (contentVisibility !== "visible" || /\b(?:paint|strict|content)\b/.test(contain)));
 
   return isClip ? Math.max(0, Number.parseFloat(/-?[\d.]+px/.exec(margin)?.[0] ?? "0")) : 0;
 };

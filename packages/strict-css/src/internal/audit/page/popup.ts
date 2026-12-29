@@ -16,6 +16,7 @@ import {
   lineage,
   located,
   matches,
+  opacityOf,
   rectOf,
   style,
   unshadowed,
@@ -30,17 +31,7 @@ const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => r
 
 const isModal = (node: Element) => matches(node, ":modal");
 
-// An element of the top layer is painted beside the page, so the opacity of what holds it in the
-// document does not count. `checkVisibility` counts it, and the one of an element without a box.
-const isOpaque = (nodes: ReadonlyArray<Element>) => {
-  const top = nodes.findIndex(isTop);
-
-  return nodes.every((node, index) => {
-    const { opacity, display } = style(node);
-
-    return opacity !== "0" || display === "contents" || (top >= 0 && index > top);
-  });
-};
+const isOpaque = (nodes: ReadonlyArray<Element>) => opacityOf(nodes) > 0;
 
 const hasArea = ({ left, top, right, bottom }: Box) => right - left >= 1 && bottom - top >= 1;
 

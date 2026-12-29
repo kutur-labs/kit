@@ -619,8 +619,8 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // The driver as a service: 1,180,905 bytes measured, 991 more than without it, of which
       // `Audit` is 39,700: `Driver` with its documentation and the signatures of a
       // group's check, less `InteractionPage` (size is no constraint now).
-      // The box the keyboard cannot reach: 1,182,792 bytes measured, 1,887 more than without it,
-      // of which the audit's reading of the DOM is 1,205, `Focus.unreachable` 390 and the reason
+      // The box the keyboard cannot reach: 1,183,383 bytes measured, 2,478 more than without it,
+      // of which the audit's reading of the DOM is 1,796, `Focus.unreachable` 390 and the reason
       // `Unreachable` 126 (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_190_000);
     } finally {

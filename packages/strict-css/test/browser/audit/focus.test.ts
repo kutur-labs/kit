@@ -8,7 +8,7 @@ import { Effect, Predicate } from "effect";
 import { expect, onTestFinished } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, element, reasons, render } from "./fixture.ts";
+import { afterFrames, audit, audited, element, reasons, render } from "./fixture.ts";
 
 layer(audited, { buildPerTest: true })("focus", (it) => {
   it.effect("passes a 2px outline that reaches 3:1", () =>
@@ -581,24 +581,55 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
     }),
   );
 
-  // `overflow: clip` paints past its box by its clip margin, where the engine supports it.
-  it.effect("passes an outline inside the clip margin of overflow: clip, where it shows", () =>
+  it.effect("reports an outline hidden by the containment of content-visibility: auto", () =>
     Effect.gen(function* () {
       render(
-        `<div class="own-colors" id="frame" style="overflow: clip; overflow-clip-margin: 8px; width: 44px; height: 44px; margin: 20px"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+        `<div class="own-colors" id="frame" style="width: 44px; height: 44px; margin: 20px; content-visibility: auto"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
       );
 
-      expect(yield* reasons({ rules: ["Focus"] })).toEqual(
-        CSS.supports("overflow-clip-margin: 8px")
-          ? []
-          : [
-              {
-                rule: "Focus",
-                reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
-              },
-            ],
-      );
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        {
+          rule: "Focus",
+          reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
+        },
+      ]);
+      element("#frame").style.contentVisibility = "visible";
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
     }),
+  );
+
+  // Its containing block is the window, whatever holds it in the page.
+  it.effect("passes the outline of a button on top, whatever box around it clips", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="overflow: hidden; width: 44px; height: 44px; margin: 20px; filter: blur(0)"><div id="menu" class="own-colors" popover="manual" style="inset: auto; margin: 0; border: 0; padding: 0; overflow: visible"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div></div>`,
+      );
+      element("#menu").showPopover();
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
+  // A box that clips so paints past its edge by its clip margin, where the engine supports it.
+  it.effect.each(["overflow: clip", "content-visibility: auto"])(
+    "passes an outline inside the clip margin of %s, where it shows",
+    (css) =>
+      Effect.gen(function* () {
+        render(
+          `<div class="own-colors" id="frame" style="${css}; overflow-clip-margin: 8px; width: 44px; height: 44px; margin: 20px"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+        );
+
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual(
+          CSS.supports("overflow-clip-margin: 8px")
+            ? []
+            : [
+                {
+                  rule: "Focus",
+                  reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
+                },
+              ],
+        );
+      }),
   );
 
   it.effect("passes an outline the clipping box leaves room for, or draws inside the box", () =>
@@ -621,8 +652,8 @@ const isUnreachable = ({ reason }: { readonly reason: Audit.Finding["reason"] })
 // markup is reported in each engine alike.
 layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   // Text 24px high after a space of 300px, in a box 100px high: 224px are out of view.
-  const log = (attributes = "", inside = "", last = "Last") =>
-    `<div id="log" ${attributes} style="height: 100px; overflow-y: auto">First<div style="height: 276px">${inside}</div>${last}</div>`;
+  const log = (attributes = "", inside = "", last = "Last", css = "") =>
+    `<div id="log" ${attributes} style="height: 100px; overflow-y: auto; ${css}">First<div style="height: 276px">${inside}</div>${last}</div>`;
 
   const down = [{ rule: "Focus", reason: Unreachable.make({ overflowX: 0, overflowY: 224 }) }];
 
@@ -630,6 +661,15 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     `<div role="option" tabindex="${tabindex}">${name}</div>`;
 
   const active = '<div id="one" role="option">One</div>';
+
+  // A box around the list that a combobox beside it controls.
+  const popup = `<input id="field" role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes">${log("", `<div id="popup"><div id="sizes" role="listbox" aria-label="Sizes">${active}</div></div>`)}`;
+
+  // A list, and a field that controls it and names its option.
+  const sizes = (role = "listbox") => log(`role="${role}" aria-label="Sizes"`, active);
+
+  const field = (attributes: string, tag = "input") =>
+    `<${tag} ${attributes} aria-label="Size" aria-controls="log" aria-activedescendant="one"></${tag}>`;
 
   // A listbox in a cell of a grid that another cell enters.
   const inCell = (inside: string) =>
@@ -1059,6 +1099,69 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     },
     { case: "whose one button is inert", html: log("", "<button inert>Copy</button>") },
     {
+      case: "whose one button does not scroll with it",
+      html: log("", '<button style="position: absolute">Copy</button>'),
+    },
+    {
+      case: "whose one button is placed past an element without a box",
+      html: log(
+        "",
+        '<div style="display: contents; position: relative"><button style="position: absolute">Copy</button></div>',
+      ),
+    },
+    {
+      case: "whose one button lies in a popover, which does not scroll with it",
+      html: log(
+        "",
+        '<div id="menu" popover="manual" style="position: absolute"><button>Copy</button></div>',
+        "Last",
+        "position: relative",
+      ),
+    },
+    {
+      case: "with a summary that no details holds",
+      html: log("", "<summary>Terms</summary>"),
+    },
+    {
+      case: "with a summary that details holds in another box",
+      html: log("", "<details open><div><summary>Terms</summary></div></details>"),
+    },
+    {
+      case: "with a text whose contenteditable is inherited",
+      html: log("", '<div contenteditable="inherit">Note</div>'),
+    },
+    {
+      case: "with a text whose contenteditable is no value of it",
+      html: log("", '<div contenteditable="yes">Note</div>'),
+    },
+    { case: "that a checkbox controls", html: field('type="checkbox"') + sizes() },
+    { case: "that a number field controls", html: field('type="number"') + sizes() },
+    { case: "that a password field controls", html: field('type="password"') + sizes() },
+    {
+      case: "that a text field drawn as a button controls",
+      html: field('role="button"') + sizes(),
+    },
+    {
+      case: "that a field controls whose first role is another",
+      html: field('tabindex="0" role="group combobox"', "div") + sizes(),
+    },
+    {
+      case: "that is a treegrid a combobox controls",
+      html: field('role="combobox"') + sizes("treegrid"),
+    },
+    {
+      case: "that is a list a combobox controls, whose first role is another",
+      html: field('role="combobox"') + sizes("list listbox"),
+    },
+    {
+      case: "with a button out of the tab order in a dialog in a toolbar",
+      html: `<div role="toolbar" aria-label="Text"><button>Bold</button><div role="dialog" aria-label="Link">${log("", '<button tabindex="-1">Copy</button>')}</div></div>`,
+    },
+    {
+      case: "in a dialog in a listbox that names its active option",
+      html: `<div role="listbox" aria-label="Sizes" tabindex="0" aria-activedescendant="one">${active}<div role="dialog" aria-label="Terms">${log()}</div></div>`,
+    },
+    {
       case: "whose one button is hidden",
       html: log("", '<button style="visibility: hidden">Copy</button>'),
     },
@@ -1119,6 +1222,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div role="listbox" aria-label="Sizes">${option("One", 0)}${log("", '<div role="button" tabindex="-1">Copy</div>')}</div>`,
     },
     {
+      case: "with an option of a list whose one stop is hidden",
+      html: `<div role="listbox" aria-label="Sizes"><div role="option" tabindex="0" hidden>One</div>${log("", option("Two", -1))}</div>`,
+    },
+    {
+      case: "with an option of a list whose one stop is inert",
+      html: `<div role="listbox" aria-label="Sizes"><div role="option" tabindex="0" inert>One</div>${log("", option("Two", -1))}</div>`,
+    },
+    {
       case: "with an option of a list whose one stop is disabled",
       html: `<div role="listbox" aria-label="Sizes"><button role="option" disabled>One</button>${log("", option("Two", -1))}</div>`,
     },
@@ -1138,7 +1249,97 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     Effect.gen(function* () {
       render(html);
 
+      for (const menu of document.querySelectorAll<HTMLElement>("#menu")) menu.showPopover();
+
       expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual(down);
+    }),
+  );
+
+  const unreachables = Effect.map(reasons({ rules: ["Focus"] }), (found) =>
+    found.filter(isUnreachable),
+  );
+
+  // The field drives the list only where a reader can use both.
+  it.effect.each([
+    { what: "list", state: "hidden", id: "#sizes", attribute: "hidden", value: "" },
+    {
+      what: "list",
+      state: "invisible",
+      id: "#sizes",
+      attribute: "style",
+      value: "visibility: hidden",
+    },
+    { what: "list", state: "transparent", id: "#sizes", attribute: "style", value: "opacity: 0" },
+    {
+      what: "list",
+      state: "collapsed",
+      id: "#sizes",
+      attribute: "style",
+      value: "height: 0; overflow: hidden",
+    },
+    {
+      what: "list",
+      state: "in a collapsed box",
+      id: "#popup",
+      attribute: "style",
+      value: "height: 0; overflow: hidden",
+    },
+    { what: "list", state: "inert", id: "#sizes", attribute: "inert", value: "" },
+    { what: "list", state: "disabled", id: "#sizes", attribute: "aria-disabled", value: "true" },
+    { what: "field", state: "hidden", id: "#field", attribute: "hidden", value: "" },
+    { what: "field", state: "inert", id: "#field", attribute: "inert", value: "" },
+    { what: "field", state: "disabled", id: "#field", attribute: "disabled", value: "" },
+    {
+      what: "field",
+      state: "said to be disabled",
+      id: "#field",
+      attribute: "aria-disabled",
+      value: "true",
+    },
+    { what: "field", state: "no combobox", id: "#field", attribute: "role", value: "textbox" },
+  ])(
+    "passes one around the list of a combobox until the $what is $state",
+    ({ id, attribute, value }) =>
+      Effect.gen(function* () {
+        render(popup);
+
+        expect(yield* unreachables).toEqual([]);
+        element(id).setAttribute(attribute, value);
+        expect(yield* unreachables).toEqual(down);
+      }),
+  );
+
+  it.effect("passes one with the summary of its details, and not with another one", () =>
+    Effect.gen(function* () {
+      render(
+        `<details open id="log" style="height: 100px; overflow-y: auto"><summary id="first">Terms</summary><summary>More</summary><div style="height: 276px"></div>Last</details>`,
+      );
+
+      expect(yield* unreachables).toEqual([]);
+      element("#first").tabIndex = -1;
+      expect(yield* unreachables).toHaveLength(1);
+    }),
+  );
+
+  it.effect("reports one around the list of a combobox that a modal dialog keeps from use", () =>
+    Effect.gen(function* () {
+      render(
+        `${popup}<div role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
+      );
+
+      expect(yield* unreachables).toEqual([]);
+      element("#sizes").setAttribute("aria-hidden", "true");
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
+  it.effect("reports one around the list of a combobox that does not scroll with it", () =>
+    Effect.gen(function* () {
+      render(popup);
+
+      expect(yield* unreachables).toEqual([]);
+      element("#sizes").style.position = "fixed";
+      expect(yield* unreachables).toEqual(down);
     }),
   );
 
@@ -1240,6 +1441,29 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     { case: "with a link in it", html: log("", '<a href="#log">Copy</a>') },
     { case: "with an editor in it", html: log("", "<div contenteditable>Note</div>") },
     {
+      case: "with an editor in it that says so in capitals",
+      html: log("", '<div contenteditable="TRUE">Note</div>'),
+    },
+    {
+      case: "with an editor of plain text in it",
+      html: log("", '<div contenteditable="plaintext-only">Note</div>'),
+    },
+    {
+      case: "with a disclosure in it",
+      html: log("", "<details><summary>Terms</summary>All</details>"),
+    },
+    {
+      case: "with a summary that no details holds and that takes the keyboard",
+      html: log("", '<summary tabindex="0">Terms</summary>'),
+    },
+    {
+      case: "with a button in a box in it that holds it",
+      html: log(
+        "",
+        '<div style="position: relative"><button style="position: absolute">Copy</button></div>',
+      ),
+    },
+    {
       case: "with an option that the arrows come to from another",
       html: `<div role="listbox" aria-label="Sizes">${option("One", 0)}${log("", option("Two", -1))}</div>`,
     },
@@ -1277,9 +1501,26 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       case: "that a field elsewhere controls, with its active descendant",
       html: `<input aria-label="Size" aria-controls="log" aria-activedescendant="one">${log('role="listbox" aria-label="Sizes"', active)}`,
     },
+    { case: "around the listbox that a combobox controls", html: popup },
     {
-      case: "around the listbox that a combobox controls",
-      html: `<input role="combobox" aria-label="Size" aria-controls="sizes">${log("", `<div id="sizes" role="listbox" aria-label="Sizes">${active}</div>`)}`,
+      case: "that a combobox elsewhere owns",
+      html: `<input role="combobox" aria-label="Size" aria-owns="log">${sizes()}`,
+    },
+    { case: "that a field for a search controls", html: field('type="search"') + sizes() },
+    { case: "that a field of no known type controls", html: field('type="size"') + sizes() },
+    { case: "that a textarea controls", html: field("", "textarea") + sizes() },
+    { case: "that a field of role none controls", html: field('role="none"') + sizes() },
+    {
+      case: "that an element with the role of a searchbox controls",
+      html: field('tabindex="0" role="searchbox"', "div") + sizes(),
+    },
+    {
+      case: "that a combobox controls, after a role that ARIA does not have",
+      html: field('tabindex="0" role="picker COMBOBOX"', "div") + sizes("sizes ListBox"),
+    },
+    {
+      case: "that is a grid a combobox controls",
+      html: field('role="combobox"') + sizes("grid"),
     },
     {
       case: "in a listbox that takes the keyboard and has no active option yet",
@@ -1321,7 +1562,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   it.effect.each([
     { case: "the popup of a dialog", html: log('role="dialog" aria-label="Terms" tabindex="-1"') },
     { case: "the popup of an alert", html: log('role="alertdialog" tabindex="-1"') },
-    { case: "a modal surface", html: log('aria-modal="true" tabindex="-1"') },
     { case: "a popover", html: log('popover="manual" tabindex="-1"') },
     { case: "a native dialog", html: native("open") },
     { case: "a native modal dialog", html: native() },
@@ -1401,6 +1641,34 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     },
     { case: "around a dialog that is not modal and has the focus", html: log("", hint) },
     {
+      case: "around a modal dialog that has the focus and does not scroll with it",
+      html: log(
+        "",
+        '<div id="focused" role="dialog" aria-modal="true" tabindex="-1" style="position: fixed">Terms</div>',
+      ),
+    },
+    {
+      case: "in a dialog, around a box that has the focus and does not scroll with it",
+      html: `<div role="dialog" aria-label="Terms">${log("", '<div id="focused" tabindex="-1" style="position: fixed">Terms</div>')}</div>`,
+    },
+    {
+      case: "around a box that has the focus and is called modal, with no role of a dialog",
+      html: log("", '<div id="focused" aria-modal="true" tabindex="-1">Terms</div>'),
+    },
+    {
+      case: "in a popover that is shown and not open",
+      html: `<div popover style="display: block; position: static"><h2 id="focused" tabindex="-1">Terms</h2>${log()}</div>`,
+    },
+    {
+      case: "that is such a popover",
+      html: log(
+        "popover",
+        '<div id="focused" tabindex="-1">Terms</div>',
+        "Last",
+        "display: block; box-sizing: border-box; padding: 0; border: 0",
+      ),
+    },
+    {
       case: "that a combobox out of the tab order controls, without an active option,",
       html: `<input id="focused" role="combobox" aria-label="Size" tabindex="-1" aria-controls="log">${log('role="listbox" aria-label="Sizes"', active)}`,
     },
@@ -1438,6 +1706,86 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toEqual([]);
       element("#modal").remove();
       expect(yield* reasons({ rules: ["Focus"] })).toEqual(down);
+    }),
+  );
+
+  // What the browser or a dialog keeps the focus from drives nothing in the dialog.
+  it.effect.each([
+    { modal: "a native modal", open: "<dialog", close: "</dialog>", page: "" },
+    {
+      modal: "a modal dialog",
+      open: '<div role="dialog" aria-modal="true"',
+      close: "</div>",
+      page: 'aria-hidden="true"',
+    },
+  ])("reports a list in $modal that a field behind it controls", ({ open, close, page }) =>
+    Effect.gen(function* () {
+      render(
+        `<div ${page}>${field('role="combobox"')}</div>${open} id="modal" aria-label="Size">${sizes()}${close}`,
+      );
+      document.querySelector("dialog")?.showModal();
+
+      // Chromium focuses the box itself, which a dialog that has the focus lets pass.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+      expect(yield* unreachables).toEqual(down);
+      element("#modal").prepend(element("input"));
+      expect(yield* unreachables).toEqual([]);
+    }),
+  );
+
+  // The native modal is on top of the other, whose page it was opened from.
+  it.effect("reports a native modal opened from a page that a modal dialog hides", () =>
+    Effect.gen(function* () {
+      render(
+        `<div aria-hidden="true">${native()}${log()}</div><div role="dialog" aria-modal="true" aria-label="Terms"><button>Close</button></div>`,
+      );
+      expect(yield* unreachables).toEqual([]);
+      showModal(document.querySelector("dialog"));
+
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
+  it.effect.each([
+    { modal: "a modal dialog", attributes: 'role="dialog" aria-modal="true"', found: [] },
+    { modal: "a modal alert", attributes: 'role="alertdialog" aria-modal="true"', found: [] },
+    { modal: "a box called modal", attributes: 'aria-modal="true"', found: down },
+    {
+      modal: "a hidden modal dialog",
+      attributes: 'role="dialog" aria-modal="true" hidden',
+      found: down,
+    },
+    {
+      modal: "an inert modal dialog",
+      attributes: 'role="dialog" aria-modal="true" inert',
+      found: down,
+    },
+  ])("asks for a dialog in use before one that is hidden: $modal", ({ attributes, found }) =>
+    Effect.gen(function* () {
+      render(
+        `${log('aria-hidden="true"')}<div id="host"><div ${attributes} aria-label="Terms"><button>Close</button></div></div>`,
+      );
+
+      expect(yield* unreachables).toEqual(found);
+      const host = element("#host");
+      const inside = [...host.children];
+      host.attachShadow({ mode: "open" }).append(...inside);
+      expect(yield* unreachables).toEqual(found);
+    }),
+  );
+
+  // Inertness goes down the tree as it is drawn, so through a slot.
+  it.effect("reports one in a slot, until the box around the slot is inert", () =>
+    Effect.gen(function* () {
+      render(`<div id="host">${log()}</div>`);
+      const box = document.createElement("div");
+      box.append(document.createElement("slot"));
+      element("#host").attachShadow({ mode: "open" }).append(box);
+
+      expect(yield* unreachables).toEqual(down);
+      box.inert = true;
+      expect(yield* unreachables).toEqual([]);
     }),
   );
 
@@ -1511,6 +1859,14 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 200px"></div><div style="height: 0; overflow: hidden">Last</div><div style="height: 100px"></div>`,
     },
     {
+      past: "a text that hides itself by the containment of content-visibility: auto",
+      html: `<div style="height: 200px"></div><div style="height: 0; content-visibility: auto">Last</div><div style="height: 100px"></div>`,
+    },
+    {
+      past: "a text that a box in it hides by the containment of content-visibility: auto",
+      html: `<div style="height: 200px"></div><div style="height: 0; content-visibility: auto"><span>Last</span></div><div style="height: 100px"></div>`,
+    },
+    {
       past: "a text at opacity 0",
       html: `<div style="height: 200px"></div><div style="opacity: 0">Last</div>`,
     },
@@ -1522,6 +1878,12 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       "ellipse(9px 0)",
       "ellipse(closest-side 0)",
       "ellipse(farthest-side 0%)",
+      "ellipse(at 0px 0px)",
+      "ellipse(at 0 50%)",
+      "ellipse(at 100% 12px)",
+      "ellipse(at 10px 24px)",
+      "ellipse(9px closest-side at 10px 0)",
+      "circle(at 10px 0)",
     ].map((path) => ({
       past: `a text that clip-path: ${path} hides`,
       html: `<div style="height: 200px"></div><div style="clip-path: ${path}">Last</div>`,
@@ -1604,8 +1966,11 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   it.effect.each([
     "inset(0)",
     "inset(11px 0)",
-    "ellipse(at 0px 0px)",
+    "ellipse(at 10px 12px)",
     "ellipse(closest-side 9px)",
+    "ellipse(9px farthest-side at 10px 0)",
+    "circle(farthest-side at 10px 0)",
+    "circle(at 10px 12px)",
     "circle(9px)",
   ])("reports one that hides a text of which clip-path: %s leaves a part", (path) =>
     Effect.gen(function* () {
@@ -1627,6 +1992,110 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         box.showPopover();
         expect((yield* reasons({ rules: ["Focus"] })).filter(isUnreachable)).toHaveLength(1);
       }),
+  );
+
+  // What is on top is painted beside the page, and a box without one paints nothing to fade.
+  it.effect("reports one on top of a box at opacity 0, until it is at opacity 0 itself", () =>
+    Effect.gen(function* () {
+      render(
+        `<style id="ring"></style>Page<div style="opacity: 0">${log('popover="manual"')}</div>`,
+      );
+      const box = element("#log");
+
+      expect(yield* unreachables).toEqual([]);
+      box.showPopover();
+      expect(yield* unreachables).toHaveLength(1);
+      box.style.opacity = "0";
+      expect(yield* unreachables).toEqual([]);
+      box.style.opacity = "";
+      // The advice of the finding is no fault either: its ring shows.
+      box.tabIndex = 0;
+      expect(yield* tags).toEqual([]);
+      box.className = "own-colors";
+      element("#ring").append(
+        "#log:focus-visible { outline: 2px solid #eee; outline-offset: -2px; }",
+      );
+      expect(yield* tags).toEqual(["LowContrast"]);
+    }),
+  );
+
+  it.effect("reports one in an element without a box, whose opacity hides nothing", () =>
+    Effect.gen(function* () {
+      render(`<div id="holder" style="opacity: 0; display: contents">${log()}</div>`);
+
+      expect(yield* unreachables).toEqual(down);
+      element("#holder").style.display = "block";
+      expect(yield* unreachables).toEqual([]);
+    }),
+  );
+
+  // Firefox and WebKit lay such a section out without its text until it is near the window.
+  it.effect.each([
+    { what: "a text", where: "the page", inside: "Last" },
+    { what: "a text", where: "a shadow root", inside: "Last" },
+    { what: "a picture", where: "the page", inside: picture(24) },
+  ])(
+    "reports one that hides $what in a section of content-visibility: auto, in $where",
+    ({ where, inside: last }) =>
+      Effect.gen(function* () {
+        const section = `<section style="content-visibility: auto">${last}</section>`;
+        render(log("", "", `<div id="host">${section}</div>`));
+        const host = element("#host");
+
+        if (where === "a shadow root") {
+          const inside = [...host.children];
+          host.attachShadow({ mode: "open" }).append(...inside);
+        }
+
+        const box = element("#log");
+        box.scrollTop = 90;
+        const adopted = [...document.adoptedStyleSheets];
+
+        expect(yield* unreachables).toEqual(down);
+        expect(box.scrollTop).toBe(90);
+        expect([...document.adoptedStyleSheets]).toEqual(adopted);
+        expect([...(host.shadowRoot?.adoptedStyleSheets ?? [])]).toEqual([]);
+      }),
+  );
+
+  // The box does not even scroll until the section in it has its size.
+  it.effect(
+    "reports one far down a page that holds only a section of content-visibility: auto",
+    () =>
+      Effect.gen(function* () {
+        render(
+          `<div style="height: 9000px"></div><div style="height: 100px; overflow-y: auto"><section style="content-visibility: auto"><div style="height: 300px">First</div>Last</section></div>`,
+        );
+
+        expect(yield* unreachables).toEqual(down);
+      }),
+  );
+
+  // A section in sight keeps its size, without which the box would have nothing to scroll by.
+  it.effect("leaves one with a section of content-visibility: auto scrolled to its end", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="log" style="height: 100px; overflow-y: auto"><section style="content-visibility: auto"><div style="height: 300px">First</div>Last</section></div>`,
+      );
+      yield* Effect.promise(() => afterFrames(2));
+      const box = element("#log");
+      box.scrollTop = 224;
+
+      expect(yield* unreachables).toEqual(down);
+      expect(box.scrollTop).toBe(224);
+    }),
+  );
+
+  it.effect("reports the outer of two as well where the inner does not scroll with it", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="outer" style="height: 200px; overflow-y: auto">Above<div style="height: 300px"></div><div id="holder">${log()}</div>Below</div>`,
+      );
+
+      expect(yield* unreachables).toHaveLength(1);
+      element("#holder").style.position = "fixed";
+      expect(yield* unreachables).toHaveLength(2);
+    }),
   );
 
   // `overflow-x: auto` makes the box scroll down too, by the few pixels the font reaches past its
