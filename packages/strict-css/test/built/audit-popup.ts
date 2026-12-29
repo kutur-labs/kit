@@ -17,7 +17,7 @@ import {
   rejected,
   serving,
 } from "./audit-driver.ts";
-import { type Cell, decides, frames, sweep } from "./audit-frames.ts";
+import { arriving, type Cell, frames, leaving, observers } from "./audit-frames.ts";
 
 // Where a key that leaves the document goes.
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
@@ -1727,10 +1727,12 @@ const tests = (engine: Engine) => {
     const reports = {
       shown: [],
       nothing: [lost("Enter")],
+      beside: [],
       closed: [hidden("Enter", "#list")],
       "cut and nothing": [hidden("Enter", "#list"), lost("Enter")],
       gone: [],
       "gone and nothing": [lost("Escape")],
+      "gone and beside": [],
       reopened: ["PopupVisibility: #list still shows after Escape"],
     };
 
@@ -1743,58 +1745,36 @@ const tests = (engine: Engine) => {
       {
         key: "Enter",
         cells: [
-          ...(["nothing", "closed"] as const).flatMap((to) =>
-            sweep({
-              from: "shown",
-              to,
-              frames: [decides.early, decides.late],
-              courses: ["stays"],
-            }),
-          ),
-          ...sweep({
-            from: "nothing",
-            to: "shown",
-            isOverdue: true,
-            frames: [decides.late],
-            courses: ["blink", "stays"],
-          }),
-          ...sweep({
-            from: "closed",
-            to: "shown",
-            isOverdue: true,
-            frames: [1, decides.late],
-            courses: ["blink", "flicker", "stays"],
-          }),
+          ...leaving({ from: "shown", to: "nothing", at: observers }),
+          ...leaving({ from: "shown", to: "closed", at: observers }),
+          // The list and the button beside it are both fine, so the button is left in the next frame.
+          ...leaving({ from: "shown", to: "beside", next: "nothing", at: observers }),
+          ...arriving({ from: "nothing", to: "shown", at: observers }),
+          ...arriving({ from: "closed", to: "shown", at: observers }),
           // Two faults, of which one is over in this frame and the other in the next. Where the last
           // reading of the wait still finds the first of them, both are reported.
-          ...sweep({
+          ...arriving({
             from: "cut and nothing",
             to: "nothing",
             next: "shown",
-            isOverdue: true,
-            sign: "clip",
-            frames: [decides.late - 1, decides.late],
-            courses: ["stays"],
+            at: ["callback", "resize"],
           }),
         ],
       },
       {
         key: "Escape",
-        cells: (["gone and nothing", "reopened"] as const).flatMap((state) => [
-          ...sweep({
+        cells: [
+          ...leaving({ from: "gone", to: "gone and nothing", at: observers }),
+          ...leaving({ from: "gone", to: "reopened", at: observers }),
+          ...leaving({
             from: "gone",
-            to: state,
-            frames: [decides.early, decides.late],
-            courses: ["stays"],
+            to: "gone and beside",
+            next: "gone and nothing",
+            at: observers,
           }),
-          ...sweep({
-            from: state,
-            to: "gone",
-            isOverdue: true,
-            frames: [decides.late],
-            courses: ["blink", "stays"],
-          }),
-        ]),
+          ...arriving({ from: "gone and nothing", to: "gone", at: observers }),
+          ...arriving({ from: "reopened", to: "gone", at: observers }),
+        ],
       },
     ];
 
@@ -1803,12 +1783,13 @@ const tests = (engine: Engine) => {
     // Escape has closed it.
     describe.each(swept)("changes after $key from", ({ key, cells }) => {
       for (const { name, from, steps, isAnimated, truth } of cells)
-        it.effect(truth.length > 1 ? `${name}, which is missed` : name, () =>
+        it.effect(name, () =>
           Effect.gen(function* () {
             const page = yield* opened();
             yield* menuPage(page, {
               ...panel,
               css: "main{height:auto} #box{position:fixed;top:0;overflow:clip} #list{height:40px}",
+              markup: '<button id="other">Other</button>',
               script: `
                 ${frames}
                 const { box, list } = window;
@@ -1821,10 +1802,12 @@ const tests = (engine: Engine) => {
                 const put = {
                   shown: () => opens(true),
                   nothing: () => { opens(true); leave(); },
+                  beside: () => { opens(true); window.other.focus({ preventScroll: true }); },
                   closed: () => opens(false),
                   "cut and nothing": () => { put.nothing(); box.style.height = "0"; },
                   gone: () => opens(false),
                   "gone and nothing": () => { opens(false); leave(); },
+                  "gone and beside": () => { opens(false); window.other.focus({ preventScroll: true }); },
                   reopened: () => { opens(true); actions.focus({ preventScroll: true }); },
                 };
                 const swept = () => play(${JSON.stringify({ from, steps, isAnimated })}, put);
@@ -1838,12 +1821,9 @@ const tests = (engine: Engine) => {
               Effect.provide(hosted(page)),
             );
 
-            const told = found.map(({ _tag, property }) => `${_tag}: ${property}`);
-
-            if (truth.length === 1) return expect(told).toEqual(reports[truth[0]]);
-
-            // Either answer is right, as the change begins after the last reading.
-            expect(truth.map((state) => reports[state])).toContainEqual(told);
+            expect(found.map(({ _tag, property }) => `${_tag}: ${property}`)).toEqual(
+              reports[truth[0]],
+            );
           }),
         );
     });

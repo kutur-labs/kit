@@ -8,7 +8,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
 import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
-import { arriving, frames, leaving, paired } from "./audit-frames.ts";
+import { arriving, type Cell, decides, frames, leaving, observers, sweep } from "./audit-frames.ts";
 
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
 
@@ -368,11 +368,7 @@ const tests = (engine: Engine) => {
         press: `
           const { panel, bar } = window;
           panel.focus();
-          const move = (now) => {
-            bar.style.width = 100 + (now % 100) + "px";
-            requestAnimationFrame(move);
-          };
-          requestAnimationFrame(move)`,
+          onFrames((count) => { bar.style.width = 100 + (count % 100) + "px"; })`,
       },
       {
         name: "a landing behind another element, which it does not look for",
@@ -392,7 +388,7 @@ const tests = (engine: Engine) => {
     // What the page of a sweep can be, and what the check reports of each. A box is a checkbox at
     // opacity 0 that shows by the label around it. A pixel is a field of that size. A child is all
     // that shows of a heading that a box clips away, as it is fixed. Its twin in the same place is
-    // not fixed and never shows.
+    // not fixed and never shows. A low button lies below a fixed box, which can clip it away.
     const reports = {
       heading: [],
       nothing: lost("is still on the page", title),
@@ -405,9 +401,13 @@ const tests = (engine: Engine) => {
       "faded box": undrawn("input#box"),
       pixel: [],
       "left pixel": lost("is still on the page", "input#pixel"),
+      "fresh pixel": [],
+      "moving pixel": [],
       child: [],
       "swapped child": unseen('h3#far "Results"'),
       "moved child": unseen('h3#far "Results"'),
+      low: [],
+      "clipped low": unseen('button#below "Below"'),
     };
 
     // The page that puts each of them.
@@ -416,13 +416,16 @@ const tests = (engine: Engine) => {
         #label{display:block} #box{opacity:0;margin:0;width:20px;height:20px}
         #pixel{appearance:none;border:0;margin:0;position:absolute;width:1px;height:1px}
         #hold{position:absolute;top:200px;left:0;width:0;height:0;overflow:clip} #far{width:100px;height:40px;margin:0}
-        #near,#twin{top:200px;left:0;width:60px;height:20px} #near{position:fixed} #twin{position:absolute;top:0;opacity:0}`,
+        #near,#twin{top:200px;left:0;width:60px;height:20px} #near{position:fixed} #twin{position:absolute;top:0;opacity:0}
+        #bar{position:fixed;top:300px;left:0;width:200px;height:20px} #below{position:absolute;top:60px;left:0;width:100px;height:20px}`,
       markup: `<label id="label"><input id="box" type="checkbox">Wrap</label>
         <input id="pixel" type="checkbox">
-        <div id="hold"><h3 id="far" tabindex="-1" aria-label="Results"><span id="near">One</span><span id="twin">Two</span></h3></div>`,
+        <div id="hold"><h3 id="far" tabindex="-1" aria-label="Results"><span id="near">One</span><span id="twin">Two</span></h3></div>
+        <div id="bar"><button id="below">Below</button></div>`,
       script: `
         ${wrapped.script}
-        const { label, box, pixel, far, near, twin } = window;
+        const { label, box, far, near, twin, bar, below } = window;
+        let { pixel } = window;
         // WebKit reads no text in a box without a height.
         title.ariaLabel = "Members";
         const take = (node) => node.focus({ preventScroll: true });
@@ -444,30 +447,63 @@ const tests = (engine: Engine) => {
           "faded box": () => { take(box); label.style.opacity = "0"; },
           pixel: () => take(pixel),
           "left pixel": () => leave(pixel),
+          "fresh pixel": () => {
+            const old = pixel;
+            pixel = old.cloneNode();
+            old.replaceWith(pixel);
+            take(pixel);
+          },
+          "moving pixel": () => { pixel.style.left = "40px"; },
           child: () => { near.style = twin.style = ""; take(far); },
           "swapped child": () => { take(far); near.style.opacity = "0"; twin.style.opacity = "1"; },
           "moved child": () => { take(far); near.style.left = "-5000px"; },
+          low: () => { bar.style.overflow = ""; take(below); },
+          "clipped low": () => { take(below); bar.style.overflow = "hidden"; },
         };`,
     };
 
-    const cells = paired<keyof typeof reports>([
-      ...leaving({ from: "heading", to: "nothing" }),
+    const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
+      // The browser alone tells of the clip and the page of the focus, for each way a change can end.
+      ...sweep({
+        from: "heading",
+        to: "clipped",
+        isClip: true,
+        frames: [decides.early],
+        courses: ["within", "after", "stays"],
+      }),
+      // An animation has kept the page from its rest for the first second.
+      ...sweep({
+        from: "heading",
+        to: "clipped",
+        isClip: true,
+        frames: [decides.late],
+        courses: ["after", "stays"],
+      }),
+      ...sweep({
+        from: "heading",
+        to: "nothing",
+        at: observers,
+        frames: [decides.early],
+        courses: ["within", "after", "stays"],
+      }),
       // The heading and the button are both fine, so the button is left in the next frame.
-      ...leaving({ from: "heading", to: "button", next: "left" }),
-      ...leaving({ from: "heading", to: "clipped", sign: "clip" }),
-      ...leaving({ from: "box", to: "faded box" }),
-      ...leaving({ from: "pixel", to: "left pixel" }),
+      ...leaving({ from: "heading", to: "button", next: "left", at: observers }),
+      ...leaving({ from: "box", to: "faded box", at: observers }),
+      ...leaving({ from: "pixel", to: "left pixel", at: observers }),
       ...leaving({ from: "child", to: "swapped child" }),
-      ...leaving({ from: "child", to: "moved child", sign: "place" }),
-      ...arriving({ from: "nothing", to: "heading" }),
-      ...arriving({ from: "nothing", to: "left" }),
-      ...arriving({ from: "clipped", to: "heading", sign: "clip" }),
-      ...arriving({ from: "disabled", to: "removed" }),
-      ...arriving({ from: "faded box", to: "box" }),
-      ...arriving({ from: "left pixel", to: "pixel" }),
-      ...arriving({ from: "swapped child", to: "child" }),
-      ...arriving({ from: "moved child", to: "child", sign: "place" }),
-    ]);
+      ...leaving({ from: "child", to: "moved child" }),
+      // Firefox is asked of the fixed box too, which the check has to find again.
+      ...leaving({ from: "low", to: "clipped low" }),
+      // Of a field of one pixel no part is measured, so only what has to stay in place tells of a new
+      // field with the same name or of a move. The field is left in the next frame.
+      ...leaving({ from: "pixel", to: "fresh pixel", next: "left pixel", at: observers }),
+      ...leaving({ from: "pixel", to: "moving pixel", next: "left pixel", at: observers }),
+      ...arriving({ from: "nothing", to: "heading", at: observers }),
+      ...arriving({ from: "clipped", to: "heading", isClip: true }),
+      // The focus stays on nothing, and the finding names another element or says something else of it.
+      ...arriving({ from: "nothing", to: "left", at: observers }),
+      ...arriving({ from: "disabled", to: "removed", at: observers }),
+    ];
 
     describe("changes from", () => {
       for (const { name, truth, from, steps, isAnimated } of cells) {

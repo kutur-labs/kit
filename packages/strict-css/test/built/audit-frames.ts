@@ -1,12 +1,20 @@
-// What a page changes by itself while a check waits for it to rest, at chosen points of the wait. The
-// tests of the focus and of a popup share the script that makes the changes and the rule that says
-// what a check has to report, which is the one of the reference: a change that is over by the last
-// reading leaves what the page started as, and one that stays is what the page is.
+// What a page changes by itself in a frame that would end the wait of a check for its rest. The tests
+// of the focus and of a popup share the script that makes the changes and the rule that says what a
+// check has to report: a change that is over by the last reading leaves what the page started as, and
+// one that stays is what the page is. The cells hold what the reference promises and are no proof of
+// more: it states which changes a check can miss. There is a cell where a fault of the wait would
+// answer something else, not one for each way to combine a change, a frame and a moment.
 
 /** The steps of a frame in which a page can act, in the order a browser takes them. */
 const moments = ["callback", "resize", "intersection"] as const;
 
 type Moment = (typeof moments)[number];
+
+/**
+ * The moments after the check has read the frame. A focus or a place that changes at the start of a
+ * frame differs from the frame before, so the count starts again whatever else the check compares.
+ */
+export const observers = ["resize", "intersection"] as const;
 
 interface Step<State> {
   readonly frame: number;
@@ -23,50 +31,39 @@ export interface Cell<State> {
   readonly isAnimated: boolean;
   /** What is true at the last reading, or both that can be where the change begins after it. */
   readonly truth: readonly [State] | readonly [State, State];
-  /** Whether the change begins in a frame that would end the wait. */
-  readonly isDeciding: boolean;
-  /** Its value of each dimension of the sweep. */
-  readonly values: ReadonlyArray<string>;
 }
 
 // A frame takes 50 ms on the clock of the page, so the first second has 20 of them.
 const late = 21;
 
-// Six frames that equal the one before end the wait: after the first frame, or after the second.
+/**
+ * The frames that would end the wait: the seventh of a page that nothing disturbs, as six have to
+ * equal the first, and the sixth after the second of one that an animation or a fault keeps from it.
+ */
 export const decides = { early: 7, late: late + 5 };
-
-// The frames in which a change begins: the first, one in the middle, the last but one and the last of
-// a wait that nothing disturbs, and then the first and the last after the first second.
-const early = [1, 4, decides.early - 1, decides.early];
-
-const afterSecond = [late, decides.late];
-
-// The same of a wait that reads something to report from its start, and so lasts for the second.
-const overdue = [1, 10, late, decides.late - 1, decides.late];
 
 /**
  * How long a change lasts. One that is over `within` the first second or `after` it is undone at the
- * start of a later frame, before six frames could show it. A `blink` is undone in the frame it began
- * in, and a `flicker` is a blink in each of seven frames, as many as end a wait.
+ * start of a later frame. The first is there for long enough to be reported if the check did not wait
+ * for the second, and the other is gone before six frames after the second could show it.
  */
-type Course = "within" | "after" | "stays" | "blink" | "flicker";
-
-/**
- * What tells a check of a change: `facts` that it asks of the page before and after the browser has
- * answered, the `place` of a box, which the browser measures in between, or a `clip`, of which
- * nothing but that measure tells.
- */
-type Sign = "facts" | "place" | "clip";
+type Course = "within" | "after" | "stays";
 
 interface Change<State> {
   readonly from: State;
   readonly to: State;
   /**
    * What the page is from the frame after the change on, until the change is undone. Where the change
-   * itself leaves nothing to report, it tells whether the check has read it. Not of a blink.
+   * itself leaves nothing to report, it tells whether the check has read it.
    */
   readonly next?: State;
-  readonly sign?: Sign;
+  /**
+   * Whether the browser alone tells of the change, as it moves no box and changes nothing that the
+   * check asks the page for. One that comes after the browser has measured is missed.
+   */
+  readonly isClip?: boolean;
+  /** When in the frame it begins, where that is not at each moment. */
+  readonly at?: ReadonlyArray<Moment>;
 }
 
 interface Sweep<State> extends Change<State> {
@@ -76,113 +73,60 @@ interface Sweep<State> extends Change<State> {
   readonly isOverdue?: boolean;
 }
 
+/** A change that begins in each of the frames, at each of the moments, and lasts for each course. */
 export const sweep = <State extends string>({
   from,
   to,
   next,
-  sign = "facts",
+  isClip = false,
+  at = moments,
   frames,
   courses,
   isOverdue = false,
-}: Sweep<State>): ReadonlyArray<Cell<State>> => {
-  const last = isOverdue ? [decides.late] : [decides.early, decides.late];
-
-  return frames.flatMap((frame) =>
-    moments.flatMap((moment, index) => {
-      const begins = { frame, moment, state: to };
-      const starts = (at: number, state: State) => ({ frame: at, moment: moments[0], state });
-      const begun = next === undefined ? [begins] : [begins, starts(frame + 1, next)];
-      const isMissed = sign === "clip" && last.includes(frame) && moment === "intersection";
+}: Sweep<State>): ReadonlyArray<Cell<State>> =>
+  frames.flatMap((frame) =>
+    at.flatMap((moment) => {
+      const starts = (on: number, state: State) => ({ frame: on, moment: moments[0], state });
+      const change = { frame, moment, state: to };
+      const begun = next === undefined ? [change] : [change, starts(frame + 1, next)];
 
       const cell = (
         lasts: string,
         steps: ReadonlyArray<Step<State>>,
-        truth: Cell<State>["truth"] = [from],
+        truth: Cell<State>["truth"],
       ): Cell<State> => ({
         name: `${from} to ${to} in the ${moment} of frame ${frame}, ${lasts}`,
         from,
         steps,
         isAnimated: !isOverdue && frame >= late,
         truth,
-        isDeciding: last.includes(frame),
-        values: [`${from} to ${to}`, moment, `frame ${frame}`, lasts],
       });
 
-      const blinks = moments.slice(index + 1).map((ends) => ({
-        ends,
-        blink: (at: number) => [
-          { ...begins, frame: at },
-          { frame: at, moment: ends, state: from },
-        ],
-      }));
-
-      const kinds: Record<Course, () => ReadonlyArray<Cell<State>>> = {
-        within: () => [cell("over within the second", [...begun, starts(frame + 5, from)])],
-        after: () => [
-          cell("over after the second", [...begun, starts(Math.max(frame, late) + 3, from)]),
-        ],
-        stays: () => [cell("for good", begun, isMissed ? [from, to] : [next ?? to])],
-        blink: () => blinks.map(({ ends, blink }) => cell(`until the ${ends}`, blink(frame))),
-        // Of a place or a clip only up to the measure of the browser: it finds each later one there,
-        // and its end always comes after the reading.
-        flicker: () =>
-          blinks.flatMap(({ ends, blink }) =>
-            sign !== "facts" && ends === "intersection"
-              ? []
-              : cell(
-                  `until the ${ends}, in each of seven frames`,
-                  [0, 1, 2, 3, 4, 5, 6].flatMap((count) => blink(frame + count)),
-                ),
-          ),
+      const kinds: Record<Course, Cell<State>> = {
+        within: cell("over within the second", [...begun, starts(frame + 8, from)], [from]),
+        after: cell(
+          "over after the second",
+          [...begun, starts(Math.max(frame, late) + 3, from)],
+          [from],
+        ),
+        stays: cell(
+          "for good",
+          begun,
+          isClip && moment === "intersection" ? [from, to] : [next ?? to],
+        ),
       };
 
-      return courses.flatMap((course) => kinds[course]());
+      return courses.map((course) => kinds[course]);
     }),
   );
-};
 
-/** Every frame, moment and length of a change of a page that starts as what a check waits for. */
-export const leaving = <State extends string>(change: Change<State>) => [
-  ...sweep({ ...change, frames: early, courses: ["within", "after", "stays"] }),
-  ...sweep({ ...change, frames: afterSecond, courses: ["after", "stays"] }),
-];
+/** A page that starts as what a check waits for and changes in the frame that would end the wait. */
+export const leaving = <State extends string>(change: Change<State>) =>
+  sweep({ ...change, frames: [decides.early], courses: ["stays"] });
 
-/** Every one of a page that starts as something to report. */
+/** One that starts as something to report, which the wait gives a second to end. */
 export const arriving = <State extends string>(change: Change<State>) =>
-  sweep({ ...change, isOverdue: true, frames: overdue, courses: ["blink", "flicker", "stays"] });
-
-/**
- * The cells of a sweep that decide, and of the others as many as it takes for each value of a
- * dimension to meet every value of each other one that it meets in the whole sweep.
- */
-export const paired = <State>(cells: ReadonlyArray<Cell<State>>): ReadonlyArray<Cell<State>> => {
-  const met = new Set<string>();
-
-  const pairsOf = ({ values }: Cell<State>) =>
-    values.flatMap((one, index) => values.slice(index + 1).map((other) => `${one}, ${other}`));
-
-  const isNew = (pair: string) => !met.has(pair);
-  const chosen = cells.filter(({ isDeciding }) => isDeciding);
-
-  for (const pair of chosen.flatMap(pairsOf)) met.add(pair);
-
-  // The cell with the most new pairs is next, until no cell has one.
-  for (;;) {
-    let best: Cell<State> | undefined;
-    let most = 0;
-
-    for (const cell of cells) {
-      const count = pairsOf(cell).filter(isNew).length;
-
-      if (count > most) [best, most] = [cell, count];
-    }
-
-    if (best === undefined) return cells.filter((cell) => chosen.includes(cell));
-    chosen.push(best);
-
-    for (const pair of pairsOf(best)) met.add(pair);
-  }
-};
+  sweep({ ...change, isOverdue: true, frames: [decides.late], courses: ["stays"] });
 
 /** Declares what a script of a page needs to act in the frames that a check asks for. */
 export const frames = `
