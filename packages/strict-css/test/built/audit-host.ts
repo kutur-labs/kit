@@ -19,6 +19,7 @@ import { untyped } from "../untyped.ts";
 import {
   driven,
   type Engine,
+  holding,
   hosted,
   html,
   opening,
@@ -3040,6 +3041,38 @@ const tests = (engine: Engine) => {
             'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
         }),
       ]);
+    }),
+  );
+
+  // An engine knows the size of an image from its first bytes, before the image is complete.
+  it.effect("reports an image past the edge of a box once all of it has arrived", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const picture = yield* Effect.promise(() => page.screenshot());
+      const { address, finish } = yield* holding("image/png", picture);
+
+      const reads = (state: string) =>
+        Effect.promise(() => page.waitForFunction(`document.images[0].${state}`));
+
+      const findings = yield* Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          page.setContent(
+            html(
+              `<div id="log" style="height: 100px; overflow: auto">First<div style="height: 200px"></div><img alt="Plan" src="${address}"></div>`,
+            ),
+            { waitUntil: "domcontentloaded" },
+          ),
+        );
+        yield* reads("naturalWidth > 0");
+        const arriving = yield* Audit.run({ rules: ["Focus"] });
+        yield* reads("complete === false");
+        finish();
+        yield* reads("complete");
+
+        return [arriving, yield* Audit.run({ rules: ["Focus"] })];
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(findings.map(tagsOf)).toEqual([[], [{ rule: "Focus", at: 'div#log "First"' }]]);
     }),
   );
 

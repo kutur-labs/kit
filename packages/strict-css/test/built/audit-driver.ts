@@ -2,7 +2,7 @@
 // engine under test, a server of a few pages and the host itself. The hooks here become those of
 // the file that calls for them.
 
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 
 import { afterAll, beforeAll, expect } from "@effect/vitest";
 import { Effect, Layer, Predicate } from "effect";
@@ -53,6 +53,46 @@ export type Engine = keyof typeof engines;
 /** A page by its path, with the Content-Security-Policy it is served under. */
 type Pages = ReadonlyMap<string, { readonly body: string; readonly csp: string | undefined }>;
 
+/** Starts the server on a free port. Returns its address. */
+const listening = async (server: Server) => {
+  await new Promise<void>((done) => {
+    server.listen(0, "127.0.0.1", done);
+  });
+
+  const address = server.address();
+
+  if (address === null || Predicate.isString(address)) throw new Error("The server has no port.");
+
+  return `http://127.0.0.1:${address.port}`;
+};
+
+/** Serves one file, of which the first half arrives and the rest once `finish` is called. */
+export const holding = (type: string, file: Buffer) =>
+  Effect.acquireRelease(
+    Effect.promise(async () => {
+      const half = file.length >> 1;
+      const held: Array<ServerResponse> = [];
+
+      const server = createServer((_, response) => {
+        response.writeHead(200, { "Content-Type": type, "Content-Length": file.length });
+        response.write(file.subarray(0, half));
+        held.push(response);
+      });
+
+      const finish = () => {
+        for (const response of held) response.end(file.subarray(half));
+      };
+
+      return { address: await listening(server), finish, server };
+    }),
+    ({ server }) =>
+      Effect.promise(async () => {
+        const closed = new Promise((done) => server.close(done));
+        server.closeAllConnections();
+        await closed;
+      }),
+  );
+
 /** Serves the pages while the file's tests run. Returns what gives the address. */
 export const serving = (pages: Pages) => {
   let server: Server | undefined;
@@ -75,15 +115,7 @@ export const serving = (pages: Pages) => {
       response.end(html(found.body));
     });
 
-    await new Promise<void>((done) => {
-      server?.listen(0, "127.0.0.1", done);
-    });
-
-    const address = server.address();
-
-    if (address === null || Predicate.isString(address)) throw new Error("The server has no port.");
-
-    origin = `http://127.0.0.1:${address.port}`;
+    origin = await listening(server);
   });
 
   afterAll(async () => {
