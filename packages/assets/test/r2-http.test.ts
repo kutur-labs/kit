@@ -411,12 +411,21 @@ it.live.each([
 // second in every bucket.
 it.live("takes a key from the API of R2 in another spelling for one that it did not list", () =>
   Effect.gen(function* () {
-    const listed = bodyOf([...otherKeys, decomposed]);
+    const others = otherKeys.slice(1);
+
+    // The last key cannot come back at all, so the one with two spellings is before it.
+    const listed = bodyOf([...others, decomposed, firstKey]);
+    const asked = [underA, afterRotated];
+
+    expect(yield* listingOf([listed, bodyOf([decomposed])], { prefix: "a/" })).toEqual({
+      result: Result.succeed({ keys: [firstKey, ...others, decomposed], next: Option.none() }),
+      asked,
+    });
 
     for (const other of ["a/\u00e9", "a/E\u0301"])
       expect(yield* listingOf([listed, bodyOf([other])], { prefix: "a/" })).toMatchObject({
         result: { failure: { operation: "list", reason: "IncompleteListing" } },
-        asked: [underA, { ...underA, start_after: decomposed }],
+        asked,
       });
   }),
 );
