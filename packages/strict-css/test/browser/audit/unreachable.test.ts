@@ -923,12 +923,13 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
-  it.effect("reads a word under a border of a right-to-left box with a scroll bar", () =>
+  // The left border is thin, as the box has to fit into the narrowest window of the variations.
+  it.effect("reads a word past a border of a right-to-left box with a scroll bar", () =>
     Effect.gen(function* () {
       const boxes = {
-        left: bars + barred(from(-30), "border-left: 60px solid"),
+        left: bars + barred(from(-30), "border-left: 10px solid"),
         right: barred(example, "border-right: 60px solid"),
-        "in view at the right, with a left border": barred(example, "border-left: 60px solid"),
+        "in view at the right, with a left border": barred(example, "border-left: 10px solid"),
       };
 
       const found = yield* reported(boxes, () => {
