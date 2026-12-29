@@ -1,6 +1,6 @@
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import { it } from "@effect/vitest";
-import { Effect, Layer, Option, Result, Stream } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import { expect } from "vitest";
 
 import * as AssetsR2 from "../src/alchemy/r2.ts";
@@ -218,16 +218,16 @@ it.effect.each([
 
 it.effect("asks R2 for no page after a cursor with half of a surrogate pair", () =>
   Effect.gen(function* () {
-    const listed = (cursor: string) =>
-      listingOf([answerOf(["p/a"], cursor), answerOf(["p/b"])]).pipe(Effect.result);
+    expect(yield* listingOf([answerOf(["p/a"], "\ud83d\ude00"), answerOf(["p/b"])])).toEqual({
+      keys: ["p/a", "p/b"],
+      next: Option.none(),
+    });
 
-    expect(yield* listed("\ud83d\ude00")).toEqual(
-      Result.succeed({ keys: ["p/a", "p/b"], next: Option.none() }),
-    );
-
+    // There is no second answer, so a second request would fail for another reason.
     for (const cursor of ["\ud800", "more\udc00"])
-      expect(yield* listed(cursor)).toMatchObject({
-        failure: { operation: "list", reason: "IncompleteListing" },
+      expect(yield* Effect.flip(listingOf([answerOf(["p/a"], cursor)]))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
       });
   }),
 );

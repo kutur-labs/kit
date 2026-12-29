@@ -274,9 +274,11 @@ it.live.each([
   }),
 );
 
-const listing = (answer: () => Response) =>
-  Effect.flatMap(r2, (bucket) => bucket.list()).pipe(
-    Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(answer())),
+const listing = (answer: (url: URL) => Response, options?: AssetBucket.ListOptions) =>
+  Effect.flatMap(r2, (bucket) => bucket.list(options)).pipe(
+    Effect.provideService(FetchHttpClient.Fetch, (input) =>
+      Promise.resolve(answer(new URL(input instanceof Request ? input.url : input))),
+    ),
   );
 
 it.live.each([
@@ -339,6 +341,34 @@ it.live.each(silent)(
         keys: fullPage.slice(1),
         next: Option.none(),
       });
+    }),
+);
+
+it.live(
+  "reads an answer of the API of R2 by what R2 was asked for, not by the size of a page",
+  () =>
+    Effect.gen(function* () {
+      const asked: Array<string | null> = [];
+
+      const pageOfTwo = (keys: ReadonlyArray<string>) =>
+        listing(
+          ({ searchParams }) => {
+            asked.push(searchParams.get("per_page"));
+
+            return answerOf(keys, undefined);
+          },
+          { limit: 2 },
+        );
+
+      expect(yield* Effect.flip(pageOfTwo(fullPage))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
+      });
+      expect(yield* pageOfTwo(["a/1", "a/2"])).toEqual({
+        keys: ["a/1", "a/2"],
+        next: Option.none(),
+      });
+      expect(asked).toEqual(["1000", "1000"]);
     }),
 );
 
