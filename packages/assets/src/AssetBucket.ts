@@ -189,6 +189,8 @@ export interface Bucket {
    * if it has fewer than it can have, so one that R2 cut there would end the listing early.
    * With as many as it can have, R2 is asked once more, for the keys after its last one.
    * If one of them is not in that answer, the page fails with `IncompleteListing`.
+   * If R2 left a key out of that answer without saying so and the second request
+   * misses it too, the listing ends early.
    */
   readonly list: (options?: ListOptions) => Effect.Effect<KeyPage, AssetBucketError>;
 }
