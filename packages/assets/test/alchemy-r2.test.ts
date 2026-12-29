@@ -278,6 +278,7 @@ const decodeError = Schema.decodeUnknownOption(
 const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fetch = yield* FetchHttpClient.Fetch;
+
     const answers: Array<{
       readonly text: string;
       readonly refusal: ReturnType<typeof refusalOfBody>;
