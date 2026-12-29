@@ -116,6 +116,25 @@ const contracted = AssetsR2.layer(ContractBucket, Assets).pipe(
   ),
 );
 
+/** Stores a part of the keys in `boundary.ts`. */
+const storePart = (raw: Cloudflare.R2.ReadWriteBucketClient, index: string | undefined) => {
+  const part = Boundary.parts[Number(index)];
+
+  if (part === undefined) return Effect.die(new Error(`No part ${index}`));
+
+  // A Worker waits for six calls at a time and queues the others. R2 does not try a write again
+  // that failed, and one of so many can.
+  return Effect.forEach(
+    part,
+    (key) =>
+      Effect.retry(raw.put(key, new Uint8Array([1])), {
+        schedule: Schedule.spaced("1 second"),
+        times: 3,
+      }),
+    { concurrency: 6, discard: true },
+  ).pipe(Effect.orDie);
+};
+
 const contractCase = <R>(
   cases: ReadonlyArray<{ readonly run: Effect.Effect<void, never, R> }>,
   index: string | undefined,
@@ -187,17 +206,7 @@ export default class AssetsFixture extends Cloudflare.Worker<AssetsFixture>()(
             HttpServerResponse.empty({ status: 204 }),
           );
         case "boundary":
-          // A Worker waits for six calls at a time and queues the others. R2 does not try a write
-          // again that failed, and one of so many can.
-          return Effect.forEach(
-            Boundary.parts[Number(index)] ?? [],
-            (key) =>
-              Effect.retry(raw.put(key, new Uint8Array([1])), {
-                schedule: Schedule.spaced("1 second"),
-                times: 3,
-              }),
-            { concurrency: 6, discard: true },
-          ).pipe(Effect.as(HttpServerResponse.empty({ status: 204 })), Effect.orDie);
+          return Effect.as(storePart(raw, index), HttpServerResponse.empty({ status: 204 }));
         case "avatar":
           return Effect.gen(function* () {
             yield* Avatar.put(Asset.Key.make("ada"), Stream.make(new Uint8Array([1])), {
