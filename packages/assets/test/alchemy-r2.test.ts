@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
 import { Data, Effect, Match, Option, Result, Schedule, Schema, Stream } from "effect";
+import * as Arr from "effect/Array";
 import {
   FetchHttpClient,
   HttpClient,
@@ -332,16 +333,20 @@ test.skipIf(!live)(
   { timeout },
 );
 
-/** An answer of the API that says whether it goes on. */
+/** An answer of the API that says whether it goes on, with its keys. */
 const decodeStated = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ result_info: Schema.Struct({ is_truncated: Schema.Boolean }) }),
+    Schema.Struct({
+      result: Schema.Array(Schema.Struct({ key: Schema.String })),
+      result_info: Schema.Struct({ is_truncated: Schema.Boolean }),
+    }),
   ),
 );
 
-// The last answer here has as many keys as R2 was asked for. A listing of 1000 keys ends with such
-// a one, and is refused where R2 does not say that it ends. Two keys are too few to be refused
-// unless R2 also states that it can have no more, so what it says is read from the answers.
+// The last key here comes in an answer with as many keys as R2 was asked for. A listing of 1000
+// keys has such an answer, and is refused where R2 says nothing of whether that one goes on. Two
+// keys are too few to be refused unless R2 also states that it can have no more, so what it says
+// is read from the answers. R2 may end with that answer or with an empty one after it.
 test.skipIf(!live)(
   "is told by the API of R2 whether a listing goes on, also in a last answer that is full",
   Effect.gen(function* () {
@@ -355,12 +360,19 @@ test.skipIf(!live)(
     const { page, answers } = yield* listed({ prefix });
     const shown = answers.join("\n");
 
+    const stated = Arr.getSomes(answers.map((answer) => decodeStated(answer)));
+    const full = stated.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
-    expect(answers.length, shown).toBeGreaterThan(1);
+    expect(stated.length, shown).toBe(answers.length);
     expect(
-      answers.filter((answer) => Option.isNone(decodeStated(answer))),
+      full.map(({ result }) => result.length),
       shown,
-    ).toEqual([]);
+    ).toEqual([2]);
+    expect(
+      stated.slice(-1).map((answer) => answer.result_info.is_truncated),
+      shown,
+    ).toEqual([false]);
   }),
   { timeout },
 );

@@ -288,7 +288,7 @@ it.effect("refuses a key that R2 has twice in the page it belongs to, and in no 
 const [decomposed, composed] = ["e\u0301", "\u00e9"];
 
 // The bucket of https://github.com/varveio/swath/pull/703 has a key in another spelling under the
-// prefix. The first page here begins after that key in the order of R2, and before it in bytes.
+// prefix. The first page here begins after that key, in the order of R2 and in bytes.
 it.effect("lists the keys with the prefix as it is spelled, where R2 has others under it", () =>
   Effect.gen(function* () {
     const stored = [`${decomposed}x`, `${composed}y`];
