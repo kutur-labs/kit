@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import * as Schema from "effect/Schema";
 
 import {
   defaultCallLimit,
+  defaultCleanCache,
   defaultTimeLimit,
   passedTags,
   releaseSteps,
-  tags,
-  type TagOptions,
 } from "./release.ts";
 import { readWorkflow } from "./workflow-yaml.ts";
 
@@ -307,8 +307,11 @@ const startRelease = async (
 
   // Runs a program in `root` as a job of the workflow with `id-token: write` does. It gets none of
   // this process's variables.
-  const runInJob = (file: string, args: ReadonlyArray<string>) =>
-    promisify(execFile)(file, [...args], { cwd: root, env });
+  const runInJob = (file: string, args: ReadonlyArray<string>, extraEnv?: NodeJS.ProcessEnv) =>
+    promisify(execFile)(file, [...args], {
+      cwd: root,
+      env: extraEnv ? { ...env, ...extraEnv } : env,
+    });
 
   const assertIsolated = async <A>(action: () => Promise<A>) => {
     const asked = [machine, parent].map(({ requests }) => requests.length);
@@ -334,14 +337,9 @@ const startRelease = async (
       ]),
     );
 
-  const runTags = (options: Omit<TagOptions, "registry" | "cwd" | "env">) =>
+  const runScript = (script: string, extraEnv?: NodeJS.ProcessEnv) =>
     assertIsolated(() =>
-      tags({
-        ...options,
-        registry: registry.url,
-        cwd: root,
-        env,
-      }),
+      runInJob(process.execPath, ["--input-type=module", "-e", script], extraEnv),
     );
 
   return {
@@ -353,10 +351,12 @@ const startRelease = async (
     set: (name: string, tag: string, version: string) => packages.get(name)?.set(tag, version),
     remove: (name: string, tag: string) => packages.get(name)?.delete(tag),
     run,
-    runTags,
+    runScript,
     npm: (...args: ReadonlyArray<string>) => runInJob("npm", args),
   };
 };
+
+const releaseModuleUrl = pathToFileURL(resolve("scripts/release.ts")).href;
 
 const tagsOf = (name: string) => `/-/package/${name}/dist-tags`;
 
@@ -590,97 +590,481 @@ await test("a refusal names the package, its tags and npm's option, and holds up
 });
 
 await test(
-  "delayed cache cleanup preserves a received refusal and stays within the shared deadline",
+  "delayed or failing cache cleanup preserves refusals and exits at the shared deadline",
   { timeout: 30_000 },
   async (t) => {
-    const name = "@kit/forbidden";
+    const forbidden = "@kit/forbidden";
+
+    const delayedForbidden = async () =>
+      startRelease(t, { [forbidden]: oxc }, async (request) => {
+        if (request === `DELETE ${tagsOf(forbidden)}/alpha`) {
+          await sleep(250);
+
+          return { status: 403 };
+        }
+
+        return undefined;
+      });
+
+    const referencedCleanupScript = (registryUrl: string, callLimit: number, timeLimit: number) => `
+      import { tags } from ${JSON.stringify(releaseModuleUrl)};
+
+      await tags({
+        registry: ${JSON.stringify(registryUrl)},
+        dryRun: false,
+        callLimit: ${callLimit},
+        timeLimit: ${timeLimit},
+        cleanCache: (_cache, signal) =>
+          new Promise((resolve) => {
+            if (signal.aborted) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(resolve, 12_000);
+            signal.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+          }),
+      });
+    `;
+
+    const [crossingCallLimit, crossingTimeLimit, successCrossingTimeLimit, rejectingCleanup] =
+      await Promise.all([
+        delayedForbidden(),
+        delayedForbidden(),
+        startRelease(t, { "@kit/oxc": oxc }),
+        startRelease(t, { [forbidden]: oxc }, (request) =>
+          request === `DELETE ${tagsOf(forbidden)}/alpha` ? { status: 403 } : undefined,
+        ),
+      ]);
 
     // Case A: cleanup crosses `callLimit` after npm already received E403, while staying within
     // `timeLimit` so the refusal is preserved and the cache directory is still removed.
-    let cacheDir = "";
+    const caseA = async () => {
+      const markerFile = join(crossingCallLimit.root, "cache-dir.txt");
 
-    const crossingCallLimit = await startRelease(t, { [name]: oxc }, async (request) => {
-      if (request === `DELETE ${tagsOf(name)}/alpha`) {
-        await sleep(250);
+      const message = await failureOf(
+        crossingCallLimit.runScript(`
+          import { rm, writeFile } from "node:fs/promises";
+          import { setTimeout as sleep } from "node:timers/promises";
+          import { tags } from ${JSON.stringify(releaseModuleUrl)};
 
-        return { status: 403 };
+          await tags({
+            registry: ${JSON.stringify(crossingCallLimit.registry.url)},
+            dryRun: false,
+            callLimit: 5,
+            timeLimit: 12,
+            cleanCache: async (cache) => {
+              await writeFile(${JSON.stringify(markerFile)}, cache);
+              await sleep(5500);
+              await rm(cache, { recursive: true, force: true, maxRetries: 5 });
+            },
+          });
+        `),
+      );
+
+      assert.match(
+        message,
+        /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
+      );
+      assert.deepEqual(
+        crossingCallLimit.registry.requests.filter((request) =>
+          request.includes(`/${forbidden}/dist-tags`),
+        ),
+        [
+          `GET ${tagsOf(forbidden)}`,
+          `GET ${tagsOf(forbidden)}`,
+          `DELETE ${tagsOf(forbidden)}/alpha`,
+        ],
+      );
+
+      const cacheDir = (await readFile(markerFile, "utf8")).trim();
+      assert.notEqual(cacheDir, "");
+      await assert.rejects(access(cacheDir), { code: "ENOENT" });
+    };
+
+    // Case B: referenced cleanup crosses `timeLimit` after E403; the refusal is preserved and the
+    // child exits around the deadline instead of waiting 12 seconds.
+    const caseB = async () => {
+      const started = performance.now();
+
+      const message = await failureOf(
+        crossingTimeLimit.runScript(referencedCleanupScript(crossingTimeLimit.registry.url, 12, 5)),
+      );
+
+      const elapsed = performance.now() - started;
+
+      assert.match(
+        message,
+        /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
+      );
+      assert.deepEqual(
+        crossingTimeLimit.registry.requests.filter((request) =>
+          request.includes(`/${forbidden}/dist-tags`),
+        ),
+        [
+          `GET ${tagsOf(forbidden)}`,
+          `GET ${tagsOf(forbidden)}`,
+          `DELETE ${tagsOf(forbidden)}/alpha`,
+        ],
+      );
+      assert.ok(elapsed < 7500, `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`);
+    };
+
+    // Case C: referenced cleanup crosses `timeLimit` after a successful removal; the child exits
+    // with code 0 around the deadline instead of holding the CLI open for 12 seconds.
+    const caseC = async () => {
+      const started = performance.now();
+
+      await successCrossingTimeLimit.runScript(
+        referencedCleanupScript(successCrossingTimeLimit.registry.url, 12, 5),
+      );
+
+      const elapsed = performance.now() - started;
+
+      assert.deepEqual(successCrossingTimeLimit.tags("@kit/oxc"), { latest: "0.3.0" });
+      assert.ok(elapsed < 7500, `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`);
+    };
+
+    // Case D: a rejecting cleanup never turns into a defect that loses a received refusal.
+    const caseD = async () => {
+      let stderr = "";
+
+      await assert.rejects(
+        rejectingCleanup.runScript(`
+          import { tags } from ${JSON.stringify(releaseModuleUrl)};
+
+          await tags({
+            registry: ${JSON.stringify(rejectingCleanup.registry.url)},
+            dryRun: false,
+            callLimit: 12,
+            timeLimit: 5,
+            cleanCache: async () => {
+              throw new Error("EACCES");
+            },
+          });
+        `),
+        (error: Error & { readonly stderr?: string }) => {
+          stderr = error.stderr ?? error.message;
+
+          return true;
+        },
+      );
+
+      assert.match(
+        stderr,
+        /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
+      );
+      assert.doesNotMatch(stderr, /EACCES/);
+      assert.deepEqual(
+        rejectingCleanup.registry.requests.filter((request) =>
+          request.includes(`/${forbidden}/dist-tags`),
+        ),
+        [
+          `GET ${tagsOf(forbidden)}`,
+          `GET ${tagsOf(forbidden)}`,
+          `DELETE ${tagsOf(forbidden)}/alpha`,
+        ],
+      );
+    };
+
+    await Promise.all([caseA(), caseB(), caseC(), caseD()]);
+  },
+);
+
+await test(
+  "defaultCleanCache removes directories, skips aborted signals and kills and unrefs on abort",
+  { timeout: 20_000 },
+  async (t) => {
+    await mkdir("scratchpad", { recursive: true });
+    const dir = resolve(await mkdtemp("scratchpad/clean-cache-"));
+    const helperPids: Array<number> = [];
+
+    t.after(async () => {
+      for (const pid of helperPids) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // Already exited.
+        }
       }
 
-      return undefined;
+      await rm(dir, { recursive: true, force: true, maxRetries: 10 });
     });
 
-    const callLimitMessage = await failureOf(
-      crossingCallLimit.runTags({
-        dryRun: false,
-        callLimit: 2,
-        timeLimit: 8,
-        cleanCache: async (cache) => {
-          cacheDir = cache;
-          await sleep(2200);
-          await rm(cache, { recursive: true, force: true, maxRetries: 5 });
-        },
+    const isAlive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const runAbortedHelper = async (label: string, ignoreSigterm: boolean) => {
+      const target = join(dir, `${label}-target`);
+      const pidFile = join(dir, `${label}.pid`);
+      const preload = join(dir, `${label}-preload.mjs`);
+      await mkdir(target, { recursive: true });
+
+      await writeFile(
+        preload,
+        [
+          'import { renameSync, writeFileSync } from "node:fs";',
+          ...(ignoreSigterm ? ['process.on("SIGTERM", () => {});'] : []),
+          `writeFileSync(${JSON.stringify(`${pidFile}.tmp`)}, String(process.pid));`,
+          `renameSync(${JSON.stringify(`${pidFile}.tmp`)}, ${JSON.stringify(pidFile)});`,
+          "await new Promise((resolve) => setTimeout(resolve, 10_000));",
+        ].join("\n"),
+      );
+
+      const started = performance.now();
+
+      await promisify(execFile)(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `
+            import { readFile } from "node:fs/promises";
+            import { setTimeout as sleep } from "node:timers/promises";
+            import { defaultCleanCache } from ${JSON.stringify(releaseModuleUrl)};
+
+            process.env.NODE_OPTIONS = ${JSON.stringify(`--import=${pathToFileURL(preload).href}`)};
+            const controller = new AbortController();
+            const cleaning = defaultCleanCache(${JSON.stringify(target)}, controller.signal);
+
+            for (let attempt = 0; attempt < 100; attempt++) {
+              const text = await readFile(${JSON.stringify(pidFile)}, "utf8").catch(() => "");
+              if (text.trim() !== "") break;
+              await sleep(25);
+            }
+
+            controller.abort();
+            await cleaning;
+          `,
+        ],
+        { cwd: dir },
+      );
+
+      const elapsed = performance.now() - started;
+      const pid = Number((await readFile(pidFile, "utf8")).trim());
+      assert.ok(Number.isInteger(pid) && pid > 0);
+      helperPids.push(pid);
+
+      return { elapsed, pid };
+    };
+
+    // Normal removal deletes a non-empty directory.
+    const normalCase = async () => {
+      const target = join(dir, "normal");
+      await mkdir(join(target, "nested"), { recursive: true });
+      await writeFile(join(target, "nested", "file.txt"), "cached");
+
+      await defaultCleanCache(target, new AbortController().signal);
+      await assert.rejects(access(target), { code: "ENOENT" });
+    };
+
+    // An already-aborted signal skips spawning cleanup.
+    const alreadyAbortedCase = async () => {
+      const target = join(dir, "already-aborted");
+      await mkdir(target, { recursive: true });
+      const controller = new AbortController();
+      controller.abort();
+
+      await defaultCleanCache(target, controller.signal);
+      await access(target);
+    };
+
+    // Aborting a running helper terminates its child process.
+    const killCase = async () => {
+      const { elapsed, pid } = await runAbortedHelper("kill", false);
+      assert.ok(elapsed < 4000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
+
+      for (let attempt = 0; attempt < 40 && isAlive(pid); attempt++) await sleep(25);
+      assert.equal(isAlive(pid), false, "expected aborted cleanup helper to be killed");
+    };
+
+    // Aborting a helper that ignores SIGTERM unrefs it so the CLI exits promptly.
+    const unrefCase = async () => {
+      const { elapsed } = await runAbortedHelper("unref", true);
+      assert.ok(elapsed < 4000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
+    };
+
+    await Promise.all([normalCase(), alreadyAbortedCase(), killCase(), unrefCase()]);
+  },
+);
+
+await test(
+  "cache directory creation is interruptible and hands late directories to cleanup",
+  { timeout: 20_000 },
+  async (t) => {
+    const [slowMkdir, slowMkdtemp] = await Promise.all([
+      startRelease(t, { "@kit/oxc": oxc }),
+      startRelease(t, { "@kit/oxc": oxc }),
+    ]);
+
+    // Interrupted during `mkdir`: stops at `timeLimit` and never calls `mkdtemp` after abort.
+    const mkdirCase = async () => {
+      const { stdout } = await slowMkdir.runScript(`
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import { syncBuiltinESMExports } from "node:module";
+        import { setTimeout as sleep } from "node:timers/promises";
+
+        const origMkdir = fs.promises.mkdir;
+        const origMkdtemp = fs.promises.mkdtemp;
+        let mkdtempCalled = false;
+        let mkdirDone = Promise.resolve();
+
+        fs.promises.mkdir = (...args) => {
+          const run = (async () => {
+            await sleep(3200);
+            return origMkdir(...args);
+          })();
+          mkdirDone = run.then(() => undefined, () => undefined);
+          return run;
+        };
+        fs.promises.mkdtemp = (...args) => {
+          mkdtempCalled = true;
+          return origMkdtemp(...args);
+        };
+        syncBuiltinESMExports();
+
+        const { tags } = await import(${JSON.stringify(releaseModuleUrl)});
+        const started = performance.now();
+        let message = "";
+
+        try {
+          await tags({
+            registry: ${JSON.stringify(slowMkdir.registry.url)},
+            dryRun: false,
+            timeLimit: 2,
+            callLimit: 10,
+          });
+        } catch (error) {
+          message = error instanceof Error ? error.message : String(error);
+        }
+
+        const elapsed = performance.now() - started;
+        await mkdirDone;
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.match(
+          message,
+          /- @kit\\/oxc: the 2 seconds of the command ran out with alpha there at the last read\\./,
+        );
+        assert.ok(elapsed < 2800, \`expected timeout near 2 s, took \${Math.round(elapsed)} ms\`);
+        assert.equal(mkdtempCalled, false, "mkdtemp must not run after abort");
+        console.log("ok");
+      `);
+
+      assert.equal(stdout, "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0\nok\n");
+    };
+
+    // Interrupted during `mkdtemp`: stops at `timeLimit` and passes the late directory to cleanup.
+    const mkdtempCase = async () => {
+      const { stdout } = await slowMkdtemp.runScript(`
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import { syncBuiltinESMExports } from "node:module";
+        import { setTimeout as sleep } from "node:timers/promises";
+
+        const origMkdtemp = fs.promises.mkdtemp;
+        let createdDir = "";
+        let mkdtempDone = Promise.resolve();
+
+        fs.promises.mkdtemp = (...args) => {
+          const run = (async () => {
+            await sleep(3200);
+            createdDir = await origMkdtemp(...args);
+            return createdDir;
+          })();
+          mkdtempDone = run.then(() => undefined, () => undefined);
+          return run;
+        };
+        syncBuiltinESMExports();
+
+        const { tags } = await import(${JSON.stringify(releaseModuleUrl)});
+        const cleaned = [];
+        const started = performance.now();
+        let message = "";
+
+        try {
+          await tags({
+            registry: ${JSON.stringify(slowMkdtemp.registry.url)},
+            dryRun: false,
+            timeLimit: 2,
+            callLimit: 10,
+            cleanCache: async (cache, signal) => {
+              cleaned.push({ cache, aborted: signal.aborted });
+            },
+          });
+        } catch (error) {
+          message = error instanceof Error ? error.message : String(error);
+        }
+
+        const elapsed = performance.now() - started;
+        await mkdtempDone;
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.match(
+          message,
+          /- @kit\\/oxc: the 2 seconds of the command ran out with alpha there at the last read\\./,
+        );
+        assert.ok(elapsed < 2800, \`expected timeout near 2 s, took \${Math.round(elapsed)} ms\`);
+        assert.notEqual(createdDir, "");
+        assert.deepEqual(cleaned, [{ cache: createdDir, aborted: true }]);
+        console.log("ok");
+      `);
+
+      assert.equal(stdout, "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0\nok\n");
+    };
+
+    await Promise.all([mkdirCase(), mkdtempCase()]);
+  },
+);
+
+await test(
+  "loopback reads ignore inherited proxy settings unless enabled in the child environment",
+  { timeout: 20_000 },
+  async (t) => {
+    const decoyProxy = await listen(t, () => ({ status: 502, body: { error: "proxied" } }));
+    const release = await startRelease(t, { "@kit/oxc": oxc });
+
+    const dryRunScript = `
+      import { tags } from ${JSON.stringify(releaseModuleUrl)};
+
+      await tags({
+        registry: ${JSON.stringify(release.registry.url)},
+        dryRun: true,
+        timeLimit: 10,
+        callLimit: 5,
+      });
+    `;
+
+    // Both `run` and `runScript` use the fixture's isolated environment, so neither routes
+    // loopback reads through the decoy proxy.
+    await release.run("tags", "--dry-run");
+    await release.runScript(dryRunScript);
+    assert.deepEqual(decoyProxy.requests, []);
+
+    // Control: enabling the env proxy in the child routes loopback GETs through the decoy proxy.
+    const message = await failureOf(
+      release.runScript(dryRunScript, {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: decoyProxy.url,
       }),
     );
 
-    assert.match(
-      callLimitMessage,
-      /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
-    );
-    assert.deepEqual(
-      crossingCallLimit.registry.requests.filter((request) =>
-        request.includes(`/${name}/dist-tags`),
-      ),
-      [`GET ${tagsOf(name)}`, `GET ${tagsOf(name)}`, `DELETE ${tagsOf(name)}/alpha`],
-    );
-    assert.notEqual(cacheDir, "");
-    await assert.rejects(access(cacheDir), { code: "ENOENT" });
-
-    // Case B: cleanup crosses `timeLimit` after npm already received E403; the refusal is preserved
-    // and the command returns around the deadline instead of waiting for cleanup.
-    const slowCleanup = new AbortController();
-    t.after(() => slowCleanup.abort());
-
-    const crossingTimeLimit = await startRelease(t, { [name]: oxc }, async (request) => {
-      if (request === `DELETE ${tagsOf(name)}/alpha`) {
-        await sleep(250);
-
-        return { status: 403 };
-      }
-
-      return undefined;
-    });
-
-    const started = performance.now();
-
-    const timeLimitMessage = await failureOf(
-      crossingTimeLimit.runTags({
-        dryRun: false,
-        callLimit: 8,
-        timeLimit: 2,
-        cleanCache: async (cache) => {
-          try {
-            await sleep(5000, undefined, { ref: false, signal: slowCleanup.signal });
-            await rm(cache, { recursive: true, force: true, maxRetries: 5 });
-          } catch {
-            // Aborted in teardown or already removed with the fixture directory.
-          }
-        },
-      }),
-    );
-
-    const elapsed = performance.now() - started;
-
-    assert.match(
-      timeLimitMessage,
-      /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
-    );
-    assert.deepEqual(
-      crossingTimeLimit.registry.requests.filter((request) =>
-        request.includes(`/${name}/dist-tags`),
-      ),
-      [`GET ${tagsOf(name)}`, `GET ${tagsOf(name)}`, `DELETE ${tagsOf(name)}/alpha`],
-    );
-    assert.ok(elapsed < 3500, `expected return near 2 s deadline, took ${Math.round(elapsed)} ms`);
+    assert.match(message, /- @kit\/oxc: its tags could not be read\. The registry answered 502\./);
+    assert.deepEqual(decoyProxy.requests, [`GET ${release.registry.url}${tagsOf("@kit/oxc")}`]);
   },
 );
 

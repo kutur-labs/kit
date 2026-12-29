@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -129,8 +129,41 @@ export const defaultTimeLimit = 300;
 // read that says whether the registry took it.
 export const defaultCallLimit = 60;
 
-const defaultCleanCache = (cache: string) =>
-  rm(cache, { recursive: true, force: true, maxRetries: 5 });
+const removeCacheScript =
+  'import { rmSync } from "node:fs"; rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 5 });';
+
+// Removes an npm cache directory in a child process that the CLI can kill and unref at the shared
+// deadline, so retries or slow removal cannot hold the command open past its limit.
+export const defaultCleanCache = (cache: string, signal: AbortSignal): Promise<void> => {
+  if (signal.aborted) return Promise.resolve();
+
+  return new Promise<void>((resolve) => {
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", removeCacheScript, "--", cache],
+      { stdio: "ignore" },
+    );
+
+    let settled = false;
+
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    };
+
+    const onAbort = () => {
+      child.kill();
+      child.unref();
+      settle();
+    };
+
+    child.once("close", settle);
+    child.once("error", settle);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+};
 
 export interface TagOptions {
   readonly registry: string;
@@ -139,18 +172,10 @@ export interface TagOptions {
   readonly callLimit: number;
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
-  readonly cleanCache?: (cache: string) => Promise<void>;
+  readonly cleanCache?: (cache: string, signal: AbortSignal) => Promise<void>;
 }
 
-interface Options {
-  readonly registry: string;
-  readonly dryRun: boolean;
-  readonly timeLimit: number;
-  readonly callLimit: number;
-  readonly cwd: string;
-  readonly env: NodeJS.ProcessEnv;
-  readonly cleanCache: (cache: string) => Promise<void>;
-}
+type Options = Required<TagOptions>;
 
 class Unread extends Data.TaggedError("Unread")<{
   readonly status: number | undefined;
@@ -250,69 +275,108 @@ const removeTag = (
   const [, scope] = /^(@[^/]+)\//.exec(name) ?? [];
   const scratchpad = join(cwd, "scratchpad");
 
-  return Effect.acquireUseRelease(
+  const runNpm = (cache: string) =>
     Effect.tryPromise({
-      try: async () => {
-        await mkdir(scratchpad, { recursive: true });
+      try: (signal) =>
+        run(
+          "npm",
+          [
+            "dist-tag",
+            "--json",
+            "--fetch-retries=0",
+            "--workspaces=false",
+            `--cache=${cache}`,
+            `--registry=${registry}`,
+            ...(scope === undefined ? ["--scope="] : [`--${scope}:registry=${registry}`]),
+            "--",
+            "rm",
+            name,
+            tag,
+          ],
+          { cwd, env, signal },
+        ),
+      catch: (error) => {
+        const failure = Option.getOrUndefined(readFailure(error))?.stdout.error;
 
-        return mkdtemp(join(scratchpad, "npm-cache-"));
+        return new Unremoved({
+          code: failure?.code,
+          answer: failure ? `${failure.code}: ${failure.summary}` : String(error),
+        });
       },
-      catch: (error) =>
-        new Unremoved({
-          code: undefined,
-          answer: `Could not create npm's cache directory: ${
-            error instanceof Error ? messages(error) : String(error)
-          }`,
-        }),
-    }),
-    (cache) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          run(
-            "npm",
-            [
-              "dist-tag",
-              "--json",
-              "--fetch-retries=0",
-              "--workspaces=false",
-              `--cache=${cache}`,
-              `--registry=${registry}`,
-              ...(scope === undefined ? ["--scope="] : [`--${scope}:registry=${registry}`]),
-              "--",
-              "rm",
-              name,
-              tag,
-            ],
-            { cwd, env, signal },
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: Duration.seconds(callLimit),
+        orElse: () =>
+          Effect.fail(
+            new Unremoved({
+              code: undefined,
+              answer: `npm did not end within ${callLimit} seconds.`,
+            }),
           ),
-        catch: (error) => {
-          const failure = Option.getOrUndefined(readFailure(error))?.stdout.error;
+      }),
+    );
 
-          return new Unremoved({
-            code: failure?.code,
-            answer: failure ? `${failure.code}: ${failure.summary}` : String(error),
-          });
-        },
-      }).pipe(
-        Effect.timeoutOrElse({
-          duration: Duration.seconds(callLimit),
-          orElse: () =>
-            Effect.fail(
-              new Unremoved({
-                code: undefined,
-                answer: `npm did not end within ${callLimit} seconds.`,
-              }),
-            ),
+  // Keep cache creation interruptible so the shared deadline does not wait for filesystem setup,
+  // while handing any late-created directory to best-effort cleanup.
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      let created: string | undefined;
+      let handedOff = false;
+      let abortSignal: AbortSignal | undefined;
+
+      const cleanupLateCache = () => {
+        if (created === undefined || handedOff) return;
+        handedOff = true;
+        scheduleCleanup(created);
+      };
+
+      const cache = yield* restore(
+        Effect.tryPromise({
+          try: async (signal) => {
+            abortSignal = signal;
+            signal.addEventListener("abort", cleanupLateCache, { once: true });
+            await mkdir(scratchpad, { recursive: true });
+
+            if (signal.aborted) throw new Error("Cache directory creation was interrupted.");
+
+            const dir = await mkdtemp(join(scratchpad, "npm-cache-"));
+            created = dir;
+
+            if (signal.aborted) {
+              cleanupLateCache();
+              throw new Error("Cache directory creation was interrupted.");
+            }
+
+            return dir;
+          },
+          catch: (error) => {
+            abortSignal?.removeEventListener("abort", cleanupLateCache);
+
+            return new Unremoved({
+              code: undefined,
+              answer: `Could not create npm's cache directory: ${
+                error instanceof Error ? messages(error) : String(error)
+              }`,
+            });
+          },
         }),
-      ),
-    // Start best-effort cleanup without waiting here, so slow removal cannot push a received npm
-    // error past `callLimit` or the command's deadline.
-    (cache) => Effect.sync(() => scheduleCleanup(cache)),
+      );
+
+      handedOff = true;
+      abortSignal?.removeEventListener("abort", cleanupLateCache);
+
+      // Start best-effort cleanup without waiting here, so slow removal cannot push a received
+      // npm error past `callLimit` or the command's deadline.
+      return yield* restore(runNpm(cache)).pipe(
+        Effect.ensuring(Effect.sync(() => scheduleCleanup(cache))),
+      );
+    }),
   );
 };
 
-// Waits for started cache removals only until the shared deadline, using an unreferenced timer so
-// cleanup cannot hold the command open past its limit or change an already-decided result.
+// Waits for started cache removals only until the shared deadline; when the enclosing scope closes
+// right afterward, `Effect.abortSignal` aborts so the cleanup helper kills and unrefs its child
+// process and the CLI exits promptly without holding open handles.
 const waitWithinDeadline = Effect.fnUntraced(function* (
   cleanups: ReadonlyArray<Promise<void>>,
   deadline: bigint,
@@ -326,17 +390,15 @@ const waitWithinDeadline = Effect.fnUntraced(function* (
   const remainingMs = Math.min(Math.ceil(Number(remainingNanos) / 1_000_000), 2_147_483_647);
 
   yield* Effect.promise(async () => {
-    const controller = new AbortController();
+    const timerController = new AbortController();
 
     try {
       await Promise.race([
         Promise.all(cleanups),
-        sleep(remainingMs, undefined, { ref: false, signal: controller.signal }).catch(
-          () => undefined,
-        ),
+        sleep(remainingMs, undefined, { signal: timerController.signal }).catch(() => undefined),
       ]);
     } finally {
-      controller.abort();
+      timerController.abort();
     }
   });
 });
@@ -382,11 +444,12 @@ const removePassedTags = Effect.fnUntraced(function* (
   // What went wrong with each removal that npm was asked for, by tag, until a read shows it gone.
   const tried = new Map<string, string | undefined>();
   const cleanups: Array<Promise<void>> = [];
+  const cleanupSignal = yield* Effect.abortSignal;
 
   const scheduleCleanup = (cache: string) => {
     cleanups.push(
       Promise.resolve()
-        .then(() => options.cleanCache(cache))
+        .then(() => options.cleanCache(cache, cleanupSignal))
         .catch(() => undefined),
     );
   };
@@ -468,7 +531,7 @@ const removePassedTags = Effect.fnUntraced(function* (
   yield* waitWithinDeadline(cleanups, deadline);
 
   return result;
-});
+}, Effect.scoped);
 
 class Undiscovered extends Data.TaggedError("Undiscovered")<{
   readonly message: string;
