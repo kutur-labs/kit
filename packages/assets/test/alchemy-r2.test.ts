@@ -25,6 +25,7 @@ import { expect, inject } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
+import { refusalOfBody } from "../src/internal/r2-listing.ts";
 import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.ts";
 import * as Boundary from "./alchemy/boundary.ts";
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
@@ -271,13 +272,16 @@ const decodeError = Schema.decodeUnknownOption(
 );
 
 /**
- * What an effect ends with, and what the API of R2 answered it. An error is not one of the answers,
- * as the client can ask again after it.
+ * What an effect ends with, and what the API of R2 answered it, with why the layer refuses each
+ * answer, if it does. An error is not one of the answers, as the client can ask again after it.
  */
 const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fetch = yield* FetchHttpClient.Fetch;
-    const answers: Array<string> = [];
+    const answers: Array<{
+      readonly text: string;
+      readonly refusal: ReturnType<typeof refusalOfBody>;
+    }> = [];
 
     const result = yield* Effect.provideService(
       effect,
@@ -286,10 +290,12 @@ const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         const response = await fetch(input, init);
 
         if (response.ok) {
-          const body = await response.clone().text();
+          const body = new Uint8Array(await response.clone().arrayBuffer());
+          const text = new TextDecoder().decode(body);
 
           // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
-          if (Option.isNone(decodeError(body))) answers.push(body);
+          if (Option.isNone(decodeError(text)))
+            answers.push({ text, refusal: refusalOfBody(body) });
         }
 
         return response;
@@ -322,7 +328,7 @@ const overApi = Effect.gen(function* () {
   const listed = (options: AssetBucket.ListOptions) =>
     Effect.map(withAnswers(Effect.result(bucket.list(options))), ({ result: page, answers }) => ({
       page,
-      answers,
+      answers: answers.map(({ text }) => text),
     }));
 
   const store = (keys: ReadonlyArray<string>) =>
@@ -423,6 +429,19 @@ const summaryOf = (answer: Answer) => {
 
 const summariesOf = (answers: ReadonlyArray<Answer>) => answers.map(summaryOf).join(", then ");
 
+/** An answer with why the layer refuses it, if it does. */
+interface JudgedAnswer extends Answer {
+  readonly refusal: ReturnType<typeof refusalOfBody>;
+}
+
+/** What an answer has, and whether the layer takes it. */
+const judgementOf = (answer: JudgedAnswer) => {
+  const { refusal } = answer;
+  const verdict = refusal === undefined ? "takes" : `refuses with ${refusal._tag}`;
+
+  return `${summaryOf(answer)}, which the layer ${verdict}`;
+};
+
 // The last key here comes in an answer with as many keys as R2 was asked for. On 2026-12-29 R2 sent
 // no `result_info` with that answer, and the layer reads one that says nothing as the last if it has
 // fewer keys than it can have, as two are. So R2 has to say of every other one that it goes on, and
@@ -458,12 +477,12 @@ test.skipIf(!live)(
 );
 
 // The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
-// has not been seen, so R2 is asked without the layer, which would hide it, and the case prints what
-// each answer says before it asserts anything. R2 can answer with fewer keys than it was asked for.
-// The case then fails, as it has not seen what it is for.
+// has not been seen, so R2 is asked without the layer, which would hide it. The case prints what each
+// answer says, and whether the layer takes it, before it asserts anything. R2 can answer with fewer
+// keys than it was asked for. The case then fails, as it has not seen what it is for.
 //
 // Whatever R2 says there, the layer relies on it to say of each answer but the last that the listing
-// goes on, and on its cursors to lead to every key once.
+// goes on, in an answer that the layer takes, and on its cursors to lead to every key once.
 //
 // If a full answer says nothing, one more request with `start_after` could tell whether it was the
 // last. It can only if R2 has there just the keys that the answer lacks, which is asserted for one
@@ -485,7 +504,10 @@ test.skipIf(!live)(
         const listing = client.list({ ...options, prefix, limit: 1000 });
         const { answers } = yield* withAnswers(Effect.provide(listing, RuntimeContext.phantom));
 
-        return yield* decodeAnswer(answers.at(-1));
+        const last = answers.at(-1);
+        const answer = yield* decodeAnswer(last?.text);
+
+        return { ...answer, refusal: last?.refusal };
       });
 
     // A listing that never ends must not use up the requests of the account. The last of ten answers
@@ -504,7 +526,7 @@ test.skipIf(!live)(
     const measure = (stored: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const answers = yield* answersOfAll;
-        const said = `R2 answered for ${stored.length} keys with ${summariesOf(answers)}`;
+        const said = `R2 answered for ${stored.length} keys with ${answers.map(judgementOf).join(", then ")}`;
 
         yield* Effect.logInfo(said);
 
@@ -514,10 +536,14 @@ test.skipIf(!live)(
         const past = yield* Effect.forEach(first.slice(-1), (startAfter) => ask({ startAfter }));
 
         const found = Equal.equals(Arr.sort(keysOf(past), Order.String), lacking)
-          ? "just the keys"
-          : "other than the keys";
+          ? "just the keys that the answer lacks"
+          : "other than the keys that the answer lacks";
 
-        const saidPast = `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${found} that the answer lacks`;
+        // After fewer keys, R2 can answer with some of the others and go on.
+        const judged =
+          first.length === 1000 ? found : "not judged, as the first answer does not have 1000 keys";
+
+        const saidPast = `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${judged}`;
 
         yield* Effect.logInfo(saidPast);
 
@@ -546,6 +572,10 @@ test.skipIf(!live)(
       expect(keysOf(past), shown).toEqual(lacking);
     }
 
+    expect(
+      above.answers.slice(0, 1).map(({ refusal }) => refusal),
+      above.shown,
+    ).toEqual([undefined]);
     expect(exact.past.map(saysOf), exact.shown).toEqual(["nothing more"]);
   }),
   // The Worker takes about half a minute to store the keys if each write takes half a second. That is
