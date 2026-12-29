@@ -336,8 +336,8 @@ export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unk
 
 // Reads the page in each frame until it rests, and answers with what the last frame read. For up to
 // a second a reading has to be what `isDue` waits for. Then no finite animation may run, and six
-// frames in a row have to look the same: a component places a popup, hides it and loses the focus
-// in frames of their own.
+// frames in a row have to look the same and read the same: a component places a popup, hides it and
+// loses the focus in frames of their own.
 export const restOf = async <A>(
   look: () => ReadonlyArray<unknown>,
   after: string,
@@ -352,21 +352,26 @@ export const restOf = async <A>(
   do {
     await frame();
     const elapsed = performance.now() - started;
-    const moving = animated();
 
-    if (elapsed > 5000)
+    if (elapsed > 5000) {
+      const moving = animated();
+
       throw new Error(
         `The page did not come to rest within 5 seconds after ${after}${moving ? `: ${describe(moving)} is still animating` : ""}`,
       );
+    }
 
     // Read in each frame, not only in the first of a row. What was due may be undone by a change
-    // that no look tells of, as when a box clips away what it holds and shows it again later. Or an
-    // observer of the page may change what is read before the browser gives the answer. Never read
-    // again after the last frame: that answer could be another than the one the wait ended on.
+    // that no look tells of, as when a box clips away what it holds and shows it again later. Never
+    // read again after the last frame: that answer could be another than the one the wait ended on.
+    const looked = look();
     found = await read();
-    const next = look();
-    const isReady = elapsed > 1000 || isDue(found);
-    equal = isReady && isSame(next, last) && !moving ? equal + 1 : 0;
+    const isMet = isDue(found);
+    const next = [isMet, ...looked];
+    // The page runs while the browser prepares the answer. An answer about a page that no longer
+    // looks as it did when it was asked counts for nothing, at any time of the wait.
+    const isStill = isSame(look(), looked) && !animated();
+    equal = isStill && (elapsed > 1000 || isMet) && isSame(next, last) ? equal + 1 : 0;
     last = next;
   } while (equal < 6);
 
