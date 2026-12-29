@@ -868,6 +868,116 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
+  const bars = `<style>.bars::-webkit-scrollbar { width: 20px; height: 20px; }</style>`;
+
+  /** A box with scroll bars of 20px. */
+  const barred = (content: string, style = "", dir = "rtl") =>
+    box(
+      `width: 300px; overflow: scroll; scrollbar-width: auto; font: 13px/24px sans-serif; ${style}`,
+      content,
+      `class="bars" dir="${dir}"`,
+    );
+
+  /** Whether a scroll bar, or the room kept for one, takes some of a width of 300px. */
+  const isBarred = (selector: string) => element(selector).clientWidth < 299;
+
+  // Headless, Playwright draws scroll bars in WebKit alone. Chromium still keeps the room of a
+  // stable gutter, and Firefox keeps none, as Playwright sets `scrollbar-width: none` on everything.
+  const isWebKit = server.browser === "webkit";
+  const keepsRoom = server.browser !== "firefox";
+
+  const stable = "scrollbar-gutter: stable";
+  const far = `<div style="width: 600px; height: 9px"></div>`;
+  const example = `<div style="margin-right: 82px">Example</div>${far}`;
+
+  // The word ends 2px before the right edge at -80, and 68px past it at -150. The gutter is at the
+  // left, which WebKit does not count in `clientLeft`.
+  it.effect.each([
+    ["in view", 0, []],
+    ["in view at the edge", -80, []],
+    ["past the edge", -150, ["log"]],
+  ] as const)("reads a word %s of a right-to-left box with a scroll bar", ([, offset, names]) =>
+    Effect.gen(function* () {
+      const found = yield* reported({ log: bars + barred(example, stable) }, () => {
+        element("[data-box]").scrollLeft = offset;
+      });
+
+      expect(isBarred("[data-box]")).toBe(keepsRoom);
+      expect(found).toEqual(names);
+    }),
+  );
+
+  /** A word that starts `left` px from the left edge of a right-to-left box 300px wide. */
+  const from = (left: number) =>
+    `<div dir="ltr" style="width: ${300 - left}px">Example</div>${far}`;
+
+  // The bar covers a part of the word in WebKit, which gives no sign of the side the bar is on.
+  it.effect("passes over a word that starts at the left edge of a right-to-left box", () =>
+    Effect.gen(function* () {
+      expect(yield* reported({ log: bars + barred(from(2)) })).toEqual([]);
+      expect(isBarred("[data-box]")).toBe(isWebKit);
+    }),
+  );
+
+  it.effect("reads a word under a border of a right-to-left box with a scroll bar", () =>
+    Effect.gen(function* () {
+      const boxes = {
+        left: bars + barred(from(-30), "border-left: 60px solid"),
+        right: barred(example, "border-right: 60px solid"),
+        "in view at the right, with a left border": barred(example, "border-left: 60px solid"),
+      };
+
+      const found = yield* reported(boxes, () => {
+        element("#box-1").scrollLeft = -112;
+        element("#box-2").scrollLeft = -80;
+      });
+
+      expect(found).toEqual(["left", "right"]);
+      expect(isBarred("[data-box]")).toBe(isWebKit);
+    }),
+  );
+
+  // No engine leaves the bar at the right out, so what it covers of the word counts.
+  it.effect("reads a word that a scroll bar covers in a left-to-right box", () =>
+    Effect.gen(function* () {
+      const end = `<div style="width: 298px; text-align: right">Example</div>${far}`;
+      const found = yield* reported({ log: bars + barred(end, stable, "ltr") });
+
+      expect(found).toEqual(keepsRoom ? ["log"] : []);
+      expect(isBarred("[data-box]")).toBe(keepsRoom);
+    }),
+  );
+
+  // The bar covers 10px of the box at the left. The one at the right is shown, and WebKit alone
+  // does not tell that no bar covers it.
+  it.effect("asks of a box in a right-to-left one that no scroll bar can cover it", () =>
+    Effect.gen(function* () {
+      /** A box 200px wide whose left edge is `left` px from that of the one around it. */
+      const placed = (left: number, style = "") =>
+        `<div class="bars" id="from-${left}" dir="rtl" style="position: relative; width: 300px; height: 150px; overflow-y: scroll; ${style}">${box(`position: relative; left: ${left - 100}px; width: 200px`, inner, `dir="ltr"`)}</div>`;
+
+      const found = yield* reported({
+        between: bars + placed(50),
+        "at the left": placed(10),
+        "at the right": placed(90, stable),
+      });
+
+      expect(found).toEqual(isWebKit ? ["between"] : ["between", "at the left", "at the right"]);
+      expect(isBarred("#from-10")).toBe(isWebKit);
+      expect(isBarred("#from-90")).toBe(keepsRoom);
+    }),
+  );
+
+  it.effect("passes over a right-to-left box whose edge beside the scroll bar is cut", () =>
+    Effect.gen(function* () {
+      const cut = (width: number) =>
+        `<div dir="rtl" style="width: ${width}px; overflow: hidden">${barred(example + inner)}</div>`;
+
+      expect(yield* reported({ whole: bars + cut(300), cut: cut(290) })).toEqual(["whole"]);
+      expect(isBarred("[data-box]")).toBe(isWebKit);
+    }),
+  );
+
   const button = `<button id="by">x</button>`;
 
   // A script that sets one of these leaves the attribute it reflects empty.

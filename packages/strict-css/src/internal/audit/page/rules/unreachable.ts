@@ -141,14 +141,35 @@ const isScroller = (box: Element, axis: Axis) =>
 const axesOf = (box: Element): ReadonlyArray<Axis> =>
   (["x", "y"] as const).filter((axis) => isScroller(box, axis) && rangeOf(box, axis) > rounding);
 
-// An element's rectangle less its borders and scroll bars.
-const portOf = (element: Element): Box => {
+// An element's rectangle less its borders and scroll bars. The two differ only where nothing tells
+// on which side a bar is.
+interface Ports {
+  /** With the room of such a bar, so that what lies past it is out of view for certain. */
+  readonly widest: Box;
+  /** Without that room on both sides, so that no bar covers what lies in it. */
+  readonly clear: Box;
+}
+
+// WebKit 27.2 leaves the bar at the left of a right-to-left element out of `clientLeft`, as if the
+// bar were at the right.
+const portsOf = (element: Element): Ports => {
   const { clientLeft, clientTop, clientWidth, clientHeight } = unshadowed(element);
+  const { direction, borderLeftWidth, borderRightWidth } = style(element);
   const rect = unshadowed(element).getBoundingClientRect();
   const left = rect.left + clientLeft;
   const top = rect.top + clientTop;
+  const port = { left, top, right: left + clientWidth, bottom: top + clientHeight };
+  const innerLeft = rect.left + parseFloat(borderLeftWidth);
+  const innerRight = rect.right - parseFloat(borderRightWidth);
+  const gutter = innerRight - innerLeft - clientWidth;
 
-  return { left, top, right: left + clientWidth, bottom: top + clientHeight };
+  if (direction !== "rtl" || gutter <= rounding || left - innerLeft > rounding)
+    return { widest: port, clear: port };
+
+  return {
+    widest: { ...port, left: innerLeft, right: innerRight },
+    clear: { ...port, left: innerLeft + gutter, right: innerRight - gutter },
+  };
 };
 
 // The box is laid out so that its text starts where its scroll does, and a scroll paints it.
@@ -313,7 +334,7 @@ const isInView = (box: Element, around: ReadonlyArray<Element>) => {
   const viewport =
     root.overflowX === "visible" && root.overflowY === "visible" ? body : documentElement;
 
-  const port = portOf(box);
+  const port = portsOf(box).widest;
 
   const holds = (outer: Box) =>
     port.left >= outer.left - rounding &&
@@ -328,7 +349,7 @@ const isInView = (box: Element, around: ReadonlyArray<Element>) => {
       element !== documentElement &&
       element !== viewport &&
       (overflowX !== "visible" || overflowY !== "visible") &&
-      !holds(portOf(element))
+      !holds(portsOf(element).clear)
     );
   });
 
@@ -444,7 +465,7 @@ const isIn = (reach: Box, { left, top, right, bottom }: Box) => {
 
 // The axes of the box on which a text or an image lies past its edge, where a scroll can reach it.
 const hiddenOn = (page: Page, box: Element, axes: ReadonlyArray<Axis>): ReadonlySet<Axis> => {
-  const port = portOf(box);
+  const port = portsOf(box).widest;
   const reach = reachOf(box, port);
   const found = new Set<Axis>();
   const range = doc().createRange();
