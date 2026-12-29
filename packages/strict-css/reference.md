@@ -1534,7 +1534,7 @@ Limits:
 - `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
 - The rest of the audit reads names such as `document.body`, which a form named `body` replaces.
 - The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
-- Six frames in a row without a change, in which the check reads the same, count as rest, also once the page is put back. A frame in which the page changes before the browser has told what shows is not one of them. The check misses what a debounced handler or a late focus does later, and a new window.
+- Six frames in a row count as rest if the popup, the trigger and the focused element stay where they are and the check reads the same, also once the page is put back. The answer is the one of the last reading. A reading is thrown away if what it was decided from is not the same once the browser has answered, as with [the focus](#check-that-an-action-keeps-the-focus). The check misses what begins after the last reading, such as what a debounced handler or a late focus does, and a new window.
 
 ### Check that an action keeps the focus
 
@@ -1542,9 +1542,14 @@ Limits:
 
 Both require `Audit.Host` and what `during` requires, and no build statements. They do not require `Audit.Driver`, as `during` presses the keys, so they run under `Audit.layerVitest` too. A check inside `during` that drives the page, such as `Audit.checkPopup`, still requires the driver.
 
-Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back and to show in the window. If the focus is lost or a box clips its element away while the check waits, and that is over within the second, nothing is reported, in whichever frame of the wait it starts. After the second, a loss or a clip that is there at the last reading is reported.
+Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass.
 
-The check reads the page in each frame, until six frames in a row leave it unchanged and read the same. A reading counts only if the page still looks the same once the browser has told what shows, and no animation with an end runs then. So an element that has the focus for only a part of a frame does not hide a loss. What the check reports is what it read in the last frame. It misses what the page does after that reading. That includes a clip that begins in the last frame, once the browser has compared what shows.
+After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check reads the same. A reading that finds something to report within the first second starts the count again. The answer is the one of the last reading. Of a page that changes by itself while it is checked, this means:
+
+- Not reported: a loss of the focus, or a box that clips the focused element away, that is over by the last reading. In the first second the check waits for its end.
+- Reported: what is there at the last reading.
+- Missed: what begins after the last reading. That includes a clip that begins in the last frame, once the browser has compared what shows with the window.
+- Thrown away: a reading for which what it was decided from is not the same once the browser has answered as before it was asked, or during which an animation with an end runs. It is decided from which element has the focus, whether that is drawn, and which parts of it the browser is asked of and where they are.
 
 It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
