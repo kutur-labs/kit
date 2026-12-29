@@ -61,6 +61,16 @@ export function passedTags(tags: Readonly<Record<string, string>>): ReadonlyArra
 
 const run = promisify(execFile);
 
+// The longest that one call to npm may take, in seconds. npm sets no limit of its own on the request
+// for GitHub's identity token.
+export const defaultCallLimit = 60;
+
+interface Options {
+  readonly registry: string;
+  readonly dryRun: boolean;
+  readonly callLimit: number;
+}
+
 const readFailure = Schema.decodeUnknownOption(
   Schema.Struct({
     stdout: Schema.fromJsonString(
@@ -69,23 +79,33 @@ const readFailure = Schema.decodeUnknownOption(
   }),
 );
 
+const wasCutOff = Schema.is(Schema.Struct({ killed: Schema.Literal(true) }));
+
 // Runs `npm dist-tag`, which asks at the address of the package's tags. The registry does not cache
 // that address, as it does the package's document. npm makes each request once: by itself it would
-// repeat one that failed after waits that come to more than a minute.
+// repeat one that failed after waits that come to more than a minute. The arguments follow `--`, so
+// that npm takes no tag for an option.
 async function distTag(
-  registry: string,
+  { registry, callLimit }: Options,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   try {
     const { stdout } = await run(
       "npm",
-      ["dist-tag", ...args, "--json", "--fetch-retries", "0", "--registry", registry],
-      { env, timeout: 60_000 },
+      ["dist-tag", "--json", "--fetch-retries", "0", "--registry", registry, "--", ...args],
+      { env, timeout: callLimit * 1000 },
     );
 
     return { stdout, code: undefined, answer: undefined };
   } catch (error) {
+    if (wasCutOff(error))
+      return {
+        stdout: "",
+        code: undefined,
+        answer: `npm did not end within ${callLimit} seconds.`,
+      };
+
     const failure = Option.getOrUndefined(readFailure(error))?.stdout.error;
 
     return {
@@ -96,13 +116,8 @@ async function distTag(
   }
 }
 
-// Anyone may read the tags of a public package, so npm reads them without the address that it gets
-// its identity from: a trusted publisher that may not change tags could be refused the read too.
-const listTags = (registry: string, name: string) =>
-  distTag(registry, ["ls", name], { ...process.env, ACTIONS_ID_TOKEN_REQUEST_URL: undefined });
-
 // `npm dist-tag ls` prints a `tag: version` to a line, with --json too.
-const readTags = (output: string) =>
+const parseTags = (output: string) =>
   Object.fromEntries(
     output
       .trim()
@@ -114,78 +129,105 @@ const readTags = (output: string) =>
       }),
   );
 
+// Anyone may read the tags of a public package, so npm reads them without the address that it gets
+// its identity from: a trusted publisher that may not change tags could be refused the read too.
+//
+// Every package has a `latest`, so an answer without one is not a list of tags.
+async function readTags(options: Options, name: string) {
+  const { stdout, code, answer } = await distTag(options, ["ls", name], {
+    ...process.env,
+    ACTIONS_ID_TOKEN_REQUEST_URL: undefined,
+  });
+
+  if (answer !== undefined) return { tags: undefined, code, answer };
+
+  const tags = parseTags(stdout);
+
+  return valid(tags["latest"]) === null
+    ? { tags: undefined, code, answer: `There is no latest version in ${JSON.stringify(tags)}.` }
+    : { tags, code, answer };
+}
+
 // The registry's answers for a package it does not know: the first in a scope, the second outside.
+// It gives no other sign, so a package that it knows is skipped too where it answers so by mistake.
+// Its passed tags then stay until the next release, and the log says that the package was skipped.
 const unknown = new Set(["E401", "E404"]);
 
 // npm's answers to a change that it does not allow. E401 is one because npm does not say so where
 // the registry gives this workflow no token, and sends the change without credentials.
 const refusals = new Set(["E401", "E403", "EOTP"]);
 
-// Removes a tag, or returns npm's answer where it did not.
-async function removeTag(registry: string, name: string, tag: string) {
-  const { code, answer } = await distTag(registry, ["rm", name, tag]);
-
-  return code !== undefined && refusals.has(code)
-    ? `${answer}\n  Check that "Allow npm dist-tag" is selected for release.yml under Trusted publishing in the settings of ${name} on npmjs.com.`
-    : answer;
-}
+const howToAllow = (name: string) =>
+  `\n  Check that "Allow npm dist-tag" is selected for release.yml under Trusted publishing in the settings of ${name} on npmjs.com.`;
 
 const describe = (name: string, tag: string, tags: Readonly<Record<string, string>>) =>
   `${name}: remove ${tag} ${tags[tag]}, latest is ${tags["latest"]}\n`;
 
 // Removes the passed tags of one package, or prints them alone, and returns what went wrong. Each
-// removal follows a read, and the last read shows that no passed tag is left.
-async function removePassedTags(registry: string, name: string, dryRun: boolean) {
-  const removed = new Set<string>();
+// removal follows a read, and the last read shows that no passed tag is left. That read decides
+// where a removal failed too: npm can fail after the registry has removed the tag. A refusal ends
+// the package at once.
+async function removePassedTags(options: Options, name: string) {
+  // What went wrong with each removal that npm was asked for, by tag.
+  const tried = new Map<string, string | undefined>();
 
   for (;;) {
-    const read = await listTags(registry, name);
+    const { tags, code, answer } = await readTags(options, name);
 
-    if (removed.size === 0 && read.code !== undefined && unknown.has(read.code)) {
-      process.stdout.write(`${name}: not in the registry\n`);
+    if (tried.size === 0 && code !== undefined && unknown.has(code)) {
+      process.stdout.write(`${name}: skipped, npm knows no public package of this name\n`);
 
       return undefined;
     }
 
-    if (read.answer !== undefined) return `- ${name}: its tags could not be read. ${read.answer}`;
+    if (tags === undefined)
+      return [
+        `- ${name}: its tags could not be read. ${answer}`,
+        ...[...tried].flatMap(([tag, failure]) =>
+          failure === undefined ? [] : [`  Before that, the removal of ${tag} failed. ${failure}`],
+        ),
+      ].join("\n");
 
-    const tags = readTags(read.stdout);
     const passed = passedTags(tags);
     const [tag] = passed;
 
-    if (removed.size === 0)
+    if (tried.size === 0)
       process.stdout.write(passed.map((due) => describe(name, due, tags)).join(""));
 
-    if (dryRun || tag === undefined) return undefined;
+    if (options.dryRun || tag === undefined) return undefined;
 
-    const answer = removed.has(tag)
-      ? "npm took the removal, but the registry still has the tag."
-      : await removeTag(registry, name, tag);
+    const notRemoved = `- ${name}: ${passed.join(", ")} not removed.`;
 
-    if (answer !== undefined) return `- ${name}: ${passed.join(", ")} not removed. ${answer}`;
+    if (tried.has(tag))
+      return `${notRemoved} ${tried.get(tag) ?? "npm took the removal, but the registry still has the tag."}`;
 
-    removed.add(tag);
+    const removal = await distTag(options, ["rm", name, tag]);
+
+    if (removal.code !== undefined && refusals.has(removal.code))
+      return `${notRemoved} ${removal.answer}${howToAllow(name)}`;
+
+    tried.set(tag, removal.answer);
   }
 }
 
 // Removes the passed tags of each public package. What fails for one does not hold up the others,
 // and the error names each.
 //
-// Nothing is tried again. A passed tag that stays does no more harm than before the run, and the
+// No removal is tried again. A passed tag that stays does no more harm than before the run, and the
 // same job run again publishes nothing and comes back to it, as does the next release. The packages
-// go side by side and each call to npm ends after a minute, so one with a single passed tag takes
-// three minutes at most.
+// go side by side and each call to npm ends at the limit, so one with a single passed tag takes
+// three times that at most.
 //
 // npm cannot remove a tag on the condition that it still points where it did. One that another
 // publisher moves between the read and the removal is removed all the same. Only release.yml
 // publishes these packages, one run at a time.
-async function tags(registry: string, dryRun: boolean) {
+async function tags(options: Options) {
   const { packages } = await getPackages(process.cwd());
 
   const answers = await Promise.all(
     packages
       .filter(({ packageJson }) => !packageJson.private)
-      .map(({ packageJson: { name } }) => removePassedTags(registry, name, dryRun)),
+      .map(({ packageJson: { name } }) => removePassedTags(options, name)),
   );
 
   const problems = answers.filter((answer) => answer !== undefined);
@@ -218,18 +260,27 @@ async function pending() {
   }
 }
 
+// Node takes a limit of 0 for none.
+const readLimit = Schema.decodeUnknownSync(Schema.FiniteFromString.check(Schema.isGreaterThan(0)));
+
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
       "dry-run": { type: "boolean", default: false },
       registry: { type: "string", default: "https://registry.npmjs.org" },
+      "call-limit": { type: "string", default: String(defaultCallLimit) },
     },
   });
 
   const [command] = positionals;
 
   if (command === "pending") await pending();
-  else if (command === "tags") await tags(values.registry, values["dry-run"]);
+  else if (command === "tags")
+    await tags({
+      registry: values.registry,
+      dryRun: values["dry-run"],
+      callLimit: readLimit(values["call-limit"]),
+    });
   else throw new Error("Expected pending or tags");
 }
