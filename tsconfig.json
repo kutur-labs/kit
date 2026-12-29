@@ -6,7 +6,15 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "diagnostics": false
+        "diagnostics": false,
+        "overrides": [
+          {
+            "include": ["scripts/release.ts"],
+            // Reads npm's tags. effect is pinned, so the client changes only in a pull request that
+            // runs the tests of the script.
+            "options": { "allowedUnstableApis": ["effect/http"] }
+          }
+        ]
       }
     ],
     "types": ["node"]

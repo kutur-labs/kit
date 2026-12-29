@@ -36,7 +36,7 @@ jobs:
       # Named for its pipefail: a failed script must not leave empty outputs behind `tee`.
       - id: pending
         shell: bash
-        run: pnpm exec node scripts/release.ts | tee -a "$GITHUB_OUTPUT"
+        run: pnpm exec node scripts/release.ts pending | tee -a "$GITHUB_OUTPUT"
       # The action publishes where it finds no changeset, and this job must not: it runs only
       # with changesets, and its publish script fails if it is reached all the same. The script
       # is set because the pull request's text says, where one is, that merging publishes.
@@ -85,8 +85,20 @@ jobs:
         with:
           turbo-cache: "false"
       # `plan` found no changeset at this commit, so the action runs the publish script.
-      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+      - id: publish
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           publish-script: pnpm release:publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Removes each npm tag that points below `latest`, such as the `alpha` of a package that is
+      # now stable: a publish moves only the tag it publishes under. Only a publish can pass a tag,
+      # so no other job does this. The step comes after the action, so a removal that npm refuses
+      # leaves the git tags and GitHub releases of a finished publish made and turns the job red.
+      # It runs once a publish was tried: also where the action failed, since some packages may
+      # have been published, and where the job is run again and finds nothing left to publish.
+      #
+      # npm allows it to this workflow where "Allow npm dist-tag" is selected on the package's
+      # trusted publisher. The command gives up after five minutes, far below the job's limit.
+      - if: steps.publish.outcome != 'skipped' && !cancelled()
+        run: node scripts/release.ts tags
