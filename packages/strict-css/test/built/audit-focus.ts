@@ -319,6 +319,25 @@ const tests = (engine: Engine) => {
           onFrame(12, () => { wrap.style.height = ""; })`,
       },
       {
+        // The seventh frame is the last of the wait. An observer of the page clips the heading away in
+        // it, once the browser has judged what shows and before the check hears of it.
+        name: "a landing clipped away in the last frame, for a while",
+        css: "#wrap{overflow:clip} #title{height:40px;margin:0}",
+        press: `
+          const wrap = document.createElement("div");
+          wrap.id = "wrap";
+          title.before(wrap);
+          wrap.append(title);
+          ${land};
+          onFrame(7, () => {
+            new IntersectionObserver((_, observer) => {
+              observer.disconnect();
+              wrap.style.height = "0";
+              setTimeout(() => { wrap.style.height = ""; }, 300);
+            }).observe(title);
+          })`,
+      },
+      {
         name: "a landing that a smooth scroll brings into the window",
         css: "#title{position:absolute;top:3000px}",
         press: `${land}; title.scrollIntoView({ behavior: "smooth" })`,

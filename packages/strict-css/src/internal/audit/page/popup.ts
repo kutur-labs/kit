@@ -196,9 +196,18 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   };
 
   // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const reading = () => [...shown(), ...outlines(triggers())];
+  const look = () => [...shown(), ...outlines(triggers())];
 
-  const rest = (after: string, isDue?: () => Promise<boolean>) => restOf(reading, after, isDue);
+  // Answers whether it was still due once the page rests.
+  const restUntil = (after: string, isDue: () => boolean) =>
+    restOf(
+      look,
+      after,
+      () => Promise.resolve(isDue()),
+      (is) => is,
+    );
+
+  const rest = (after: string) => restUntil(after, () => true);
 
   // The page hears of the focus and the scroll that are put back in frames after that.
   const restore = async () => {
@@ -258,11 +267,10 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
       boxes().flatMap((box) => [box, unshadowed(box).clientHeight, unshadowed(box).scrollHeight]);
 
     // A list may add rows at its end, and only once it has drawn the end.
-    const hasGrown = async () => {
+    const hasGrown = () => {
       const before = lengths();
-      await rest("the scroll", () => Promise.resolve(!isSame(lengths(), before)));
 
-      return !isSame(lengths(), before);
+      return restUntil("the scroll", () => !isSame(lengths(), before));
     };
 
     let hasMoved = false;
@@ -387,11 +395,13 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
       before = state();
     },
     // What is wrong once the page rests after the key.
-    read: async (key: string, isClosing: boolean, away: boolean) => {
-      await rest(key, async () => (await read(key, isClosing, away)).length === 0);
-
-      return read(key, isClosing, away);
-    },
+    read: (key: string, isClosing: boolean, away: boolean) =>
+      restOf(
+        look,
+        key,
+        () => read(key, isClosing, away),
+        (found) => found.length === 0,
+      ),
     // Gets the page ready for the Escape that closes what the key opened, and answers the trigger.
     // Answers none where the key changed nothing: that Escape would close a dialog around it.
     leave: () => {
@@ -412,8 +422,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
       try {
         // A popup that closes late moves the focus late. One that is out of sight while it is open
         // gives no sign of its end, so it gets all the time there is.
-        if (isClosing)
-          await rest("Escape", () => Promise.resolve(!isUnseen && isSame(state(), before)));
+        if (isClosing) await restUntil("Escape", () => !isUnseen && isSame(state(), before));
       } catch (cause) {
         putBack();
         throw cause;

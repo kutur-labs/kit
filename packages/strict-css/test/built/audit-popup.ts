@@ -598,6 +598,33 @@ const tests = (engine: Engine) => {
           list.onkeydown = () => { list.hidden = true; actions.focus(); };`,
       },
       {
+        // The seventh frame is the last of the wait. An observer of the page clips the panel away in
+        // it, once the browser has judged what shows and before the check hears of it.
+        name: "a panel clipped away in the last frame, for a while",
+        ...panel,
+        css: "#box{position:fixed;top:0;overflow:clip} #list{height:40px}",
+        script: `
+          const { box, list, requestAnimationFrame } = window;
+          let asked = 0;
+          window.requestAnimationFrame = (answer) => {
+            asked += 1;
+            if (asked === 7)
+              new IntersectionObserver((_, observer) => {
+                observer.disconnect();
+                box.style.height = "0";
+                setTimeout(() => { box.style.height = ""; }, 300);
+              }).observe(list);
+            return requestAnimationFrame(answer);
+          };
+          actions.onclick = () => {
+            count();
+            asked = 0;
+            list.hidden = false;
+            list.focus({ preventScroll: true });
+          };
+          list.onkeydown = () => { list.hidden = true; actions.focus(); };`,
+      },
+      {
         name: "a menu whose fade a script leaves running once it has closed",
         script: `
           opened = () => menu.getAnimations().forEach((fade) => fade.cancel());

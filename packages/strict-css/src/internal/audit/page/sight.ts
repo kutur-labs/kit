@@ -334,19 +334,22 @@ export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unk
   ];
 };
 
-// Gives the page up to a second to bring about what `isDue` waits for. Then no finite animation
-// may run, and six frames in a row have to read the same: a component places a popup, hides it
-// and loses the focus in frames of their own.
-export const restOf = async (
-  reading: () => ReadonlyArray<unknown>,
+// Reads the page in each frame until it rests, and answers with what the last frame read. For up to
+// a second a reading has to be what `isDue` waits for. Then no finite animation may run, and six
+// frames in a row have to look the same: a component places a popup, hides it and loses the focus
+// in frames of their own.
+export const restOf = async <A>(
+  look: () => ReadonlyArray<unknown>,
   after: string,
-  isDue: () => Promise<boolean> = () => Promise.resolve(true),
-) => {
+  read: () => Promise<A>,
+  isDue: (found: A) => boolean,
+): Promise<A> => {
   const started = performance.now();
   let last: ReadonlyArray<unknown> = [];
   let equal = 0;
+  let found: A;
 
-  while (equal < 6) {
+  do {
     await frame();
     const elapsed = performance.now() - started;
     const moving = animated();
@@ -356,12 +359,16 @@ export const restOf = async (
         `The page did not come to rest within 5 seconds after ${after}${moving ? `: ${describe(moving)} is still animating` : ""}`,
       );
 
-    // Asked in each frame, not only in the first of a row. What was due may be undone by a change
-    // that no reading tells of, as when a box clips away what it holds and shows it again later. Or
-    // an observer of the page may change what `isDue` judged before the browser gives the answer.
-    const isReady = elapsed > 1000 || (await isDue());
-    const next = reading();
+    // Read in each frame, not only in the first of a row. What was due may be undone by a change
+    // that no look tells of, as when a box clips away what it holds and shows it again later. Or an
+    // observer of the page may change what is read before the browser gives the answer. Never read
+    // again after the last frame: that answer could be another than the one the wait ended on.
+    found = await read();
+    const next = look();
+    const isReady = elapsed > 1000 || isDue(found);
     equal = isReady && isSame(next, last) && !moving ? equal + 1 : 0;
     last = next;
-  }
+  } while (equal < 6);
+
+  return found;
 };

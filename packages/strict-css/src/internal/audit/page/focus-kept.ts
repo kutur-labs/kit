@@ -1,5 +1,5 @@
 // Where an action leaves the focus: a watch from its start to its end that keeps what had the focus
-// last, and one reading once the page rests.
+// last, and what the wait for the page to rest read of it.
 
 import type { Box } from "./pixels.ts";
 
@@ -110,7 +110,7 @@ export const watchFocus = () => {
     return [];
   };
 
-  const reading = () => {
+  const look = () => {
     const focus = sample();
 
     return focus ? outline(focus) : [focus];
@@ -121,9 +121,8 @@ export const watchFocus = () => {
       note();
       // Before the wait: what takes the focus from here on did not have it during the action.
       holder();
-      await restOf(reading, "the action", async () => (await read()).length === 0);
 
-      return await read();
+      return await restOf(look, "the action", read, (found) => found.length === 0);
     } finally {
       cancel();
     }
