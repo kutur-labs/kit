@@ -333,23 +333,26 @@ test.skipIf(!live)(
   { timeout },
 );
 
-/** An answer of the API that says whether it goes on, with its keys. */
-const decodeStated = Schema.decodeUnknownOption(
+const decodeAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       result: Schema.Array(Schema.Struct({ key: Schema.String })),
-      result_info: Schema.Struct({ is_truncated: Schema.Boolean }),
+      result_info: Schema.optional(
+        Schema.Struct({
+          is_truncated: Schema.optional(Schema.Boolean),
+          cursor: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+      ),
     }),
   ),
 );
 
-// The last key here comes in an answer with as many keys as R2 was asked for. A listing of 1000
-// keys can have such an answer, and is refused where R2 says nothing of whether that one goes on.
-// Two keys are too few to be refused unless R2 also states that it can have no more, so what it
-// says is read from the answers. R2 may end with that answer or with an empty one after it, and
-// the case prints which, as only the first shows how R2 marks a last answer that is full.
+// The last key here comes in an answer with as many keys as R2 was asked for, as it can in a
+// listing of 1000 keys. On 2026-12-29 R2 sent no `result_info` with that answer, and the layer takes
+// one without it for the last. So R2 has to say of every other one that it goes on, and where. R2
+// may also end with an empty answer after the full one, and the case prints what it did.
 test.skipIf(!live)(
-  "is told by the API of R2 whether a listing goes on, also in the full answer with the last key",
+  "lists all keys over the API of R2, which says of every answer but the last that it goes on",
   Effect.gen(function* () {
     const { listed, store } = yield* overApi;
 
@@ -361,23 +364,31 @@ test.skipIf(!live)(
     const { page, answers } = yield* listed({ prefix });
     const shown = answers.join("\n");
 
-    const stated = Arr.getSomes(answers.map((answer) => decodeStated(answer)));
-    const full = stated.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+    const read = Arr.getSomes(answers.map((answer) => decodeAnswer(answer))).map(
+      ({ result, result_info: info }) => ({
+        keys: result.map(({ key }) => key),
+        says:
+          info === undefined
+            ? "no result_info"
+            : `is_truncated ${info.is_truncated} and ${info.cursor ? "a" : "no"} cursor`,
+      }),
+    );
 
     yield* Effect.logInfo(
-      `R2 answered with ${stated.map(({ result, result_info }) => `${result.length} keys and is_truncated ${result_info.is_truncated}`).join(", then ")}`,
+      `R2 answered with ${read.map((answer) => `${answer.keys.length} keys and ${answer.says}`).join(", then ")}`,
     );
 
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
-    expect(stated.length, shown).toBe(answers.length);
+    expect(read.length, shown).toBe(answers.length);
     expect(
-      full.map(({ result }) => result.length),
+      read.filter((answer) => answer.keys.includes(`${prefix}d`)).map(({ keys }) => keys.length),
       shown,
     ).toEqual([2]);
-    expect(
-      stated.slice(-1).map((answer) => answer.result_info.is_truncated),
-      shown,
-    ).toEqual([false]);
+
+    const said = read.map(({ says }) => says);
+
+    expect(new Set(said.slice(0, -1)), shown).toEqual(new Set(["is_truncated true and a cursor"]));
+    expect(["no result_info", "is_truncated false and no cursor"], shown).toContain(said.at(-1));
   }),
   { timeout },
 );

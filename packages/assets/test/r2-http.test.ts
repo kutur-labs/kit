@@ -319,9 +319,9 @@ const fullPage = manyKeys.slice(0, 1000);
 const answerOf = (keys: ReadonlyArray<string>, info: Schema.Json | undefined) =>
   new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
 
-const silent = [
-  { answer: "nothing of its page", info: undefined },
+const unclear = [
   { answer: "null of its page", info: null },
+  { answer: "nothing in the info of its page", info: {} },
   { answer: "only that it can have 1000", info: { per_page: 1000 } },
   { answer: "only that it can have 2000", info: { per_page: 2000 } },
   { answer: "null for how many it can have", info: { per_page: null } },
@@ -329,7 +329,7 @@ const silent = [
   { answer: "an empty cursor", info: { cursor: "" } },
 ];
 
-it.live.each(silent)(
+it.live.each(unclear)(
   "proves nothing if the API of R2 has as many keys as it was asked for and says $answer",
   ({ info }) =>
     Effect.gen(function* () {
@@ -344,6 +344,49 @@ it.live.each(silent)(
     }),
 );
 
+it.live("ends a listing with 1000 keys of the API of R2 that have no `result_info`", () =>
+  Effect.gen(function* () {
+    expect(yield* listing(() => answerOf(fullPage, undefined))).toEqual({
+      keys: fullPage,
+      next: Option.none(),
+    });
+  }),
+);
+
+it.live(
+  "ends a listing of the API of R2 with a full answer without `result_info` after another",
+  () =>
+    Effect.gen(function* () {
+      const keys = Array.from({ length: 2000 }, (_, index) => `a/${1e4 + index}`);
+      const asked: Array<string | null> = [];
+
+      const listed = yield* Stream.runCollect(AssetBucket.keys(Private)).pipe(
+        Effect.provideService(Private, yield* r2),
+        Effect.provideService(FetchHttpClient.Fetch, (input) => {
+          const cursor = new URL(input instanceof Request ? input.url : input).searchParams.get(
+            "cursor",
+          );
+
+          asked.push(cursor);
+
+          return Promise.resolve(
+            cursor === null
+              ? answerOf(keys.slice(0, 1000), {
+                  cursor: "more",
+                  is_truncated: true,
+                  per_page: 1000,
+                })
+              : answerOf(keys.slice(1000), undefined),
+          );
+        }),
+      );
+
+      expect(listed).toEqual(keys);
+      // Each of the two pages reads all keys.
+      expect(asked).toEqual([null, "more", null, "more"]);
+    }),
+);
+
 it.live(
   "reads an answer of the API of R2 by what R2 was asked for, not by the size of a page",
   () =>
@@ -355,7 +398,7 @@ it.live(
           ({ searchParams }) => {
             asked.push(searchParams.get("per_page"));
 
-            return answerOf(keys, undefined);
+            return answerOf(keys, {});
           },
           { limit: 2 },
         );
@@ -452,15 +495,17 @@ it.live("checks a second answer of the API of R2 as it checks the first", () =>
       result_info: { is_truncated: true, cursor: "more", per_page: 2 },
     });
 
-    const second = (info: Schema.Json) =>
+    const second = (info?: Schema.Json) =>
       envelope({ result: [{ key: "a/3" }, { key: "a/4" }], result_info: info });
 
     const asked = [null, "more"];
 
-    expect(yield* listingOf(first, second({ is_truncated: false, per_page: 2 }))).toEqual({
-      result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
-      asked,
-    });
+    for (const last of [second({ is_truncated: false, per_page: 2 }), second()])
+      expect(yield* listingOf(first, last)).toEqual({
+        result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
+        asked,
+      });
+
     expect(yield* listingOf(first, second({ per_page: 2 }))).toMatchObject({
       result: { failure: { operation: "list", reason: "IncompleteListing" } },
       asked,
@@ -492,7 +537,8 @@ it.live("goes on over the API of R2 with the cursor it was given, or not at all"
 
 // Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
 it.live.each([
-  ...silent,
+  ...unclear,
+  { answer: "nothing of its page", info: undefined },
   { answer: "only that it can have 3", info: { per_page: 3 } },
   { answer: "that it ends", info: { is_truncated: false } },
   { answer: "that it ends and can have no more", info: { is_truncated: false, per_page: 2 } },
