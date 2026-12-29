@@ -472,7 +472,8 @@ const hiddenOn = (page: Page, box: Element, axes: ReadonlyArray<Axis>): Readonly
   const open = new Map<Element, boolean>([[box, true]]);
   let reads = 0;
 
-  // Whether each element from this one to the box is in plain flow and clips nothing.
+  // Whether each element from this one to the box is in plain flow, clips nothing and is not left
+  // out by `exclude`.
   const isOpen = (element: Element | null): boolean => {
     if (element === null) return false;
     const known = open.get(element);
@@ -481,6 +482,7 @@ const hiddenOn = (page: Page, box: Element, axes: ReadonlyArray<Axis>): Readonly
     const { overflowX, overflowY } = style(element);
 
     const isFree =
+      !page.isExcluded(element) &&
       isInFlow(element) &&
       overflowX === "visible" &&
       overflowY === "visible" &&
@@ -550,6 +552,7 @@ const hiddenOn = (page: Page, box: Element, axes: ReadonlyArray<Axis>): Readonly
     const rect = image.getBoundingClientRect();
 
     if (
+      page.isExcluded(image) ||
       !isPicture(image) ||
       !isInFlow(image) ||
       !isOpen(image.parentElement) ||

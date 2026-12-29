@@ -55,7 +55,11 @@ const named = <K extends string>(keys: ReadonlyArray<K>, draw: (key: K) => strin
   Object.fromEntries(keys.map((key) => [key, draw(key)]));
 
 /** Draws the boxes on one page and gives the names of those the audit reports. */
-const reported = (boxes: Boxes, prepare: () => void = () => undefined) =>
+const reported = (
+  boxes: Boxes,
+  prepare: () => void = () => undefined,
+  options: Audit.Options = {},
+) =>
   Effect.gen(function* () {
     const names = Object.keys(boxes);
 
@@ -76,7 +80,7 @@ const reported = (boxes: Boxes, prepare: () => void = () => undefined) =>
       Promise.allSettled([...fixture.querySelectorAll("img")].map((each) => each.decode())),
     );
     prepare();
-    const findings = yield* Audit.run({ rules: ["Focus"] });
+    const findings = yield* Audit.run({ ...options, rules: ["Focus"] });
 
     const isUnreachable = Audit.FocusReason.guards.Unreachable;
 
@@ -975,6 +979,47 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
 
       expect(yield* reported({ whole: bars + cut(300), cut: cut(290) })).toEqual(["whole"]);
       expect(isBarred("[data-box]")).toBe(isWebKit);
+    }),
+  );
+
+  const left = `<p class="left">Last</p>`;
+  const picture = `<p>${image("", `alt="Plan" class="left"`)}</p>`;
+
+  // What `exclude` names is no evidence, and what it holds still tells of a stop for the keyboard.
+  it.effect.each<readonly [string, Audit.Options, ReadonlyArray<string>]>([
+    [
+      "all of it",
+      {},
+      [
+        "a text",
+        "a text beside one",
+        "a text in an element",
+        "an image",
+        "an image beside one",
+        "a text beside an element",
+      ],
+    ],
+    [
+      "what a run leaves out",
+      { exclude: ".left" },
+      ["a text beside one", "an image beside one", "a text beside an element"],
+    ],
+  ])("reads in a box %s", ([, options, names]) =>
+    Effect.gen(function* () {
+      const boxes = {
+        "a text": below(left),
+        "a text beside one": below(`${left}<p>Last</p>`),
+        "a text in an element": below(`<div class="left"><p>Last</p></div>`),
+        "an image": below(picture),
+        "an image beside one": below(picture + image()),
+        "a text beside an element": below(`<div class="left"><b>x</b></div><p>Last</p>`),
+        // A person can reach the button, whatever the run leaves out.
+        "a text beside a control": below(
+          `<div class="left"><button>Copy</button></div><p>Last</p>`,
+        ),
+      };
+
+      expect(yield* reported(boxes, undefined, options)).toEqual(names);
     }),
   );
 
