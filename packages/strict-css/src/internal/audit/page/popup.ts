@@ -249,7 +249,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
 
         return {
           answer: { parts, isOut: !isShown && hasFocus, isMet },
-          key: [isShown, isMet],
+          key: [isShown, hasFocus, isMet],
           isDue: isMet,
         };
       },

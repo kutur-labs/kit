@@ -1,5 +1,9 @@
 // What a reader sees of an element, what has the focus and when a page rests, by one rule for the
 // checks that press a key or watch one.
+//
+// They are meant for a page that has come to rest. A script can still change the page while they read
+// it. They throw a reading away where they see that, which catches the common cases and guarantees
+// nothing: reference.md states what they can miss.
 
 import type { GeometryFinding } from "../geometry.ts";
 import type { Box } from "./pixels.ts";
@@ -200,7 +204,13 @@ const fixedClippers = (node: Element): ReadonlyArray<Element> => {
   });
 };
 
-const clipOf = (box: Element): IntersectionObserverInit => {
+/** A fixed box that clips and how far beyond its edges it still shows what it holds. */
+interface Clipper {
+  readonly root: Element;
+  readonly rootMargin: string;
+}
+
+const clipOf = (box: Element): Clipper => {
   const { overflowX, overflowY } = style(box);
 
   const margin = (overflow: string) => (overflow === "visible" ? 1e6 : clipMarginOf(box));
@@ -208,13 +218,15 @@ const clipOf = (box: Element): IntersectionObserverInit => {
   return { root: box, rootMargin: `${margin(overflowY)}px ${margin(overflowX)}px` };
 };
 
-const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part>> => {
+const seenOf = async (
+  nodes: ReadonlyArray<Element>,
+  clippers: ReadonlyArray<Clipper>,
+): Promise<ReadonlyArray<Part>> => {
   if (nodes.length === 0) return [];
-  const fixed = [...new Set(nodes.flatMap(fixedClippers))];
 
   const [inWindow, ...inFixed] = await Promise.all([
     shownIn(nodes),
-    ...fixed.map((box) => shownIn(nodes, clipOf(box))),
+    ...clippers.map((clipper) => shownIn(nodes, clipper)),
   ]);
 
   const seen = [...inWindow].map(([target, shown]) => ({
@@ -331,7 +343,8 @@ const placesOf = (nodes: ReadonlyArray<Element>) => {
 
 // What is drawn of an element and where. A native field at opacity 0 counts as the mark for it does.
 // One without a box of its own, such as the holder of a portal, is where its children are. Something
-// may turn for ever: inside a box that shows, or as one here.
+// may turn for ever: inside a box that shows, or as one here. An element that turns with something
+// around it does not rest.
 export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
   const isMoving = isHeldTurning || isTurning(node);
 
@@ -351,12 +364,12 @@ type Fact = string | number | boolean | null;
 
 type Facts = Readonly<Record<string, Fact>>;
 
-/** All of the page that an answer is decided from before the browser is asked what shows. */
+/** What a check asks of the page before the browser is asked what shows. */
 interface Selection<Known extends Facts> {
   readonly facts: Known;
   /** What the browser is asked of. */
   readonly parts: ReadonlyArray<Element>;
-  /** What has to stay the same and where it is from frame to frame. No answer is decided from it. */
+  /** What has to stay the same and where it is, also from frame to frame. */
   readonly settling: ReadonlyArray<Element>;
 }
 
@@ -387,29 +400,45 @@ export const reporting = (
   isDue: answer.length === 0,
 });
 
-// What of a selection has to be the same once the browser has answered: all that is decided from.
-const decisive = <Known extends Facts>({ facts, parts }: Selection<Known>) => [
-  ...Object.values<Fact>(facts),
-  ...parts,
-  ...placesOf(parts),
-];
+// What a reading is decided from, and all of it in one list to compare with that of another reading.
+const take = <Known extends Facts>(selected: Selection<Known>) => {
+  const { facts, parts, settling } = selected;
+  const clippers = [...new Set(parts.flatMap(fixedClippers))].map(clipOf);
+  const outlines = settling.flatMap((node) => outline(node));
 
-// The parts that show, once the page has run its observers of this frame. The HTML Standard runs
-// them in "update the rendering": the animation frame callbacks, then the resize observers, then the
+  const all: ReadonlyArray<unknown> = [
+    ...Object.values<Fact>(facts),
+    ...parts,
+    ...placesOf(parts),
+    ...clippers.flatMap(({ root, rootMargin }) => [root, rootMargin]),
+    ...outlines,
+  ];
+
+  return { selected, clippers, outlines, all };
+};
+
+// The parts that show, once the browser has compared them with the window. The HTML Standard has it
+// do so in "update the rendering": the animation frame callbacks, then the resize observers, then the
 // focus of what lost its box, then "update intersection observations", which queues a task that
-// calls the intersection observers. So this waits for that task also where there is no part. The hit
-// test needs the boxes that the browser answers with, so it reads the page then and not before.
-const measure = async (parts: ReadonlyArray<Element>, beside: () => Element | null) => {
-  const [seen] = await Promise.all([seenOf(parts), shownIn([doc().documentElement])]);
+// calls the intersection observers one by one. So this waits for that task also where there is no
+// part. It goes on after its own observers, and an observer of the page that is called later in the
+// same task can still change what it has read. The hit test needs the boxes that the browser answers
+// with, so it reads the page then and not before.
+const measure = async (
+  parts: ReadonlyArray<Element>,
+  clippers: ReadonlyArray<Clipper>,
+  beside: () => Element | null,
+) => {
+  const [seen] = await Promise.all([seenOf(parts, clippers), shownIn([doc().documentElement])]);
 
   return isPainted(seen, beside()) ? seen : [];
 };
 
 // Reads the page in each frame until it rests, and answers with what the last frame read. A reading
-// counts only if all that it was decided from is still so when the browser answers, and no finite
-// animation runs then. For up to a second it also has to be what the check waits for. Six frames in
-// a row then have to answer the same and leave everything where it is: a component places a popup,
-// hides it and loses the focus in frames of their own.
+// counts only if what it was decided from is still so when the browser answers, and no finite
+// animation runs then: one that began and ended before is not seen. For up to a second it also has to
+// be what the check waits for. Six frames in a row then have to answer the same and leave everything
+// where it is: a component places a popup, hides it and loses the focus in frames of their own.
 export const restOf = async <Known extends Facts, Answer>(
   after: string,
   { select, judge, beside = () => null }: Reading<Known, Answer>,
@@ -431,11 +460,9 @@ export const restOf = async <Known extends Facts, Answer>(
       );
     }
 
-    const selected = select();
-    const decided = decisive(selected);
-    const outlines = selected.settling.flatMap((node) => outline(node));
-    const shown = await measure(selected.parts, beside);
-    const isStill = isSame(decisive(select()), decided) && !animated();
+    const { selected, clippers, outlines, all } = take(select());
+    const shown = await measure(selected.parts, clippers, beside);
+    const isStill = isSame(take(select()).all, all) && !animated();
     verdict = judge(selected, shown);
     const next = [...verdict.key, ...outlines];
     // Read in each frame, not only in the first of a row, and never again after the last one: what
