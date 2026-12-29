@@ -103,10 +103,10 @@ export const refusalOfBody = (body: Uint8Array): IncompleteListing | undefined =
   const most = info?.per_page ?? Infinity;
 
   // An answer with as many keys as it can have ends a listing only if it says that it is not
-  // truncated, or has no `result_info`. On 2026-12-29 the last answer of R2 to a listing was full
-  // and had none, and the one before it said that it was truncated and had a cursor. A full one
-  // that has `result_info`, and does not say there whether it is truncated, was not seen. As it can
-  // be cut, it is refused.
+  // truncated, or has no `result_info`. On 2026-12-29 the last answer of R2 to a listing had the two
+  // keys it was asked for and no `result_info`, and the one before it said that it was truncated and
+  // had a cursor. An answer that has `result_info`, and does not say there whether it is truncated,
+  // was not seen. With as many keys as it can have it could be cut, so it is refused.
   const isFullAndUnclear =
     info !== undefined &&
     info?.is_truncated === undefined &&
