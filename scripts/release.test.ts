@@ -149,6 +149,8 @@ const listen = async (
       ({ status, body = {}, headers, open, onClose }) => {
         if (response.destroyed || response.writableEnded) return;
 
+        if (onClose) response.once("close", onClose);
+
         if (status === "none") return;
 
         if (status === "reset") {
@@ -158,7 +160,6 @@ const listen = async (
         }
 
         if (open) {
-          if (onClose) response.once("close", onClose);
           response.writeHead(status, { "content-type": "application/json", ...headers });
           response.flushHeaders();
 
@@ -434,7 +435,7 @@ await test("a version that npm would hide a part of is compared whole", async (t
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
 });
 
-await test("a confirming read decides later removals and logs only tags actually removed", async (t) => {
+await test("a confirming read decides later removals and logs only the removals it tries", async (t) => {
   const moved = "@kit/oxc";
   const lowered = "@kit/lowered";
   const dropped = "@kit/dropped";
@@ -1142,8 +1143,25 @@ await test("any other failure is reported as npm gives it, after one try", async
     },
   );
 
-  const message = await failureOf(release.run("tags"));
+  let message = "";
+  let stdout = "";
 
+  await assert.rejects(
+    release.run("tags"),
+    (error: Error & { readonly stderr?: string; readonly stdout?: string }) => {
+      message = error.stderr ?? error.message;
+      stdout = error.stdout ?? "";
+
+      return true;
+    },
+  );
+
+  assert.equal(
+    stdout
+      .split("\n")
+      .filter((line) => line === "@kit/down: remove alpha 0.1.0-alpha.9, latest is 0.3.0").length,
+    1,
+  );
   assert.match(message, /- @kit\/down: alpha not removed\. E503: /);
   assert.match(message, /- @kit\/unread: its tags could not be read\. The registry answered 503\./);
   assert.match(
@@ -1229,12 +1247,38 @@ await test("a removal that npm fails is no failure where the tag is gone", async
   assert.ok(!release.registry.requests.includes(`DELETE ${tagsOf(name)}/beta`));
 });
 
+const closeSignal = () => {
+  let mark: () => void = () => undefined;
+
+  const closed = new Promise<void>((done) => {
+    mark = done;
+  });
+
+  return { closed, mark };
+};
+
+const awaitClosed = async (closed: Promise<void>, ms = 3000) => {
+  const controller = new AbortController();
+
+  try {
+    return await Promise.race([
+      closed.then(() => true),
+      sleep(ms, false, { signal: controller.signal }).catch(() => false),
+    ]);
+  } finally {
+    controller.abort();
+  }
+};
+
 // The test's own limit is below the script's default, so it also ends where the script does not keep
 // the limit that it is given.
 await test(
   "a call that hangs ends at the limit, and what it did is read back",
   { timeout: 50_000 },
   async (t) => {
+    let hungStarted = false;
+    const { closed: hungClosed, mark: markHungClosed } = closeSignal();
+
     const release = await startRelease(
       t,
       { "@kit/hung": oxc, "@kit/taken": oxc, "@kit/unread": oxc, "@kit/oxc": oxc },
@@ -1243,8 +1287,13 @@ await test(
         if (request === `DELETE ${tagsOf("@kit/taken")}/alpha`)
           release.remove("@kit/taken", "alpha");
 
-        return request.endsWith("/exchange/package/@kit/hung") ||
-          request === `DELETE ${tagsOf("@kit/taken")}/alpha` ||
+        if (request.endsWith("/exchange/package/@kit/hung")) {
+          hungStarted = true;
+
+          return { status: "none", onClose: markHungClosed };
+        }
+
+        return request === `DELETE ${tagsOf("@kit/taken")}/alpha` ||
           request === `GET ${tagsOf("@kit/unread")}`
           ? { status: "none" }
           : undefined;
@@ -1253,6 +1302,8 @@ await test(
 
     const message = await failureOf(release.run("tags", "--call-limit", "10"));
 
+    assert.equal(hungStarted, true);
+    assert.equal(await awaitClosed(hungClosed), true, "hung npm exchange did not close on timeout");
     assert.deepEqual(message.match(/^- .*$/gm)?.sort(), [
       "- @kit/hung: alpha not removed. npm did not end within 10 seconds.",
       "- @kit/unread: its tags could not be read. The registry did not answer within 10 seconds.",
@@ -1266,6 +1317,8 @@ await test(
   { timeout: 50_000 },
   async (t) => {
     const name = "@kit/many";
+    let hungStarted = false;
+    const { closed: hungClosed, mark: markHungClosed } = closeSignal();
 
     const many = Object.fromEntries(
       Array.from({ length: 200 }, (_, index) => [`old-${index}`, "0.1.0"]),
@@ -1277,16 +1330,28 @@ await test(
         [name]: { ...many, latest: "0.3.0" },
         "@kit/unread": oxc,
         "@kit/hung": oxc,
+        "@kit/errored": oxc,
         "@kit/oxc": oxc,
       },
-      (request) =>
-        request === `GET ${tagsOf("@kit/unread")}` ||
-        request.endsWith("/exchange/package/@kit/hung")
-          ? { status: "none" }
-          : undefined,
+      (request, before) => {
+        if (request.endsWith("/exchange/package/@kit/hung")) {
+          hungStarted = true;
+
+          return { status: "none", onClose: markHungClosed };
+        }
+
+        if (request === `DELETE ${tagsOf("@kit/errored")}/alpha`) return { status: 503 };
+
+        if (request === `GET ${tagsOf("@kit/errored")}` && before === 2) return { status: "none" };
+
+        return request === `GET ${tagsOf("@kit/unread")}` ? { status: "none" } : undefined;
+      },
     );
 
     const message = await failureOf(release.run("tags", "--time-limit", "12"));
+
+    assert.equal(hungStarted, true);
+    assert.equal(await awaitClosed(hungClosed), true, "hung npm exchange did not close on timeout");
 
     const [, named = ""] =
       /^- @kit\/many: the 12 seconds of the command ran out with (.*) there at the last read\.$/m.exec(
@@ -1300,6 +1365,10 @@ await test(
     assert.match(
       message,
       /^- @kit\/hung: the 12 seconds of the command ran out with alpha there at the last read\.$/m,
+    );
+    assert.match(
+      message,
+      /^- @kit\/errored: the 12 seconds of the command ran out with alpha there at the last read\.\n {2}Before that, the removal of alpha failed\. E503: /m,
     );
     assert.deepEqual(release.tags("@kit/hung"), oxc);
     assert.doesNotMatch(message, /@kit\/oxc/);
