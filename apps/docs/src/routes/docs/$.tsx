@@ -107,12 +107,13 @@ function Page() {
   );
 
   return (
-    // Reserve the column before the parser reaches the table of contents after the article.
+    // Fumadocs widens each column once its content is parsed, and slides the sidebar's open over
+    // 150 ms. Reserve both, so an article painted before then stays in place.
     <DocsLayout
       {...baseOptions()}
       tree={pageTree}
       sidebar={{ components: sidebar }}
-      containerProps={{ className: "xl:[--fd-toc-width:268px]" }}
+      containerProps={{ className: "md:[--fd-sidebar-width:268px] xl:[--fd-toc-width:268px]" }}
     >
       <Suspense>
         <Content path={path} markdownUrl={markdownUrl} title={title} description={description} />
