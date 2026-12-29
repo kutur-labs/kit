@@ -428,11 +428,12 @@ const tests = (engine: Engine) => {
             });
             const found = yield* Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page)));
 
+            const last = yield* Effect.promise(() =>
+              page.evaluate(() => document.body.dataset["frames"]),
+            );
+
             // Either answer is right. The change has to begin in the last frame that was read.
-            if (truth === undefined)
-              expect(
-                yield* Effect.promise(() => page.evaluate(() => document.body.dataset["frames"])),
-              ).toBe(String(cell.steps[0]?.frame));
+            if (truth === undefined) expect(last).toBe(String(cell.steps[0]?.frame));
             else expect(found).toEqual(reports[truth]);
           }),
         );
