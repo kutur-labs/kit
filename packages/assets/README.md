@@ -462,7 +462,7 @@ const layer = Layer.effect(
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - `list` of the S3 layer needs a storage that answers with a `KeyCount` and names keys XML can hold. A page with a key that has a control character fails.
 - `list` of the S3 layer does not support R2, which can sort by something else than the bytes of a key. It can fail there with `UnorderedListing` or `UnexpectedListing`, or leave out keys without an error, such as those after a key that is not in Unicode NFC. Use `alchemy/r2`.
-- R2 [normalizes keys to NFC](https://developers.cloudflare.com/r2/reference/unicode-interoperability/), so two keys that differ only in that are one object there. A `prefix` that ends between a letter and its combining mark can miss the key.
+- R2 [normalizes keys to NFC](https://developers.cloudflare.com/r2/reference/unicode-interoperability/) by default, so two keys that differ only in that are one object there. A listing has such a key as it was last uploaded. A `prefix` that ends between a letter and its combining mark can miss the key.
 - The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, the listings of keys, with [`repeatsStartAfterAsToken`](#storage), and of unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.
