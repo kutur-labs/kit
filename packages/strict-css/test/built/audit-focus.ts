@@ -306,6 +306,19 @@ const tests = (engine: Engine) => {
           }))`,
       },
       {
+        // The clip moves no box, so every frame reads the same. Two of them have shown the heading.
+        name: "a landing that a clip hides for a while after it showed",
+        css: "#wrap{overflow:clip} #title{height:40px;margin:0}",
+        press: `
+          const wrap = document.createElement("div");
+          wrap.id = "wrap";
+          title.before(wrap);
+          wrap.append(title);
+          ${land};
+          onFrame(3, () => { wrap.style.height = "0"; });
+          onFrame(12, () => { wrap.style.height = ""; })`,
+      },
+      {
         name: "a landing that a smooth scroll brings into the window",
         css: "#title{position:absolute;top:3000px}",
         press: `${land}; title.scrollIntoView({ behavior: "smooth" })`,
@@ -344,6 +357,8 @@ const tests = (engine: Engine) => {
     );
 
     // The field is off the page before a `focusin` could reach the window.
+    // The button keeps the focus for the Tab: without one WebKit starts at the top of the document,
+    // where on Linux it takes the button and on macOS skips it.
     it.effect("reports a field that Tab enters and that removes itself on its focus", () =>
       Effect.gen(function* () {
         const page = yield* opened();
@@ -356,8 +371,6 @@ const tests = (engine: Engine) => {
           await page.locator("#gone").waitFor({ state: "detached" });
         });
 
-    // The button keeps the focus for the Tab: without one WebKit starts at the top of the document,
-    // where on Linux it takes the button and on macOS skips it.
         expect(yield* Audit.focusKept(entered).pipe(Effect.provide(hosted(page)))).toEqual(
           lost("is no longer on the page", 'input#gone "Gone"'),
         );

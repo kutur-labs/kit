@@ -345,15 +345,6 @@ export const restOf = async (
   const started = performance.now();
   let last: ReadonlyArray<unknown> = [];
   let equal = 0;
-  let hasTurned = false;
-
-  // `isDue` may wait for what the browser tells of a frame. By then an observer of the page may
-  // have changed what it judged, and its answer counts for nothing.
-  const isDueStill = async () => {
-    const before = reading();
-
-    return (await isDue()) && isSame(reading(), before);
-  };
 
   while (equal < 6) {
     await frame();
@@ -365,12 +356,12 @@ export const restOf = async (
         `The page did not come to rest within 5 seconds after ${after}${moving ? `: ${describe(moving)} is still animating` : ""}`,
       );
 
-    // What was due may be undone, as when the focus leaves with its element and comes back later.
-    if (equal === 0) hasTurned = false;
-
-    hasTurned ||= elapsed > 1000 || (await isDueStill());
+    // Asked in each frame, not only in the first of a row. What was due may be undone by a change
+    // that no reading tells of, as when a box clips away what it holds and shows it again later. Or
+    // an observer of the page may change what `isDue` judged before the browser gives the answer.
+    const isReady = elapsed > 1000 || (await isDue());
     const next = reading();
-    equal = isSame(next, last) && hasTurned && !moving ? equal + 1 : 0;
+    equal = isReady && isSame(next, last) && !moving ? equal + 1 : 0;
     last = next;
   }
 };

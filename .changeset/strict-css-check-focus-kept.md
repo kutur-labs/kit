@@ -8,4 +8,5 @@ Adds `Audit.checkFocusKept(during)` and `Audit.focusKept(during)`, which run an 
 
 - Neither requires `Audit.Driver`, as the action presses the keys: both run under `Audit.layerVitest` and `Audit.layerPlaywright`. They require what the action requires, so one that runs `Audit.checkPopup` still needs the driver.
 - `KeyboardNavigation` reports a focus on nothing or on an element that is not drawn, and `FocusObscured` one on an element of which no part shows in the window.
+- The focus has a second after the action to come back and to show. Where it is lost or clipped away for a while within that second, while the check waits for the page to rest, nothing is reported.
 - `FocusCheckFailed` says that the check could not run: nothing had the focus during the action, the page does not come to rest or the document changed.

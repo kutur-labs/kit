@@ -576,6 +576,28 @@ const tests = (engine: Engine) => {
           };`,
       },
       {
+        // The clip moves no box, so every frame reads the same. Two of them have shown the panel.
+        name: "a panel that a clip hides for a while after it showed",
+        ...panel,
+        css: "#box{position:fixed;top:0;overflow:clip} #list{height:40px}",
+        script: `
+          const { box, list, requestAnimationFrame } = window;
+          let asked = 0;
+          window.requestAnimationFrame = (answer) => {
+            asked += 1;
+            if (asked === 3) box.style.height = "0";
+            if (asked === 12) box.style.height = "";
+            return requestAnimationFrame(answer);
+          };
+          actions.onclick = () => {
+            count();
+            asked = 0;
+            list.hidden = false;
+            list.focus({ preventScroll: true });
+          };
+          list.onkeydown = () => { list.hidden = true; actions.focus(); };`,
+      },
+      {
         name: "a menu whose fade a script leaves running once it has closed",
         script: `
           opened = () => menu.getAnimations().forEach((fade) => fade.cancel());

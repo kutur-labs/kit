@@ -1509,7 +1509,7 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 `Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of what `popup` matches must then show in the window, and none after Escape, or it reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It reads where the focus puts the trigger, then with it scrolled out. The first findings end the check, and `Audit.popup` returns them.
 
-Both require `Audit.Driver`, which only `Audit.layerPlaywright` provides, and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
+Both require `Audit.Driver`, which only `Audit.layerPlaywright` provides, and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close. One that a box around it clips away for a while within that second passes once it shows again.
 
 `canScrollOut`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
@@ -1542,7 +1542,7 @@ Limits:
 
 Both require `Audit.Host` and what `during` requires, and no build statements. They do not require `Audit.Driver`, as `during` presses the keys, so they run under `Audit.layerVitest` too. A check inside `during` that drives the page, such as `Audit.checkPopup`, still requires the driver.
 
-Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back.
+Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass. The focus has a second after the action to come back and to show in the window. While the check waits for the page to rest within that second, a focus that is lost and comes back is not reported, nor is an element that a box clips away for a while.
 
 It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
