@@ -23,6 +23,8 @@ await test("a release is verified and published only once its version pull reque
   assert.deepEqual(releaseSteps(0, planOf(ui)), { changesets: false, publish: true });
   assert.deepEqual(releaseSteps(0, planOf()), { changesets: false, publish: false });
   assert.deepEqual(releaseSteps(1, planOf(ui)), { changesets: true, publish: false });
+  // Every version is in the registry until the version pull request raises some.
+  assert.deepEqual(releaseSteps(4, planOf()), { changesets: true, publish: false });
 });
 
 // In prerelease mode the notes of a merged version pull request are still counted.
