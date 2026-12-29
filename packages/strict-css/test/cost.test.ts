@@ -619,6 +619,8 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // The driver as a service: 1,180,905 bytes measured, 991 more than without it, of which
       // `Audit` is 39,700: `Driver` with its documentation and the signatures of a
       // group's check, less `InteractionPage` (size is no constraint now).
+      // The box the keyboard cannot reach: 1,181,247 bytes measured, 342 more than without it:
+      // the reason `Unreachable` and its rule (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_190_000);
     } finally {
       rmSync(out, { recursive: true, force: true });

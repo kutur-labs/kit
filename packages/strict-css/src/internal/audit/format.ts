@@ -143,6 +143,8 @@ const units = new Map([
   ["reason.fontSize", "px"],
   ["reason.area", "px²"],
   ["reason.changed", "px²"],
+  ["reason.overflowX", "px"],
+  ["reason.overflowY", "px"],
   ["reach", "px"],
   ["viewport", "px"],
   ["required", "px"],

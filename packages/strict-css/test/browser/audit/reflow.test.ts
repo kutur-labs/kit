@@ -25,7 +25,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
         {
           rule: "Reflow",
           at: 'div#prices "Prices"',
-          message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+          message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
         },
       ]);
     }),
@@ -44,7 +44,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
         {
           rule: "Reflow",
           at: 'p#note "Supercalifragilistic"',
-          message: `p#note "Supercalifragilistic" reaches ${past}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+          message: `p#note "Supercalifragilistic" reaches ${past}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
         },
       ]);
     }),
@@ -68,7 +68,7 @@ layer(audited, { buildPerTest: true })("reflow", (it) => {
           {
             rule: "Reflow",
             at: 'div#prices "Prices"',
-            message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+            message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto that takes the keyboard: tabindex="0", a role and a name.`,
           },
           {
             rule: "Clipped",

@@ -278,6 +278,7 @@ const variants: ReadonlyArray<F.Finding> = [
     [
       F.FocusReason.cases.Thin.make({ width: 1, required: 2 }),
       F.FocusReason.cases.Covered.make({ reached: 0, points: 9 }),
+      F.FocusReason.cases.Unreachable.make({ overflowX: 40, overflowY: 200 }),
       F.FocusReason.cases.Unchanged.make({}),
       F.FocusReason.cases.LowContrast.make({
         ...measurement,
@@ -462,10 +463,12 @@ it.each([
   ["Focus.SmallChange", { area: 2, changed: 6, contrast: 1.8 }],
   ["Focus.Thin", { width: 1.5 }],
   ["Focus.Covered", { reached: 1 }],
+  ["Focus.Unreachable", { overflowX: 20 }],
+  ["Focus.Unreachable", { overflowX: 20, overflowY: 120 }],
   ["Statement.DrawnSmaller", { drawn: 18, fontSize: 20, scale: 0.9 }],
   ["Statement.KeptLow", { contrast: 2.5, ink: "#444444", fill: "#ffffff" }],
   ["Nesting.Sampled", { contrast: 2.5, ink: "#444444", backdrop: "#ffffff" }],
-] as const)("tracks the measured improvement and regression for %s", (key, fields) => {
+] as const)("tracks the measured improvement and regression for %s as %j", (key, fields) => {
   const finding = variants.find((item) => `${item._tag}.${item.reason._tag}` === key);
 
   if (finding === undefined) throw new Error(`Missing ${key} fixture`);
@@ -582,9 +585,10 @@ it("checks each finding and unread statements even when page additions are allow
 it("keeps each focus obligation separate when counting recurring findings", () => {
   const thin = focus(F.FocusReason.cases.Thin.make({ width: 1, required: 2 }));
   const covered = focus(F.FocusReason.cases.Covered.make({ reached: 0, points: 9 }));
-  const first = snapshot([thin, thin, covered]);
-  const other = snapshot([covered], { name: "other" });
-  expect(reportOf([first, other]).summary.shared).toMatchObject([{ count: 2 }]);
+  const unreachable = focus(F.FocusReason.cases.Unreachable.make({ overflowX: 0, overflowY: 200 }));
+  const first = snapshot([thin, thin, covered, unreachable]);
+  const other = snapshot([covered, unreachable], { name: "other" });
+  expect(reportOf([first, other]).summary.shared).toMatchObject([{ count: 2 }, { count: 2 }]);
   expect(reportOf([first, first]).summary.shared).toEqual([]);
 });
 
@@ -613,14 +617,15 @@ it.effect("only accepts integral target hit counts short of the nine sampled poi
   }),
 );
 
-it("keeps thin and covered focus obligations separate from indicator changes", () => {
+it("keeps thin, covered and unreachable focus obligations separate from indicator changes", () => {
   const thin = focus(F.FocusReason.cases.Thin.make({ width: 1, required: 2 }));
   const covered = focus(F.FocusReason.cases.Covered.make({ reached: 0, points: 9 }));
+  const unreachable = focus(F.FocusReason.cases.Unreachable.make({ overflowX: 0, overflowY: 200 }));
   const indicator = focus(F.FocusReason.cases.Unchanged.make({}));
   const replacement = focus(F.FocusReason.cases.ClippedAway.make({ by: "parent" }));
 
   const diff = diffSnapshots(
-    snapshot([thin, covered, indicator]),
+    snapshot([thin, covered, unreachable, indicator]),
     snapshot([replacement, covered]),
   );
 
@@ -628,6 +633,7 @@ it("keeps thin and covered focus obligations separate from indicator changes", (
   expect(diff.findings).toContainEqual(
     FindingDiff.cases.Unchanged.make({ before: covered, after: covered }),
   );
+  expect(diff.findings).toContainEqual(FindingDiff.cases.Removed.make({ before: unreachable }));
   expect(diff.findings).toContainEqual(
     expect.objectContaining({
       before: indicator,

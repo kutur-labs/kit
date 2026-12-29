@@ -29,6 +29,7 @@ import { reflow } from "./rules/reflow.ts";
 import { state } from "./rules/state.ts";
 import { statement } from "./rules/statement.ts";
 import { target } from "./rules/target.ts";
+import { unreachable } from "./rules/unreachable.ts";
 import { settle } from "./settle.ts";
 import * as Still from "./still.ts";
 
@@ -153,6 +154,7 @@ export const program: (
       .flatMap((region) => [region, ...region.querySelectorAll("*")])
       .filter((element) => !page.isExcluded(element) && element.checkVisibility());
 
+    const unreached = yield* run("Focus", unreachable());
     const held = isRun("Focus") ? yield* Focus.trapped() : new Set<Element>();
 
     const { focus, measured, drawings } = yield* Still.measure(
@@ -193,7 +195,16 @@ export const program: (
     const throughApp = yield* Focus.throughApp(focus.waiting, waivedBy(drawings));
 
     if (focus.waiting.length > 0) restoreFocus();
-    const found = [...moving, ...flashing, ...focus.found, ...measured, ...throughApp];
+
+    const found = [
+      ...moving,
+      ...flashing,
+      ...unreached,
+      ...focus.found,
+      ...measured,
+      ...throughApp,
+    ];
+
     const asks = found.filter(Pixels.isAsk);
     const read = yield* Pixels.answer(asks);
 
