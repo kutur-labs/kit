@@ -408,6 +408,24 @@ it.live(
     }),
 );
 
+it.live("lists no key that the API of R2 has under another spelling of the prefix", () =>
+  Effect.gen(function* () {
+    const last = { is_truncated: false };
+
+    const listed = (keys: ReadonlyArray<string>) =>
+      listing(() => answerOf(keys, last), { prefix: "\u00e9" });
+
+    expect(yield* listed(["e\u0301x", "\u00e9y"])).toEqual({
+      keys: ["\u00e9y"],
+      next: Option.none(),
+    });
+    expect(yield* Effect.flip(listed(["ex", "\u00e9y"]))).toMatchObject({
+      operation: "list",
+      reason: "UnexpectedListing",
+    });
+  }),
+);
+
 /** What a bucket lists where the API of R2 gives these answers, and the cursors it is asked with. */
 const listingOf = (...answers: ReadonlyArray<string>) =>
   Effect.gen(function* () {

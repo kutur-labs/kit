@@ -110,6 +110,20 @@ export const refusalOfBody = (body: Uint8Array): IncompleteListing | undefined =
   return isFullAndSilent || result.length > most ? new IncompleteListing() : undefined;
 };
 
+const inNfc = (text: string) => text.normalize("NFC");
+
+/**
+ * Whether R2 may have a key under a prefix. It has two keys that are one in NFC for one object, and
+ * lists a key as it was uploaded, so the prefix can be there in another spelling than in the key.
+ * A bucket can also be set to keep keys as bytes, where only the same spelling counts.
+ *
+ * What a page has is decided by `listedFrom`, which goes by the spelling of the prefix alone.
+ *
+ * https://developers.cloudflare.com/r2/reference/unicode-interoperability/
+ */
+const isUnder = (key: string, prefix: string) =>
+  key.startsWith(prefix) || inNfc(key).startsWith(inNfc(prefix));
+
 /** One answer of R2 to a listing. It has more where there is a cursor for the next. */
 interface Answered {
   readonly keys: ReadonlyArray<string>;
@@ -132,7 +146,7 @@ const readAnswer = (
       const keys = objects.map(({ key }) => key);
       const next = truncated ? cursor : undefined;
 
-      if (keys.length > largestAnswer || !keys.every((key) => key.startsWith(prefix)))
+      if (keys.length > largestAnswer || !keys.every((key) => isUnder(key, prefix)))
         return Effect.fail(new UnexpectedListing());
 
       return next !== undefined && past.has(next)

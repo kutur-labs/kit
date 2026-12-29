@@ -6,6 +6,7 @@
 
 - The layer now reads all keys under the `prefix` for each page, up to 1000 a request, and sorts them itself. A page of a prefix with more than 1000 keys takes several requests, and going through all pages takes that many for each. List under a narrow `prefix`.
 - `UnorderedListing` now means that R2 names a key of the page twice. A key that it names twice before `after` or past the page is not noticed.
+- A key that R2 has under the `prefix` in another Unicode spelling, such as `e\u0301x` under `\u00e9`, is left out of the page. Before, a page with one failed with `UnexpectedListing`. A key that begins with the `prefix` in no spelling still does.
 - Over the API of R2, which `ReadWriteBucketHttp` uses, an answer that does not say whether it goes on fails with `IncompleteListing` if it has as many keys as it can have: 1000, or the `per_page` that R2 states if that is less. So does one with more keys than its `per_page`, or with a `per_page` below 1.
 - An answer whose cursor has half of a surrogate pair fails with `IncompleteListing`, as UTF-8 cannot carry it and R2 would be asked with another cursor.
 - `list` of the S3 layer does not support R2, as the README now says.

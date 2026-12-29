@@ -284,3 +284,65 @@ it.effect("refuses a key that R2 has twice in the page it belongs to, and in no 
     });
   }),
 );
+
+const [decomposed, composed] = ["e\u0301", "\u00e9"];
+
+// The bucket of https://github.com/varveio/swath/pull/703 has a key in another spelling under the
+// prefix. The first page here begins after that key in the order of R2, and before it in bytes.
+it.effect("lists the keys with the prefix as it is spelled, where R2 has others under it", () =>
+  Effect.gen(function* () {
+    const stored = [`${decomposed}x`, `${composed}y`];
+
+    for (const sorting of sortings) {
+      const { layer } = bucketOf(sorting, stored, 1000);
+
+      for (const { options, keys } of [
+        { options: { prefix: composed, after: `${composed}xz` }, keys: [`${composed}y`] },
+        { options: { prefix: composed }, keys: [`${composed}y`] },
+        { options: { prefix: decomposed }, keys: [`${decomposed}x`] },
+        { options: {}, keys: stored },
+      ])
+        expect(
+          yield* ContractBucket.use((bucket) => bucket.list(options)).pipe(Effect.provide(layer)),
+        ).toEqual({ keys, next: Option.none() });
+    }
+  }),
+);
+
+it.effect("counts no key that R2 has under another spelling of the prefix", () =>
+  Effect.gen(function* () {
+    const other = `${decomposed}x`;
+    const own = [`${composed}y`, `${composed}z`];
+    const answers = [answerOf([other, other], "1"), answerOf([...own, other])];
+
+    expect(yield* listingOf(answers, { prefix: composed, limit: 1 })).toEqual({
+      keys: own.slice(0, 1),
+      next: Option.some(`${composed}y`),
+    });
+    expect(yield* listingOf(answers, { prefix: composed, limit: 2 })).toEqual({
+      keys: own,
+      next: Option.none(),
+    });
+  }),
+);
+
+// A bucket that Cloudflare set to keep keys as bytes has the first under `e`. The last is one
+// letter with two marks in NFC, which begins with no spelling of the prefix.
+it.effect("refuses a key that begins with the prefix in no spelling", () =>
+  Effect.gen(function* () {
+    expect(yield* listingOf([answerOf([`${decomposed}x`])], { prefix: "e" })).toEqual({
+      keys: [`${decomposed}x`],
+      next: Option.none(),
+    });
+
+    for (const { prefix, key } of [
+      { prefix: composed, key: "ex" },
+      { prefix: composed, key: "\u0113x" },
+      { prefix: decomposed, key: `${composed}\u0323x` },
+    ])
+      expect(yield* Effect.flip(listingOf([answerOf([key])], { prefix }))).toMatchObject({
+        operation: "list",
+        reason: "UnexpectedListing",
+      });
+  }),
+);
