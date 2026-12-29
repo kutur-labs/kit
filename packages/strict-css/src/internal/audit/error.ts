@@ -50,8 +50,8 @@ export const ControlDiscoveryFailed = Schema.TaggedStruct("ControlDiscoveryFaile
 export const PopupCheckFailed = Schema.TaggedStruct("PopupCheckFailed", { issue: Schema.String });
 
 /**
- * Where an action left the focus could not be checked: nothing had the focus during the action, the
- * page did not come to rest or the document changed.
+ * Where an action left the focus could not be checked: the check saw no focused element during the
+ * action, the page did not come to rest or the document changed.
  */
 export const FocusCheckFailed = Schema.TaggedStruct("FocusCheckFailed", { issue: Schema.String });
 

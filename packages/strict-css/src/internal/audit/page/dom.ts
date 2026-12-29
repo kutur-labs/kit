@@ -296,7 +296,7 @@ export const flatTree = (element: Element): ReadonlyArray<Element> => [
   ...childrenOf(element).flatMap(flatTree),
 ];
 
-export const childrenOf = (element: Element): ReadonlyArray<Element> => {
+const childrenOf = (element: Element): ReadonlyArray<Element> => {
   const { children, shadowRoot } = unshadowed(element);
 
   return [...children, ...(shadowRoot?.children ?? [])];

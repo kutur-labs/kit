@@ -59,7 +59,7 @@ export const watchFocus = () => {
   const holder = () => {
     if (!held)
       throw new Error(
-        "Nothing had the focus during the action. Clicking a button can leave nothing focused in WebKit. Press a key on a focused element.",
+        "The check saw no focused element during the action. Clicking a button can leave nothing focused in WebKit. Press a key on a focused element.",
       );
 
     return held;

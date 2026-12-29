@@ -291,6 +291,16 @@ const tests = (engine: Engine) => {
           root.firstChild.focus({ preventScroll: true })`,
           findings: unseen('h2#slotted "Details"'),
         },
+        {
+          // Outer slot has no assigned nodes, so its fallback inner slot draws a 60x20px box.
+          name: "a 1x1 heading whose fallback slot draws",
+          markup: '<div id="host"></div>',
+          press: `
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<h2 id="slotted" tabindex="-1" aria-label="Details" style="position:absolute;top:3000px;width:1px;height:1px;overflow:visible;margin:0"><slot name="outer"><slot name="inner" style="display:block;width:60px;height:20px">Details</slot></slot></h2>';
+          root.firstChild.focus({ preventScroll: true })`,
+          findings: unseen('h2#slotted "Details"'),
+        },
       ],
     )("reports $name", ({ findings, ...fixture }) =>
       Effect.gen(function* () {
@@ -694,7 +704,7 @@ const tests = (engine: Engine) => {
         yield* draw(page, {});
         yield* Effect.promise(() => page.locator("#remove").blur());
         expect(yield* refusal(page, Effect.void)).toBe(
-          "Cannot check the focus. Nothing had the focus during the action. Clicking a button can leave nothing focused in WebKit. Press a key on a focused element.",
+          "Cannot check the focus. The check saw no focused element during the action. Clicking a button can leave nothing focused in WebKit. Press a key on a focused element.",
         );
       }),
     );
@@ -706,7 +716,7 @@ const tests = (engine: Engine) => {
         // The press takes the focus away before the check starts.
         yield* pressed(page);
         expect(yield* refusal(page, Effect.void)).toMatch(
-          /Nothing had the focus during the action/,
+          /The check saw no focused element during the action/,
         );
 
         // The heading does take the focus with the frame that a check would wait for.
@@ -754,6 +764,39 @@ const tests = (engine: Engine) => {
           "Cannot check the focus. The page did not come to rest within 5 seconds after the action",
         );
       }),
+    );
+
+    it.effect(
+      "refuses a focused zero-size element in a shadow root whose slotted child keeps moving",
+      () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* draw(page, {
+            markup:
+              '<div id="host"><span id="moving" style="display:block;position:relative;width:60px;height:20px">Moving</span></div>',
+            press: `
+            const root = window.host.attachShadow({ mode: "open" });
+            root.innerHTML = '<div id="boxless" tabindex="-1" style="width:0;height:0;overflow:visible"><slot></slot></div>';
+            let now = Math.round(performance.now());
+            performance.now = () => now;
+            root.firstChild.focus();
+            onFrames((count) => {
+              now += 250;
+              window.moving.style.left = count % 2 === 0 ? "0px" : "80px";
+            });`,
+          });
+
+          const refused = yield* rejected(
+            Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page))),
+            "a focused zero-size element in a shadow root whose slotted child keeps moving",
+          );
+
+          expect(refused).toBeInstanceOf(Audit.AuditError);
+          expect(refused.reason._tag).toBe("FocusCheckFailed");
+          expect(refused.message).toBe(
+            "Cannot check the focus. The page did not come to rest within 5 seconds after the action",
+          );
+        }),
     );
 
     it.effect("refuses an action that has loaded another document", () =>

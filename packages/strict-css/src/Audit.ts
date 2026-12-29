@@ -2130,9 +2130,9 @@ export const checkPopup = (options: PopupOptions) =>
  * pixel of which no part shows in the window.
  * Requires no `Driver`, as `during` presses the keys and waits for the outcome. A change that comes
  * after it may not be seen.
- * Fails with an AuditError, of reason `FocusCheckFailed` where nothing had the focus from the start
- * of the action to its end or the page does not come to rest, and also where another document is
- * loaded.
+ * Fails with an AuditError, of reason `FocusCheckFailed` where the check saw no focused element
+ * from the start of the action to its end or the page does not come to rest, and also where another
+ * document is loaded.
  */
 export const focusKept = <A, E, R>(
   during: Effect.Effect<A, E, R>,

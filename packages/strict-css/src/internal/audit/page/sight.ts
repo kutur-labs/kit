@@ -258,15 +258,22 @@ const isClipping = (node: Element) => {
   );
 };
 
-// Direct children in the flat tree, matching `lineage`: shadow root children for a host, assigned
-// elements (or fallback) for a slot in a shadow root, light DOM children otherwise.
+// Direct children in the flat tree, matching `lineage`: an open shadow root's children for
+// its host, and for a slot in a shadow root its assigned elements (or its fallback elements
+// where no node is assigned), stepping one slot at a time so nested slots keep their own box
+// and clip.
 const flatChildrenOf = (node: Element): ReadonlyArray<Element> => {
   const { children, shadowRoot } = unshadowed(node);
 
   if (shadowRoot) return [...shadowRoot.children];
 
-  if (node instanceof HTMLSlotElement && node.getRootNode() instanceof ShadowRoot)
-    return node.assignedElements({ flatten: true });
+  if (node instanceof HTMLSlotElement && node.getRootNode() instanceof ShadowRoot) {
+    const assigned = node.assignedNodes();
+
+    return assigned.length > 0
+      ? assigned.filter((child): child is Element => child instanceof Element)
+      : [...children];
+  }
 
   return [...children];
 };
@@ -349,10 +356,9 @@ const placesOf = (nodes: ReadonlyArray<Element>) => {
 
 // What is drawn of an element and its rounded position, where it has a box of at least 1x1 CSS
 // pixel. A native field at opacity 0 counts as the mark for it does. Without a box, as for a
-// portal holder, it walks the flat-tree children. Something may turn for ever, as a spinner does,
-// and then has no place to compare. That guess rests on keyframe property names, so it can skip a
-// position even for a purely visual effect such as `outline-offset`. It holds of the element and
-// of what it holds where it has no box, not of an element that moves with one around it.
+// portal holder, it walks the flat-tree children. `isTurning` guesses whether something turns for
+// ever, as a spinner does, and then it has no place to compare. It holds of the element and of
+// what it holds where it has no box, not of an element that moves with one around it.
 export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
   const isMoving = isHeldTurning || isTurning(node);
 
