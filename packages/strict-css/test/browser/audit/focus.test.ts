@@ -2184,6 +2184,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   it.effect.each([
     "inset(0)",
     "inset(11px 0)",
+    "inset(11.8px 0)",
     "ellipse(at 10px 12px)",
     "ellipse(closest-side 9px)",
     "ellipse(9px farthest-side at 10px 0)",

@@ -1374,9 +1374,11 @@ const radiiOf = (clipPath: string, width: number, height: number): ReadonlyArray
     : [radiusOf(first, across, width), radiusOf(second, down, height)];
 };
 
-// Whether a clip path leaves nothing of an element and what it holds: an inset that leaves less than
-// half a pixel, by which the DOM rounds the size of a box, or a circle or an ellipse with such a
-// radius, by px, percentages and the sides of the box. What another shape leaves is not decided.
+// Whether a clip path leaves nothing of an element and what it holds, by px, percentages and the
+// sides of the box. An inset does where its opposite sides meet or cross: every engine paints as
+// little as 0.2px that one leaves of a line. A circle or an ellipse does with a radius under half a
+// pixel, as the DOM rounds the size that tells how far a center lies from a side. What another shape
+// leaves is not decided.
 const isClippedAway = (element: Element): boolean => {
   const { clipPath, display } = style(element);
 
