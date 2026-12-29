@@ -126,8 +126,10 @@ const tests = (engine: Engine) => {
           findings: lost("is disabled"),
         },
         {
+          // Re-enabled in frame 2 so the first frame's focus fixup has run while the button is
+          // disabled.
           name: "a button disabled for a while",
-          press: "remove.disabled = true; setTimeout(() => { remove.disabled = false; }, 100)",
+          press: "remove.disabled = true; onFrame(2, () => { remove.disabled = false; })",
           findings: lost("is still on the page"),
         },
         {
@@ -408,6 +410,8 @@ const tests = (engine: Engine) => {
       "moved child": unseen('h3#far "Results"'),
       low: [],
       "clipped low": unseen('button#below "Below"'),
+      "side-clipped low": [],
+      "y-clipped low": unseen('button#below "Below"'),
     };
 
     // The page that puts each of them.
@@ -459,15 +463,24 @@ const tests = (engine: Engine) => {
           "moved child": () => { take(far); near.style.left = "-5000px"; },
           low: () => { bar.style.overflow = ""; take(below); },
           "clipped low": () => { take(below); bar.style.overflow = "hidden"; },
+          "side-clipped low": () => {
+            bar.style.overflowX = "clip";
+            bar.style.overflowY = "visible";
+            take(below);
+          },
+          "y-clipped low": () => { take(below); bar.style.overflowY = "clip"; },
         };`,
     };
 
     const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
-      // The browser alone tells of the clip and the page of the focus, for each way a change can end.
+      // The browser alone tells of the clip and the page of the focus, for each way a change can
+      // end. An intersection clip starts after measurement, so the wait ends in that frame before
+      // any recovery could run; keep one last-reading assertion per deciding frame.
       ...sweep({
         from: "heading",
         to: "clipped",
         isClip: true,
+        at: ["callback", "resize"],
         frames: [decides.early],
         courses: ["within", "after", "stays"],
       }),
@@ -476,8 +489,17 @@ const tests = (engine: Engine) => {
         from: "heading",
         to: "clipped",
         isClip: true,
+        at: ["callback", "resize"],
         frames: [decides.late],
         courses: ["after", "stays"],
+      }),
+      ...sweep({
+        from: "heading",
+        to: "clipped",
+        isClip: true,
+        at: ["intersection"],
+        frames: [decides.early, decides.late],
+        courses: ["stays"],
       }),
       ...sweep({
         from: "heading",
@@ -492,8 +514,10 @@ const tests = (engine: Engine) => {
       ...leaving({ from: "pixel", to: "left pixel", at: observers }),
       ...leaving({ from: "child", to: "swapped child" }),
       ...leaving({ from: "child", to: "moved child" }),
-      // Firefox is asked of the fixed box too, which the check has to find again.
+      // Firefox is asked of the fixed box too, which the check has to find again, also where only
+      // its clip margin changes.
       ...leaving({ from: "low", to: "clipped low" }),
+      ...leaving({ from: "side-clipped low", to: "y-clipped low", at: ["intersection"] }),
       // Of a field of one pixel no part is measured, so only what has to stay in place tells of a new
       // field with the same name or of a move. The field is left in the next frame.
       ...leaving({ from: "pixel", to: "fresh pixel", next: "left pixel", at: observers }),
