@@ -379,8 +379,9 @@ const waitWithinDeadline = Effect.fnUntraced(function* (
 });
 
 // The registry's answers for a package it does not know: the first in a scope, the second outside.
-// It gives no other sign, so a package that it knows is skipped too where it answers so by mistake.
-// Its passed tags then stay until the next release, and the log says that the package was skipped.
+// It gives no other sign, so a package that it knows is skipped too where it answers so on the
+// first read by mistake. Its passed tags then stay until the next release, and the log names the
+// status.
 const unknown = new Set([401, 404]);
 
 // Every code that npm gives an answer of 401 or 403, which say that the caller may not do this. The
@@ -491,7 +492,7 @@ const removePassedTags = Effect.fnUntraced(function* (
             passed === undefined && status !== undefined && unknown.has(status)
               ? Effect.as(
                   Console.log(
-                    `${name}: skipped, the registry knows no public package of this name`,
+                    `${name}: skipped, the registry answered ${status} on the first read`,
                   ),
                   undefined,
                 )

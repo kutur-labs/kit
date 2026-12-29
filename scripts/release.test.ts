@@ -47,7 +47,7 @@ await test("a prerelease and a tag other than latest are refused, with changeset
   }
 });
 
-// The first two are what npm had on 29 December 2026, and the others what the first stable versions
+// The first two are what npm had on 29 December 2026, and the others what the next stable versions
 // of the four packages leave there.
 await test("the alpha that a stable version passed is removed", () => {
   const passed = {
@@ -80,6 +80,7 @@ await test("versions are compared by semver, also where latest is a prerelease",
   assert.deepEqual(
     passedTags({
       latest: "1.0.0-alpha.1",
+      stable: "1.0.0",
       shorter: "1.0.0-alpha",
       longer: "1.0.0-alpha.1.0",
       nonNumeric: "1.0.0-alpha.beta",
@@ -127,8 +128,9 @@ interface Answer {
   readonly status: number | "none" | "reset";
   readonly body?: Schema.Json;
   readonly headers?: OutgoingHttpHeaders;
-  /** Flush headers without ending the body, and call `onClose` when the socket closes. */
+  /** Flush headers without ending the body. */
   readonly open?: true;
+  /** Called when the response closes, also where it was never answered. */
   readonly onClose?: () => void;
 }
 
@@ -375,8 +377,8 @@ await test("a dry run prints the passed tags, removes none and sends no credenti
   assert.deepEqual(stdout.trim().split("\n").sort(), [
     "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0",
     "@kit/oxc: remove beta 0.2.0-beta.0, latest is 0.3.0",
-    "@kit/unknown: skipped, the registry knows no public package of this name",
-    "kit-unknown: skipped, the registry knows no public package of this name",
+    "@kit/unknown: skipped, the registry answered 401 on the first read",
+    "kit-unknown: skipped, the registry answered 404 on the first read",
   ]);
   assert.deepEqual([...release.registry.requests].sort(), [
     `GET ${tagsOf("@kit/oxc")}`,
@@ -1456,8 +1458,8 @@ await test("a skipped response with an open body closes its socket right away", 
   const { stdout } = await release.run("tags", "--call-limit", "5", "--time-limit", "8");
 
   assert.deepEqual(stdout.trim().split("\n").sort(), [
-    "@kit/open-401: skipped, the registry knows no public package of this name",
-    "kit-open-404: skipped, the registry knows no public package of this name",
+    "@kit/open-401: skipped, the registry answered 401 on the first read",
+    "kit-open-404: skipped, the registry answered 404 on the first read",
   ]);
   assert.deepEqual([...closed].sort(), ["@kit/open-401", "kit-open-404"]);
 });
