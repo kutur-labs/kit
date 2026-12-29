@@ -1534,7 +1534,7 @@ Limits:
 - `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
 - The rest of the audit reads names such as `document.body`, which a form named `body` replaces.
 - The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
-- Six frames in a row count as rest if the popup, the trigger and the focused element stay where they are and the check reads the same, also once the page is put back. The answer is the one of the last reading. A reading is thrown away if what it was decided from is not the same once the browser has answered, as with [the focus](#check-that-an-action-keeps-the-focus). The check misses what begins after the last reading, such as what a debounced handler or a late focus does, and a new window.
+- Six frames in a row count as rest if the popup, the trigger and the focused element stay where they are and the check reads the same, also once the page is put back. The answer is the one of the last reading. The check is meant for a page that has come to rest, and what it can miss on one that still changes is the same as for [the focus](#check-that-an-action-keeps-the-focus). That includes what a debounced handler or a late focus does after the last reading. It misses a new window too.
 
 ### Check that an action keeps the focus
 
@@ -1544,14 +1544,21 @@ Both require `Audit.Host` and what `during` requires, and no build statements. T
 
 Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass.
 
-After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check reads the same. A reading that finds something to report within the first second starts the count again. The answer is the one of the last reading. Of a page that changes by itself while it is checked, this means:
+After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check finds the same. A reading that finds something to report within the first second starts the count again, as does one after which a finite animation of a visible element still runs. The answer is the one of the last reading:
 
-- Not reported: a loss of the focus, or a box that clips the focused element away, that is over by the last reading. In the first second the check waits for its end.
-- Reported: what is there at the last reading.
-- Missed: what begins after the last reading. That includes a clip that begins in the last frame, once the browser has compared what shows with the window.
-- Thrown away: a reading for which what it was decided from is not the same once the browser has answered as before it was asked, or during which an animation with an end runs. It is decided from which element has the focus, whether that is drawn, and which parts of it the browser is asked of and where they are. Where a part is that an endless animation moves is not compared.
+- A loss of the focus, or a clip of the focused element, that is over within the first second is not reported.
+- What is there at the last reading is reported.
+- The six frames have to agree on the findings themselves, not only on whether there are any.
 
-It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
+The check is meant for a page that has come to rest, so run it when the page's own work is done. A script can still change the page while the check reads it. The check throws a reading away where it sees, once the browser has measured, that what it was decided from has changed: the element with the focus, whether and where it is drawn, the parts it measures, their places and the fixed boxes that clip them. This catches the common cases. It is best effort and no guarantee. The check can miss these changes, or report a state that one of them has ended:
+
+- one that begins after the last reading
+- a clip that begins or ends in the frame of the last reading once the browser has measured: it moves no box, so the check sees it only where the box that clips is fixed
+- one that an observer callback of the page makes in that frame after the check's own: the browser calls the intersection observers of a frame one by one
+- one that a script makes and takes back between two readings or while the browser measures
+- a finite animation that starts and is cancelled within one frame: the check asks which ones run at the end of each reading
+
+It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. An endless animation of a box around the focused element that moves it keeps the page from rest, and one of the element itself does not. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
 "Drawn", "shows" and "rest" have the meaning and the limits they have for [a popup](#check-a-popup-that-a-key-opens). An element with no part wider and higher than one pixel, such as a visually hidden field, is not looked for in the window.
 
