@@ -1,7 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
-import { Data, Effect, Match, Option, Result, Schedule, Schema, Stream } from "effect";
+import { RuntimeContext } from "alchemy";
+import { Data, Effect, Match, Option, Order, Result, Schedule, Schema, Stream } from "effect";
 import * as Arr from "effect/Array";
 import {
   FetchHttpClient,
@@ -14,6 +15,7 @@ import { expect, inject } from "vitest";
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
 import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.ts";
+import * as Boundary from "./alchemy/boundary.ts";
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
 import AssetsFixture from "./alchemy/worker.ts";
 import { Shown } from "./hostile.ts";
@@ -258,42 +260,57 @@ const decodeError = Schema.decodeUnknownOption(
 );
 
 /**
- * The bucket over the API of R2, which is asked for two keys at a time, so that it has to go on. A
- * listing of it comes with the answers R2 gave, to show in a failure what it said. An error is not
- * one of them, as the client can ask again after it.
+ * What an effect ends with, and what the API of R2 answered it. An error is not one of the answers,
+ * as the client can ask again after it.
  */
-const overApi = Effect.gen(function* () {
+const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fetch = yield* FetchHttpClient.Fetch;
+    const answers: Array<string> = [];
+
+    const result = yield* Effect.provideService(
+      effect,
+      FetchHttpClient.Fetch,
+      async (input, init) => {
+        const response = await fetch(input, init);
+
+        const body = await response.clone().text();
+
+        // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
+        if (response.ok && Option.isNone(decodeError(body))) answers.push(body);
+
+        return response;
+      },
+    );
+
+    return { result, answers };
+  });
+
+/** The client of alchemy for the API of R2, over the bucket of the stack. */
+const apiClient = Effect.gen(function* () {
   const { bucketName } = yield* stack;
   const { accountId, token } = yield* account;
-  const client = r2ClientOf(token, accountId, bucketName);
+
+  return r2ClientOf(token, accountId, bucketName);
+});
+
+/**
+ * The bucket over the API of R2, which is asked for two keys at a time, so that it has to go on. A
+ * listing of it comes with the answers R2 gave, to show in a failure what it said.
+ */
+const overApi = Effect.gen(function* () {
+  const client = yield* apiClient;
 
   const bucket = yield* bucketOver({
     ...client,
     list: (options) => client.list({ ...options, limit: 2 }),
   });
 
-  const fetch = yield* FetchHttpClient.Fetch;
-
   const listed = (options: AssetBucket.ListOptions) =>
-    Effect.gen(function* () {
-      const answers: Array<string> = [];
-
-      const page = yield* bucket.list(options).pipe(
-        Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
-          const response = await fetch(input, init);
-
-          const body = await response.clone().text();
-
-          // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
-          if (response.ok && Option.isNone(decodeError(body))) answers.push(body);
-
-          return response;
-        }),
-        Effect.result,
-      );
-
-      return { page, answers };
-    });
+    Effect.map(withAnswers(Effect.result(bucket.list(options))), ({ result: page, answers }) => ({
+      page,
+      answers,
+    }));
 
   const store = (keys: ReadonlyArray<string>) =>
     Effect.forEach(keys, (key) =>
@@ -341,24 +358,52 @@ test.skipIf(!live)(
   { timeout },
 );
 
-const decodeAnswer = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      result: Schema.Array(Schema.Struct({ key: Schema.String })),
-      result_info: Schema.optional(
+/** An answer of the API of R2 to a listing, with each field of its info as optional as documented. */
+const Answer = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Array(Schema.Struct({ key: Schema.String })),
+    result_info: Schema.optional(
+      Schema.NullOr(
         Schema.Struct({
-          is_truncated: Schema.optional(Schema.Boolean),
+          is_truncated: Schema.optional(Schema.NullOr(Schema.Boolean)),
           cursor: Schema.optional(Schema.NullOr(Schema.String)),
+          per_page: Schema.optional(Schema.NullOr(Schema.Finite)),
         }),
       ),
-    }),
-  ),
+    ),
+  }),
 );
 
-// The last key here comes in an answer with as many keys as R2 was asked for, as it can in a
-// listing of 1000 keys. On 2026-12-29 R2 sent no `result_info` with that answer, and the layer takes
-// one without it for the last. So R2 has to say of every other one that it goes on, and where. R2
-// may also end with an empty answer after the full one, and the case prints what it did.
+type Answer = typeof Answer.Type;
+
+const decodeAnswer = Schema.decodeUnknownEffect(Answer);
+
+const cursorOf = (answer: Answer) =>
+  Option.fromNullishOr(answer.result_info?.cursor).pipe(Option.filter((cursor) => cursor !== ""));
+
+/** Whether R2 says that a listing goes on, and where. */
+const goesOn = (answer: Answer) =>
+  answer.result_info?.is_truncated === true && Option.isSome(cursorOf(answer));
+
+/** What an answer has, without a key or a cursor. */
+const summaryOf = (answer: Answer) => {
+  const { result, result_info: info } = answer;
+  const size = `${result.length} keys`;
+
+  if (info === undefined || info === null)
+    return `${size} and ${info === null ? "null as" : "no"} result_info`;
+
+  const cursor = Option.isSome(cursorOf(answer)) ? "a cursor" : "no cursor";
+
+  return `${size}, is_truncated ${info.is_truncated}, ${cursor} and per_page ${info.per_page}`;
+};
+
+const summariesOf = (answers: ReadonlyArray<Answer>) => answers.map(summaryOf).join(", then ");
+
+// The last key here comes in an answer with as many keys as R2 was asked for. On 2026-12-29 R2 sent
+// no `result_info` with that answer, and the layer reads one that says nothing as the last if it has
+// fewer keys than it can have, as two are. So R2 has to say of every other one that it goes on, and
+// where. R2 may also end with an empty answer after the full one, and the case prints what it did.
 test.skipIf(!live)(
   "lists all keys over the API of R2, which says of every answer but the last that it goes on",
   Effect.gen(function* () {
@@ -372,31 +417,90 @@ test.skipIf(!live)(
     const { page, answers } = yield* listed({ prefix });
     const shown = answers.join("\n");
 
-    const read = Arr.getSomes(answers.map((answer) => decodeAnswer(answer))).map(
-      ({ result, result_info: info }) => ({
-        keys: result.map(({ key }) => key),
-        says:
-          info === undefined
-            ? "no result_info"
-            : `is_truncated ${info.is_truncated} and ${info.cursor ? "a" : "no"} cursor`,
-      }),
-    );
-
-    yield* Effect.logInfo(
-      `R2 answered with ${read.map((answer) => `${answer.keys.length} keys and ${answer.says}`).join(", then ")}`,
-    );
-
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
-    expect(read.length, shown).toBe(answers.length);
+
+    const read = yield* Effect.forEach(answers, (answer) => decodeAnswer(answer));
+
+    yield* Effect.logInfo(`R2 answered with ${summariesOf(read)}`);
+
+    const withLast = read.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+
     expect(
-      read.filter((answer) => answer.keys.includes(`${prefix}d`)).map(({ keys }) => keys.length),
+      withLast.map(({ result }) => result.length),
       shown,
     ).toEqual([2]);
-
-    const said = read.map(({ says }) => says);
-
-    expect(new Set(said.slice(0, -1)), shown).toEqual(new Set(["is_truncated true and a cursor"]));
-    expect(["no result_info", "is_truncated false and no cursor"], shown).toContain(said.at(-1));
+    expect(read.map(goesOn), shown).toEqual(read.map((_, index) => index < read.length - 1));
   }),
   { timeout },
+);
+
+// The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
+// has not been seen, so R2 is asked without the layer, which would hide it, and the case prints what
+// each answer says. It asserts only what the layer relies on whatever that is: R2 says that a
+// listing goes on where it has one key more than an answer can have, and its cursors lead to every
+// key once.
+//
+// Cloudflare allows a token 1200 requests to its API in five minutes, and the whole job shares one.
+// So the Worker stores the keys through its binding, which that limit does not count, and only a few
+// requests go to the API.
+test.skipIf(!live)(
+  "goes on after 1000 of 1001 keys over the API of R2, and shows what it says after exactly 1000",
+  Effect.gen(function* () {
+    const client = yield* apiClient;
+    const { prefix, keys, parts } = Boundary;
+
+    const ask = (options: Cloudflare.R2.ListOptions) =>
+      Effect.gen(function* () {
+        const listing = client.list({ ...options, prefix, limit: 1000 });
+        const { answers } = yield* withAnswers(Effect.provide(listing, RuntimeContext.phantom));
+
+        return yield* decodeAnswer(answers.at(-1));
+      });
+
+    // A listing that never ends must not use up the requests of the job.
+    const answersOfAll = Stream.paginate({}, (options: Cloudflare.R2.ListOptions) =>
+      Effect.map(ask(options), (answer) => [
+        [answer],
+        Option.map(cursorOf(answer), (cursor) => ({ cursor })),
+      ]),
+    ).pipe(Stream.take(10), Stream.runCollect);
+
+    const stored = yield* Effect.forEach(parts, (_, index) => send(`/boundary/${index}`), {
+      concurrency: 4,
+    });
+
+    stored.forEach(ok);
+
+    const listed = (answers: ReadonlyArray<Answer>) =>
+      answers.flatMap(({ result }) => result.map(({ key }) => key));
+
+    // One more request with `start_after` could tell whether a full answer that says nothing was the
+    // last. It can only if R2 has the rest of the keys there after one that was cut, and none after
+    // the end, so the case prints both.
+    const printPast = (place: string, answers: ReadonlyArray<Answer>) =>
+      Effect.forEach(listed(answers).slice(-1), (startAfter) =>
+        Effect.flatMap(ask({ startAfter }), (rest) =>
+          Effect.logInfo(
+            `With start_after as the last key ${place}, R2 answered with ${summaryOf(rest)}`,
+          ),
+        ),
+      );
+
+    const above = yield* answersOfAll;
+
+    yield* Effect.logInfo(`R2 answered for 1001 keys with ${summariesOf(above)}`);
+    yield* printPast("in the first answer for 1001 keys", above.slice(0, 1));
+    yield* Effect.provide(client.delete(keys.slice(-1)), RuntimeContext.phantom);
+
+    const exact = yield* answersOfAll;
+
+    yield* Effect.logInfo(`R2 answered for 1000 keys with ${summariesOf(exact)}`);
+    yield* printPast("of 1000 keys", exact);
+
+    expect(above.slice(0, 1).map(goesOn)).toEqual([true]);
+    expect(Arr.sort(listed(above), Order.String)).toEqual(keys);
+    expect(Arr.sort(listed(exact), Order.String)).toEqual(keys.slice(0, -1));
+  }),
+  // It should take about half a minute: 1001 writes, 24 at a time, of up to half a second each.
+  { timeout: 180_000 },
 );

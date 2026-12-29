@@ -1,7 +1,18 @@
 import type { RuntimeContext } from "alchemy";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { ByteSize, Cause, Duration, Effect, Exit, Layer, Record, Schema, Stream } from "effect";
+import {
+  ByteSize,
+  Cause,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Record,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -12,6 +23,7 @@ import * as AssetBucket from "../../src/AssetBucket.ts";
 import * as AssetSigning from "../../src/AssetSigning.ts";
 import { AssetBucketContract, AssetSigningContract } from "../../src/testing/index.ts";
 import { type Ending, key, leak, leaked, operations, show } from "../hostile.ts";
+import * as Boundary from "./boundary.ts";
 import { Assets } from "./bucket.ts";
 
 const { ContractBucket } = AssetBucketContract;
@@ -129,6 +141,7 @@ const shownOf = <Self>(bucket: AssetBucket.Tag<Self>) =>
  *
  * - `/bucket/:index` and `/signing/:index` run a contract case. The failure has
  *   what R2 answered the listings of the case with, as an error names no key.
+ * - `/boundary/:index` stores a part of the keys in `boundary.ts`.
  * - `/avatar` stores `avatar/ada` and answers with the HTTP metadata R2
  *   stored with it.
  * - `/failure` and `/defect` run each operation over a client that leaks the
@@ -173,6 +186,18 @@ export default class AssetsFixture extends Cloudflare.Worker<AssetsFixture>()(
             Effect.provide(contractCase(AssetSigningContract.cases, index), FetchHttpClient.layer),
             HttpServerResponse.empty({ status: 204 }),
           );
+        case "boundary":
+          // A Worker waits for six calls at a time and queues the others. R2 does not try a write
+          // again that failed, and one of so many can.
+          return Effect.forEach(
+            Boundary.parts[Number(index)] ?? [],
+            (key) =>
+              Effect.retry(raw.put(key, new Uint8Array([1])), {
+                schedule: Schedule.spaced("1 second"),
+                times: 3,
+              }),
+            { concurrency: 6, discard: true },
+          ).pipe(Effect.as(HttpServerResponse.empty({ status: 204 })), Effect.orDie);
         case "avatar":
           return Effect.gen(function* () {
             yield* Avatar.put(Asset.Key.make("ada"), Stream.make(new Uint8Array([1])), {
