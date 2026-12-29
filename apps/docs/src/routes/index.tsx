@@ -102,9 +102,6 @@ function HomePage() {
               </Link>
             ))}
           </div>
-          <p className="mt-5 text-xs text-fd-muted-foreground">
-            Check each package’s install instructions for its release channel.
-          </p>
         </section>
         <section aria-labelledby="examples" className="mt-14">
           <h2 id="examples" className="text-base font-semibold">

@@ -17,10 +17,13 @@ await test("a release is verified and published only once its version pull reque
   assert.deepEqual(releaseSteps(1, planOf(ui)), { changesets: true, publish: false });
 });
 
-await test("a prerelease and a tag other than latest are not published", () => {
-  assert.throws(() => releaseSteps(0, planOf(ui, { ...ui, tag: "alpha" })), /\["tag"\]/);
-  assert.throws(
-    () => releaseSteps(0, planOf(ui, { ...ui, version: "0.2.0-alpha.0" })),
-    /\["version"\]/,
-  );
+// In prerelease mode the notes of a merged version pull request are still counted.
+await test("a prerelease and a tag other than latest are refused, with changesets or without", () => {
+  for (const changesets of [0, 1]) {
+    assert.throws(() => releaseSteps(changesets, planOf(ui, { ...ui, tag: "alpha" })), /\["tag"\]/);
+    assert.throws(
+      () => releaseSteps(changesets, planOf(ui, { ...ui, version: "0.2.0-alpha.0" })),
+      /\["version"\]/,
+    );
+  }
 });

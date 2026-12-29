@@ -28,13 +28,16 @@ const readPlan = Schema.decodeUnknownSync(
 );
 
 // What a push to main has the release workflow do. Pending changesets go into the version pull
-// request and nothing is published until it is merged, as changesets/action decides by the same
-// count. `json` is the plan `changeset publish-plan` writes: the public packages whose version is
-// not in the registry.
+// request and nothing is published until it is merged. `json` is the plan `changeset publish-plan`
+// writes: the public packages whose version is not in the registry. It is read whatever the count:
+// in prerelease mode the notes of a merged version pull request stay in .changeset/pre and are
+// counted here, while changesets/action leaves them out.
 export function releaseSteps(changesets: number, json: string) {
+  const { plan } = readPlan(json);
+
   return {
     changesets: changesets > 0,
-    publish: changesets === 0 && readPlan(json).plan.some((group) => group.length > 0),
+    publish: changesets === 0 && plan.some((group) => group.length > 0),
   };
 }
 
