@@ -509,6 +509,14 @@ it.live("asks the API of R2 for keys after a last answer, and not after one that
       asked,
     });
 
+    // For the next page too, R2 is asked after its own last key, and not after the caller's `after`.
+    expect(
+      yield* listingOf([...answers, bodyOf([])], { prefix: "a/", after: stored[999] }),
+    ).toEqual({
+      result: Result.succeed({ keys: stored.slice(1000), next: Option.none() }),
+      asked,
+    });
+
     // The second is one that R2 listed, but not in its last answer.
     for (const key of ["a/2", "a/10000"])
       expect(yield* listingOf([...answers, bodyOf([key])], { prefix: "a/" })).toMatchObject({
