@@ -269,6 +269,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
         "",
         "table",
       ),
+      "the body of a table shown as a block": `<table>${box("display: block; height: 60px", "<tr><td>Row</td></tr>".repeat(9), "", "tbody")}</table>`,
       "text at the edge without an ellipsis": line(),
     },
     {
@@ -673,6 +674,10 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     "is placed within 5,000 readings",
     {
       "a log of 10,000 rows": box("", rows(10_000)),
+      "300 rows, the last one past the side too": box(
+        "width: 300px",
+        `${rows(300)}<div style="white-space: nowrap">${"wide ".repeat(90)}</div>`,
+      ),
       "10,000 lines, the last one long": pre(
         `${Array.from({ length: 10_000 }, (_, index) => `row ${index}`).join("\n")}\n${"long ".repeat(90)}`,
       ),
