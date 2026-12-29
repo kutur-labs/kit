@@ -677,6 +677,9 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   const option = (name: string, tabindex: number) =>
     `<div role="option" tabindex="${tabindex}">${name}</div>`;
 
+  const radio = (name: string, tabindex: number) =>
+    `<label><input type="radio" name="size" tabindex="${tabindex}">${name}</label>`;
+
   const active = '<div id="one" role="option">One</div>';
 
   // A box around the list that a combobox beside it controls.
@@ -1251,6 +1254,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: log('role="listbox" aria-label="Sizes"', option("One", -1) + option("Two", -1)),
     },
     {
+      case: "with a native radio that the arrows cannot come to",
+      html: `<div role="radiogroup" aria-label="Sizes">${radio("One", -1)}${log("", radio("Two", -1))}</div>`,
+    },
+    {
       case: "with an option of a list whose one stop is a button",
       html: `<div role="listbox" aria-label="Sizes"><button>Clear</button>${log("", option("One", -1))}</div>`,
     },
@@ -1563,6 +1570,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "with an option that the arrows come to from another",
       html: `<div role="listbox" aria-label="Sizes">${option("One", 0)}${log("", option("Two", -1))}</div>`,
+    },
+    {
+      case: "with a native radio that the arrows come to from another",
+      html: `<div role="radiogroup" aria-label="Sizes">${radio("One", 0)}${log("", radio("Two", -1))}</div>`,
     },
     {
       case: "with an option of a listbox that takes the keyboard",
