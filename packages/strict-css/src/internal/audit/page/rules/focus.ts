@@ -89,10 +89,30 @@ const widgetRoles = new Set(
   ),
 );
 
-// Natively focusable elements. Of the summaries only the first of a details is one, and of what
-// `contenteditable` is on only an editing host, whose value is one of these in any case of letters.
+// Natively focusable elements. Of the summaries only the first of a details is one.
 const natives =
-  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, details > summary:first-of-type, [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
+  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, details > summary:first-of-type';
+
+const editable =
+  '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
+
+const uneditable = '[contenteditable="false" i]';
+
+// The editor an element is in or is: the outermost of the editable HTML elements around it, short of
+// a part that cannot be edited. Read from the markup, as `isContentEditable` differs by engine.
+const editingHostOf = (element: Element) => {
+  const around = ancestry(element).filter(
+    (each) => each instanceof HTMLElement && matches(each, `${editable}, ${uneditable}`),
+  );
+
+  const end = around.findIndex((each) => matches(each, uneditable));
+
+  return around.slice(0, end < 0 ? around.length : end).at(-1);
+};
+
+// What takes the focus without a tabindex: of what `contenteditable` is on, the editor alone.
+const isNative = (element: Element) =>
+  matches(element, natives) || (matches(element, editable) && editingHostOf(element) === element);
 
 /** Natively focusable elements, and others a script focuses as widgets, such as roving items. */
 export const isFocusTarget = (element: Element): element is Focusable => {
@@ -100,7 +120,7 @@ export const isFocusTarget = (element: Element): element is Focusable => {
   const { tabIndex } = unshadowed(element);
 
   return (
-    matches(element, natives) ||
+    isNative(element) ||
     (matches(element, "[tabindex]") && (tabIndex >= 0 || widgetRoles.has(roleOf(element) ?? "")))
   );
 };
@@ -179,15 +199,11 @@ const holdsPositioned = (computed: CSSStyleDeclaration): boolean => {
   );
 };
 
-// Whether a box clips what it holds on both axes without its overflow. `content-visibility: auto`
-// contains the paint of a box also while what it holds is laid out (CSS Containment 2, 4).
-const clipsWhole = (element: Element) =>
-  clipsPaint(element) || style(element).contentVisibility !== "visible";
-
 // The boxes that clip what a member draws outside its border box, nearest first: an ancestor
 // whose overflow is not visible, or that contains its paint, where it is or holds the member's
-// containing block. A box positioned absolutely escapes the overflow of a static ancestor, and one
-// in the top layer every ancestor.
+// containing block. `content-visibility: auto` contains the paint of a box also while what it holds
+// is laid out (CSS Containment 2, 4). A box positioned absolutely escapes the overflow of a static
+// ancestor, and one in the top layer every ancestor.
 const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<Element> => {
   const found: Array<Element> = [];
   let position = style(member).position;
@@ -205,7 +221,12 @@ const clippersOf = (member: Element, around = ancestry(member)): ReadonlyArray<E
 
     if (!isContaining) continue;
 
-    if (overflowX !== "visible" || overflowY !== "visible" || clipsWhole(ancestor))
+    if (
+      overflowX !== "visible" ||
+      overflowY !== "visible" ||
+      clipsPaint(ancestor) ||
+      computed.contentVisibility !== "visible"
+    )
       found.push(ancestor);
 
     position = computed.position;
@@ -1106,7 +1127,8 @@ const usable = () => {
 
 // What a tab reaches with no tabindex: the native targets of focus, and what the browser itself
 // draws controls or a page in.
-const tabbed = `${natives}, iframe, audio[controls], video[controls]`;
+const isTabbed = (element: Element) =>
+  isNative(element) || matches(element, "iframe, audio[controls], video[controls]");
 
 // NaN where the element has no tabindex, or one that is no number, which browsers ignore.
 const tabindexOf = (element: Element) =>
@@ -1163,7 +1185,7 @@ const stopsWith = (focused: Element | null, isUsable: (element: Element) => bool
     const index = tabindexOf(element);
 
     return (
-      (matches(element, tabbed) ? !(index < 0) : index >= 0) &&
+      (isTabbed(element) ? !(index < 0) : index >= 0) &&
       isUsable(element) &&
       !lineage(element).slice(1).some(isPassedOver)
     );
@@ -1200,12 +1222,14 @@ const stopsWith = (focused: Element | null, isUsable: (element: Element) => bool
     return widget !== undefined && isItemOf(element, widget) && isEntered(widget);
   };
 
-  return (element: Element): boolean =>
+  const isStop = (element: Element) =>
     isTabStop(element) ||
     (tabindexOf(element) < 0 &&
       isFocusTarget(element) &&
       isUsable(element) &&
       isEnteredItem(element));
+
+  return { isStop, isTabStop };
 };
 
 // One axis of a box as the page draws it: where its own start edge lies, in the CSS px of the
@@ -1275,12 +1299,14 @@ const axesOf = (element: Element) => {
 };
 
 // The part of a box that a clipper shows, with its overflow-clip-margin. An overflow does not apply
-// to an inline element, and `overflow: clip` may cut one axis alone.
+// to an inline element, and `overflow: clip` may cut one axis alone. What `content-visibility: auto`
+// cuts is not read: Firefox and WebKit give such a box no size of its content while it is out of
+// sight.
 const clippedBy = (box: Box, clipper: Element): Box => {
   const { display, overflowX, overflowY } = style(clipper);
 
   if (["inline", "contents"].includes(display)) return box;
-  const isWhole = clipsWhole(clipper);
+  const isWhole = clipsPaint(clipper);
   const cutsX = isWhole || overflowX !== "visible";
   const cutsY = isWhole || overflowY !== "visible";
 
@@ -1393,51 +1419,34 @@ const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
   );
 };
 
-// Whether what an element holds can be edited. A formula or a drawing has no say in it, so the HTML
-// around it is asked.
-const isEditable = (element: Element) => {
-  const holder = ancestry(element).find((each) => each instanceof HTMLElement);
+// Whether the browser may leave out what a box holds while it is out of sight. The property does not
+// apply to an inline element.
+const isSkippable = (element: Element) => {
+  const { contentVisibility, display } = style(element);
 
-  return holder !== undefined && unshadowed(holder).isContentEditable;
+  return contentVisibility === "auto" && !["inline", "contents"].includes(display);
 };
-
-// The element that has the focus while the caret is in an editable one: the outermost of those
-// around it, short of a part that cannot be edited.
-const editingHostOf = (element: Element) => {
-  const around = ancestry(element);
-  const end = around.findIndex((each) => !isEditable(each));
-
-  return around.slice(0, end < 0 ? around.length : end).at(-1);
-};
-
-interface Content {
-  readonly box: Box;
-  /** Whether the arrows bring the caret of an editor to it, in every engine. */
-  readonly isOnCaretsWay: boolean;
-}
 
 // The content a box scrolls, as far as the boxes inside it that clip or scroll show it. What is
-// positioned against a box around the scroller does not scroll with it. The caret of an editor comes
-// to a text and to an `img`. Other drawings and a part that cannot be edited are passed over by some
-// engine.
-const scrolledIn = (scroller: Element): ReadonlyArray<Content> =>
+// positioned against a box around the scroller does not scroll with it. What lies in a box of
+// `content-visibility: auto` does not count, skipped or not: its size differs by engine, and only a
+// change of the page would give it.
+const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
   flatTree(scroller).flatMap((element) => {
     const around = lineage(element);
 
-    if (!isSeen(element, around)) return [];
+    if (around.some(isSkippable) || !isSeen(element, around)) return [];
     const lines = linesOf(element);
-    const isOnCaretsWay = (lines.length > 0 || matches(element, "img")) && isEditable(element);
 
-    if (element === scroller) return lines.map((box) => ({ box, isOnCaretsWay }));
+    if (element === scroller) return lines;
     const clippers = clippersOf(element, around);
     const end = clippers.indexOf(scroller);
 
     return end < 0
       ? []
-      : [...lines.map((line) => clippedBy(line, element)), ...drawingOf(element)].map((each) => ({
-          box: clippers.slice(0, end).reduce(clippedBy, each),
-          isOnCaretsWay,
-        }));
+      : [...lines.map((line) => clippedBy(line, element)), ...drawingOf(element)].map((each) =>
+          clippers.slice(0, end).reduce(clippedBy, each),
+        );
   });
 
 // The axes a reader can scroll a box on.
@@ -1497,9 +1506,8 @@ const scrolledPast = (by: number, at: number, isBack: boolean, size: number, isE
 
 // What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
 // or a padding there hides nothing, and neither does content that no scroll shows, which is hidden
-// on purpose. The DOM rounds the sizes, so a pixel proves nothing. The caret of an editor in use
-// scrolls the box on each axis where a part on its way lies past the edge.
-const pastEdgeOf = (scroller: Element, isEdited: boolean) => {
+// on purpose. The DOM rounds the sizes, so a pixel proves nothing.
+const pastEdgeOf = (scroller: Element) => {
   const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } =
     unshadowed(scroller);
 
@@ -1511,11 +1519,11 @@ const pastEdgeOf = (scroller: Element, isEdited: boolean) => {
   const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight, axes.y.isExact);
 
   const content = scrolledIn(scroller)
-    .map(({ box, isOnCaretsWay }) => {
+    .map((box) => {
       const [left, right] = toOwn(axes.x, [box.left, box.right]);
       const [top, bottom] = toOwn(axes.y, [box.top, box.bottom]);
 
-      const part = meet(
+      return meet(
         {
           left: left - clientLeft,
           right: right - clientLeft,
@@ -1529,96 +1537,27 @@ const pastEdgeOf = (scroller: Element, isEdited: boolean) => {
           bottom: clientHeight + down.after,
         },
       );
-
-      return { ...part, isScrolledTo: isEdited && isOnCaretsWay };
     })
     // A visually hidden text shows a pixel.
     .filter((box) => box.right - box.left > 1 && box.bottom - box.top > 1);
 
-  const pastX = content.filter((box) => box.left < -1 || box.right > clientWidth + 1);
-  const pastY = content.filter((box) => box.top < -1 || box.bottom > clientHeight + 1);
-  const isHiddenX = pastX.length > 0 && !pastX.some(({ isScrolledTo }) => isScrolledTo);
-  const isHiddenY = pastY.length > 0 && !pastY.some(({ isScrolledTo }) => isScrolledTo);
+  const isHiddenX = content.some((box) => box.left < -1 || box.right > clientWidth + 1);
+  const isHiddenY = content.some((box) => box.top < -1 || box.bottom > clientHeight + 1);
 
   return isHiddenX || isHiddenY
     ? { overflowX: isHiddenX ? by.x : 0, overflowY: isHiddenY ? by.y : 0 }
     : undefined;
 };
 
-// Whether a box of `content-visibility: auto` cuts what it holds. Its own size may do that, or the
-// one it has while it is away from the window, when it is laid out as if it were empty.
-const isCuttingOff = (box: Element) => {
-  if (style(box).contentVisibility !== "auto") return false;
-  const outer = grown(rectOf(box), 1);
-
-  return flatTree(box).some((element) =>
-    [...linesOf(element), ...drawingOf(element)].some((part) => !isWithin(part, outer)),
-  );
-};
-
-// The place of an element in its document or shadow root, as a selector.
-const pathOf = (element: Element): string => {
-  const { parentElement } = unshadowed(element);
-  const root = unshadowed(element).getRootNode();
-
-  if (parentElement === null && !(root instanceof ShadowRoot)) return ":root";
-  const { childNodes } = unshadowed(parentElement ?? root);
-  const place = [...childNodes].filter((node) => node instanceof Element).indexOf(element) + 1;
-
-  return `${parentElement === null ? ":host" : pathOf(parentElement)} > :nth-child(${place})`;
-};
-
-// The rule that lays a box of `content-visibility: auto` out with what it holds, contained as it is
-// then.
-const laidOut = (box: Element) => {
-  const { contain } = style(box);
-
-  const contained = /strict|content/.test(contain)
-    ? contain
-    : [...new Set([...contain.split(" "), "layout", "paint", "style"])]
-        .filter((value) => value !== "none")
-        .join(" ");
-
-  return `${pathOf(box)} { content-visibility: visible !important; contain: ${contained} !important; }`;
-};
-
-// What a box hides, with each box of `content-visibility: auto` in it laid out as it is once a scroll
-// brings it near. How near differs by engine: Chromium lays out such a box a window away, Firefox and
-// WebKit none out of sight. Only those that cut something are changed, for no longer than it takes to
-// measure: these take their size back, so nothing on the page moves.
-const hiddenBy = (scroller: Element, cutting: ReadonlyArray<Element>, isEdited: boolean) => {
-  if (cutting.length === 0) return pastEdgeOf(scroller, isEdited);
-
-  const held = [...new Set(cutting.map((box) => unshadowed(box).getRootNode()))].map((root) => {
-    const tree = root instanceof ShadowRoot ? root : doc();
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(
-      cutting
-        .flatMap((box) => (unshadowed(box).getRootNode() === root ? [laidOut(box)] : []))
-        .join(" "),
-    );
-
-    return { tree, adopted: [...tree.adoptedStyleSheets], sheet };
-  });
-
-  try {
-    for (const { tree, adopted, sheet } of held) tree.adoptedStyleSheets = [...adopted, sheet];
-
-    return pastEdgeOf(scroller, isEdited);
-  } finally {
-    for (const { tree, adopted } of held) tree.adoptedStyleSheets = adopted;
-  }
-};
-
 const isContained = (element: Element) => {
-  const { contain, contentVisibility, containerType } = style(element);
+  const { contain, containerType } = style(element);
 
-  return contain !== "none" || contentVisibility !== "visible" || containerType.includes("size");
+  return contain !== "none" || containerType.includes("size");
 };
 
 // The viewport's own scroller, which keys scroll with nothing focused. The body is a box of its
 // own where the root sets an overflow or either of the two is contained, and no key scrolls it in
-// Safari.
+// Safari. What either holds with `content-visibility: auto` does not count at all.
 const isViewport = (element: Element) => {
   const { documentElement, body, scrollingElement } = doc();
   const { overflowX, overflowY } = style(documentElement);
@@ -1667,7 +1606,7 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
   const page = yield* Dom;
   const focused = innermost();
   const isUsable = usable();
-  const isStop = stopsWith(focused, isUsable);
+  const { isStop, isTabStop } = stopsWith(focused, isUsable);
 
   // What the arrows move through from an element that keeps the focus: the list that a field
   // controls, or a widget that names its active item, also while it has none. A dialog that a field
@@ -1713,28 +1652,26 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     );
   };
 
-  // A box in an editor that the keyboard comes to, whose caret then moves through it.
+  // A box in an editor that Tab comes to, whose caret then moves through it. How far it comes is not
+  // asked: that differs by engine and by what the box holds.
   const isEdited = (element: Element) => {
     const host = editingHostOf(element);
 
-    return host !== undefined && isStop(host);
+    return host !== undefined && isTabStop(host);
   };
 
   const isReached = (element: Element) =>
     flatTree(element).some((each) => isStop(each) && scrollsWith(each, element)) ||
     isDriven(element) ||
-    isOpened(element);
+    isOpened(element) ||
+    isEdited(element);
 
   const found = page.elements.flatMap((element) => {
     if (!isScroller(element) || isViewport(element)) return [];
     const { x, y } = scrollOf(element);
-    // A box may come to scroll only once what it holds has its size.
-    const cutting = flatTree(element).filter(isCuttingOff);
 
-    if (Math.max(x, y) <= 1 && cutting.length === 0) return [];
-
-    if (!isUsable(element) || isReached(element)) return [];
-    const hidden = hiddenBy(element, cutting, isEdited(element));
+    if (Math.max(x, y) <= 1 || !isUsable(element) || isReached(element)) return [];
+    const hidden = pastEdgeOf(element);
 
     return hidden === undefined ? [] : [{ element, ...hidden }];
   });

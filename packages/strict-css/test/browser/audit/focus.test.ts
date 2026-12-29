@@ -582,6 +582,7 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
   it.effect.each([
     { by: "a filter", css: "filter: blur(0)" },
     { by: "an offset path", css: "offset-path: path('M60 60h1')" },
+    { by: "content-visibility", css: "content-visibility: auto" },
   ])("reports an outline hidden by a static box that $by makes the button's own", ({ css }) =>
     Effect.gen(function* () {
       render(
@@ -690,6 +691,11 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   // A listbox in a cell of a grid that another cell enters.
   const inCell = (inside: string) =>
     `<div role="grid" aria-label="Sizes"><div role="row"><div role="gridcell" tabindex="0">Size</div><div role="gridcell"><div role="listbox" aria-label="Sizes">${inside}</div></div></div></div>`;
+
+  const editor = (inside: string, attributes = "contenteditable") =>
+    `<div id="editor" ${attributes} role="textbox" aria-label="Note">Note${inside}</div>`;
+
+  const island = (inside: string) => `<div contenteditable="false">${inside}</div>`;
 
   const focusOn = (selector: string) => {
     element(selector).focus();
@@ -986,6 +992,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: log("", "", '<span style="content-visibility: hidden">Last</span>'),
     },
     {
+      hidden: "a text of an inline element, which no content-visibility skips",
+      html: log("", "", '<span style="content-visibility: auto">Last</span>'),
+    },
+    {
       hidden: "the end of a vertical line",
       html: `<div style="height: 100px; overflow-y: auto">${vertical}</div>`,
     },
@@ -1081,7 +1091,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     'offset-path: path("M0 0h1")',
     "contain: layout",
     "contain: paint",
-    "content-visibility: auto",
     "will-change: opacity, transform",
   ])("reports one of %s that hides a positioned text", (css) =>
     Effect.gen(function* () {
@@ -1149,6 +1158,18 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "with a text whose contenteditable is no value of it",
       html: log("", '<div contenteditable="yes">Note</div>'),
+    },
+    {
+      case: "with a drawing that contenteditable is on",
+      html: log("", '<svg contenteditable="true" width="12" height="12"></svg>'),
+    },
+    {
+      case: "with an editable text in it, in an editor out of the tab order",
+      html: editor(log("", "<span contenteditable>Note</span>"), 'contenteditable tabindex="-1"'),
+    },
+    {
+      case: "in an editor out of the tab order, beside a button in a toolbar",
+      html: `<div role="toolbar" aria-label="Text"><button>Bold</button>${editor(log(), 'contenteditable tabindex="-1"')}</div>`,
     },
     { case: "that a checkbox controls", html: field('type="checkbox"') + sizes() },
     { case: "that a number field controls", html: field('type="number"') + sizes() },
@@ -1364,6 +1385,24 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  // Firefox and WebKit give the box around the list no height there.
+  it.effect("passes one whose driven list lies out of sight in a box that may be skipped", () =>
+    Effect.gen(function* () {
+      render(
+        field('role="combobox"').replace("log", "sizes") +
+          log(
+            "",
+            "",
+            `<div style="content-visibility: auto"><div id="sizes" role="listbox" aria-label="Sizes">${active}</div></div>Last`,
+          ),
+      );
+
+      expect(yield* unreachables).toEqual([]);
+      element("#sizes").removeAttribute("role");
+      expect(yield* unreachables).toHaveLength(1);
+    }),
+  );
+
   it.effect("passes one with the summary of its details, and not with another one", () =>
     Effect.gen(function* () {
       render(
@@ -1442,7 +1481,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     "html { container-type: inline-size; }",
     "body { contain: layout; }",
     "body { container-type: size; }",
-    "body { content-visibility: auto; }",
   ])("reports the body of a page with %s, and passes the viewport", (css) =>
     Effect.gen(function* () {
       render(
@@ -1502,6 +1540,10 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     {
       case: "with an editor of plain text in it",
       html: log("", '<div contenteditable="plaintext-only">Note</div>'),
+    },
+    {
+      case: "that is an island in an editor, with an editor in it",
+      html: editor(log('contenteditable="false"', "<div contenteditable>Note</div>")),
     },
     {
       case: "with a disclosure in it",
@@ -1592,15 +1634,8 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  const editor = (inside: string, attributes = "contenteditable") =>
-    `<div id="editor" ${attributes} role="textbox" aria-label="Note">Note${inside}</div>`;
-
-  const island = (inside: string) => `<div contenteditable="false">${inside}</div>`;
-
-  const photo =
-    '<img alt="" width="24" height="24" style="display: block" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">';
-
-  // In all three engines the arrows bring the caret of the editor to what lies past the edge.
+  // The caret scrolls the box in every engine where a text lies past its edge. Whether it comes to
+  // the rest is not asked.
   it.effect.each([
     { case: "that hides a text", html: editor(log()) },
     {
@@ -1608,23 +1643,19 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: editor(log(), "contenteditable=plaintext-only"),
     },
     {
-      case: "that hides the end of a table",
-      html: editor(
-        `<div style="width: 100px; overflow-x: auto"><table style="width: 300px"><tr><td>Size</td><td>Large</td></tr></table></div>`,
-      ),
-    },
-    { case: "that hides a photo", html: editor(log("", "", photo)) },
-    {
-      case: "that hides a formula",
-      html: editor(log("", "", "<math><mtext>Last</mtext></math>")),
-    },
-    {
-      case: "that hides a text after an island",
-      html: editor(log("", "", `${island("Next")}Last`)),
-    },
-    {
       case: "that stays in place as the editor scrolls",
       html: editor(log("", "", "Last", "position: fixed")),
+    },
+    { case: "that hides an island alone", html: editor(log("", "", island("Last"))) },
+    {
+      case: "that hides an editor out of the tab order, in an island",
+      html: editor(log("", "", island('<div contenteditable tabindex="-1">Last</div>'))),
+    },
+    {
+      case: "in a drawing",
+      html: editor(
+        `<svg width="200" height="100"><foreignObject width="200" height="100">${log()}</foreignObject></svg>`,
+      ),
     },
   ])("passes one in an editor $case, until it is no editor", ({ html }) =>
     Effect.gen(function* () {
@@ -1636,65 +1667,21 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  // The caret passes over an island on a line of its own in every engine, over one in a line of
-  // text in Firefox and WebKit, and over an SVG in Chromium and WebKit.
   it.effect.each([
-    { case: "that is an island", html: editor(log('contenteditable="false"')) },
-    { case: "that lies in an island", html: editor(island(log())) },
-    { case: "that hides an island", html: editor(log("", "", island("Last"))) },
+    { case: "that is an island in an editor", html: editor(log('contenteditable="false"')) },
+    { case: "that lies in an island of an editor", html: editor(island(log())) },
     {
-      case: "that hides an island in a line of text",
-      html: editor(log("", "", '<div><span contenteditable="false">Last</span></div>')),
-    },
-    { case: "that hides a photo in an island", html: editor(log("", "", island(photo))) },
-    { case: "that hides a drawing", html: editor(log("", "", picture(24))) },
-    {
-      case: "out of the tab order, in an island of another editor",
+      case: "in an editor out of the tab order, in an island of another",
       html: editor(island(`<div contenteditable tabindex="-1">${log()}</div>`)),
     },
     {
-      case: "that is an island and a form with a field named isContentEditable",
-      html: editor(
-        `<form contenteditable="false" style="height: 100px; overflow-y: auto"><input type="hidden" name="isContentEditable">First<div style="height: 276px"></div>Last</form>`,
-      ),
+      case: "in a drawing that contenteditable is on",
+      html: `<svg contenteditable="true" tabindex="0" width="200" height="100"><foreignObject width="200" height="100">${log()}</foreignObject></svg>`,
     },
-  ])("reports one in an editor $case", ({ html }) =>
+  ])("reports one $case", ({ html }) =>
     Effect.gen(function* () {
       render(html);
 
-      expect(yield* unreachables).toEqual(down);
-    }),
-  );
-
-  it.effect("reports one in an editor by the axis that hides only an island", () =>
-    Effect.gen(function* () {
-      render(
-        editor(
-          log(
-            "",
-            '<div id="wide" contenteditable="false" style="width: 300px; text-align: end">Right</div>',
-            "Last",
-            "width: 100px; scrollbar-width: none",
-          ),
-        ),
-      );
-
-      expect(yield* unreachables).toEqual([
-        { rule: "Focus", reason: Unreachable.make({ overflowX: 200, overflowY: 0 }) },
-      ]);
-      element("#wide").removeAttribute("contenteditable");
-      expect(yield* unreachables).toEqual([]);
-    }),
-  );
-
-  it.effect("reports one in an editor whose hidden text a shadow root draws", () =>
-    Effect.gen(function* () {
-      render(editor(log("", "", '<div id="host">Last</div>')));
-
-      expect(yield* unreachables).toEqual([]);
-      const drawn = document.createElement("div");
-      drawn.textContent = "Last";
-      element("#host").attachShadow({ mode: "open" }).append(drawn);
       expect(yield* unreachables).toEqual(down);
     }),
   );
@@ -2056,14 +2043,6 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       html: `<div style="height: 200px"></div><div style="height: 0; overflow: hidden">Last</div><div style="height: 100px"></div>`,
     },
     {
-      past: "a text that hides itself by the containment of content-visibility: auto",
-      html: `<div style="height: 200px"></div><div style="height: 0; content-visibility: auto">Last</div><div style="height: 100px"></div>`,
-    },
-    {
-      past: "a text that a box in it hides by the containment of content-visibility: auto",
-      html: `<div style="height: 200px"></div><div style="height: 0; content-visibility: auto"><span>Last</span></div><div style="height: 100px"></div>`,
-    },
-    {
       past: "a text at opacity 0",
       html: `<div style="height: 200px"></div><div style="opacity: 0">Last</div>`,
     },
@@ -2226,61 +2205,99 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
-  // Firefox and WebKit lay such a section out without its text until it is near the window.
+  const skipped = (inside: string) => `<section class="skipped">${inside}</section>`;
+
+  const skipping = "<style>.skipped { content-visibility: auto; }</style>";
+
+  // An engine may leave such a section out while it is out of sight, and each does so in its own way.
   it.effect.each([
-    { what: "a text", where: "the page", inside: "Last" },
-    { what: "a text", where: "a shadow root", inside: "Last" },
-    { what: "a picture", where: "the page", inside: picture(24) },
-  ])(
-    "reports one that hides $what in a section of content-visibility: auto, in $where",
-    ({ where, inside: last }) =>
-      Effect.gen(function* () {
-        const section = `<section style="content-visibility: auto">${last}</section>`;
-        render(log("", "", `<div id="host">${section}</div>`));
-        const host = element("#host");
+    { hides: "a text in such a section", html: log("", "", skipped("Last")) },
+    { hides: "a picture in such a section", html: log("", "", skipped(picture(24))) },
+    { hides: "a text in a box in it", html: log("", "", skipped("<div><b>Last</b></div>")) },
+    {
+      hides: "a section far down the page",
+      html: `<div style="height: 9000px"></div>${log("", "", skipped("Last"))}`,
+    },
+    { hides: "its text and lies in such a section", html: skipped(log()) },
+    { hides: "its text and is such a section", html: log('class="skipped"') },
+  ])("passes one that hides $hides, until content-visibility is not auto", ({ html }) =>
+    Effect.gen(function* () {
+      render(skipping + html);
 
-        if (where === "a shadow root") {
-          const inside = [...host.children];
-          host.attachShadow({ mode: "open" }).append(...inside);
-        }
-
-        const box = element("#log");
-        box.scrollTop = 90;
-        const adopted = [...document.adoptedStyleSheets];
-
-        expect(yield* unreachables).toEqual(down);
-        expect(box.scrollTop).toBe(90);
-        expect([...document.adoptedStyleSheets]).toEqual(adopted);
-        expect([...(host.shadowRoot?.adoptedStyleSheets ?? [])]).toEqual([]);
-      }),
+      expect(yield* unreachables).toEqual([]);
+      element(".skipped").classList.remove("skipped");
+      expect(yield* unreachables).toEqual(down);
+    }),
   );
 
-  // The box does not even scroll until the section in it has its size.
-  it.effect(
-    "reports one far down a page that holds only a section of content-visibility: auto",
-    () =>
+  // To lay a section out and let it go again would take its height, and the scroll with it.
+  it.effect.each([
+    {
+      section: "in sight, whose text reaches past its side",
+      down: 200,
+      html: `<section style="content-visibility: auto"><div style="height: 300px; margin-left: -20px">First</div>Last</section>`,
+      scrolled: 224,
+      to: 3000,
+      fires: ["scroll", "contentvisibilityautostatechange"],
+    },
+    {
+      section: "out of sight, of a height of its own, whose text reaches past its side",
+      down: 9000,
+      html: `<section style="content-visibility: auto; contain-intrinsic-height: 800px"><div style="height: 300px; margin-left: -20px">First</div>Last</section>`,
+      scrolled: 680,
+      to: 9000,
+      fires: ["scroll", "contentvisibilityautostatechange"],
+    },
+    {
+      section: "past its edge, by an inline style that is important",
+      down: 200,
+      html: `<div style="height: 800px"></div><section style="content-visibility: auto !important">Last</section>`,
+      scrolled: 680,
+      to: 3000,
+      fires: ["scroll"],
+    },
+  ])(
+    "leaves the page alone with a section $section",
+    ({ down: before, html, scrolled, to, fires }) =>
       Effect.gen(function* () {
         render(
-          `<div style="height: 9000px"></div><div style="height: 100px; overflow-y: auto"><section style="content-visibility: auto"><div style="height: 300px">First</div>Last</section></div>`,
+          `<div style="height: ${before}px"></div><div id="log" style="height: 100px; overflow-y: auto">${html}</div><div style="height: 5000px"></div>`,
         );
+        const box = element("#log");
+        const heard: Array<string> = [];
 
-        expect(yield* unreachables).toEqual(down);
+        const hear = ({ type }: Event) => {
+          heard.push(type);
+        };
+
+        const types = ["scroll", "contentvisibilityautostatechange"];
+        onTestFinished(() => {
+          for (const type of types) document.removeEventListener(type, hear, true);
+        });
+        window.scrollTo(0, 60);
+        yield* Effect.promise(() => afterFrames(3));
+        box.scrollTop = scrolled;
+        yield* Effect.promise(() => afterFrames(6));
+        for (const type of types) document.addEventListener(type, hear, true);
+        const adopted = [...document.adoptedStyleSheets];
+        const { scrollHeight } = box;
+
+        expect(box.scrollTop).toBe(scrolled);
+        const found = yield* unreachables;
+        yield* Effect.promise(() => afterFrames(6));
+
+        expect([box.scrollTop, window.scrollY, box.scrollHeight]).toEqual([
+          scrolled,
+          60,
+          scrollHeight,
+        ]);
+        expect(heard).toEqual([]);
+        expect([...document.adoptedStyleSheets]).toEqual(adopted);
+        expect(found).toEqual([]);
+        window.scrollTo(0, to);
+        yield* Effect.promise(() => afterFrames(6));
+        expect(heard).toEqual(expect.arrayContaining(fires));
       }),
-  );
-
-  // A section in sight keeps its size, without which the box would have nothing to scroll by.
-  it.effect("leaves one with a section of content-visibility: auto scrolled to its end", () =>
-    Effect.gen(function* () {
-      render(
-        `<div id="log" style="height: 100px; overflow-y: auto"><section style="content-visibility: auto"><div style="height: 300px">First</div>Last</section></div>`,
-      );
-      yield* Effect.promise(() => afterFrames(2));
-      const box = element("#log");
-      box.scrollTop = 224;
-
-      expect(yield* unreachables).toEqual(down);
-      expect(box.scrollTop).toBe(224);
-    }),
   );
 
   it.effect("reports the outer of two as well where the inner does not scroll with it", () =>
