@@ -83,11 +83,12 @@ await test("versions are compared by semver, also where latest is a prerelease",
       stable: "1.0.0",
       shorter: "1.0.0-alpha",
       longer: "1.0.0-alpha.1.0",
-      nonNumeric: "1.0.0-alpha.beta",
+      nonNumeric: "1.0.0-alpha.0a",
       upper: "1.0.0-Alpha.1",
     }),
     ["shorter", "upper"],
   );
+  assert.deepEqual(passedTags({ latest: "1.0.0-0a", numeric: "1.0.0-9" }), ["numeric"]);
   assert.deepEqual(
     passedTags({
       latest: "1.0.0-alpha",
