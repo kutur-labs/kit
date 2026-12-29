@@ -341,10 +341,11 @@ const placesOf = (nodes: ReadonlyArray<Element>) => {
   return nodes.flatMap((node) => (lineage(node).some(turns) ? [] : placeOf(node)));
 };
 
-// What is drawn of an element and where. A native field at opacity 0 counts as the mark for it does.
-// One without a box of its own, such as the holder of a portal, is where its children are. Something
-// may turn for ever: inside a box that shows, or as one here. An element that turns with something
-// around it does not rest.
+// What is drawn of an element and its rounded position, where it has a box of at least 1x1 CSS
+// pixel. A native field at opacity 0 counts as the mark for it does. Otherwise it recurses into
+// children, as for a portal holder without a box. An endless animation that can move the box skips
+// `placeOf` on the element itself (and its children when recursing), but an ancestor's animation
+// alone does not exempt the focused box.
 export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
   const isMoving = isHeldTurning || isTurning(node);
 
@@ -436,9 +437,11 @@ const measure = async (
 
 // Reads the page in each frame until it rests, and answers with what the last frame read. A reading
 // counts only if what it was decided from is still so when the browser answers, and no finite
-// animation runs then: one that began and ended before is not seen. For up to a second it also has to
-// be what the check waits for. Six frames in a row then have to answer the same and leave everything
-// where it is: a component places a popup, hides it and loses the focus in frames of their own.
+// animation on the document's default timeline runs then on a visible target returned by
+// `document.getAnimations()` (not shadow-tree animations or non-default timelines): one that began
+// and ended before is not seen. For up to a second it also has to be what the check waits for. Six
+// frames in a row then have to answer the same and leave everything where it is: a component places
+// a popup, hides it and loses the focus in frames of their own.
 export const restOf = async <Known extends Facts, Answer>(
   after: string,
   { select, judge, beside = () => null }: Reading<Known, Answer>,

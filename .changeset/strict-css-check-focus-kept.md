@@ -15,4 +15,4 @@ If you already use `Audit.popup` or `Audit.checkPopup`, their wait changes too:
 
 - They now pass a popup or a focus that was fine, goes wrong and is fine again within the first second after the key. They could report it before.
 - They now report a popup that closes or opens again, or a focus that is lost, just as the wait ends. They could pass it before.
-- They now compare the focused element's rounded position across frames, not only its identity inside a stationary boxed popup. A focused item that keeps moving across rounded pixels without a qualifying endless animation of its own can now fail with `PopupCheckFailed` after five seconds.
+- They now compare the focused element's rounded position across frames. Before, a focused item inside a popup that itself stayed in place was compared by identity only. An item that keeps moving, without an endless animation of its own that can move its box, can now fail with `PopupCheckFailed` after five seconds.

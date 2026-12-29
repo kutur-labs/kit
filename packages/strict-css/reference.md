@@ -1544,7 +1544,7 @@ Both require `Audit.Host` and what `during` requires, and no build statements. T
 
 Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass.
 
-After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check finds the same. A reading that finds something to report within the first second starts the count again, as does one after which a finite animation of a visible element still runs. The answer is the one of the last reading:
+After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check finds the same. A reading that finds something to report within the first second starts the count again, as does one after which a finite animation on the document's default timeline still runs on a visible target returned by `document.getAnimations()` (not shadow-tree animations or non-default timelines). The answer is the one of the last reading:
 
 - A loss of the focus, or a clip of the focused element, that is over within the first second is not reported.
 - What is there at the last reading is reported.
@@ -1558,9 +1558,9 @@ The check is meant for a page that has come to rest, so run it when the page's o
 - one that a script makes and takes back between two readings or while the browser measures
 - a finite animation that starts and is cancelled within one frame: the check asks which ones run at the end of each reading
 
-It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. Across frames the wait compares the focused element's rounded position unless the element itself has a running endless animation that can move its box, and it still compares findings. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
+It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. Across frames the wait compares rounded positions of drawn boxes of at least 1x1 CSS pixel (recursing into children otherwise) unless the element itself has a running endless animation that can move its box, and still compares findings. An ancestor's animation alone does not exempt the focused box. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
-"Drawn", "shows" and "rest" have the meaning and the limits they have for [a popup](#check-a-popup-that-a-key-opens). An element with no part wider and higher than one pixel, such as a visually hidden field, is not looked for in the window.
+"Drawn", "shows" and "rest" have the meaning and the limits they have for [a popup](#check-a-popup-that-a-key-opens). An element with no part wider and taller than one CSS pixel, such as a visually hidden field, is not looked for in the window.
 
 Limits:
 
@@ -1570,6 +1570,7 @@ Limits:
 - A script that moves the focus inside one shadow root tells the page of no event. If no key press or reading revealed the move before the element it moved to is gone, the finding names the one before. The check reads the page at the end of the action and in each frame while it waits.
 - The focus in a frame or a closed shadow root counts as on the frame or the host. An `aria-activedescendant` is not followed.
 - What `during` scrolls out of the window counts as out of it too.
+- A focused `<area>` in an image map has `display: none` in the user-agent style sheet and is reported as not drawn, matching `checkPopup`.
 
 ### Group options
 
