@@ -122,8 +122,10 @@ const storePart = (raw: Cloudflare.R2.ReadWriteBucketClient, index: string | und
 
   if (part === undefined) return Effect.die(new Error(`No part ${index}`));
 
-  // A Worker waits for six calls at a time and queues the others. R2 does not try a write again
-  // that failed, and one of so many can.
+  // At most six connections of a request to a Worker wait for response headers at a time, and more
+  // are queued. One of so many writes can fail, so a failed one is tried again, with the same byte
+  // for the same key.
+  // https://developers.cloudflare.com/workers/platform/limits/#simultaneous-open-connections
   return Effect.forEach(
     part,
     (key) =>
