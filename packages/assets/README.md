@@ -5,7 +5,7 @@ Typed file storage for Effect. An asset declares its bucket, its keys, the conte
 Tested with Effect 4.2.2.
 
 ```sh
-pnpm add @kutur-kit/assets@alpha effect
+pnpm add @kutur-kit/assets effect
 ```
 
 ## Assets
@@ -452,7 +452,7 @@ const layer = Layer.effect(
 
 ## Requirements
 
-- `effect` 4.2.2 or later 4.x. The S3 module reads listings with `effect/encoding/Xml`, which Effect marks as experimental.
+- `effect` 4.2.2 or later 4.x. The S3 module reads listings with `effect/encoding/Xml`, which Effect marks as experimental. The releases of `@distilled.cloud/aws`, `alchemy` and `@alchemy.run/cloudflare` named below accept only Effect 4.2.x, so with either module use 4.2.2 or a later 4.2.x.
 - `@kutur-kit/assets/s3` needs `@distilled.cloud/aws` 1.0.0-rc.25.
 - `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.88 and `@distilled.cloud/aws` 1.0.0-rc.25. That alchemy release installs rc.23 of the `@distilled.cloud` clients for itself, whose `effect` peer stops at 4.1. With pnpm's `strictPeerDependencies`, add `"@distilled.cloud/*@1.0.0-rc.23>effect:peer": ~4.2.0` to `overrides`. Effect's language service reports the two versions: allow `@distilled.cloud/aws4signer`, `@distilled.cloud/core` and `@distilled.cloud/s3` in its `allowedDuplicatedPackages`.
 

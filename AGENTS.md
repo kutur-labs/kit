@@ -34,9 +34,9 @@ Declare dependencies in the package that imports them. Put build and test tools 
 ## Releases
 
 - Versions and changelogs come from [Changesets](https://changesets.dev). Add a changeset with `pnpm changeset` in the change's pull request, for each public package it affects.
-- UI, strict-css, OXC and tsconfig ship stable versions under `latest`. Access, audit, assets and the next minor of strict use `alpha`. Access and audit always release together. Keep strict's stable version on `latest`.
-- Use separate changeset files for stable and alpha packages. A new or renamed package starts at `0.0.0` with a minor changeset and enters alpha. Private workspaces are never versioned. Remove renamed packages from archived notes in `.changeset/pre/`.
-- Run `pnpm release:version` to apply both channels. Review versions and changelogs. After building, `pnpm release:preview` shows pending npm tags and packs the artifacts without publishing. Raw Changesets commands apply the workspace prerelease mode to stable packages too.
+- Every package ships stable 0.x versions under `latest`: do not enter Changesets' prerelease mode. A breaking change below 1.0 is a minor bump. Access and audit always release together.
+- A new or renamed package starts at `0.0.0` with a minor changeset. Private workspaces are never versioned.
+- `pnpm changeset version` applies the changesets; the version PR runs it. Review its versions and changelogs. After building, `pnpm release:preview` shows the pending versions and packs them into `scratchpad/release` without publishing.
 - On main, `release.yml` opens a version PR for pending changesets. Once it is merged and a public package's version is not on npm, the workflow runs `ci.yml`'s `check` and `browser` jobs, then `pnpm release:publish` in the GitHub `npm` environment: a build without Turbo's cache, then the publish. A push with nothing to publish ends after the first job. `pnpm release:check` runs the same build, checks, browser and packed tests locally. Configure each package's npm trusted publisher for `kutur-labs/kit`, `release.yml` and that environment after its first publish.
 - Deploy the docs with `pnpm --filter @kutur-kit/docs deploy:prod` after each release, with the user's approval.
 

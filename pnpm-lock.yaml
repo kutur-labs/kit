@@ -299,18 +299,9 @@ catalogs:
       specifier: 5.1.2
       version: 5.1.2
   tooling:
-    '@changesets/apply-release-plan':
-      specifier: 8.2.0
-      version: 8.2.0
-    '@changesets/assemble-release-plan':
-      specifier: 7.1.0
-      version: 7.1.0
     '@changesets/cli':
       specifier: 3.2.0
       version: 3.2.0
-    '@changesets/config':
-      specifier: 4.1.0
-      version: 4.1.0
     '@changesets/read':
       specifier: 1.1.0
       version: 1.1.0
@@ -401,18 +392,9 @@ importers:
 
   .:
     devDependencies:
-      '@changesets/apply-release-plan':
-        specifier: catalog:tooling
-        version: 8.2.0
-      '@changesets/assemble-release-plan':
-        specifier: catalog:tooling
-        version: 7.1.0
       '@changesets/cli':
         specifier: catalog:tooling
         version: 3.2.0
-      '@changesets/config':
-        specifier: catalog:tooling
-        version: 4.1.0
       '@changesets/read':
         specifier: catalog:tooling
         version: 1.1.0
