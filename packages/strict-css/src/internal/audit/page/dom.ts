@@ -536,9 +536,52 @@ const isFormValue = (element: Element) => {
   );
 };
 
+// The roles of ARIA 1.3 that an element may have, but for those of its modules, which start with
+// `doc-` and `graphics-`.
+const roles = new Set(
+  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox comment complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading image img insertion link list listbox listitem log main mark marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript suggestion superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem".split(
+    " ",
+  ),
+);
+
+// The roles that fields have by their type, of those a rule asks for (HTML-AAM). One of another type
+// has another role or none.
+const fieldRoles = new Map([
+  ["text", "textbox"],
+  ["email", "textbox"],
+  ["tel", "textbox"],
+  ["url", "textbox"],
+  ["search", "searchbox"],
+  ["radio", "radio"],
+]);
+
+// The role of an element without the attribute, of those a rule asks for.
+const nativeRoleOf = (element: Element) => {
+  if (element instanceof HTMLTextAreaElement) return "textbox";
+
+  if (element instanceof HTMLDialogElement) return "dialog";
+
+  return element instanceof HTMLInputElement ? fieldRoles.get(element.type) : undefined;
+};
+
+/**
+ * The role of an element: the first of its attribute that ARIA has, in any case of letters. What takes
+ * the focus cannot give up the role it has by itself.
+ */
+export const roleOf = (element: Element) => {
+  const role = (unshadowed(element).getAttribute("role") ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .find((name) => roles.has(name) || /^(?:doc|graphics)-/.test(name));
+
+  return role === undefined || role === "none" || role === "presentation"
+    ? nativeRoleOf(element)
+    : role;
+};
+
 // The roles whose aria-disabled holds of what they hold too: ARIA 1.2 lets it disable an element
 // "and all focusable descendants" where the role supports it, and a generic box supports none.
-const disablesWithin = [
+const disablesWithin = new Set([
   "application",
   "button",
   "combobox",
@@ -562,12 +605,23 @@ const disablesWithin = [
   "tree",
   "treegrid",
   "treeitem",
-]
-  .map((role) => `[role="${role}"]`)
-  .join(", ");
+]);
 
 // Elements whose implicit role supports aria-disabled.
-const supportsDisabled = `${disablesWithin}, button, fieldset, a[href], input, select, textarea, summary, option, optgroup, details`;
+const supportsDisabled =
+  "button, fieldset, a[href], input, select, textarea, summary, option, optgroup, details";
+
+// Whether an element, or one around it, says that it is disabled and has a role that supports that.
+const isSaidDisabled = (element: Element): boolean => {
+  const holder = unshadowed(element).closest('[aria-disabled="true"]');
+
+  if (holder === null) return false;
+
+  if (matches(holder, supportsDisabled) || disablesWithin.has(roleOf(holder) ?? "")) return true;
+  const { parentElement } = unshadowed(holder);
+
+  return parentElement !== null && isSaidDisabled(parentElement);
+};
 
 // The form controls `:disabled` speaks for, whose state is their own.
 const formControl = "button, input, select, textarea, fieldset, optgroup, option";
@@ -604,7 +658,7 @@ export const isDisabled = (options: Options, element: Element): boolean => {
 
   return (
     (node.matches(formControl) ? node.matches(":disabled") : node.closest(":disabled") !== null) ||
-    node.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
+    isSaidDisabled(element) ||
     isInert(lineage(element)) ||
     (options.disabled !== undefined && node.closest(options.disabled) !== null)
   );

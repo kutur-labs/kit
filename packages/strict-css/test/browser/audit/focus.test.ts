@@ -92,6 +92,22 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
     }),
   );
 
+  it.effect.each([
+    { widget: '<div role="listbox">', role: "option" },
+    { widget: '<div role="sizes ListBox">', role: "option" },
+    { widget: '<div role="treegrid"><div role="row">', role: "gridcell" },
+  ])("reads the ring of an unavailable item out of the tab order in $widget", ({ widget, role }) =>
+    Effect.gen(function* () {
+      render(
+        `<style>#save:focus-visible { outline: none; }</style><div class="own-colors">${widget}<div id="save" role="${role}" tabindex="-1" aria-disabled="true">Large</div></div></div>`,
+      );
+
+      expect((yield* audit({ rules: ["Focus"] })).map(({ at }) => at)).toEqual([
+        'div#save "Large"',
+      ]);
+    }),
+  );
+
   it.effect("reports a control behind a modal that drops its focus on the page", () =>
     Effect.gen(function* () {
       render(behind('aria-hidden="true"', 'aria-modal="true"'));
@@ -663,7 +679,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
   const active = '<div id="one" role="option">One</div>';
 
   // A box around the list that a combobox beside it controls.
-  const popup = `<input id="field" role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes">${log("", `<div id="popup"><div id="sizes" role="listbox" aria-label="Sizes">${active}</div></div>`)}`;
+  const popup = `<input id="field" role="combobox" aria-label="Size" aria-expanded="true" aria-controls="sizes">${log("", `<div id="popup"><div id="sizes" role="listbox" aria-label="Sizes" style="min-height: 24px">${active}</div></div>`)}`;
 
   // A list, and a field that controls it and names its option.
   const sizes = (role = "listbox") => log(`role="${role}" aria-label="Sizes"`, active);
@@ -1284,6 +1300,20 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
       attribute: "style",
       value: "height: 0; overflow: hidden",
     },
+    {
+      what: "list",
+      state: "clipped away",
+      id: "#sizes",
+      attribute: "style",
+      value: "clip-path: inset(50%)",
+    },
+    {
+      what: "list",
+      state: "shown by a search of the page alone",
+      id: "#sizes",
+      attribute: "hidden",
+      value: "until-found",
+    },
     { what: "list", state: "inert", id: "#sizes", attribute: "inert", value: "" },
     { what: "list", state: "disabled", id: "#sizes", attribute: "aria-disabled", value: "true" },
     { what: "field", state: "hidden", id: "#field", attribute: "hidden", value: "" },
@@ -1307,6 +1337,31 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         element(id).setAttribute(attribute, value);
         expect(yield* unreachables).toEqual(down);
       }),
+  );
+
+  it.effect.each(["listbox", "ListBox", "picker listbox"])(
+    "passes a list of role %s that a combobox controls, until the list is disabled",
+    (role) =>
+      Effect.gen(function* () {
+        render(popup.replace('role="listbox"', `role="${role}"`));
+
+        expect(yield* unreachables).toEqual([]);
+        element("#sizes").setAttribute("aria-disabled", "true");
+        expect(yield* unreachables).toEqual(down);
+      }),
+  );
+
+  it.effect("passes the tree that a combobox controls, until it controls none", () =>
+    Effect.gen(function* () {
+      render(
+        field('id="field" role="combobox"') +
+          log('role="tree" aria-label="Files"', '<div id="one" role="treeitem">One</div>'),
+      );
+
+      expect(yield* unreachables).toEqual([]);
+      element("#field").removeAttribute("aria-controls");
+      expect(yield* unreachables).toEqual(down);
+    }),
   );
 
   it.effect("passes one with the summary of its details, and not with another one", () =>

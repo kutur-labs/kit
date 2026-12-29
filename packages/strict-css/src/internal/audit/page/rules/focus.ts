@@ -39,6 +39,7 @@ import {
   paintedIn,
   ratio,
   rectOf,
+  roleOf,
   scrollport,
   shown,
   style,
@@ -82,56 +83,11 @@ type Found = LocatedObservation | Ask;
 
 type Focusable = HTMLElement | SVGElement;
 
-// The roles of ARIA 1.3 that an element may have, but for those of its modules, which start with
-// `doc-` and `graphics-`.
-const roles = new Set(
-  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox comment complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading image img insertion link list listbox listitem log main mark marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript suggestion superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem".split(
-    " ",
-  ),
-);
-
-// The roles that fields have by their type, of those a rule asks for (HTML-AAM). One of another type
-// has another role or none.
-const fieldRoles = new Map([
-  ["text", "textbox"],
-  ["email", "textbox"],
-  ["tel", "textbox"],
-  ["url", "textbox"],
-  ["search", "searchbox"],
-  ["radio", "radio"],
-]);
-
-// The role of an element without the attribute, of those a rule asks for.
-const nativeRoleOf = (element: Element) => {
-  if (element instanceof HTMLTextAreaElement) return "textbox";
-
-  if (element instanceof HTMLDialogElement) return "dialog";
-
-  return element instanceof HTMLInputElement ? fieldRoles.get(element.type) : undefined;
-};
-
-// The role of an element: the first of its attribute that ARIA has, in any case of letters. What
-// takes the focus cannot give up the role it has by itself.
-const roleOf = (element: Element) => {
-  const role = (unshadowed(element).getAttribute("role") ?? "")
-    .toLowerCase()
-    .split(/\s+/)
-    .find((name) => roles.has(name) || /^(?:doc|graphics)-/.test(name));
-
-  return role === undefined || role === "none" || role === "presentation"
-    ? nativeRoleOf(element)
-    : role;
-};
-
 const widgetRoles = new Set(
   "button link checkbox radio switch tab option menuitem menuitemcheckbox menuitemradio slider spinbutton gridcell treeitem combobox textbox searchbox".split(
     " ",
   ),
 );
-
-// The widgets whose items the arrows move through.
-const composites =
-  "[role=tablist],[role=toolbar],[role=radiogroup],[role=listbox],[role=menu],[role=menubar],[role=tree],[role=grid]";
 
 // Natively focusable elements. Of the summaries only the first of a details is one, and of what
 // `contenteditable` is on only an editing host, whose value is one of these in any case of letters.
@@ -1074,7 +1030,7 @@ const targetsOf = (page: Page): ReadonlyArray<Focusable> => {
       (node) =>
         matches(node, "[aria-disabled=true]") &&
         ((node instanceof HTMLElement && unshadowed(node).tabIndex >= 0) ||
-          unshadowed(node).closest(composites) !== null) &&
+          ancestry(node).some(isComposite)) &&
         !page.isExcluded(node) &&
         unshadowed(node).checkVisibility({ visibilityProperty: true }),
     );
@@ -1731,8 +1687,9 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
       : named(owner).filter(
           (list) =>
             lists.has(roleOf(list) ?? "") &&
-            page.isLive(list) &&
+            !page.isDisabled(list) &&
             isUsable(list) &&
+            isSeen(list, lineage(list)) &&
             !isCollapsed(list),
         );
   });

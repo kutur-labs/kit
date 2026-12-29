@@ -431,6 +431,12 @@ layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it
     { wrapper: '<div aria-disabled="true">', disabled: false },
     { wrapper: "<div disabled>", disabled: false },
     { wrapper: '<div role="group" aria-disabled="true">', disabled: true },
+    { wrapper: '<div role="fields Group" aria-disabled="true">', disabled: true },
+    { wrapper: '<div role="list group" aria-disabled="true">', disabled: false },
+    {
+      wrapper: '<div role="group" aria-disabled="true"><div aria-disabled="true">',
+      disabled: true,
+    },
   ])("measures a field inside $wrapper unless that disables it", ({ wrapper, disabled }) =>
     Effect.gen(function* () {
       render(
