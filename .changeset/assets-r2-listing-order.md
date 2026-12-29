@@ -2,9 +2,10 @@
 "@kutur-kit/assets": patch
 ---
 
-`list` of an R2 bucket through `alchemy/r2` and `AssetBucket.keys` over it no longer fail with `UnorderedListing` or `UnexpectedListing` where R2 sorts keys by something else than their bytes, such as `a/1` after `a/10`. They also no longer leave out keys because a page went on after the last key of the one before, which in such an order could skip those after a key that is not in Unicode NFC.
+`list` of an R2 bucket through `alchemy/r2` and `AssetBucket.keys` over it no longer fail with `UnorderedListing` or `UnexpectedListing` where R2 sorts keys by something else than their bytes, such as `IMG_0000000.jpg` after `IMG_0000000.jpg.orig`. They also no longer leave out keys because a page went on after the last key of the one before, which in such an order could skip those after a key that is not in Unicode NFC.
 
 - The layer now reads all keys under the `prefix` for each page, up to 1000 a request, and sorts them itself. A page of a prefix with more than 1000 keys takes several requests, and going through all pages takes that many for each. List under a narrow `prefix`.
 - `UnorderedListing` now means that R2 names a key of the page twice. A key that it names twice before `after` or past the page is not noticed.
-- Over the API of R2, which `ReadWriteBucketHttp` uses, an answer that does not say whether it goes on fails with `IncompleteListing` if it has as many keys as it can have: 1000, or the `per_page` that R2 states if that is less. So does one with more keys than its `per_page`.
+- Over the API of R2, which `ReadWriteBucketHttp` uses, an answer that does not say whether it goes on fails with `IncompleteListing` if it has as many keys as it can have: 1000, or the `per_page` that R2 states if that is less. So does one with more keys than its `per_page`, or with a `per_page` below 1.
+- An answer whose cursor has half of a surrogate pair fails with `IncompleteListing`, as UTF-8 cannot carry it and R2 would be asked with another cursor.
 - `list` of the S3 layer does not support R2, as the README now says.

@@ -18,10 +18,12 @@ import {
 // an object without a key an empty one, and takes a listing that goes on and does not
 // say where for one that ends, so its result does not tell a page that lacks keys.
 
-// R2 has its keys in UTF-8, so one with half a pair is not what it stored.
-const Key = Schema.NonEmptyString.check(Schema.makeFilter(isWellFormed));
+// R2 has its keys in UTF-8, so one with half a pair is not what it stored. A cursor goes back to R2
+// in an address, where `URLSearchParams` has U+FFFD in place of the half, and so another cursor.
+// https://url.spec.whatwg.org/#dom-urlsearchparams-append
+const WholeText = Schema.NonEmptyString.check(Schema.makeFilter(isWellFormed));
 
-const Keys = Schema.Array(Schema.Struct({ key: Key }));
+const Keys = Schema.Array(Schema.Struct({ key: WholeText }));
 
 /** What stands for the keys that start with it. Nobody asked for that. */
 const NoPrefixes = Schema.optional(Schema.NullOr(Schema.Tuple([])));
@@ -34,7 +36,7 @@ const Binding = Schema.Union([
     objects: Keys,
     delimitedPrefixes: NoPrefixes,
     truncated: Schema.Literal(true),
-    cursor: Schema.NonEmptyString,
+    cursor: WholeText,
   }),
   Schema.Struct({
     objects: Keys,
@@ -46,15 +48,18 @@ const Binding = Schema.Union([
 
 const decodeBinding = Schema.decodeUnknownEffect(Binding);
 
-/** The most keys an answer can have, which R2 need not say. */
-const PerPage = Schema.optional(Schema.NullOr(Schema.Int));
+/**
+ * The most keys an answer can have, which R2 need not say. A request can ask for 1 at least, and an
+ * answer that can have none is empty whatever is in the bucket.
+ */
+const PerPage = Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))));
 
 // Its schema has the info, and each field in it, as optional.
 // https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
 const Info = Schema.Union([
   Schema.Struct({
     is_truncated: Schema.Literal(true),
-    cursor: Schema.NonEmptyString,
+    cursor: WholeText,
     per_page: PerPage,
     delimited: NoPrefixes,
   }),
@@ -140,11 +145,12 @@ const readAnswer = (
  * The keys that a listing asks for, from all that R2 has under its prefix.
  *
  * R2 does not say in which order it lists. Its documentation has "ordered lexicographically" and
- * no more. The one bucket whose order is published sorted as if each key ended in `:7e`, with
- * `a/1` after `a/10`. In such an order no key tells which others have been listed: after `a/10`,
- * an answer that ends says nothing of `a/1`, and one that starts after a key can lack others that
- * belong there. What R2 documents is that a cursor goes on where an answer ended, so all answers
- * are read, and the first keys in the order of a listing are kept.
+ * no more. One bucket that was measured had `IMG_0000000.jpg` after `IMG_0000000.jpg.orig`, and the
+ * rule fitted to its listings sorts each key as if it ended in `:7e`, so `a/1` after `a/10`. In such
+ * an order no key tells which others have been listed: after `a/10`, an answer that ends says
+ * nothing of `a/1`, and one that starts after a key can lack others that belong there. What R2
+ * documents is that a cursor goes on where an answer ended, so all answers are read, and the first
+ * keys in the order of a listing are kept.
  *
  * Only those and the cursors are remembered, so a key that R2 has twice is seen where it belongs
  * to the page, and not where it is before or past it.

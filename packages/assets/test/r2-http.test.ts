@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 import Undici from "@effect/platform-node/Undici";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Option, type Schema, Stream } from "effect";
+import { ByteSize, Effect, Option, Result, type Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -224,6 +224,12 @@ it.live.each([
     info: { is_truncated: false, per_page: "20" },
   },
   { answer: "can have a part of a key", info: { is_truncated: false, per_page: 2.5 } },
+  { answer: "ends, and can have no key", result: [], info: { is_truncated: false, per_page: 0 } },
+  {
+    answer: "goes on after an answer that can have no key",
+    result: [],
+    info: { is_truncated: true, cursor: "more", per_page: 0 },
+  },
   {
     answer: "has the start of some keys, and does not say whether it goes on",
     info: { delimited: ["a/b/"] },
@@ -359,12 +365,81 @@ it.live(
       expect(page).toEqual({ keys: fullPage, next: Option.fromUndefinedOr(fullPage.at(-1)) });
       expect(requests).toBe(2);
 
-      for (const info of [undefined, { is_truncated: false }])
+      for (const [info, reason] of [
+        [undefined, "UnexpectedListing"],
+        [{ is_truncated: false }, "UnexpectedListing"],
+        // What an answer says of itself is checked before what was asked for.
+        [last, "IncompleteListing"],
+      ] as const)
         expect(yield* Effect.flip(listing(() => answerOf(manyKeys, info)))).toMatchObject({
           operation: "list",
-          reason: "UnexpectedListing",
+          reason,
         });
     }),
+);
+
+/** What a bucket lists where the API of R2 gives these answers, and the cursors it is asked with. */
+const listingOf = (...answers: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const asked: Array<string | null> = [];
+    const bucket = yield* r2;
+
+    const result = yield* Effect.result(bucket.list()).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, (input) => {
+        const { searchParams } = new URL(input instanceof Request ? input.url : input);
+
+        asked.push(searchParams.get("cursor"));
+
+        return Promise.resolve(new Response(answers[asked.length - 1]));
+      }),
+    );
+
+    return { result, asked };
+  });
+
+it.live("checks a second answer of the API of R2 as it checks the first", () =>
+  Effect.gen(function* () {
+    const first = envelope({
+      result: objects,
+      result_info: { is_truncated: true, cursor: "more", per_page: 2 },
+    });
+
+    const second = (info: Schema.Json) =>
+      envelope({ result: [{ key: "a/3" }, { key: "a/4" }], result_info: info });
+
+    const asked = [null, "more"];
+
+    expect(yield* listingOf(first, second({ is_truncated: false, per_page: 2 }))).toEqual({
+      result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
+      asked,
+    });
+    expect(yield* listingOf(first, second({ per_page: 2 }))).toMatchObject({
+      result: { failure: { operation: "list", reason: "IncompleteListing" } },
+      asked,
+    });
+  }),
+);
+
+// An address has no way to write half of a pair, so `URLSearchParams` would send another cursor.
+it.live("goes on over the API of R2 with the cursor it was given, or not at all", () =>
+  Effect.gen(function* () {
+    const listed = (cursor: string) =>
+      listingOf(
+        `{"success":true,"result":[{"key":"a/1"}],"result_info":{"is_truncated":true,"cursor":"${cursor}"}}`,
+        envelope({ result: [{ key: "a/2" }], result_info: { is_truncated: false, per_page: 1 } }),
+      );
+
+    expect(yield* listed(String.raw`\ud83d\ude00 +&%2F=\ufffd`)).toEqual({
+      result: Result.succeed({ keys: ["a/1", "a/2"], next: Option.none() }),
+      asked: [null, "😀 +&%2F=\ufffd"],
+    });
+
+    for (const cursor of [String.raw`\ud800`, String.raw`more\udc00`])
+      expect(yield* listed(cursor)).toMatchObject({
+        result: { failure: { operation: "list", reason: "IncompleteListing" } },
+        asked: [null],
+      });
+  }),
 );
 
 // Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
