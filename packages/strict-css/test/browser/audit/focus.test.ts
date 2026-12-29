@@ -2278,6 +2278,7 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
         yield* Effect.promise(() => afterFrames(3));
         box.scrollTop = scrolled;
         yield* Effect.promise(() => afterFrames(6));
+
         for (const type of types) document.addEventListener(type, hear, true);
         const adopted = [...document.adoptedStyleSheets];
         const { scrollHeight } = box;
