@@ -5,7 +5,7 @@ Typed audit events for Effect. Each kind of event is defined once with schemas f
 Tested with Effect 4.2.2.
 
 ```sh
-pnpm add @kutur-kit/audit@alpha effect
+pnpm add @kutur-kit/audit effect
 ```
 
 ## Events

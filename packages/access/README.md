@@ -5,7 +5,7 @@ Permissions for Effect, defined as services. Each permission declares what it de
 Tested with Effect 4.2.2.
 
 ```sh
-pnpm add @kutur-kit/access@alpha effect
+pnpm add @kutur-kit/access effect
 ```
 
 ## Permissions

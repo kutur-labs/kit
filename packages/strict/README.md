@@ -15,7 +15,7 @@ A pnpm hook that requires exact catalog versions for workspace dependencies, exa
 Tested with pnpm 12 and Node.js 26. Add the package as a config dependency:
 
 ```sh
-pnpm add --config @kutur-kit/strict@alpha
+pnpm add --config @kutur-kit/strict
 ```
 
 Then load its pnpmfile and turn on exclusion pruning in `pnpm-workspace.yaml`:

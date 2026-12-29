@@ -5,7 +5,7 @@ Typed file storage for Effect. An asset declares its bucket, its keys, the conte
 Tested with Effect 4.2.2.
 
 ```sh
-pnpm add @kutur-kit/assets@alpha effect
+pnpm add @kutur-kit/assets effect
 ```
 
 ## Assets
