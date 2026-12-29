@@ -121,17 +121,6 @@ export function selectTags(json: string) {
   };
 }
 
-// What a push to main has the release workflow do. Pending changesets go into the version pull
-// request and nothing is published until it is merged, as changesets/action decides by the same
-// count. `json` is the plan `changeset publish-plan` writes: the public packages whose version is
-// not in the registry. `tagsDue` says whether npm's tags are out of step. A run that publishes sets
-// them after the publish, so `tags` asks for the job that sets them in every other run.
-export function releaseSteps(changesets: number, json: string, tagsDue: boolean) {
-  const publish = changesets === 0 && readPlan(json).plan.some((group) => group.length > 0);
-
-  return { changesets: changesets > 0, publish, tags: tagsDue && !publish };
-}
-
 /** What the registry has of a package. A package it does not know has no version and no tag. */
 export interface RegistryPackage {
   readonly name: string;
@@ -181,16 +170,40 @@ const readNpmFailure = Schema.decodeUnknownOption(
   }),
 );
 
-// What npm prints, or the error it reports. Where npm itself does not run, this throws.
-async function npm(registry: string, ...args: ReadonlyArray<string>) {
+const npmTimeout = 30_000;
+
+interface NpmError {
+  readonly code: string | undefined;
+  readonly message: string;
+}
+
+// What npm prints, or why it failed. npm makes each request once: by itself it waits for more than
+// a minute where the registry answers 5xx, and `keepTags` tries again anyway.
+async function npm(
+  registry: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
   try {
-    return { ...(await run("npm", [...args, "--json", "--registry", registry])), error: undefined };
+    const { stdout } = await run(
+      "npm",
+      [...args, "--json", "--fetch-retries", "0", "--registry", registry],
+      { env, timeout: npmTimeout },
+    );
+
+    return { stdout, error: undefined };
   } catch (error) {
-    const failure = readNpmFailure(error);
+    const failure = Option.getOrUndefined(readNpmFailure(error))?.stdout.error;
 
-    if (Option.isNone(failure)) throw error;
-
-    return { stdout: "", error: failure.value.stdout.error };
+    return {
+      stdout: "",
+      error: {
+        code: failure?.code,
+        message: failure
+          ? `npm answered ${failure.code ?? "an error"}: ${failure.summary}`
+          : `npm gave no answer. ${String(error)}`,
+      },
+    };
   }
 }
 
@@ -199,8 +212,7 @@ const readVersions = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
 );
 
-// What `npm dist-tag ls` prints, a `tag: version` to a line. With --json it prints
-// the same text as one string.
+// What `npm dist-tag ls` prints, a `tag: version` to a line. --json changes only its errors.
 function readTags(output: string) {
   return Object.fromEntries(
     output
@@ -217,26 +229,42 @@ function readTags(output: string) {
 }
 
 // The registry's cache can keep the list of versions for five minutes. `npm dist-tag ls` asks at
-// the tags' own address, which is not cached. That address answers 401 for a package that does not
-// exist, so the versions are asked for first.
+// the tags' own address, which is not cached.
+//
+// A package is unknown only where both addresses say so: 404 for the versions and 401 for the
+// tags. `npm view` alone also answers E404 where `latest` names a version that the list lacks.
 //
 // In a workflow `npm dist-tag` identifies itself, and a trusted publisher that may not manage tags
 // could be refused what anyone may read. So it reads without the address it gets its identity from.
 async function readPackage(registry: string, name: string): Promise<RegistryPackage> {
-  const { stdout, error } = await npm(registry, "view", name, "versions", "--prefer-online");
+  const env = { ...process.env, ACTIONS_ID_TOKEN_REQUEST_URL: undefined };
 
-  if (error?.code === "E404") return { name, versions: [], tags: {} };
+  const [versions, tags] = await Promise.all([
+    npm(registry, ["view", name, "versions"], env),
+    npm(registry, ["dist-tag", "ls", name], env),
+  ]);
 
-  if (error) throw new Error(`npm cannot read ${name}: ${error.summary}`);
+  if (versions.error?.code === "E404" && ["E401", "E404"].includes(tags.error?.code ?? ""))
+    return { name, versions: [], tags: {} };
 
-  const list = await run("npm", ["dist-tag", "ls", name, "--registry", registry], {
-    env: { ...process.env, ACTIONS_ID_TOKEN_REQUEST_URL: undefined },
-  });
+  const error = versions.error ?? tags.error;
 
-  return { name, versions: [readVersions(stdout)].flat(), tags: readTags(list.stdout) };
+  if (error) throw new Error(`npm cannot read ${name}: ${error.message}`);
+
+  return { name, versions: [readVersions(versions.stdout)].flat(), tags: readTags(tags.stdout) };
 }
 
 const npmRegistry = "https://registry.npmjs.org";
+
+const packageOperations = async (
+  name: string,
+  published: ReadonlyMap<string, string>,
+  registry: string,
+) => {
+  const version = published.get(name);
+
+  return tagOperations(await readPackage(registry, name), version === undefined ? [] : [version]);
+};
 
 /** The operations that `names` need, by what the registry has and `published`, name to version. */
 export async function dueOperations(
@@ -244,102 +272,182 @@ export async function dueOperations(
   published: ReadonlyMap<string, string>,
   registry = npmRegistry,
 ) {
-  const packages = await Promise.all(names.map((name) => readPackage(registry, name)));
+  const operations = names.map((name) => packageOperations(name, published, registry));
 
-  return packages.flatMap((state) => {
-    const version = published.get(state.name);
-
-    return tagOperations(state, version === undefined ? [] : [version]);
-  });
+  return (await Promise.all(operations)).flat();
 }
 
 const describe = ({ name, tag, from, to }: TagOperation) =>
   `${name}: ${tag} ${from ?? "(none)"} -> ${to ?? "(removed)"}`;
 
-// npm's codes for a caller who may not do this. Waiting does not change the answer.
-const refusals = new Set(["E401", "E403", "ENEEDAUTH", "EOTP"]);
-
-export interface TagOptions {
-  readonly registry: string;
-  /** How often to apply what is due before the registry has to show it. */
-  readonly attempts: number;
-  /** The time between two attempts, in milliseconds. */
+export interface TagTime {
+  /** How long to go on trying, in milliseconds. The first try is made in any case. */
+  readonly patience: number;
+  /** The time between two tries, in milliseconds. */
   readonly pause: number;
 }
 
+/** What a read of one package gave: the operations it needs, or why there was no answer. */
+interface Reading {
+  readonly operations: ReadonlyArray<TagOperation>;
+  readonly unread: string | undefined;
+}
+
+// npm's answers that waiting does not change. They come from a registry that knows who asks. E401
+// is not one of them: npm does not say so where it got no credentials, and the change then goes out
+// without them.
+const isRefusal = (code: string | undefined) => code === "E403" || code === "EOTP";
+
+// The lines on a package that is not in step. `answers` has npm's last answer to each change that
+// was tried. Where the tags could not be read, the changes that npm did not take are all there is.
+function report(
+  name: string,
+  { operations, unread }: Reading,
+  answers: ReadonlyMap<string, NpmError | undefined>,
+) {
+  const outcome = (change: string) => {
+    const error = answers.get(change);
+
+    if (error) return `  ${error.message}`;
+
+    return answers.has(change)
+      ? "  npm took the change, but the registry does not show it."
+      : "  It was not tried.";
+  };
+
+  const failed = [...answers].flatMap(([change, error]) => (error ? [change] : []));
+  const changes = unread === undefined ? operations.map(describe) : failed;
+  const lines = changes.flatMap((change) => [`- ${change}`, outcome(change)]);
+
+  if (unread !== undefined) lines.push(`- ${name}: its tags are not known. ${unread}`);
+
+  const codes = changes.flatMap((change) => {
+    const error = answers.get(change);
+
+    return error ? [error.code] : [];
+  });
+
+  if (codes.length === 0) return lines;
+
+  const place = `for release.yml in the trusted publisher settings of ${name}: https://www.npmjs.com/package/${name}/access`;
+
+  if (codes.some(isRefusal))
+    return [...lines, `  npm needs "Allow npm dist-tag" selected ${place}`];
+
+  if (codes.includes("E401"))
+    lines.push(
+      "  E401 means that npm had no valid credentials: it could not get them, or no trusted publisher matches this workflow and environment.",
+    );
+
+  return [...lines, `  Check too that "Allow npm dist-tag" is selected ${place}`];
+}
+
+// Brings the tags of one package in step, and returns what is left to report. What was applied is
+// read back, and tried again while it is not there: the registry may not serve a version yet that
+// was just published. A read that fails is tried again too.
+async function keepPackage(
+  name: string,
+  published: ReadonlyMap<string, string>,
+  registry: string,
+  { patience, pause }: TagTime,
+): Promise<ReadonlyArray<string>> {
+  const deadline = performance.now() + patience;
+  const answers = new Map<string, NpmError | undefined>();
+  let refused = false;
+
+  const read = async (): Promise<Reading> => {
+    try {
+      return { operations: await packageOperations(name, published, registry), unread: undefined };
+    } catch (error) {
+      return { operations: [], unread: String(error) };
+    }
+  };
+
+  const apply = async (operation: TagOperation) => {
+    const { tag, to } = operation;
+    const change = describe(operation);
+    process.stdout.write(`${change}\n`);
+
+    const { error } = await npm(
+      registry,
+      to === undefined ? ["dist-tag", "rm", name, tag] : ["dist-tag", "add", `${name}@${to}`, tag],
+    );
+
+    answers.set(change, error);
+    refused = error !== undefined && isRefusal(error.code);
+  };
+
+  for (let reading = await read(); ; await setTimeout(pause)) {
+    for (const operation of reading.operations) if (!refused) await apply(operation);
+
+    if (reading.operations.length > 0 || reading.unread !== undefined) reading = await read();
+
+    if (reading.operations.length === 0 && reading.unread === undefined) return [];
+
+    if (refused || performance.now() + pause >= deadline) return report(name, reading, answers);
+  }
+}
+
 /**
- * Applies the operations that `names` need, and reads the tags back until none is left. The
- * registry may not serve a version yet that was just published, so it is given five minutes, and
- * what failed is tried again. A package whose operation npm refuses does not hold up the others.
- *
- * In a workflow npm gets its credentials by itself, for one package at a time. Where it gets none
- * it does not say so, and the registry refuses the operation.
+ * Applies the operations that `names` need, and reads the tags back until none is left. It starts
+ * no new try after five minutes, and `npmTimeout` ends the last one within two more. A package that
+ * fails does not hold up the others, and the error reports each one that is not in step.
  */
 export async function keepTags(
   names: ReadonlyArray<string>,
   published: ReadonlyMap<string, string>,
-  { registry, attempts, pause }: TagOptions = {
-    registry: npmRegistry,
-    attempts: 20,
-    pause: 15_000,
-  },
+  registry = npmRegistry,
+  time: TagTime = { patience: 5 * 60_000, pause: 15_000 },
 ) {
-  const answers = new Map<string, string>();
-  const refused = new Map<string, TagOperation>();
+  const left = await Promise.all(names.map((name) => keepPackage(name, published, registry, time)));
 
-  const due = () =>
-    dueOperations(
-      names.filter((name) => !refused.has(name)),
-      published,
-      registry,
-    );
-
-  const apply = async (operation: TagOperation) => {
-    const { name, tag, to } = operation;
-
-    if (refused.has(name)) return;
-    const change = describe(operation);
-    process.stdout.write(`${change}\n`);
-
-    const { error } =
-      to === undefined
-        ? await npm(registry, "dist-tag", "rm", name, tag)
-        : await npm(registry, "dist-tag", "add", `${name}@${to}`, tag);
-
-    answers.set(
-      change,
-      error
-        ? `npm answered ${error.code ?? "an error"}: ${error.summary}`
-        : "npm took the change, but the registry does not show it.",
-    );
-
-    if (refusals.has(error?.code ?? "")) refused.set(name, operation);
-  };
-
-  let operations = await due();
-
-  for (let attempt = 1; operations.length > 0 && attempt <= attempts; attempt += 1) {
-    if (attempt > 1) await setTimeout(pause);
-
-    for (const operation of operations) await apply(operation);
-    operations = await due();
-  }
-
-  const left = [...refused.values(), ...operations];
-
-  if (left.length === 0) return;
+  if (left.every((lines) => lines.length === 0)) return;
 
   throw new Error(
     [
       "npm's tags are not in step with the versions:",
-      ...left.flatMap((operation) => [
-        `- ${describe(operation)}`,
-        `  ${answers.get(describe(operation))}`,
-        `  npm needs "Allow npm dist-tag" selected for release.yml in the trusted publisher settings of ${operation.name}: https://www.npmjs.com/package/${operation.name}/access`,
-      ]),
+      ...left.flat(),
       "Run the job again when this is put right, or let the next push to main set the tags.",
     ].join("\n"),
   );
+}
+
+// Whether a run that publishes nothing has tags to set. A failed read counts as yes, so that the
+// job which sets them reads again and is the one that fails.
+async function tagsDue(names: ReadonlyArray<string>, registry: string) {
+  try {
+    const operations = await dueOperations(names, new Map(), registry);
+
+    for (const operation of operations) process.stderr.write(`${describe(operation)}\n`);
+
+    return operations.length > 0;
+  } catch (error) {
+    process.stderr.write(`${String(error)}\n`);
+
+    return true;
+  }
+}
+
+/**
+ * What a push to main has the release workflow do. Pending changesets go into the version pull
+ * request and nothing is published until it is merged, as changesets/action decides by the same
+ * count. `json` is the plan `changeset publish-plan` writes: the public packages whose version is
+ * not in the registry. `tags` asks for the job that sets the tags of `names`. A run that publishes
+ * sets them after the publish, so there they are not read.
+ */
+export async function releaseSteps(
+  changesets: number,
+  json: string,
+  names: ReadonlyArray<string>,
+  registry = npmRegistry,
+) {
+  const publish = changesets === 0 && readPlan(json).plan.some((group) => group.length > 0);
+
+  return {
+    changesets: changesets > 0,
+    publish,
+    tags: !publish && (await tagsDue(names, registry)),
+  };
 }
 
 async function publicPackages(root: string) {
@@ -356,7 +464,7 @@ const readPublished = Schema.decodeUnknownSync(
 
 // `json` is what changesets/action says it published. An empty string fails here, since an output
 // that the action does not have reads as one.
-async function tags(dryRun: boolean, json = "[]") {
+async function tags(dryRun: boolean, registry: string | undefined, json = "[]") {
   const names = await publicPackages(process.cwd());
 
   const published = new Map(
@@ -364,14 +472,14 @@ async function tags(dryRun: boolean, json = "[]") {
   );
 
   if (dryRun) {
-    for (const operation of await dueOperations(names, published))
+    for (const operation of await dueOperations(names, published, registry))
       process.stdout.write(`${describe(operation)}\n`);
-  } else await keepTags(names, published);
+  } else await keepTags(names, published, registry);
 }
 
 // Prints the steps as the lines GITHUB_OUTPUT takes. The CLI's own output goes to stderr, and so do
 // the tags that are out of step.
-async function pending() {
+async function pending(registry: string | undefined) {
   await mkdir("scratchpad", { recursive: true });
   const dir = await mkdtemp("scratchpad/pending-");
   const file = join(dir, "plan.json");
@@ -379,11 +487,13 @@ async function pending() {
   try {
     execFileSync("changeset", ["publish-plan", "--output", file], { stdio: ["ignore", 2, 2] });
     const changes = await pendingChangesets(process.cwd());
-    const operations = await dueOperations(await publicPackages(process.cwd()), new Map());
 
-    for (const operation of operations) process.stderr.write(`${describe(operation)}\n`);
-
-    const steps = releaseSteps(changes.length, await readFile(file, "utf8"), operations.length > 0);
+    const steps = await releaseSteps(
+      changes.length,
+      await readFile(file, "utf8"),
+      await publicPackages(process.cwd()),
+      registry,
+    );
 
     for (const [name, value] of Object.entries(steps))
       process.stdout.write(`${name}=${String(value)}\n`);
@@ -414,14 +524,14 @@ async function publish(preview: boolean) {
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { "dry-run": { type: "boolean", default: false } },
+    options: { "dry-run": { type: "boolean", default: false }, registry: { type: "string" } },
   });
 
   const [command, argument] = positionals;
 
   if (command === "version") await versionPackages(process.cwd());
   else if (command === "preview" || command === "publish") await publish(command === "preview");
-  else if (command === "pending") await pending();
-  else if (command === "tags") await tags(values["dry-run"], argument);
+  else if (command === "pending") await pending(values.registry);
+  else if (command === "tags") await tags(values["dry-run"], values.registry, argument);
   else throw new Error("Expected version, pending, preview, publish or tags");
 }

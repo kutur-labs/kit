@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { promisify } from "node:util";
 
 import * as Schema from "effect/Schema";
 
@@ -105,45 +107,6 @@ await test("archived prerelease notes are not pending, and a new changeset is", 
   );
 });
 
-await test("a release is verified and published only once its version pull request is merged", () => {
-  const plan = (...names: string[]) =>
-    JSON.stringify({
-      version: 1,
-      plan: names.map((name) => [
-        { kind: "publish", access: "public", name, version: "0.1.1", tag: "latest" },
-      ]),
-    });
-
-  assert.deepEqual(releaseSteps(0, plan("ui"), false), {
-    changesets: false,
-    publish: true,
-    tags: false,
-  });
-  assert.deepEqual(releaseSteps(0, plan(), false), {
-    changesets: false,
-    publish: false,
-    tags: false,
-  });
-  assert.deepEqual(releaseSteps(1, plan("ui"), false), {
-    changesets: true,
-    publish: false,
-    tags: false,
-  });
-});
-
-await test("tags out of step get a job of their own in each run that does not publish", () => {
-  const nothing = JSON.stringify({ version: 1, plan: [] });
-
-  const unpublished = JSON.stringify({
-    version: 1,
-    plan: [[{ kind: "publish", access: "public", name: "ui", version: "0.1.1", tag: "latest" }]],
-  });
-
-  assert.equal(releaseSteps(0, nothing, true).tags, true);
-  assert.equal(releaseSteps(1, unpublished, true).tags, true);
-  assert.equal(releaseSteps(0, unpublished, true).tags, false);
-});
-
 const alphas = (minor: string, last: number) =>
   Array.from({ length: last + 1 }, (_, index) => `${minor}.0-alpha.${index}`);
 
@@ -212,6 +175,14 @@ await test("a prerelease that is no alpha can be latest and never gets the alpha
     moves(["0.1.0-alpha.2", "0.1.0-beta.0"], { latest: "0.1.0-alpha.2", alpha: "0.1.0-alpha.2" }),
     ["latest: 0.1.0-alpha.2 -> 0.1.0-beta.0"],
   );
+  assert.deepEqual(
+    moves(["0.1.0-alpha.2", "0.1.0-alpha.2.1"], {
+      latest: "0.1.0-alpha.2",
+      alpha: "0.1.0-alpha.2",
+    }),
+    ["latest: 0.1.0-alpha.2 -> 0.1.0-alpha.2.1"],
+    "alpha.N has one number",
+  );
 });
 
 await test("what this run published counts before the registry serves it", () => {
@@ -234,17 +205,15 @@ await test("an old list of versions does not move a tag back", () => {
 });
 
 // Stands in for the registry that npm's CLI talks to, and for GitHub's identity tokens, which npm
-// exchanges for a token of one package. A change needs that token. The version `late` cannot be
-// tagged the first time, and the trusted publisher of the package `refuses` may do nothing with
-// tags.
+// exchanges for a token of one package. A change needs that token. `fault` can have a request
+// answered with a status and without effect: it takes the request and how many like it came before.
 const startRegistry = async (
   t: TestContext,
   packages: ReadonlyArray<RegistryPackage>,
-  { late = "", refuses = "" } = {},
+  fault: (request: string, before: number) => number | undefined = () => undefined,
 ) => {
   const tags = new Map(packages.map((pkg) => [pkg.name, new Map(Object.entries(pkg.tags))]));
-  const identified: Array<string> = [];
-  let asked = false;
+  const requests: Array<string> = [];
 
   const server = createServer((request, response) => {
     const answer = (status: number, body: Schema.Json) => {
@@ -252,9 +221,14 @@ const startRegistry = async (
       response.end(JSON.stringify(body));
     };
 
-    const path = decodeURIComponent(request.url ?? "");
+    const path = decodeURIComponent(request.url ?? "").replace(/\?.*/, "");
+    const asked = `${request.method} ${path}`;
+    const status = fault(asked, requests.filter((earlier) => earlier === asked).length);
+    requests.push(asked);
 
-    if (path.startsWith("/identity")) return answer(200, { value: "workflow" });
+    if (status !== undefined) return answer(status, { error: `fault ${status}` });
+
+    if (path === "/identity") return answer(200, { value: "workflow" });
     const [, exchanged] = /^\/-\/npm\/v1\/oidc\/token\/exchange\/package\/(.+)$/.exec(path) ?? [];
 
     if (exchanged !== undefined) return answer(200, { token: `token-of-${exchanged}` });
@@ -269,7 +243,10 @@ const startRegistry = async (
       return answer(200, {
         name: pkg.name,
         "dist-tags": pkg.tags,
-        versions: Object.fromEntries(pkg.versions.map((version) => [version, { version }])),
+        versions: Object.fromEntries(
+          // pnpm takes no version without `dist`.
+          pkg.versions.map((version) => [version, { name: pkg.name, version, dist: {} }]),
+        ),
       });
     }
 
@@ -278,59 +255,42 @@ const startRegistry = async (
     if (current === undefined || (tag !== undefined && !allowed))
       return answer(401, { error: "Unauthorized" });
 
-    if (allowed) identified.push(`${request.method} ${name}`);
-
-    if (allowed && name === refuses) return answer(403, { error: "cannot manage dist-tags" });
-
     if (tag === undefined) return answer(200, Object.fromEntries(current));
 
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk.toString()));
     request.on("end", () => {
-      if (request.method === "DELETE") {
-        current.delete(tag);
-
-        return answer(200, {});
-      }
-
-      const version = Schema.decodeSync(Schema.fromJsonString(Schema.String))(body);
-
-      if (version === late && !asked) {
-        asked = true;
-
-        return answer(404, { error: "version not found" });
-      }
-
-      current.set(tag, version);
+      if (request.method === "DELETE") current.delete(tag);
+      else current.set(tag, Schema.decodeSync(Schema.fromJsonString(Schema.String))(body));
 
       return answer(200, {});
     });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => server.close());
 
   const { port } = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Finite }))(
     server.address(),
   );
 
-  const registry = `http://127.0.0.1:${port}`;
+  const url = `http://127.0.0.1:${port}`;
 
   const environment = process.env;
   process.env = {
     ...environment,
     GITHUB_ACTIONS: "true",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
-    ACTIONS_ID_TOKEN_REQUEST_URL: `${registry}/identity`,
+    ACTIONS_ID_TOKEN_REQUEST_URL: `${url}/identity`,
   };
   t.after(() => {
     process.env = environment;
   });
 
   return {
-    options: { registry, attempts: 3, pause: 10 },
+    url,
     tags: (name: string) => Object.fromEntries(tags.get(name) ?? []),
-    identified,
+    changes: () => requests.filter((request) => /^(?:PUT|DELETE) /.test(request)),
   };
 };
 
@@ -347,66 +307,271 @@ const oxc = {
 };
 
 const names = [assets.name, "@kit/unknown", oxc.name];
+const inStep = { latest: "0.1.0-alpha.1", alpha: "0.1.0-alpha.1" };
+const putLatest = "PUT /-/package/@kit/assets/dist-tags/latest";
+
+// Goes on until the tags are right, or tries once.
+const patient = { patience: 60_000, pause: 10 };
+const once = { patience: 0, pause: 10 };
 
 await test("npm moves and removes the tags that are due, and a second run finds nothing to do", async (t) => {
   const registry = await startRegistry(t, [assets, oxc]);
-  await keepTags(names, new Map(), registry.options);
+  await keepTags(names, new Map(), registry.url, once);
 
-  assert.deepEqual(registry.tags(assets.name), {
-    latest: "0.1.0-alpha.1",
-    alpha: "0.1.0-alpha.1",
-  });
+  assert.deepEqual(registry.tags(assets.name), inStep);
   assert.deepEqual(registry.tags(oxc.name), { latest: "0.1.0" });
-  assert.deepEqual(await dueOperations(names, new Map(), registry.options.registry), []);
+  assert.deepEqual(await dueOperations(names, new Map(), registry.url), []);
 });
 
 await test("a refused operation names the package and npm's option, and the other packages go on", async (t) => {
-  const registry = await startRegistry(t, [assets, oxc], { refuses: assets.name });
+  const both = {
+    name: "@kit/both",
+    versions: ["0.1.0-alpha.0", "0.1.0-alpha.1", "0.1.0"],
+    tags: { latest: "0.1.0-alpha.0", alpha: "0.1.0-alpha.1" },
+  };
 
-  await assert.rejects(keepTags(names, new Map(), registry.options), (error: Error) => {
-    assert.match(error.message, /@kit\/assets: latest 0\.1\.0-alpha\.0 -> 0\.1\.0-alpha\.1/);
-    assert.match(error.message, /E403.*cannot manage dist-tags/);
-    assert.match(error.message, /"Allow npm dist-tag".*@kit\/assets/);
-    assert.doesNotMatch(error.message, /@kit\/oxc/);
+  const registry = await startRegistry(t, [both, oxc], (request) =>
+    /^(?:PUT|DELETE) .*@kit\/both/.test(request) ? 403 : undefined,
+  );
 
-    return true;
-  });
+  await assert.rejects(
+    keepTags([both.name, oxc.name], new Map(), registry.url, patient),
+    (error: Error) => {
+      assert.match(error.message, /@kit\/both: latest 0\.1\.0-alpha\.0 -> 0\.1\.0\n.*E403/);
+      assert.match(error.message, /@kit\/both: alpha 0\.1\.0-alpha\.1 -> \(removed\)/);
+      assert.match(error.message, /npm needs "Allow npm dist-tag".*@kit\/both/);
+      assert.doesNotMatch(error.message, /@kit\/oxc/);
+
+      return true;
+    },
+  );
   assert.deepEqual(registry.tags(oxc.name), { latest: "0.1.0" });
   assert.deepEqual(
-    registry.identified.filter((request) => request.includes(assets.name)),
-    ["GET @kit/assets"],
+    registry.changes().filter((request) => request.includes(both.name)),
+    ["PUT /-/package/@kit/both/dist-tags/latest"],
     "the first refusal is final",
   );
 });
 
-await test("a version the registry does not take yet is tried again", async (t) => {
-  const late = "0.1.0-alpha.2";
-  const registry = await startRegistry(t, [assets], { late });
-  await keepTags([assets.name], new Map([[assets.name, late]]), registry.options);
+await test("a refusal is reported where the tags cannot be read afterwards", async (t) => {
+  const registry = await startRegistry(t, [assets, oxc], (request, before) => {
+    if (request === putLatest) return 403;
 
-  assert.deepEqual(registry.tags(assets.name), { latest: late, alpha: late });
+    return request.startsWith("GET /@kit") && before > 0 ? 503 : undefined;
+  });
+
+  await assert.rejects(keepTags(names, new Map(), registry.url, once), (error: Error) => {
+    assert.match(error.message, /@kit\/assets: latest .*\n.*E403/);
+    assert.match(error.message, /npm needs "Allow npm dist-tag".*@kit\/assets/);
+    assert.match(error.message, /@kit\/oxc: its tags are not known.*E503/);
+
+    return true;
+  });
 });
 
-await test("a tag that is still wrong when the time is up fails", async (t) => {
+await test("what can pass is tried again: a late version, no credentials and a failed read", async (t) => {
   const late = "0.1.0-alpha.2";
-  const registry = await startRegistry(t, [assets], { late });
+
+  const failsOnce = new Map([
+    [putLatest, 404],
+    ["POST /-/npm/v1/oidc/token/exchange/package/@kit/oxc", 503],
+    ["GET /@kit/oxc", 503],
+  ]);
+
+  const registry = await startRegistry(t, [assets, oxc], (request, before) =>
+    before === 0 ? failsOnce.get(request) : undefined,
+  );
+
+  await keepTags(names, new Map([[assets.name, late]]), registry.url, patient);
+
+  assert.deepEqual(registry.tags(assets.name), { latest: late, alpha: late });
+  assert.deepEqual(registry.tags(oxc.name), { latest: "0.1.0" });
+});
+
+await test("a tag that is still wrong when the time is up fails with npm's last answer", async (t) => {
+  const registry = await startRegistry(t, [assets, oxc], (request) => {
+    if (request === putLatest) return 503;
+
+    return request.includes("/oidc/") && request.endsWith(oxc.name) ? 503 : undefined;
+  });
+
+  await assert.rejects(keepTags(names, new Map(), registry.url, once), (error: Error) => {
+    assert.match(error.message, /@kit\/assets: latest .*\n.*E503/);
+    assert.match(error.message, /@kit\/oxc: alpha .*\n.*E401.*\n.*no valid credentials/);
+    assert.doesNotMatch(error.message, /npm needs/);
+
+    return true;
+  });
+  // npm would send it three times, with a minute of waiting that no limit here counts.
+  assert.deepEqual(
+    registry.changes().filter((request) => request.includes(assets.name)),
+    [putLatest],
+  );
+});
+
+await test("a change that npm takes and the registry does not show fails", async (t) => {
+  const registry = await startRegistry(t, [assets], (request) =>
+    request === putLatest ? 200 : undefined,
+  );
 
   await assert.rejects(
-    keepTags([assets.name], new Map([[assets.name, late]]), { ...registry.options, attempts: 1 }),
-    /latest 0\.1\.0-alpha\.0 -> 0\.1\.0-alpha\.2\n.*E404/,
+    keepTags([assets.name], new Map(), registry.url, once),
+    /npm took the change, but the registry does not show it\./,
   );
+});
+
+await test("a package is unknown only where the registry says so for its versions and its tags", async (t) => {
+  // Its `latest` is a version that the list lacks, for which `npm view` answers E404 too.
+  const incomplete = { ...assets, tags: { latest: "0.1.0-alpha.9" } };
+
+  const registry = await startRegistry(t, [incomplete, oxc], (request) =>
+    request === "GET /@kit/oxc" ? 403 : undefined,
+  );
+
+  assert.deepEqual(await dueOperations(["@kit/unknown"], new Map(), registry.url), []);
+  await assert.rejects(
+    dueOperations([oxc.name], new Map(), registry.url),
+    /npm cannot read @kit\/oxc: npm answered E403/,
+  );
+  await assert.rejects(
+    dueOperations([assets.name], new Map(), registry.url),
+    /npm cannot read @kit\/assets: npm answered E404/,
+  );
+});
+
+const releasePlan = (...packages: ReadonlyArray<string>) =>
+  JSON.stringify({
+    version: 1,
+    plan: packages.map((name) => [
+      { kind: "publish", access: "public", name, version: "0.1.1", tag: "latest" },
+    ]),
+  });
+
+await test("a push publishes only without changesets, and sets tags only where it does not publish", async (t) => {
+  const { url } = await startRegistry(t, [assets, { ...oxc, tags: { latest: "0.1.0" } }]);
+
+  const steps = (changesets: number, plan: string, name: string) =>
+    releaseSteps(changesets, plan, [name], url);
+
+  const wait = { changesets: false, publish: false, tags: false };
+
+  assert.deepEqual(await steps(0, releasePlan(), oxc.name), wait);
+  assert.deepEqual(await steps(0, releasePlan(), assets.name), { ...wait, tags: true });
+  assert.deepEqual(await steps(1, releasePlan("ui"), oxc.name), { ...wait, changesets: true });
+  assert.deepEqual(await steps(1, releasePlan("ui"), assets.name), {
+    changesets: true,
+    publish: false,
+    tags: true,
+  });
+  assert.deepEqual(await steps(0, releasePlan("ui"), assets.name), { ...wait, publish: true });
+});
+
+await test("tags that cannot be read hold up neither the version pull request nor a publish", async (t) => {
+  const { url } = await startRegistry(t, [assets], (request) =>
+    request.endsWith("/dist-tags") ? 503 : undefined,
+  );
+
+  assert.deepEqual(await releaseSteps(1, releasePlan("ui"), [assets.name], url), {
+    changesets: true,
+    publish: false,
+    tags: true,
+  });
+  assert.deepEqual(await releaseSteps(0, releasePlan("ui"), [assets.name], url), {
+    changesets: false,
+    publish: true,
+    tags: false,
+  });
+});
+
+// Runs scripts/release.ts as the workflow does, in a workspace that has the package `assets`.
+const startCommand = async (t: TestContext, registry: string) => {
+  await mkdir("scratchpad", { recursive: true });
+  const root = await mkdtemp("scratchpad/command-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".changeset"), { recursive: true });
+  await mkdir(join(root, "packages/assets"), { recursive: true });
+
+  const files = {
+    "package.json": { name: "fixture", private: true },
+    ".changeset/config.json": { changelog: false, format: false },
+    "packages/assets/package.json": {
+      name: assets.name,
+      version: "0.1.0-alpha.1",
+      publishConfig: { access: "public" },
+    },
+  };
+
+  for (const [file, value] of Object.entries(files))
+    await writeFile(join(root, file), JSON.stringify(value));
+  await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+  // For `changeset publish-plan`, which asks pnpm.
+  await writeFile(join(root, ".npmrc"), `registry=${registry}\n`);
+
+  const { PATH = "" } = process.env;
+
+  return async (...args: ReadonlyArray<string>) => {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [resolve("scripts/release.ts"), ...args, "--registry", registry],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          PATH: [resolve("node_modules/.bin"), PATH].join(delimiter),
+        },
+        timeout: 60_000,
+      },
+    );
+
+    return stdout;
+  };
+};
+
+await test("the tags command sets the tags of the workspace, and a dry run only prints them", async (t) => {
+  const registry = await startRegistry(t, [assets]);
+  const release = await startCommand(t, registry.url);
+
+  assert.equal(
+    await release("tags", "--dry-run"),
+    "@kit/assets: latest 0.1.0-alpha.0 -> 0.1.0-alpha.1\n",
+  );
+  assert.deepEqual(registry.changes(), []);
+
+  await release("tags");
+  assert.deepEqual(registry.tags(assets.name), inStep);
+
+  const published = [{ name: assets.name, version: "0.1.0-alpha.2" }];
+  await release("tags", JSON.stringify(published));
+  assert.deepEqual(registry.tags(assets.name), {
+    latest: "0.1.0-alpha.2",
+    alpha: "0.1.0-alpha.2",
+  });
+
+  // The action's output, where its name is wrong.
+  await assert.rejects(release("tags", ""));
+});
+
+await test("the pending command prints the outputs that the plan job hands on", async (t) => {
+  const { url } = await startRegistry(t, [assets]);
+  const release = await startCommand(t, url);
+
+  assert.equal(await release("pending"), "changesets=false\npublish=false\ntags=true\n");
 });
 
 const ReleaseWorkflow = Schema.Struct({
   jobs: Schema.Record(
     Schema.String,
     Schema.Struct({
+      needs: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+      if: Schema.optional(Schema.String),
+      outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       environment: Schema.optional(Schema.String),
       permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       steps: Schema.optional(
         Schema.Array(
           Schema.Struct({
             id: Schema.optional(Schema.String),
+            if: Schema.optional(Schema.String),
             uses: Schema.optional(Schema.String),
             run: Schema.optional(Schema.String),
             env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -417,38 +582,52 @@ const ReleaseWorkflow = Schema.Struct({
   ),
 });
 
+const readRelease = () => readWorkflow(".github/workflows/release.yml", ReleaseWorkflow);
+const setsTags = "node scripts/release.ts tags";
+
 // npm takes the identity of this workflow in this environment and no other. A job without them
 // would fail on main alone.
-await test("each job that sets tags can identify itself to npm, and one that publishes says what", async () => {
-  const { jobs } = await readWorkflow(".github/workflows/release.yml", ReleaseWorkflow);
+await test("each job that sets tags can identify itself to npm", async () => {
+  const { jobs } = await readRelease();
 
-  const setting = Object.entries(jobs).flatMap(([job, { environment, permissions, steps = [] }]) =>
-    steps
-      .filter(({ run }) => run?.startsWith("node scripts/release.ts tags"))
-      .map(({ env, run }) => {
-        const action = steps.find(({ uses }) => uses?.startsWith("changesets/action@"));
-
-        return {
-          job,
-          environment,
-          token: permissions?.["id-token"],
-          run,
-          published: env?.["PUBLISHED_PACKAGES"],
-          publishes: action?.id,
-        };
-      }),
+  const setting = Object.entries(jobs).filter(([, { steps = [] }]) =>
+    steps.some(({ run }) => run?.startsWith(setsTags)),
   );
 
-  assert.deepEqual(setting.map(({ job }) => job).sort(), ["publish", "tags"]);
+  assert.deepEqual(setting.map(([job]) => job).sort(), ["publish", "tags"]);
 
-  for (const { job, environment, token, run, published, publishes } of setting) {
+  for (const [job, { environment, permissions }] of setting) {
     assert.equal(environment, "npm", job);
-    assert.equal(token, "write", job);
-
-    if (publishes === undefined) assert.equal(run, "node scripts/release.ts tags", job);
-    else {
-      assert.equal(run, 'node scripts/release.ts tags "$PUBLISHED_PACKAGES"', job);
-      assert.equal(published, `\${{ steps.${publishes}.outputs.published-packages }}`, job);
-    }
+    assert.equal(permissions?.["id-token"], "write", job);
   }
+});
+
+// A job that is skipped leaves the run green, so a broken link here would show nowhere.
+await test("a push with nothing to publish sets the tags that plan finds out of step", async () => {
+  const { plan, tags } = (await readRelease()).jobs;
+  const pending = plan?.steps?.find(({ id }) => id === "pending");
+
+  assert.match(pending?.run ?? "", /release\.ts pending \| tee -a "\$GITHUB_OUTPUT"$/);
+  assert.equal(pending?.if, undefined);
+  assert.equal(plan?.outputs?.["tags"], "${{ steps.pending.outputs.tags }}");
+  assert.equal(tags?.needs, "plan");
+  assert.equal(tags?.if, "needs.plan.outputs.tags == 'true'");
+  assert.deepEqual(
+    tags?.steps?.flatMap((step) => (step.run === undefined ? [] : [[step.run, step.if]])),
+    [[setsTags, undefined]],
+  );
+});
+
+await test("a publish sets the tags after the action, by what it published and where it failed too", async () => {
+  const steps = (await readRelease()).jobs["publish"]?.steps ?? [];
+  const action = steps.findIndex(({ uses }) => uses?.startsWith("changesets/action@"));
+  const setting = steps.findIndex(({ run }) => run?.startsWith(setsTags));
+  const id = steps[action]?.id;
+
+  assert.ok(action !== -1 && action < setting);
+  assert.deepEqual(steps[setting], {
+    if: `steps.${id}.outcome != 'skipped' && !cancelled()`,
+    env: { PUBLISHED_PACKAGES: `\${{ steps.${id}.outputs.published-packages }}` },
+    run: `${setsTags} "$PUBLISHED_PACKAGES"`,
+  });
 });

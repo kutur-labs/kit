@@ -17,9 +17,10 @@ jobs:
   plan:
     # Decides what a push does. With pending changesets it opens or updates the "Version
     # Packages" pull request. With none, and a public package whose version is not on npm, the
-    # jobs below verify and publish. It also reads npm's tags: where they are out of step with
-    # the versions and nothing is published, the `tags` job sets them. Most pushes are none of
-    # these and end here, so the job installs no browser and restores no Turbo cache.
+    # jobs below verify and publish. Where nothing is to be published it also reads npm's tags,
+    # and the `tags` job sets those that are out of step with the versions. Tags that cannot be
+    # read start that job too: it reads them again, and is the one that fails. Most pushes are
+    # none of these and end here, so the job installs no browser and restores no Turbo cache.
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -100,17 +101,18 @@ jobs:
       # the job is run again and finds nothing left to publish.
       #
       # The registry may not serve yet what was just published, so the action says what that was.
-      # The step waits for the registry for up to five minutes.
+      # The step tries for five minutes before it fails, and ends within seven.
       - if: steps.publish.outcome != 'skipped' && !cancelled()
         env:
           PUBLISHED_PACKAGES: ${{ steps.publish.outputs.published-packages }}
         run: node scripts/release.ts tags "$PUBLISHED_PACKAGES"
 
   tags:
-    # Sets npm's tags in a run that publishes nothing, with pending changesets or without. npm
-    # accepts the same identity as for `publish`, this workflow file and the `npm` environment,
-    # where the package's trusted publisher has "Allow npm dist-tag" selected. The command waits
-    # for the registry for up to five minutes.
+    # Sets npm's tags in a run with nothing to publish, with pending changesets or without. A
+    # release that `verify` holds back leaves them to the run that publishes it. npm accepts the
+    # same identity as for `publish`, this workflow file and the `npm` environment, where the
+    # package's trusted publisher has "Allow npm dist-tag" selected. The command tries for five
+    # minutes before it fails, and ends within seven: the job's limit must not cut off its report.
     needs: plan
     if: needs.plan.outputs.tags == 'true'
     runs-on: ubuntu-26.04
