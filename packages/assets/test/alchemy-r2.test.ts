@@ -271,18 +271,25 @@ const decodeError = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ success: Schema.Literal(false) })),
 );
 
+/** An answer of the API of R2, with what `refusalOfBody` makes of it. */
+interface ApiAnswer {
+  readonly text: string;
+  readonly refusal: ReturnType<typeof refusalOfBody>;
+}
+
 /**
  * What an effect ends with, and what the API of R2 answered it, with what `refusalOfBody` makes of
  * each answer. An error is not one of the answers, as the client can ask again after it.
+ *
+ * The answers to a request with `start_after` are apart from those of the scan, which are to one
+ * without it. The layer sends such a request only to confirm that the scan has ended.
  */
 const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fetch = yield* FetchHttpClient.Fetch;
 
-    const answers: Array<{
-      readonly text: string;
-      readonly refusal: ReturnType<typeof refusalOfBody>;
-    }> = [];
+    const scan: Array<ApiAnswer> = [];
+    const afterKey: Array<ApiAnswer> = [];
 
     const result = yield* Effect.provideService(
       effect,
@@ -295,15 +302,19 @@ const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
           const text = new TextDecoder().decode(body);
 
           // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
-          if (Option.isNone(decodeError(text)))
+          if (Option.isNone(decodeError(text))) {
+            const { searchParams } = new URL(input instanceof Request ? input.url : input);
+            const answers = searchParams.has("start_after") ? afterKey : scan;
+
             answers.push({ text, refusal: refusalOfBody(body) });
+          }
         }
 
         return response;
       },
     );
 
-    return { result, answers };
+    return { result, scan, afterKey };
   });
 
 /** The client of alchemy for the API of R2, over the bucket of the stack. */
@@ -327,9 +338,11 @@ const overApi = Effect.gen(function* () {
   });
 
   const listed = (options: AssetBucket.ListOptions) =>
-    Effect.map(withAnswers(Effect.result(bucket.list(options))), ({ result: page, answers }) => ({
-      page,
-      answers: answers.map(({ text }) => text),
+    Effect.map(withAnswers(Effect.result(bucket.list(options))), ({ result, scan, afterKey }) => ({
+      page: result,
+      scan,
+      afterKey,
+      shown: [...scan, ...afterKey].map(({ text }) => text).join("\n"),
     }));
 
   const store = (keys: ReadonlyArray<string>) =>
@@ -364,9 +377,9 @@ test.skipIf(!live)(
     yield* store(keys);
 
     for (const { options, expected } of pages) {
-      const { page, answers } = yield* listed(options);
+      const { page, shown } = yield* listed(options);
 
-      expect(page, answers.join("\n")).toEqual(Result.succeed(expected));
+      expect(page, shown).toEqual(Result.succeed(expected));
     }
 
     const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 2 })).pipe(
@@ -397,6 +410,9 @@ const Answer = Schema.fromJsonString(
 type Answer = typeof Answer.Type;
 
 const decodeAnswer = Schema.decodeUnknownEffect(Answer);
+
+const decodeAnswers = (answers: ReadonlyArray<ApiAnswer>) =>
+  Effect.forEach(answers, ({ text }) => decodeAnswer(text));
 
 const cursorOf = (answer: Answer) =>
   Option.fromNullishOr(answer.result_info?.cursor).pipe(Option.filter((cursor) => cursor !== ""));
@@ -436,8 +452,9 @@ interface JudgedAnswer extends Answer {
 }
 
 /**
- * What an answer has, and whether `refusalOfBody` takes it. That goes by this answer alone, and the
- * layer also refuses a listing in which a cursor comes back.
+ * What an answer has, and whether `refusalOfBody` takes it. That goes by this answer alone. The layer
+ * asks R2 again for one refused with `UnconfirmedEnd`, and refuses a listing in which a cursor comes
+ * back.
  */
 const judgementOf = (answer: JudgedAnswer) => {
   const { refusal } = answer;
@@ -450,6 +467,9 @@ const judgementOf = (answer: JudgedAnswer) => {
 // no `result_info` with that answer, and the layer reads one that says nothing as the last if it has
 // fewer keys than it can have, as two are. So R2 has to say of every other one that it goes on, and
 // where. R2 may also end with an empty answer after the full one, and the case prints what it did.
+//
+// If R2 says no more than a `per_page` of two with the last one, that answer is full and silent, and
+// the layer has to ask for the keys after it. That one more answer has to end the listing.
 test.skipIf(!live)(
   "lists all keys over the API of R2, which says of every answer but the last that it goes on",
   Effect.gen(function* () {
@@ -460,14 +480,16 @@ test.skipIf(!live)(
 
     yield* store(keys);
 
-    const { page, answers } = yield* listed({ prefix });
-    const shown = answers.join("\n");
+    const { page, scan, afterKey, shown } = yield* listed({ prefix });
 
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
 
-    const read = yield* Effect.forEach(answers, (answer) => decodeAnswer(answer));
+    const read = yield* decodeAnswers(scan);
+    const confirming = yield* decodeAnswers(afterKey);
 
-    yield* Effect.logInfo(`R2 answered with ${summariesOf(read)}`);
+    yield* Effect.logInfo(
+      `R2 answered with ${summariesOf(read)}, and to start_after with ${summariesOf(confirming) || "nothing, as it was not asked"}`,
+    );
 
     const withLast = read.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
 
@@ -476,30 +498,40 @@ test.skipIf(!live)(
       shown,
     ).toEqual([2]);
     expect(read.map(saysOf), shown).toEqual(expectedOf(read));
+
+    const unconfirmed = scan.filter(({ refusal }) => refusal?._tag === "UnconfirmedEnd");
+
+    expect(confirming.map(saysOf), shown).toEqual(unconfirmed.map(() => "nothing more"));
   }),
   { timeout },
 );
 
-// The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
-// has not been seen, so R2 is asked without the layer, which would hide it. The case prints what each
-// answer says, and whether `refusalOfBody` takes it, before it asserts anything. R2 can answer with
-// fewer keys than it was asked for. The case then fails, as it has not seen what it is for.
+// On 2026-12-29, R2 answered for 1001 keys with 1000 and said that it goes on, and for exactly 1000
+// keys with all of them and no `result_info`. The layer asks once more after such an answer. R2 is
+// first asked without the layer, which would hide what it says. The case prints what each answer
+// says, and whether `refusalOfBody` takes it, before it asserts anything. R2 can answer with fewer
+// keys than it was asked for. The case then fails, as it has not seen what it is for.
 //
 // Whatever R2 says there, the layer relies on it to say of each answer but the last that the listing
 // goes on, in an answer that the layer takes, and on its cursors to lead to every key once and never
 // to come back.
 //
-// If a full answer says nothing, one more request with `start_after` could tell whether it was the
-// last. It can only if R2 has there just the keys that the answer lacks, which is asserted for one
-// key and for none. That is a condition and no proof: these keys are in ASCII, in NFC and of one
-// length, so the orders by the bytes, by NFC and of the rule in `r2-listing.ts` are the same. It
-// says nothing of other spellings, of a key that others begin with, or of another bucket.
+// The one more request of the layer has `start_after`. It tells whether a full answer was the last
+// only if R2 has there all keys that the answer lacks. The layer also takes others there that the
+// answer has, each of them once, but not the last one. The case asserts that R2 has just those that
+// the answer lacks, for one key and for none. That is a condition and no proof: these keys are in
+// ASCII, in NFC and of one length, so the orders by the bytes, by NFC and of the rule in
+// `r2-listing.ts` are the same. It says nothing of other spellings, of a key that others begin with,
+// or of another bucket.
+//
+// The layer then lists the 1000 keys itself, and has to make that request. If R2 begins to say of a
+// full answer that it is the last, the layer needs no other, and the case fails to tell of it.
 //
 // Cloudflare limits the API of R2 to 1200 requests in five minutes for all of an account. So the
 // Worker stores the keys through its binding, and only a few requests go to the API.
 // https://developers.cloudflare.com/r2/platform/limits/
 test.skipIf(!live)(
-  "goes on after 1000 of 1001 keys over the API of R2, and shows what it says after exactly 1000",
+  "goes on after 1000 of 1001 keys over the API of R2, and ends after exactly 1000",
   Effect.gen(function* () {
     const client = yield* apiClient;
     const { prefix, keys, parts } = Boundary;
@@ -507,9 +539,13 @@ test.skipIf(!live)(
     const ask = (options: Cloudflare.R2.ListOptions) =>
       Effect.gen(function* () {
         const listing = client.list({ ...options, prefix, limit: 1000 });
-        const { answers } = yield* withAnswers(Effect.provide(listing, RuntimeContext.phantom));
 
-        const last = answers.at(-1);
+        const { scan, afterKey } = yield* withAnswers(
+          Effect.provide(listing, RuntimeContext.phantom),
+        );
+
+        const last = [...scan, ...afterKey].at(-1);
+
         const answer = yield* decodeAnswer(last?.text);
 
         return { ...answer, refusal: last?.refusal };
@@ -570,6 +606,16 @@ test.skipIf(!live)(
 
     const exact = yield* measure(keys.slice(0, -1));
 
+    const layered = yield* Effect.flatMap(bucketOver(client), (bucket) =>
+      withAnswers(Effect.result(bucket.list({ prefix }))),
+    );
+
+    const gave = yield* decodeAnswers(layered.scan);
+    const confirmed = yield* decodeAnswers(layered.afterKey);
+    const saidToLayer = `R2 answered the layer for 1000 keys with ${summariesOf(gave)}, and to start_after with ${summariesOf(confirmed) || "nothing, as it was not asked"}`;
+
+    yield* Effect.logInfo(saidToLayer);
+
     for (const { stored, answers, first, lacking, past, shown } of [above, exact]) {
       const cursors = Arr.getSomes(answers.map(cursorOf));
 
@@ -591,6 +637,16 @@ test.skipIf(!live)(
       above.shown,
     ).toEqual([undefined]);
     expect(exact.past.map(saysOf), exact.shown).toEqual(["nothing more"]);
+
+    expect(layered.result, saidToLayer).toEqual(
+      Result.succeed({ keys: exact.stored, next: Option.none() }),
+    );
+    expect(
+      [layered.scan, layered.afterKey].map((answers) =>
+        answers.map(({ refusal }) => refusal?._tag),
+      ),
+      `The layer did not list with a full answer that says nothing and one more.\n${saidToLayer}`,
+    ).toEqual([["UnconfirmedEnd"], [undefined]]);
   }),
   // The Worker takes about half a minute to store the keys if each write takes half a second. That is
   // assumed, and was not measured on R2.

@@ -182,11 +182,11 @@ export const layer = <Self, Id extends string, R = never>(
         );
 
       const list = (request: AssetBucket.ListRequest) =>
-        listedBy((cursor) => {
+        listedBy((from) => {
           const options = {
             limit: largestAnswer,
             ...(request.prefix !== "" && { prefix: request.prefix }),
-            ...(cursor !== undefined && { cursor }),
+            ...from,
           };
 
           return handling(client.list(options), { isOfObject: false, refusalOfBody });
