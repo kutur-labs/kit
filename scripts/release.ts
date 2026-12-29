@@ -5,6 +5,7 @@ import { parseArgs, promisify } from "node:util";
 
 import { readChangesets } from "@changesets/read";
 import { getPackages } from "@manypkg/get-packages";
+import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
@@ -14,7 +15,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { lt, valid } from "semver";
+import { parse, type SemVer } from "semver";
 
 // Every package has one release channel, so the plan is refused for a prerelease or for another tag
 // than `latest`, which `changeset pre enter` would bring back.
@@ -52,18 +53,68 @@ export function releaseSteps(changesets: number, json: string) {
   };
 }
 
+const compareIdentifier = (a: string | number, b: string | number): number => {
+  if (a === b) return 0;
+
+  const aText = String(a);
+  const bText = String(b);
+  const aNum = /^\d+$/.test(aText);
+  const bNum = /^\d+$/.test(bText);
+
+  if (aNum && bNum) {
+    const aBig = BigInt(aText);
+    const bBig = BigInt(bText);
+
+    return aBig < bBig ? -1 : aBig > bBig ? 1 : 0;
+  }
+
+  if (aNum !== bNum) return aNum ? -1 : 1;
+
+  return aText < bText ? -1 : 1;
+};
+
+// `semver` compares prerelease identifiers through `Number`, which loses precision past
+// `Number.MAX_SAFE_INTEGER`. Comparing parsed prerelease fields with `BigInt` keeps SemVer 11
+// exact for large numeric identifiers too.
+const isLower = (left: SemVer, right: SemVer): boolean => {
+  const main = left.compareMain(right);
+
+  if (main !== 0) return main < 0;
+
+  if (left.prerelease.length === 0) return false;
+
+  if (right.prerelease.length === 0) return true;
+
+  const length = Math.max(left.prerelease.length, right.prerelease.length);
+
+  for (let i = 0; i < length; i++) {
+    const a = left.prerelease[i];
+    const b = right.prerelease[i];
+
+    if (a === undefined || b === undefined) return a === undefined;
+
+    const order = compareIdentifier(a, b);
+
+    if (order !== 0) return order < 0;
+  }
+
+  return false;
+};
+
 // The tags that a release has passed: those that point below `latest`, in semver's order. A publish
 // moves only the tag it publishes under, so an `alpha` stays where it was when a stable version goes
 // past it, and `<package>@alpha` then installs a version older than `latest`. A prerelease ahead of
 // `latest` keeps its tag.
 export function passedTags(tags: Readonly<Record<string, string>>): ReadonlyArray<string> {
-  const latest = valid(tags["latest"]);
+  const latest = parse(tags["latest"]);
 
   if (latest === null) return [];
 
-  return Object.entries(tags).flatMap(([tag, version]) =>
-    valid(version) !== null && lt(version, latest) ? [tag] : [],
-  );
+  return Object.entries(tags).flatMap(([tag, version]) => {
+    const parsed = parse(version);
+
+    return parsed !== null && isLower(parsed, latest) ? [tag] : [];
+  });
 }
 
 const run = promisify(execFile);
@@ -93,7 +144,7 @@ class Unread extends Data.TaggedError("Unread")<{
 const TagList = Schema.StructWithRest(
   Schema.Struct({
     latest: Schema.String.check(
-      Schema.makeFilter((version) => valid(version) !== null || "Expected a version"),
+      Schema.makeFilter((version) => parse(version) !== null || "Expected a version"),
     ),
   }),
   [Schema.Record(Schema.String, Schema.String)],
@@ -106,10 +157,12 @@ const messages = (error: Error): string =>
 // Asks the registry itself for the tags of a package, at the address that it does not cache. What
 // npm prints is no ground for a removal: npm answers from its disk where the network fails, and
 // hides what looks like a secret in a version. Anyone may read these tags, so the request holds no
-// credentials.
+// credentials. Each read runs in a scope so an unread response closes its connection right away.
 const readTags = Effect.fnUntraced(
   function* ({ registry }: Options, name: string) {
-    const response = yield* HttpClient.get(
+    const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+
+    const response = yield* client.get(
       `${registry.replace(/\/$/, "")}/-/package/${encodeURIComponent(name)}/dist-tags`,
     );
 
@@ -119,6 +172,7 @@ const readTags = Effect.fnUntraced(
       ? yield* HttpClientResponse.schemaBodyJson(TagList)(response)
       : yield* new Unread({ status, answer: `The registry answered ${status}.` });
   },
+  Effect.scoped,
   Effect.catchTags({
     HttpClientError: ({ reason }) =>
       Effect.fail(new Unread({ status: undefined, answer: messages(reason) })),
@@ -162,19 +216,29 @@ class Unremoved extends Data.TaggedError("Unremoved")<{
 // its cache. Each call therefore gets a cache of its own, empty, so that no earlier answer stands
 // in for a failed request.
 //
-// npm would ask the registry that its configuration gives for the scope before the one of
-// --registry, so the scope is given too: the tag goes where it was read. --workspaces=false keeps
-// npm from taking the configuration of a workspace in a directory above. npm makes each request
-// once: by itself it would repeat one that failed after waits that come to more than a minute. The
-// arguments follow `--`, so that npm takes no tag for an option.
+// npm would ask the registry that its configuration gives for the package's scope (or for a
+// configured default scope on an unscoped package) before the one of --registry, so the scope is
+// pinned or cleared too: the tag goes where it was read. --workspaces=false keeps npm from taking
+// the configuration of a workspace in a directory above. npm makes each request once: by itself it
+// would repeat one that failed after waits that come to more than a minute. The arguments follow
+// `--`, so that npm takes no tag for an option.
 const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) => {
   const [, scope] = /^(@[^/]+)\//.exec(name) ?? [];
 
   return Effect.acquireUseRelease(
-    Effect.promise(async () => {
-      await mkdir("scratchpad", { recursive: true });
+    Effect.tryPromise({
+      try: async () => {
+        await mkdir("scratchpad", { recursive: true });
 
-      return mkdtemp("scratchpad/npm-cache-");
+        return mkdtemp("scratchpad/npm-cache-");
+      },
+      catch: (error) =>
+        new Unremoved({
+          code: undefined,
+          answer: `Could not create npm's cache directory: ${
+            error instanceof Error ? messages(error) : String(error)
+          }`,
+        }),
     }),
     (cache) =>
       Effect.tryPromise({
@@ -188,7 +252,7 @@ const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) 
               "--workspaces=false",
               `--cache=${cache}`,
               `--registry=${registry}`,
-              ...(scope === undefined ? [] : [`--${scope}:registry=${registry}`]),
+              ...(scope === undefined ? ["--scope="] : [`--${scope}:registry=${registry}`]),
               "--",
               "rm",
               name,
@@ -230,9 +294,9 @@ const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) 
 const unknown = new Set([401, 404]);
 
 // Every code that npm gives an answer of 401 or 403, which say that the caller may not do this. The
-// `www-authenticate` header or the body of a 401 can turn its E401 into EOTP or EAUTHIP. E401 is
-// also what comes where the registry gives this workflow no token: npm does not say so, and sends
-// the change without credentials.
+// `www-authenticate` header or the body of a 401 can turn its E401 into EOTP or EAUTHIP. Where the
+// registry gives this workflow no token, npm leaves existing credentials untouched; on a runner
+// with none, it sends the change unauthenticated and can fail with E401.
 const refusals = new Set(["E401", "E403", "EOTP", "EAUTHIP"]);
 
 const howToAllow = (name: string) =>
@@ -242,7 +306,11 @@ const howToAllow = (name: string) =>
 // removal follows a read, and the last read shows that no passed tag is left. That read decides
 // where a removal failed too: npm can fail after the registry has removed the tag. A refusal ends
 // the package at once.
-const removePassedTags = Effect.fnUntraced(function* (options: Options, name: string) {
+const removePassedTags = Effect.fnUntraced(function* (
+  options: Options,
+  name: string,
+  deadline: bigint,
+) {
   // What the last read showed.
   let passed: ReadonlyArray<string> | undefined;
 
@@ -291,6 +359,19 @@ const removePassedTags = Effect.fnUntraced(function* (options: Options, name: st
     }
   });
 
+  const timedOut = () =>
+    withFailures(
+      `- ${name}: the ${options.timeLimit} seconds of the command ran out ${
+        passed === undefined
+          ? "before its tags were read."
+          : `with ${passed.join(", ")} there at the last read.`
+      }`,
+    );
+
+  const now = yield* Clock.monotonicTimeNanos;
+
+  if (now >= deadline) return timedOut();
+
   return yield* removeEach.pipe(
     Effect.catchTag("Unread", ({ status, answer }) =>
       passed === undefined && status !== undefined && unknown.has(status)
@@ -301,17 +382,8 @@ const removePassedTags = Effect.fnUntraced(function* (options: Options, name: st
         : Effect.succeed(withFailures(`- ${name}: its tags could not be read. ${answer}`)),
     ),
     Effect.timeoutOrElse({
-      duration: Duration.seconds(options.timeLimit),
-      orElse: () =>
-        Effect.sync(() =>
-          withFailures(
-            `- ${name}: the ${options.timeLimit} seconds of the command ran out ${
-              passed === undefined
-                ? "before its tags were read."
-                : `with ${passed.join(", ")} there at the last read.`
-            }`,
-          ),
-        ),
+      duration: Duration.nanos(deadline - now),
+      orElse: () => Effect.sync(timedOut),
     }),
   );
 });
@@ -320,24 +392,54 @@ const removePassedTags = Effect.fnUntraced(function* (options: Options, name: st
 // and the error names each.
 //
 // No removal is tried again. A passed tag that stays does no more harm than before the run, and the
-// same job run again publishes nothing and comes back to it, as does the next release. The packages
-// start side by side, so the time limit of each runs out at the same moment, and what npm or the
-// registry is then asked is given up.
+// same job run again publishes nothing and comes back to it, as does the next release. One
+// deadline starts before workspace discovery and bounds it together with every package's work; when
+// it runs out, what npm or the registry is then asked is given up.
 //
 // npm cannot remove a tag on the condition that it still points where it did. One that another
 // publisher moves between the read and the removal is removed all the same. Only release.yml
 // publishes these packages, one run at a time.
-async function tags(options: Options) {
-  const { packages } = await getPackages(process.cwd());
+class Undiscovered extends Data.TaggedError("Undiscovered")<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
 
+async function tags(options: Options) {
   const answers = await Effect.runPromise(
-    Effect.forEach(
-      packages.filter(({ packageJson }) => !packageJson.private),
-      ({ packageJson: { name } }) => removePassedTags(options, name),
-      { concurrency: "unbounded" },
-    ).pipe(
+    Effect.gen(function* () {
+      const limit = Duration.seconds(options.timeLimit);
+      const deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(limit);
+
+      const { packages } = yield* Effect.tryPromise({
+        try: () => getPackages(process.cwd()),
+        catch: (cause) =>
+          new Undiscovered({
+            message: cause instanceof Error ? messages(cause) : String(cause),
+            cause,
+          }),
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: limit,
+          orElse: () =>
+            Effect.fail(
+              new Undiscovered({
+                message: `The ${options.timeLimit} seconds of the command ran out while reading workspace packages.`,
+              }),
+            ),
+        }),
+      );
+
+      return yield* Effect.forEach(
+        packages.filter(({ packageJson }) => !packageJson.private),
+        ({ packageJson: { name } }) => removePassedTags(options, name, deadline),
+        { concurrency: "unbounded" },
+      );
+    }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.provideService(FetchHttpClient.RequestInit, { cache: "no-store" }),
+      Effect.provideService(FetchHttpClient.RequestInit, {
+        cache: "no-store",
+        redirect: "error",
+      }),
     ),
   );
 
@@ -383,6 +485,8 @@ if (import.meta.main) {
       "call-limit": { type: "string", default: String(defaultCallLimit) },
     },
   });
+
+  if (positionals.length !== 1) throw new Error("Expected pending or tags");
 
   const [command] = positionals;
 

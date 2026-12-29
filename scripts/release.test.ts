@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 import * as Schema from "effect/Schema";
@@ -68,6 +69,42 @@ await test("versions are compared by semver, also where latest is a prerelease",
     "old",
     "older",
   ]);
+  assert.deepEqual(
+    passedTags({
+      latest: "1.0.0-alpha.1",
+      shorter: "1.0.0-alpha",
+      longer: "1.0.0-alpha.1.0",
+      nonNumeric: "1.0.0-alpha.beta",
+      upper: "1.0.0-Alpha.1",
+    }),
+    ["shorter", "upper"],
+  );
+  assert.deepEqual(
+    passedTags({
+      latest: "1.0.0-alpha",
+      numeric: "1.0.0-9007199254740994",
+      upper: "1.0.0-Z",
+      after: "1.0.0-beta",
+    }),
+    ["numeric", "upper"],
+  );
+  assert.deepEqual(
+    passedTags({
+      latest: "1.0.0-9007199254740993",
+      below: "1.0.0-9007199254740992",
+      equal: "1.0.0-9007199254740993",
+      above: "1.0.0-9007199254740994",
+    }),
+    ["below"],
+  );
+  assert.deepEqual(
+    passedTags({
+      latest: "1.0.0-9007199254740992.b",
+      lower: "1.0.0-9007199254740992.a",
+      higher: "1.0.0-9007199254740993.a",
+    }),
+    ["lower"],
+  );
 });
 
 await test("nothing is removed where there is no version to compare", () => {
@@ -82,12 +119,15 @@ interface Answer {
   readonly status: number | "none" | "reset";
   readonly body?: Schema.Json;
   readonly headers?: OutgoingHttpHeaders;
+  /** Flush headers without ending the body, and call `onClose` when the socket closes. */
+  readonly open?: true;
+  readonly onClose?: () => void;
 }
 
 // A server on the loopback address, with the requests it got as `METHOD /path` and their headers.
 const listen = async (
   t: TestContext,
-  answer: (request: string, authorization: string | undefined) => Answer,
+  answer: (request: string, authorization: string | undefined) => Answer | Promise<Answer>,
 ) => {
   const requests: Array<string> = [];
   const received: Array<IncomingHttpHeaders> = [];
@@ -96,18 +136,31 @@ const listen = async (
     const asked = `${request.method} ${decodeURIComponent(request.url ?? "").replace(/\?.*/, "")}`;
     requests.push(asked);
     received.push(request.headers);
-    const { status, body = {}, headers } = answer(asked, request.headers.authorization);
 
-    if (status === "none") return;
+    void Promise.resolve(answer(asked, request.headers.authorization)).then(
+      ({ status, body = {}, headers, open, onClose }) => {
+        if (response.destroyed || response.writableEnded) return;
 
-    if (status === "reset") {
-      request.socket.destroy();
+        if (status === "none") return;
 
-      return;
-    }
+        if (status === "reset") {
+          request.socket.destroy();
 
-    response.writeHead(status, { "content-type": "application/json", ...headers });
-    response.end(JSON.stringify(body));
+          return;
+        }
+
+        if (open) {
+          if (onClose) response.once("close", onClose);
+          response.writeHead(status, { "content-type": "application/json", ...headers });
+          response.flushHeaders();
+
+          return;
+        }
+
+        response.writeHead(status, { "content-type": "application/json", ...headers });
+        response.end(JSON.stringify(body));
+      },
+    );
   });
 
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -136,7 +189,10 @@ type Tags = Readonly<Record<string, string>>;
 const startRelease = async (
   t: TestContext,
   published: Readonly<Record<string, Tags | undefined>>,
-  fault: (request: string, before: number) => Answer | undefined = () => undefined,
+  fault: (
+    request: string,
+    before: number,
+  ) => Answer | undefined | Promise<Answer | undefined> = () => undefined,
 ) => {
   const packages = new Map(
     Object.entries({ ...published, "@kit/private": { latest: "0.2.0", alpha: "0.1.0" } }).map(
@@ -144,8 +200,8 @@ const startRelease = async (
     ),
   );
 
-  const registry = await listen(t, (request, authorization) => {
-    const fake = fault(
+  const registry = await listen(t, async (request, authorization) => {
+    const fake = await fault(
       request,
       registry.requests.filter((earlier) => earlier === request).length - 1,
     );
@@ -215,13 +271,17 @@ const startRelease = async (
     );
   }
 
-  // The machine also has a login at the test's registry.
+  // The machine also sets a default scope, clears any built-in proxy settings and has a login at
+  // the test's registry.
   const machineConfig = join(root, "machine.npmrc");
   await writeFile(
     machineConfig,
     [
       `registry=${machine.url}`,
+      "scope=@kit",
       `@kit:registry=${machine.url}`,
+      "proxy=",
+      "https-proxy=",
       `${registry.url.replace("http:", "")}/:_authToken=machine`,
     ].join("\n"),
   );
@@ -249,9 +309,9 @@ const startRelease = async (
     try {
       return await runInJob(process.execPath, [
         resolve("scripts/release.ts"),
-        ...args,
         "--registry",
         registry.url,
+        ...args,
       ]);
     } finally {
       assert.deepEqual(
@@ -268,6 +328,7 @@ const startRelease = async (
     machine,
     parent,
     tags: (name: string) => Object.fromEntries(packages.get(name) ?? []),
+    set: (name: string, tag: string, version: string) => packages.get(name)?.set(tag, version),
     remove: (name: string, tag: string) => packages.get(name)?.delete(tag),
     run,
     npm: (...args: ReadonlyArray<string>) => runInJob("npm", args),
@@ -349,17 +410,52 @@ await test("a version that npm would hide a part of is compared whole", async (t
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
 });
 
+await test("a confirming read that shows a tag moved ahead keeps it", async (t) => {
+  const name = "@kit/oxc";
+
+  const release = await startRelease(t, { [name]: { ...oxc, beta: "0.2.0-beta.0" } }, (request) => {
+    if (request === `DELETE ${tagsOf(name)}/alpha`) release.set(name, "beta", "0.4.0-beta.0");
+
+    return undefined;
+  });
+
+  await release.run("tags");
+
+  assert.deepEqual(release.tags(name), { latest: "0.3.0", beta: "0.4.0-beta.0" });
+  assert.deepEqual(
+    release.registry.requests.filter((request) => request.startsWith("DELETE")),
+    [`DELETE ${tagsOf(name)}/alpha`],
+  );
+  assert.equal(release.registry.requests.at(-1), `GET ${tagsOf(name)}`);
+});
+
 // `run` holds this for every test. This one shows that npm would ask each of the two: the machine's
-// without the registry of the scope, and the parent's without `--workspaces=false`.
+// without the registry of the scope (or `--scope=` for an unscoped name), and the parent's without
+// `--workspaces=false`.
 await test("npm asks the test's registry where its configuration names others", async (t) => {
-  const release = await startRelease(t, { "@kit/oxc": oxc });
+  const release = await startRelease(t, { "@kit/oxc": oxc, "kit-unscoped": oxc });
   const list = ["dist-tag", "ls", "@kit/oxc"];
 
   await release.run("tags");
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
+  assert.deepEqual(release.tags("kit-unscoped"), { latest: "0.3.0" });
 
   await assert.rejects(release.npm("--workspaces=false", ...list), /E404/);
   assert.equal(release.machine.requests.at(-1), `GET ${tagsOf("@kit/oxc")}`);
+  assert.deepEqual(release.parent.requests, []);
+
+  // Without `--scope=`, npm routes an unscoped package through its configured default scope.
+  await assert.rejects(
+    release.npm(
+      "--workspaces=false",
+      `--registry=${release.registry.url}`,
+      "dist-tag",
+      "ls",
+      "kit-unscoped",
+    ),
+    /E404/,
+  );
+  assert.equal(release.machine.requests.at(-1), `GET ${tagsOf("kit-unscoped")}`);
   assert.deepEqual(release.parent.requests, []);
 
   // The proxy gets the whole address.
@@ -634,13 +730,186 @@ await test(
   },
 );
 
+await test("a redirect fails the read before npm runs and never contacts its target", async (t) => {
+  const target = await listen(t, (request) =>
+    request === `GET ${tagsOf("@kit/redir-ok")}` ? { status: 200, body: oxc } : { status: 404 },
+  );
+
+  const release = await startRelease(
+    t,
+    { "@kit/redir-ok": oxc, "kit-redir-404": oxc, "@kit/oxc": oxc },
+    (request) => {
+      if (request === `GET ${tagsOf("@kit/redir-ok")}`)
+        return { status: 302, headers: { location: `${target.url}${tagsOf("@kit/redir-ok")}` } };
+
+      if (request === `GET ${tagsOf("kit-redir-404")}`)
+        return { status: 307, headers: { location: `${target.url}${tagsOf("kit-redir-404")}` } };
+
+      return undefined;
+    },
+  );
+
+  const message = await failureOf(release.run("tags"));
+
+  assert.match(message, /- @kit\/redir-ok: its tags could not be read\./);
+  assert.match(message, /- kit-redir-404: its tags could not be read\./);
+  assert.deepEqual(target.requests, []);
+  assert.deepEqual(
+    release.registry.requests
+      .filter((request) => request.includes("@kit/redir-ok") || request.includes("kit-redir-404"))
+      .sort(),
+    [`GET ${tagsOf("@kit/redir-ok")}`, `GET ${tagsOf("kit-redir-404")}`],
+  );
+  assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
+});
+
+await test("a skipped response with an open body closes its socket right away", async (t) => {
+  const closed = new Set<string>();
+  let resolveClosed: (() => void) | undefined;
+
+  const bothClosed = new Promise<void>((resolve) => {
+    resolveClosed = resolve;
+  });
+
+  const markClosed = (name: string) => {
+    closed.add(name);
+
+    if (closed.size === 2) resolveClosed?.();
+  };
+
+  const release = await startRelease(
+    t,
+    { "@kit/open-401": undefined, "kit-open-404": undefined, "@kit/oxc": { latest: "0.3.0" } },
+    async (request) => {
+      if (request === `GET ${tagsOf("@kit/open-401")}`)
+        return { status: 401, open: true, onClose: () => markClosed("@kit/open-401") };
+
+      if (request === `GET ${tagsOf("kit-open-404")}`)
+        return { status: 404, open: true, onClose: () => markClosed("kit-open-404") };
+
+      // Hold the third package until both skipped sockets close while the command is still running.
+      if (request === `GET ${tagsOf("@kit/oxc")}`) {
+        await bothClosed;
+
+        return undefined;
+      }
+
+      return undefined;
+    },
+  );
+
+  const { stdout } = await release.run("tags", "--call-limit", "5", "--time-limit", "8");
+
+  assert.deepEqual(stdout.trim().split("\n").sort(), [
+    "@kit/open-401: skipped, the registry knows no public package of this name",
+    "kit-open-404: skipped, the registry knows no public package of this name",
+  ]);
+  assert.deepEqual([...closed].sort(), ["@kit/open-401", "kit-open-404"]);
+});
+
+const delayWorkspaceDiscovery = async (root: string, delayMs: number) => {
+  const workspaceFile = join(root, "pnpm-workspace.yaml");
+  const content = "packages:\n  - packages/*\n  - packages/*/*\n";
+  await rm(workspaceFile);
+  await promisify(execFile)("mkfifo", [workspaceFile]);
+
+  const writer = (async () => {
+    const handle = await open(workspaceFile, "w");
+
+    try {
+      await sleep(delayMs);
+      await rm(workspaceFile, { force: true });
+      await writeFile(workspaceFile, content);
+      await handle.writeFile(content);
+    } finally {
+      await handle.close();
+    }
+  })();
+
+  return async () => {
+    await writer.catch(() => undefined);
+  };
+};
+
+await test(
+  "one deadline covers workspace discovery and every package together",
+  { timeout: 30_000 },
+  async (t) => {
+    // Discovery takes 2 s of a 4 s budget, leaving 2 s; the read takes 2.8 s, so it must time out.
+    const shared = await startRelease(t, { "@kit/oxc": { latest: "0.3.0" } }, async (request) => {
+      if (request === `GET ${tagsOf("@kit/oxc")}`) await sleep(2800);
+
+      return undefined;
+    });
+
+    const finishShared = await delayWorkspaceDiscovery(shared.root, 2000);
+
+    const sharedMessage = await failureOf(
+      shared.run("tags", "--time-limit", "4", "--call-limit", "10"),
+    );
+
+    await finishShared();
+
+    assert.match(
+      sharedMessage,
+      /- @kit\/oxc: the 4 seconds of the command ran out before its tags were read\./,
+    );
+
+    // Discovery alone exceeds the 1 s budget, so no registry request is sent.
+    const exceeded = await startRelease(t, { "@kit/oxc": oxc });
+    const finishExceeded = await delayWorkspaceDiscovery(exceeded.root, 1500);
+
+    const exceededMessage = await failureOf(
+      exceeded.run("tags", "--time-limit", "1", "--call-limit", "10"),
+    );
+
+    await finishExceeded();
+
+    assert.match(exceededMessage, /The 1 seconds of the command ran out while reading workspace/);
+    assert.deepEqual(exceeded.registry.requests, []);
+    assert.deepEqual(exceeded.tags("@kit/oxc"), oxc);
+  },
+);
+
+await test("a cache setup failure stays with its packages and names each", async (t) => {
+  const release = await startRelease(t, {
+    "@kit/first": oxc,
+    "@kit/second": oxc,
+    "@kit/clean": { latest: "0.3.0" },
+  });
+
+  await writeFile(join(release.root, "scratchpad"), "");
+
+  const message = await failureOf(release.run("tags"));
+
+  assert.match(message, /The tags that a release has passed are not all removed:/);
+  assert.match(
+    message,
+    /- @kit\/first: alpha not removed\. Could not create npm's cache directory:/,
+  );
+  assert.match(
+    message,
+    /- @kit\/second: alpha not removed\. Could not create npm's cache directory:/,
+  );
+  assert.doesNotMatch(message, /@kit\/clean/);
+  assert.deepEqual(
+    release.registry.requests.filter((request) => request.startsWith("DELETE")),
+    [],
+  );
+});
+
 await test("a command or a limit that the script does not know fails", async (t) => {
-  const release = await startRelease(t, {});
+  const release = await startRelease(t, { "@kit/oxc": oxc });
 
   await assert.rejects(release.run(), /Expected pending or tags/);
   await assert.rejects(release.run("nothing"), /Expected pending or tags/);
+  await assert.rejects(release.run("tags", "dry-run"), /Expected pending or tags/);
+  await assert.rejects(release.run("tags", "--", "--dry-run"), /Expected pending or tags/);
+  await assert.rejects(release.run("pending", "extra"), /Expected pending or tags/);
   await assert.rejects(release.run("tags", "--call-limit", "0"), /greater than 0/);
   await assert.rejects(release.run("tags", "--time-limit", "0"), /greater than 0/);
+  assert.deepEqual(release.registry.requests, []);
+  assert.deepEqual(release.tags("@kit/oxc"), oxc);
 });
 
 await test("the pending command prints the outputs that the plan job hands on", async (t) => {
@@ -671,6 +940,7 @@ const { jobs } = await readWorkflow(
       Schema.Struct({
         needs: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
         if: Schema.optional(Schema.String),
+        outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
         environment: Schema.optional(Schema.String),
         permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
         "timeout-minutes": Schema.optional(Schema.Finite),
@@ -683,6 +953,10 @@ const { jobs } = await readWorkflow(
 
 // With no outputs, nothing would be published and the run would be green.
 await test("the plan job hands on what the pending command prints", () => {
+  assert.deepEqual(jobs["plan"]?.outputs, {
+    publish: "${{ steps.pending.outputs.publish }}",
+  });
+  assert.equal(jobs["verify"]?.if, "needs.plan.outputs.publish == 'true'");
   assert.deepEqual(
     jobs["plan"]?.steps?.find(({ id }) => id === "pending"),
     {
