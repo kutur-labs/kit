@@ -8,6 +8,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
 import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
+import { afterSecond, type Cell, early, frames, overdue, sweep } from "./audit-frames.ts";
 
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
 
@@ -42,17 +43,7 @@ const tests = (engine: Engine) => {
             const afterFade = (duration, step) => {
               title.animate([{ opacity: 0.5 }, { opacity: 1 }], duration).onfinish = step;
             };
-            // Runs a step when a frame is asked for, counted from now. The check asks for its first
-            // one once the action has ended, so the step comes after that however long it takes.
-            const onFrame = (count, step) => {
-              const { requestAnimationFrame } = window;
-              let asked = 0;
-              window.requestAnimationFrame = (answer) => {
-                asked += 1;
-                if (asked === count) step();
-                return requestAnimationFrame(answer);
-              };
-            };
+            ${frames}
             remove.onclick = () => { ${press}; dataset.done = ""; };
             remove.focus();
           }</script>`),
@@ -99,6 +90,16 @@ const tests = (engine: Engine) => {
     const title = 'h2#title "Members"';
 
     const land = "title.focus({ preventScroll: true })";
+
+    // The heading in a box that clips it.
+    const wrapped = {
+      css: "#wrap{overflow:clip} #title{height:40px;margin:0}",
+      script: `
+          const wrap = document.createElement("div");
+          wrap.id = "wrap";
+          title.before(wrap);
+          wrap.append(title);`,
+    };
 
     // A native field of this size behind a mark, far from the window.
     const field = (size: string) => ({
@@ -151,6 +152,16 @@ const tests = (engine: Engine) => {
           name: "a button beside a modal dialog that takes no focus",
           markup: '<dialog id="dialog" inert>Wait</dialog>',
           press: "window.dialog.showModal(); remove.blur()",
+          findings: lost("is inert"),
+        },
+        {
+          name: "a button beside a modal dialog in an open shadow root",
+          markup: '<div id="host"></div>',
+          press: `
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = "<dialog inert>Wait</dialog>";
+          root.firstChild.showModal();
+          remove.blur()`,
           findings: lost("is inert"),
         },
         {
@@ -209,6 +220,13 @@ const tests = (engine: Engine) => {
           onFrame(4, () => two.focus());
           onFrame(5, () => two.remove())`,
           findings: lost("is no longer on the page", 'button#two "Two"'),
+        },
+        {
+          // The seventh frame would be the last. An observer of the page starts the fade in it, after
+          // the frame has begun, and the loss comes with its end.
+          name: "a loss at the end of a fade that starts in the last frame",
+          press: `${land}; onFrame(7, () => during.resize(() => afterFade(1200, () => title.blur())))`,
+          findings: lost("is still on the page", title),
         },
         {
           name: "a landing at opacity 0",
@@ -296,24 +314,18 @@ const tests = (engine: Engine) => {
         name: "a landing late after a focus that is gone before it is judged",
         press: `
           remove.remove();
-          onFrame(2, () => requestAnimationFrame(() => {
+          onFrame(2, () => {
             ${land};
-            new ResizeObserver((_, observer) => {
-              observer.disconnect();
-              title.blur();
-              onFrame(12, () => ${land});
-            }).observe(title);
-          }))`,
+            during.resize(() => title.blur());
+          });
+          onFrame(14, () => ${land})`,
       },
       {
         // The clip moves no box, so every frame reads the same. Two of them have shown the heading.
         name: "a landing that a clip hides for a while after it showed",
-        css: "#wrap{overflow:clip} #title{height:40px;margin:0}",
+        css: wrapped.css,
         press: `
-          const wrap = document.createElement("div");
-          wrap.id = "wrap";
-          title.before(wrap);
-          wrap.append(title);
+          ${wrapped.script}
           ${land};
           onFrame(3, () => { wrap.style.height = "0"; });
           onFrame(12, () => { wrap.style.height = ""; })`,
@@ -322,20 +334,14 @@ const tests = (engine: Engine) => {
         // The seventh frame is the last of the wait. An observer of the page clips the heading away in
         // it, once the browser has judged what shows and before the check hears of it.
         name: "a landing clipped away in the last frame, for a while",
-        css: "#wrap{overflow:clip} #title{height:40px;margin:0}",
+        css: wrapped.css,
         press: `
-          const wrap = document.createElement("div");
-          wrap.id = "wrap";
-          title.before(wrap);
-          wrap.append(title);
+          ${wrapped.script}
           ${land};
-          onFrame(7, () => {
-            new IntersectionObserver((_, observer) => {
-              observer.disconnect();
-              wrap.style.height = "0";
-              setTimeout(() => { wrap.style.height = ""; }, 300);
-            }).observe(title);
-          })`,
+          onFrame(7, () => during.intersection(() => {
+            wrap.style.height = "0";
+            setTimeout(() => { wrap.style.height = ""; }, 300);
+          }))`,
       },
       {
         name: "a landing that a smooth scroll brings into the window",
@@ -356,6 +362,82 @@ const tests = (engine: Engine) => {
         yield* Audit.checkFocusKept(pressed(page)).pipe(Effect.provide(hosted(page)));
       }),
     );
+
+    // What the page of a sweep can be, and what the check reports of each.
+    const reports = {
+      heading: [],
+      button: [],
+      nothing: lost("is still on the page", title),
+      clipped: unseen(title),
+    };
+
+    // A reading asks what has the focus at the start of a frame and again once the browser has told
+    // what shows. That is asked of an element alone, so on nothing the reading is over at the start.
+    const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
+      ...(["nothing", "button", "clipped"] as const).flatMap((to) => {
+        const change = {
+          from: "heading",
+          to,
+          sees: to === "clipped" ? "resize" : "intersection",
+        } as const;
+
+        return [
+          ...sweep({ ...change, frames: early, courses: ["within", "after", "stays"] }),
+          ...sweep({ ...change, frames: afterSecond, courses: ["after", "stays"] }),
+        ];
+      }),
+      ...sweep({
+        from: "nothing",
+        to: "heading",
+        isOverdue: true,
+        sees: "callback",
+        frames: overdue,
+        courses: ["blink", "flicker", "stays"],
+      }),
+      // No flicker: one that lasts until the browser has compared what shows has the heading show at
+      // each reading, and its end is always missed.
+      ...sweep({
+        from: "clipped",
+        to: "heading",
+        isOverdue: true,
+        sees: "resize",
+        frames: overdue,
+        courses: ["blink", "stays"],
+      }),
+    ];
+
+    describe("changes from", () => {
+      for (const { name, truth, ...cell } of cells) {
+        it.effect(truth === undefined ? `${name}, which is missed` : name, () =>
+          Effect.gen(function* () {
+            const page = yield* opened();
+            yield* draw(page, {
+              css: wrapped.css,
+              press: `
+                ${wrapped.script}
+                // WebKit reads no text in a box without a height.
+                title.ariaLabel = "Members";
+                const put = {
+                  heading: () => { wrap.style.height = ""; ${land}; },
+                  button: () => remove.focus({ preventScroll: true }),
+                  nothing: () => document.activeElement.blur(),
+                  clipped: () => { wrap.style.height = "0"; ${land}; },
+                };
+                put.heading();
+                play(${JSON.stringify(cell)}, put)`,
+            });
+            const found = yield* Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page)));
+
+            // Either answer is right. The change has to begin in the last frame that was read.
+            if (truth === undefined)
+              expect(
+                yield* Effect.promise(() => page.evaluate(() => document.body.dataset["frames"])),
+              ).toBe(String(cell.steps[0]?.frame));
+            else expect(found).toEqual(reports[truth]);
+          }),
+        );
+      }
+    });
 
     it.effect("reports a removed button that takes the focus only during the action", () =>
       Effect.gen(function* () {

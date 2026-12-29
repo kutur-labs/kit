@@ -17,6 +17,7 @@ import {
   rejected,
   serving,
 } from "./audit-driver.ts";
+import { type Cell, decides, frames, sweep } from "./audit-frames.ts";
 
 // Where a key that leaves the document goes.
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
@@ -581,17 +582,12 @@ const tests = (engine: Engine) => {
         ...panel,
         css: "#box{position:fixed;top:0;overflow:clip} #list{height:40px}",
         script: `
-          const { box, list, requestAnimationFrame } = window;
-          let asked = 0;
-          window.requestAnimationFrame = (answer) => {
-            asked += 1;
-            if (asked === 3) box.style.height = "0";
-            if (asked === 12) box.style.height = "";
-            return requestAnimationFrame(answer);
-          };
+          ${frames}
+          const { box, list } = window;
           actions.onclick = () => {
             count();
-            asked = 0;
+            onFrame(3, () => { box.style.height = "0"; });
+            onFrame(12, () => { box.style.height = ""; });
             list.hidden = false;
             list.focus({ preventScroll: true });
           };
@@ -604,21 +600,14 @@ const tests = (engine: Engine) => {
         ...panel,
         css: "#box{position:fixed;top:0;overflow:clip} #list{height:40px}",
         script: `
-          const { box, list, requestAnimationFrame } = window;
-          let asked = 0;
-          window.requestAnimationFrame = (answer) => {
-            asked += 1;
-            if (asked === 7)
-              new IntersectionObserver((_, observer) => {
-                observer.disconnect();
-                box.style.height = "0";
-                setTimeout(() => { box.style.height = ""; }, 300);
-              }).observe(list);
-            return requestAnimationFrame(answer);
-          };
+          ${frames}
+          const { box, list } = window;
           actions.onclick = () => {
             count();
-            asked = 0;
+            onFrame(7, () => during.intersection(() => {
+              box.style.height = "0";
+              setTimeout(() => { box.style.height = ""; }, 300);
+            }));
             list.hidden = false;
             list.focus({ preventScroll: true });
           };
@@ -1721,6 +1710,80 @@ const tests = (engine: Engine) => {
           expect(seen.keys).toBeGreaterThan(0);
         }),
     );
+
+    // What the page of a sweep can be, and what the check reports of each.
+    const reports = {
+      shown: [],
+      nothing: [lost("Enter")],
+      closed: [hidden("Enter", "#list")],
+    };
+
+    const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
+      ...(["nothing", "closed"] as const).flatMap((to) =>
+        sweep({
+          from: "shown",
+          to,
+          sees: "intersection",
+          frames: [decides.early, decides.late],
+          courses: ["stays"],
+        }),
+      ),
+      ...sweep({
+        from: "nothing",
+        to: "shown",
+        isOverdue: true,
+        sees: "intersection",
+        frames: [decides.late],
+        courses: ["blink", "stays"],
+      }),
+      ...sweep({
+        from: "closed",
+        to: "shown",
+        isOverdue: true,
+        sees: "callback",
+        frames: [1, decides.late],
+        courses: ["blink", "flicker", "stays"],
+      }),
+    ];
+
+    // The check waits as the one of the focus does, which audit-focus.ts sweeps in full. These are the
+    // cells in which it reads something else: whether the popup is drawn, and the focus only once the
+    // browser has told what shows, also where nothing has it. A list that opens after a reading that
+    // found none drawn is missed, and those two cells are left out.
+    describe("changes from", () => {
+      for (const { name, truth, ...cell } of cells) {
+        if (truth === undefined) continue;
+
+        it.effect(name, () =>
+          Effect.gen(function* () {
+            const page = yield* opened();
+            yield* menuPage(page, {
+              ...panel,
+              css: "main{height:auto} #list{position:fixed;top:0}",
+              script: `
+                ${frames}
+                const { list } = window;
+                const opens = (isOpen) => { list.hidden = !isOpen; };
+                const put = {
+                  shown: () => { opens(true); list.focus({ preventScroll: true }); },
+                  nothing: () => { opens(true); document.activeElement.blur(); },
+                  closed: () => { opens(false); actions.focus({ preventScroll: true }); },
+                };
+                actions.onclick = () => play(${JSON.stringify(cell)}, put);
+                document.addEventListener("keydown", ({ key }) => { if (key === "Escape") put.closed(); });`,
+            });
+
+            const found = yield* Audit.popup({ ...options, ...panel.options, ...inWindow }).pipe(
+              Effect.provide(hosted(page)),
+            );
+
+            expect(found.map(({ _tag, property }) => `${_tag}: ${property}`)).toEqual(
+              reports[truth],
+            );
+          }),
+        );
+      }
+    });
 
     it.effect("says in GeometryFailed what the window did not show", () =>
       Effect.gen(function* () {
