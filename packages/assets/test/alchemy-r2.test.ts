@@ -344,11 +344,12 @@ const decodeStated = Schema.decodeUnknownOption(
 );
 
 // The last key here comes in an answer with as many keys as R2 was asked for. A listing of 1000
-// keys has such an answer, and is refused where R2 says nothing of whether that one goes on. Two
-// keys are too few to be refused unless R2 also states that it can have no more, so what it says
-// is read from the answers. R2 may end with that answer or with an empty one after it.
+// keys can have such an answer, and is refused where R2 says nothing of whether that one goes on.
+// Two keys are too few to be refused unless R2 also states that it can have no more, so what it
+// says is read from the answers. R2 may end with that answer or with an empty one after it, and
+// the case prints which, as only the first shows how R2 marks a last answer that is full.
 test.skipIf(!live)(
-  "is told by the API of R2 whether a listing goes on, also in a last answer that is full",
+  "is told by the API of R2 whether a listing goes on, also in the full answer with the last key",
   Effect.gen(function* () {
     const { listed, store } = yield* overApi;
 
@@ -362,6 +363,10 @@ test.skipIf(!live)(
 
     const stated = Arr.getSomes(answers.map((answer) => decodeStated(answer)));
     const full = stated.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+
+    yield* Effect.logInfo(
+      `R2 answered with ${stated.map(({ result, result_info }) => `${result.length} keys and is_truncated ${result_info.is_truncated}`).join(", then ")}`,
+    );
 
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
     expect(stated.length, shown).toBe(answers.length);
