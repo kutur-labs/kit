@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
 import { Data, Effect, Match, Option, Result, Schedule, Schema, Stream } from "effect";
+import * as Arr from "effect/Array";
 import {
   FetchHttpClient,
   HttpClient,
@@ -48,11 +49,21 @@ const Stack = Alchemy.Stack(
       url: worker.url.as<string>(),
       publicDomain: bucket.publicDomain,
       bucketName: bucket.bucketName,
+      location: bucket.location,
     };
   }),
 );
 
-const stack = beforeAll(deploy(Stack), { timeout: 300_000 });
+// The order R2 lists keys in may depend on where it has the bucket, which need not be where the
+// hint asks for.
+const stack = beforeAll(
+  Effect.tap(deploy(Stack), ({ location }) =>
+    live
+      ? Effect.logInfo(`R2 has the bucket in ${location ?? "a place it does not name"}`)
+      : Effect.void,
+  ),
+  { timeout: 300_000 },
+);
 
 afterAll(destroy(Stack), { timeout: 300_000 });
 
@@ -242,71 +253,131 @@ const account = Effect.flatten(Cloudflare.CloudflareEnvironment).pipe(
   Effect.provide(Cloudflare.CloudflareApiLive()),
 );
 
+/**
+ * The bucket over the API of R2, which is asked for two keys at a time, so that it has to go on. A
+ * listing of it comes with the answers R2 gave, to show in a failure what it said.
+ */
+const overApi = Effect.gen(function* () {
+  const { bucketName } = yield* stack;
+  const { accountId, token } = yield* account;
+  const client = r2ClientOf(token, accountId, bucketName);
+
+  const bucket = yield* bucketOver({
+    ...client,
+    list: (options) => client.list({ ...options, limit: 2 }),
+  });
+
+  const fetch = yield* FetchHttpClient.Fetch;
+
+  const listed = (options: AssetBucket.ListOptions) =>
+    Effect.gen(function* () {
+      const answers: Array<string> = [];
+
+      const page = yield* bucket.list(options).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
+          const response = await fetch(input, init);
+
+          answers.push(await response.clone().text());
+
+          return response;
+        }),
+        Effect.result,
+      );
+
+      return { page, answers };
+    });
+
+  const store = (keys: ReadonlyArray<string>) =>
+    Effect.forEach(keys, (key) =>
+      bucket.put({ key, contentType: "text/plain", body: Stream.make(new Uint8Array([1])) }),
+    );
+
+  return { bucket, listed, store };
+});
+
 // The emulated bucket has no such API. What R2 says of a page there is documented as optional, so
-// the pages are read from R2 itself, and a failure shows what it said.
+// the pages are read from R2 itself.
 test.skipIf(!live)(
-  "lists an empty prefix, a page that is cut and the last ones over the API of R2",
+  "lists an empty prefix, a page and the last one over the API of R2, which cuts its answers",
   Effect.gen(function* () {
-    const { bucketName } = yield* stack;
-    const { accountId, token } = yield* account;
-    const bucket = yield* bucketOver(r2ClientOf(token, accountId, bucketName));
-    const fetch = yield* FetchHttpClient.Fetch;
+    const { bucket, listed, store } = yield* overApi;
 
     const [prefix, keys] = ["over-http/", ["over-http/a", "over-http/b", "over-http/c"]];
-
-    const listed = (options: AssetBucket.ListOptions) =>
-      Effect.gen(function* () {
-        const answers: Array<string> = [];
-
-        const page = yield* bucket.list({ prefix, ...options }).pipe(
-          Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
-            const response = await fetch(input, init);
-
-            answers.push(await response.clone().text());
-
-            return response;
-          }),
-          Effect.result,
-        );
-
-        return { page, answers: answers.join("\n") };
-      });
 
     const pages = [
       { options: { prefix: `${prefix}none/` }, expected: { keys: [], next: Option.none() } },
       {
-        options: { limit: 2 },
+        options: { prefix, limit: 2 },
         expected: { keys: keys.slice(0, 2), next: Option.some("over-http/b") },
       },
       {
-        options: { limit: 2, after: "over-http/b" },
+        options: { prefix, limit: 2, after: "over-http/b" },
         expected: { keys: keys.slice(2), next: Option.none() },
       },
     ];
 
-    yield* Effect.forEach(keys, (key) =>
-      bucket.put({ key, contentType: "text/plain", body: Stream.make(new Uint8Array([1])) }),
-    );
+    yield* store(keys);
 
     for (const { options, expected } of pages) {
       const { page, answers } = yield* listed(options);
 
-      expect(page, answers).toEqual(Result.succeed(expected));
+      expect(page, answers.join("\n")).toEqual(Result.succeed(expected));
     }
 
-    // Of a full page, R2 can leave out that it is the last. The one after it is empty then.
-    const { page, answers } = yield* listed({ limit: 3 });
-
-    expect(
-      Result.map(page, (full) => full.keys),
-      answers,
-    ).toEqual(Result.succeed(keys));
-
-    const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 3 })).pipe(
+    const all = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix, limit: 2 })).pipe(
       Effect.provideService(Private, bucket),
     );
 
-    expect(all, answers).toEqual(keys);
+    expect(all).toEqual(keys);
+  }),
+  { timeout },
+);
+
+/** An answer of the API that says whether it goes on, with its keys. */
+const decodeStated = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      result: Schema.Array(Schema.Struct({ key: Schema.String })),
+      result_info: Schema.Struct({ is_truncated: Schema.Boolean }),
+    }),
+  ),
+);
+
+// The last key here comes in an answer with as many keys as R2 was asked for. A listing of 1000
+// keys can have such an answer, and is refused where R2 says nothing of whether that one goes on.
+// Two keys are too few to be refused unless R2 also states that it can have no more, so what it
+// says is read from the answers. R2 may end with that answer or with an empty one after it, and
+// the case prints which, as only the first shows how R2 marks a last answer that is full.
+test.skipIf(!live)(
+  "is told by the API of R2 whether a listing goes on, also in the full answer with the last key",
+  Effect.gen(function* () {
+    const { listed, store } = yield* overApi;
+
+    const prefix = "over-http-full/";
+    const keys = ["a", "b", "c", "d"].map((name) => `${prefix}${name}`);
+
+    yield* store(keys);
+
+    const { page, answers } = yield* listed({ prefix });
+    const shown = answers.join("\n");
+
+    const stated = Arr.getSomes(answers.map((answer) => decodeStated(answer)));
+    const full = stated.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+
+    yield* Effect.logInfo(
+      `R2 answered with ${stated.map(({ result, result_info }) => `${result.length} keys and is_truncated ${result_info.is_truncated}`).join(", then ")}`,
+    );
+
+    expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
+    expect(stated.length, shown).toBe(answers.length);
+    expect(
+      full.map(({ result }) => result.length),
+      shown,
+    ).toEqual([2]);
+    expect(
+      stated.slice(-1).map((answer) => answer.result_info.is_truncated),
+      shown,
+    ).toEqual([false]);
   }),
   { timeout },
 );

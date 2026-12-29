@@ -42,7 +42,10 @@ export class IncompleteListing extends Data.TaggedError("IncompleteListing") {}
 /** The storage listed something else than it was asked for, such as another bucket or prefix. */
 export class UnexpectedListing extends Data.TaggedError("UnexpectedListing") {}
 
-/** The storage listed keys in no order, so the page after them could leave some out. */
+/**
+ * The storage listed keys in no order, or one of them twice, so the page after them could leave
+ * some out.
+ */
 export class UnorderedListing extends Data.TaggedError("UnorderedListing") {}
 
 export type ListingRefusal = IncompleteListing | UnexpectedListing | UnorderedListing;

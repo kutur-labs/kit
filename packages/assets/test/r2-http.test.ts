@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 import Undici from "@effect/platform-node/Undici";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Option, type Schema, Stream } from "effect";
+import { ByteSize, Effect, Option, Result, type Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -178,25 +178,21 @@ it.live("lists the keys that the API of R2 answers with, without the size of its
         result_info: { cursor, is_truncated: cursor !== undefined },
       });
 
-    const listed = yield* Stream.runCollect(
-      AssetBucket.keys(Private, { prefix: "a/", limit: 2 }),
-    ).pipe(
+    const listed = yield* Stream.runCollect(AssetBucket.keys(Private, { prefix: "a/" })).pipe(
       Effect.provideService(Private, yield* r2),
       Effect.provideService(FetchHttpClient.Fetch, (input) => {
         const { searchParams } = new URL(input instanceof Request ? input.url : input);
 
-        asked.push(
-          ["prefix", "start_after", "per_page"].map((name) => searchParams.get(name)).join(),
-        );
+        asked.push(["prefix", "cursor", "per_page"].map((name) => searchParams.get(name)).join());
 
         return Promise.resolve(
-          searchParams.has("start_after") ? page(["a/3"]) : page(["a/1", "a/2"], "more"),
+          searchParams.has("cursor") ? page(["a/3"]) : page(["a/1", "a/2"], "more"),
         );
       }),
     );
 
     expect(listed).toEqual(["a/1", "a/2", "a/3"]);
-    expect(asked).toEqual(["a/,,2", "a/,a/2,2"]);
+    expect(asked).toEqual(["a/,,1000", "a/,more,1000"]);
   }),
 );
 
@@ -217,6 +213,23 @@ it.live.each([
   { answer: "has a word for whether it goes on", info: { is_truncated: "false" } },
   { answer: "has nothing for whether it goes on", info: { is_truncated: null } },
   { answer: "has no word for where it goes on", info: { cursor: 1 } },
+  { answer: "has as many keys as it can have, and does not say more", info: { per_page: 2 } },
+  { answer: "has more keys than it can have", info: { is_truncated: false, per_page: 1 } },
+  {
+    answer: "goes on after more keys than it can have",
+    info: { is_truncated: true, cursor: "more", per_page: 1 },
+  },
+  {
+    answer: "has a word for how many keys it can have",
+    info: { is_truncated: false, per_page: "20" },
+  },
+  { answer: "can have a part of a key", info: { is_truncated: false, per_page: 2.5 } },
+  { answer: "ends, and can have no key", result: [], info: { is_truncated: false, per_page: 0 } },
+  {
+    answer: "goes on after an answer that can have no key",
+    result: [],
+    info: { is_truncated: true, cursor: "more", per_page: 0 },
+  },
   {
     answer: "has the start of some keys, and does not say whether it goes on",
     info: { delimited: ["a/b/"] },
@@ -261,9 +274,11 @@ it.live.each([
   }),
 );
 
-const listing = (answer: () => Response, options?: AssetBucket.ListOptions) =>
+const listing = (answer: (url: URL) => Response, options?: AssetBucket.ListOptions) =>
   Effect.flatMap(r2, (bucket) => bucket.list(options)).pipe(
-    Effect.provideService(FetchHttpClient.Fetch, () => Promise.resolve(answer())),
+    Effect.provideService(FetchHttpClient.Fetch, (input) =>
+      Promise.resolve(answer(new URL(input instanceof Request ? input.url : input))),
+    ),
   );
 
 it.live.each([
@@ -298,56 +313,194 @@ it.live.each([
   }),
 );
 
+const manyKeys = Array.from({ length: 1001 }, (_, index) => `a/${1e4 + index}`);
+const fullPage = manyKeys.slice(0, 1000);
+
+const answerOf = (keys: ReadonlyArray<string>, info: Schema.Json | undefined) =>
+  new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
+
 const silent = [
   { answer: "nothing of its page", info: undefined },
   { answer: "null of its page", info: null },
-  { answer: "only how many keys it has", info: { per_page: 2 } },
+  { answer: "only that it can have 1000", info: { per_page: 1000 } },
+  { answer: "only that it can have 2000", info: { per_page: 2000 } },
+  { answer: "null for how many it can have", info: { per_page: null } },
   { answer: "no cursor", info: { cursor: null } },
   { answer: "an empty cursor", info: { cursor: "" } },
 ];
 
 it.live.each(silent)(
-  "asks the API of R2 for the keys after a full page that says $answer",
+  "proves nothing if the API of R2 has as many keys as it was asked for and says $answer",
   ({ info }) =>
     Effect.gen(function* () {
-      const stored = ["a/1", "a/2", "a/3", "a/4"];
+      expect(yield* Effect.flip(listing(() => answerOf(fullPage, info)))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
+      });
+      expect(yield* listing(() => answerOf(fullPage.slice(1), info))).toEqual({
+        keys: fullPage.slice(1),
+        next: Option.none(),
+      });
+    }),
+);
+
+it.live(
+  "reads an answer of the API of R2 by what R2 was asked for, not by the size of a page",
+  () =>
+    Effect.gen(function* () {
       const asked: Array<string | null> = [];
 
-      const listed = yield* Stream.runCollect(AssetBucket.keys(Private, { limit: 2 })).pipe(
-        Effect.provideService(Private, yield* r2),
-        Effect.provideService(FetchHttpClient.Fetch, (input) => {
-          const { searchParams } = new URL(input instanceof Request ? input.url : input);
-          const after = searchParams.get("start_after");
+      const pageOfTwo = (keys: ReadonlyArray<string>) =>
+        listing(
+          ({ searchParams }) => {
+            asked.push(searchParams.get("per_page"));
 
-          asked.push(after);
+            return answerOf(keys, undefined);
+          },
+          { limit: 2 },
+        );
 
-          const result = stored
-            .filter((key) => after === null || key > after)
-            .slice(0, 2)
-            .map((key) => ({ key }));
+      expect(yield* Effect.flip(pageOfTwo(fullPage))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
+      });
+      expect(yield* pageOfTwo(["a/1", "a/2"])).toEqual({
+        keys: ["a/1", "a/2"],
+        next: Option.none(),
+      });
+      expect(asked).toEqual(["1000", "1000"]);
+    }),
+);
 
-          return Promise.resolve(new Response(envelope({ result, result_info: info })));
-        }),
+it.live(
+  "takes 1000 keys from the API of R2 where it says whether it goes on, and refuses 1001",
+  () =>
+    Effect.gen(function* () {
+      const last = { is_truncated: false, per_page: 1000 };
+      const cut = { is_truncated: true, cursor: "more", per_page: 1000 };
+
+      expect(yield* listing(() => answerOf(fullPage, last))).toEqual({
+        keys: fullPage,
+        next: Option.none(),
+      });
+
+      let requests = 0;
+
+      const page = yield* listing(() => {
+        requests += 1;
+
+        return requests === 1 ? answerOf(fullPage, cut) : answerOf(manyKeys.slice(1000), last);
+      });
+
+      expect(page).toEqual({ keys: fullPage, next: Option.fromUndefinedOr(fullPage.at(-1)) });
+      expect(requests).toBe(2);
+
+      for (const [info, reason] of [
+        [undefined, "UnexpectedListing"],
+        [{ is_truncated: false }, "UnexpectedListing"],
+        // What an answer says of itself is checked before what was asked for.
+        [last, "IncompleteListing"],
+      ] as const)
+        expect(yield* Effect.flip(listing(() => answerOf(manyKeys, info)))).toMatchObject({
+          operation: "list",
+          reason,
+        });
+    }),
+);
+
+it.live("lists no key that the API of R2 has under another spelling of the prefix", () =>
+  Effect.gen(function* () {
+    const last = { is_truncated: false };
+
+    const listed = (keys: ReadonlyArray<string>) =>
+      listing(() => answerOf(keys, last), { prefix: "\u00e9" });
+
+    expect(yield* listed(["e\u0301x", "\u00e9y"])).toEqual({
+      keys: ["\u00e9y"],
+      next: Option.none(),
+    });
+    expect(yield* Effect.flip(listed(["ex", "\u00e9y"]))).toMatchObject({
+      operation: "list",
+      reason: "UnexpectedListing",
+    });
+  }),
+);
+
+/** What a bucket lists where the API of R2 gives these answers, and the cursors it is asked with. */
+const listingOf = (...answers: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const asked: Array<string | null> = [];
+    const bucket = yield* r2;
+
+    const result = yield* Effect.result(bucket.list()).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, (input) => {
+        const { searchParams } = new URL(input instanceof Request ? input.url : input);
+
+        asked.push(searchParams.get("cursor"));
+
+        return Promise.resolve(new Response(answers[asked.length - 1]));
+      }),
+    );
+
+    return { result, asked };
+  });
+
+it.live("checks a second answer of the API of R2 as it checks the first", () =>
+  Effect.gen(function* () {
+    const first = envelope({
+      result: objects,
+      result_info: { is_truncated: true, cursor: "more", per_page: 2 },
+    });
+
+    const second = (info: Schema.Json) =>
+      envelope({ result: [{ key: "a/3" }, { key: "a/4" }], result_info: info });
+
+    const asked = [null, "more"];
+
+    expect(yield* listingOf(first, second({ is_truncated: false, per_page: 2 }))).toEqual({
+      result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
+      asked,
+    });
+    expect(yield* listingOf(first, second({ per_page: 2 }))).toMatchObject({
+      result: { failure: { operation: "list", reason: "IncompleteListing" } },
+      asked,
+    });
+  }),
+);
+
+// An address has no way to write half of a pair, so `URLSearchParams` would send another cursor.
+it.live("goes on over the API of R2 with the cursor it was given, or not at all", () =>
+  Effect.gen(function* () {
+    const listed = (cursor: string) =>
+      listingOf(
+        `{"success":true,"result":[{"key":"a/1"}],"result_info":{"is_truncated":true,"cursor":"${cursor}"}}`,
+        envelope({ result: [{ key: "a/2" }], result_info: { is_truncated: false, per_page: 1 } }),
       );
 
-      expect(listed).toEqual(stored);
-      // The last one is empty, as nothing said that the second ends.
-      expect(asked).toEqual([null, "a/2", "a/4"]);
-    }),
+    expect(yield* listed(String.raw`\ud83d\ude00 +&%2F=\ufffd`)).toEqual({
+      result: Result.succeed({ keys: ["a/1", "a/2"], next: Option.none() }),
+      asked: [null, "😀 +&%2F=\ufffd"],
+    });
+
+    for (const cursor of [String.raw`\ud800`, String.raw`more\udc00`])
+      expect(yield* listed(cursor)).toMatchObject({
+        result: { failure: { operation: "list", reason: "IncompleteListing" } },
+        asked: [null],
+      });
+  }),
 );
 
 // Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
 it.live.each([
-  ...silent.map((one) => ({ ...one, limit: 3 })),
-  { answer: "that it ends", info: { is_truncated: false }, limit: 2 },
+  ...silent,
+  { answer: "only that it can have 3", info: { per_page: 3 } },
+  { answer: "that it ends", info: { is_truncated: false } },
+  { answer: "that it ends and can have no more", info: { is_truncated: false, per_page: 2 } },
 ])(
-  "takes a listing of the API of R2 that has 2 of $limit keys and says $answer for one that ends",
-  ({ info, limit }) =>
+  "takes a listing of the API of R2 that has 2 keys and says $answer for one that ends",
+  ({ info }) =>
     Effect.gen(function* () {
-      const listed = yield* listing(
-        () => new Response(envelope({ result: objects, result_info: info })),
-        { limit },
-      );
+      const listed = yield* listing(() => answerOf(["a/1", "a/2"], info));
 
       expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
     }),

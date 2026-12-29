@@ -75,6 +75,35 @@ const unconditional = AssetsR2.layer(Unconditional, Assets).pipe(
   ),
 );
 
+/** What R2 answered the listings of a contract case with, for one that fails. */
+const answers: Array<string> = [];
+
+/** The bucket of the contracts, whose answers are cut after a few keys, as R2 may do. */
+const contracted = AssetsR2.layer(ContractBucket, Assets).pipe(
+  Layer.provide(
+    Layer.effect(
+      Cloudflare.R2.ReadWriteBucket,
+      Effect.map(
+        Cloudflare.R2.ReadWriteBucket(Assets),
+        (client) => () =>
+          Effect.succeed({
+            ...client,
+            list: (options) =>
+              Effect.tap(client.list({ ...options, limit: 4 }), ({ objects, truncated }) =>
+                Effect.sync(() => {
+                  const { prefix, cursor } = options ?? {};
+                  const place = cursor === undefined ? "from the start" : "from a cursor";
+                  const keys = objects.map(({ key }) => key);
+
+                  answers.push(JSON.stringify({ prefix, place, keys, truncated }));
+                }),
+              ),
+          }),
+      ),
+    ),
+  ),
+);
+
 const contractCase = <R>(
   cases: ReadonlyArray<{ readonly run: Effect.Effect<void, never, R> }>,
   index: string | undefined,
@@ -98,7 +127,8 @@ const shownOf = <Self>(bucket: AssetBucket.Tag<Self>) =>
  * on the bucket's binding, signing with the S3 credentials alchemy binds.
  * Each route answers 204, or 500 with the failure:
  *
- * - `/bucket/:index` and `/signing/:index` run a contract case.
+ * - `/bucket/:index` and `/signing/:index` run a contract case. The failure has
+ *   what R2 answered the listings of the case with, as an error names no key.
  * - `/avatar` stores `avatar/ada` and answers with the HTTP metadata R2
  *   stored with it.
  * - `/failure` and `/defect` run each operation over a client that leaks the
@@ -124,9 +154,19 @@ export default class AssetsFixture extends Cloudflare.Worker<AssetsFixture>()(
 
       switch (kind) {
         case "bucket":
-          return Effect.as(
-            contractCase(AssetBucketContract.cases, index),
-            HttpServerResponse.empty({ status: 204 }),
+          return Effect.suspend(() => {
+            answers.length = 0;
+
+            return contractCase(AssetBucketContract.cases, index);
+          }).pipe(
+            Effect.as(HttpServerResponse.empty({ status: 204 })),
+            Effect.catchCause((cause) =>
+              Effect.succeed(
+                HttpServerResponse.text([Cause.pretty(cause), ...answers].join("\n"), {
+                  status: 500,
+                }),
+              ),
+            ),
           );
         case "signing":
           return Effect.as(
@@ -188,7 +228,7 @@ export default class AssetsFixture extends Cloudflare.Worker<AssetsFixture>()(
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
-        AssetsR2.layer(ContractBucket, Assets),
+        contracted,
         AssetsR2.signing(ContractBucket, Assets),
         leaking(Failing),
         leaking(Dying),

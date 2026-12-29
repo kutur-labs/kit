@@ -1,5 +1,5 @@
 import type * as AssetSigning from "../AssetSigning.ts";
-import type { IncompleteListing } from "../internal/listing.ts";
+import type { ListingRefusal } from "../internal/listing.ts";
 import type {
   Bucket,
   BucketCorsRule,
@@ -25,7 +25,7 @@ import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { cancel, concat } from "../internal/bytes.ts";
 import { headersOnly } from "../internal/headers-only.ts";
-import { listingOf } from "../internal/r2-listing.ts";
+import { largestAnswer, listedBy, refusalOfBody } from "../internal/r2-listing.ts";
 import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
 import {
   type Asked,
@@ -57,7 +57,7 @@ class ConditionalWriteUnsupported extends Data.TaggedError("ConditionalWriteUnsu
 type Failure =
   | AssetBucket.BodyFailed
   | ConditionalWriteUnsupported
-  | IncompleteListing
+  | ListingRefusal
   | ObjectRefusal
   | R2Error
   | RedirectRefused;
@@ -181,21 +181,16 @@ export const layer = <Self, Id extends string, R = never>(
           object === null ? Option.none() : Option.some(infoOf(object)),
         );
 
-      const list = ({ prefix, after, limit }: AssetBucket.ListRequest) =>
-        Effect.suspend(() => {
-          const { refusalOfBody, keysOf } = listingOf(limit);
-
+      const list = (request: AssetBucket.ListRequest) =>
+        listedBy((cursor) => {
           const options = {
-            limit,
-            ...(prefix !== "" && { prefix }),
-            ...(after !== undefined && { startAfter: after }),
+            limit: largestAnswer,
+            ...(request.prefix !== "" && { prefix: request.prefix }),
+            ...(cursor !== undefined && { cursor }),
           };
 
-          return Effect.flatMap(
-            handling(client.list(options), { isOfObject: false, refusalOfBody }),
-            keysOf,
-          );
-        });
+          return handling(client.list(options), { isOfObject: false, refusalOfBody });
+        }, request);
 
       return AssetBucket.make<Self, Id, Failure>(
         bucket,

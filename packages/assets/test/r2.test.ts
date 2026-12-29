@@ -1,10 +1,11 @@
 import * as R2 from "@alchemy.run/cloudflare/R2";
 import { it } from "@effect/vitest";
-import { ByteSize, DateTime, Effect, Layer, Option, Result, Stream } from "effect";
+import { ByteSize, Effect, Layer, Option, Result, Stream } from "effect";
 import { expect } from "vitest";
 
 import * as AssetsR2 from "../src/alchemy/r2.ts";
 import * as AssetBucket from "../src/AssetBucket.ts";
+import { objectOf } from "./r2-object.ts";
 
 // What a Worker's binding is asked, and answers that R2 rarely gives. The
 // contract runs over the binding itself, in `alchemy-r2.test.ts`.
@@ -12,29 +13,6 @@ import * as AssetBucket from "../src/AssetBucket.ts";
 class Private extends AssetBucket.Service<Private>()("private") {}
 
 const unused = () => Effect.die("unused");
-
-const encode = (text: string) => new TextEncoder().encode(text);
-
-const objectOf = (body: string, size: number, range?: R2.R2Object["range"]): R2.ObjectBody => ({
-  key: "a",
-  version: "",
-  size,
-  etag: "",
-  httpEtag: "",
-  checksums: { toJSON: () => ({}) },
-  uploaded: DateTime.toDateUtc(DateTime.makeUnsafe(0)),
-  storageClass: "Standard",
-  ...(range !== undefined && { range }),
-  httpMetadata: { contentType: "video/mp4" },
-  writeHttpMetadata: unused,
-  body: Stream.make(encode(body)),
-  bodyUsed: false,
-  arrayBuffer: unused,
-  bytes: unused,
-  text: unused,
-  json: unused,
-  blob: unused,
-});
 
 /** The bucket over a binding with an object of this size, and the ranges it was asked for. */
 const bucketOf = (
