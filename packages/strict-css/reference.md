@@ -1549,7 +1549,7 @@ After the action the check reads the page in each frame until it rests: six fram
 - Not reported: a loss of the focus, or a box that clips the focused element away, that is over by the last reading. In the first second the check waits for its end.
 - Reported: what is there at the last reading.
 - Missed: what begins after the last reading. That includes a clip that begins in the last frame, once the browser has compared what shows with the window.
-- Thrown away: a reading for which what it was decided from is not the same once the browser has answered as before it was asked, or during which an animation with an end runs. It is decided from which element has the focus, whether that is drawn, and which parts of it the browser is asked of and where they are.
+- Thrown away: a reading for which what it was decided from is not the same once the browser has answered as before it was asked, or during which an animation with an end runs. It is decided from which element has the focus, whether that is drawn, and which parts of it the browser is asked of and where they are. Where a part is that an endless animation moves is not compared.
 
 It fails with an `AuditError` of reason `FocusCheckFailed` if nothing had the focus during the action or if the page does not rest within five seconds. "During the action" is the time from just before `during` starts until the check first reads the page after `during` has ended. An element that takes the focus later, while the check waits for rest, can be the landing but does not count as having had the focus during the action. Another document gives an `AuditError` too. A change of the address without a load is checked. The wait needs animation frames and a running clock.
 
