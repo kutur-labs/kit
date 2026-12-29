@@ -1,5 +1,32 @@
 # @kutur-kit/ui
 
+## 0.3.0
+
+### Minor Changes
+
+- 46b1072: **Breaking change.** `FormRoot` has `method="dialog"`. A form that is sent before its component is live stays on the page with what was typed, and the browser sends nothing. That is a form whose page has no script yet, whose script failed or whose instance waits for its Layer. Before this change it was a GET form, which put the values that the form sends into the address, where the browser's history and the server's log could keep them. The browser loaded that address, or Effect's router followed it without a load if the router was live and had a route for it. Once the component is live, a press or Enter is reported as before. A script that calls `form.submit()` on the element fires no `submit` event, so that form names its method too.
+
+  A form that the browser is to send now names its method: `FormRoot(h, form).attrs({ method: "get", action: "/search" })`, or `method: "post"` with a route that answers it. This includes a search form in an instance that waits for its Layer: Effect's router followed it as a GET form and leaves a `dialog` form alone. A method in the chain and a button's `formmethod` work as before.
+
+  A `<dialog>` element of your own that is open before the component is live closes when a `FormRoot` in it is sent.
+
+### Patch Changes
+
+- fadf854: A key that opens a `ContextMenu`, a `Combobox` or an `Autocomplete` brings the area, the input or the arrow button into view first, as it does the trigger of a `Menu`, a `Select` and a `Popover`. With its area scrolled out of sight, a ContextMenu opened hidden and the focus went to nothing. An Autocomplete opened its list out of the window. A Combobox scrolled to its first or last option and could leave its input out of sight.
+
+  - With `multiple`, chips on the lines above the input may stay out of sight.
+  - Where the app opens a Combobox or an Autocomplete by its state, this package scrolls to the input or the arrow button only if that has the focus and effect/ui/kit read the last request to open the list as the keyboard's. It reads a key so, and text that is typed, pasted or dropped into the input. It keeps that reading also where the app turned the request down, until the next request.
+  - A click by an assistive technology on the arrow button counts as a key, but nothing scrolls to the button if the click leaves the focus elsewhere. A `contextmenu` event on the area of a ContextMenu brings the area into view, wherever the focus is, if its `pointerType` is the empty string. Any other one, such as a plain `MouseEvent`, counts as a pointer's and scrolls nothing.
+  - effect/ui/kit can still scroll to the option that is highlighted as the list first shows, unless the list is `virtualized`. Examples are the selected option of a Combobox after a click, where it is among the options shown, and the first option of a list with `autoHighlight: "always"`. The page may move for that alone.
+  - A trigger larger than the window counts as in view where the middle of its part in the window shows.
+  - The positioners of `Combobox` and `Autocomplete` hold an empty `<span hidden>` before their other children and read `openMethod` where the parts have it. It is optional: without it, this package does not scroll to the input or the arrow button, and effect/ui/kit can still scroll to the highlighted option.
+
+- b3e9dee: The buttons of a `DialogFooter`, an `AlertDialogFooter` or a `DrawerFooter` that do not fit in one row stack in the order they are written, the main one last. The last was drawn on top, while Tab went to the first, below it. Buttons that fit in one row stay as they were, but an item of a fixed height that is shorter than the row moves from the row's bottom to its top.
+- Updated dependencies [4d7d78d]
+- Updated dependencies [247623b]
+- Updated dependencies [cc41206]
+  - @kutur-kit/strict-css@0.5.0
+
 ## 0.2.4
 
 ### Patch Changes
