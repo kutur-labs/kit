@@ -8,15 +8,7 @@
 import type { GeometryFinding } from "../geometry.ts";
 import type { Box } from "./pixels.ts";
 
-import {
-  childrenOf,
-  clipMarginOf,
-  describe,
-  drawsItself,
-  flatTree,
-  style,
-  unshadowed,
-} from "./dom.ts";
+import { clipMarginOf, describe, drawsItself, flatTree, style, unshadowed } from "./dom.ts";
 import { meet } from "./pixels.ts";
 import { isRunning } from "./settle.ts";
 
@@ -266,8 +258,21 @@ const isClipping = (node: Element) => {
   );
 };
 
+// Direct children in the flat tree, matching `lineage`: shadow root children for a host, assigned
+// elements (or fallback) for a slot in a shadow root, light DOM children otherwise.
+const flatChildrenOf = (node: Element): ReadonlyArray<Element> => {
+  const { children, shadowRoot } = unshadowed(node);
+
+  if (shadowRoot) return [...shadowRoot.children];
+
+  if (node instanceof HTMLSlotElement && node.getRootNode() instanceof ShadowRoot)
+    return node.assignedElements({ flatten: true });
+
+  return [...children];
+};
+
 const within = (node: Element): ReadonlyArray<Element> =>
-  isClipping(node) ? [] : childrenOf(node).flatMap((child) => [child, ...within(child)]);
+  isClipping(node) ? [] : flatChildrenOf(node).flatMap((child) => [child, ...within(child)]);
 
 // An element and what it draws, which may lie beyond its box where it does not clip.
 export const partsOf = (node: Element) => [node, ...within(node).filter(isDrawn)];
@@ -309,7 +314,8 @@ export const visibility = (node: Element) => [
 const inPlace =
   /color|background|opacity|shadow|filter|fill|stroke|^(?:offset|computedOffset|easing|composite)$/i;
 
-// Whether an endless animation, such as that of a spinner, goes on moving the box of an element.
+// Guesses from keyframe property names whether an endless animation, such as that of a spinner,
+// might move the box of an element. This can match a purely visual effect such as `outline-offset`.
 export const isTurning = (node: Element) =>
   unshadowed(node)
     .getAnimations()
@@ -342,10 +348,11 @@ const placesOf = (nodes: ReadonlyArray<Element>) => {
 };
 
 // What is drawn of an element and its rounded position, where it has a box of at least 1x1 CSS
-// pixel. A native field at opacity 0 counts as the mark for it does. Otherwise it recurses into
-// children, as for a portal holder without a box. An endless animation that can move the box skips
-// `placeOf` on the element itself (and its children when recursing), but an ancestor's animation
-// alone does not exempt the focused box.
+// pixel. A native field at opacity 0 counts as the mark for it does. Without a box, as for a
+// portal holder, it walks the flat-tree children. Something may turn for ever, as a spinner does,
+// and then has no place to compare. That guess rests on keyframe property names, so it can skip a
+// position even for a purely visual effect such as `outline-offset`. It holds of the element and
+// of what it holds where it has no box, not of an element that moves with one around it.
 export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
   const isMoving = isHeldTurning || isTurning(node);
 
@@ -356,7 +363,7 @@ export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unk
     node,
     false,
     ...visibility(node),
-    ...childrenOf(node).flatMap((child) => outline(child, isMoving)),
+    ...flatChildrenOf(node).flatMap((child) => outline(child, isMoving)),
   ];
 };
 
@@ -437,11 +444,11 @@ const measure = async (
 
 // Reads the page in each frame until it rests, and answers with what the last frame read. A reading
 // counts only if what it was decided from is still so when the browser answers, and no finite
-// animation on the document's default timeline runs then on a visible target returned by
-// `document.getAnimations()` (not shadow-tree animations or non-default timelines): one that began
-// and ended before is not seen. For up to a second it also has to be what the check waits for. Six
-// frames in a row then have to answer the same and leave everything where it is: a component places
-// a popup, hides it and loses the focus in frames of their own.
+// animation runs then on a visible element. This asks `document.getAnimations()`, which leaves out
+// animations in shadow trees, and counts only those on the document's default timeline: one that
+// began and ended before is not seen. For up to a second it also has to be what the check waits
+// for. Six frames in a row then have to answer the same and leave everything where it is: a
+// component places a popup, hides it and loses the focus in frames of their own.
 export const restOf = async <Known extends Facts, Answer>(
   after: string,
   { select, judge, beside = () => null }: Reading<Known, Answer>,

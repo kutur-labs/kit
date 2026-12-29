@@ -280,6 +280,17 @@ const tests = (engine: Engine) => {
           ...field("width:2px;height:2px"),
           findings: unseen("input#check"),
         },
+        {
+          // The heading is 1x1px, so only the slotted light-DOM span makes FocusObscured apply.
+          name: "a 1x1 heading below the window whose slotted child is larger",
+          markup:
+            '<div id="host"><span style="display:block;width:60px;height:20px">Details</span></div>',
+          press: `
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<h2 id="slotted" tabindex="-1" aria-label="Details" style="position:absolute;top:3000px;width:1px;height:1px;overflow:visible;margin:0"><slot></slot></h2>';
+          root.firstChild.focus({ preventScroll: true })`,
+          findings: unseen('h2#slotted "Details"'),
+        },
       ],
     )("reports $name", ({ findings, ...fixture }) =>
       Effect.gen(function* () {
@@ -715,6 +726,32 @@ const tests = (engine: Engine) => {
         yield* draw(page, { press: "title.animate([{ opacity: 0.5 }, { opacity: 1 }], 60_000)" });
         expect(yield* refusal(page, pressed(page))).toBe(
           'Cannot check the focus. The page did not come to rest within 5 seconds after the action: h2#title "Members" is still animating',
+        );
+      }),
+    );
+
+    it.effect("refuses a focused element moved by an endlessly animated ancestor", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, {
+          css: "@keyframes sway{from{transform:translateX(0px)}to{transform:translateX(200px)}} #mover{display:inline-block;animation:sway 400ms linear infinite}",
+          markup: '<div id="mover"><button id="moving">Moving</button></div>',
+          press: `
+            let now = Math.round(performance.now());
+            performance.now = () => now;
+            window.moving.focus();
+            onFrames(() => { now += 250; });`,
+        });
+
+        const refused = yield* rejected(
+          Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page))),
+          "a focused element moved by an endlessly animated ancestor",
+        );
+
+        expect(refused).toBeInstanceOf(Audit.AuditError);
+        expect(refused.reason._tag).toBe("FocusCheckFailed");
+        expect(refused.message).toBe(
+          "Cannot check the focus. The page did not come to rest within 5 seconds after the action",
         );
       }),
     );
