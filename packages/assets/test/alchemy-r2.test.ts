@@ -2,7 +2,18 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
 import { RuntimeContext } from "alchemy";
-import { Data, Effect, Match, Option, Order, Result, Schedule, Schema, Stream } from "effect";
+import {
+  Data,
+  Effect,
+  Equal,
+  Match,
+  Option,
+  Order,
+  Result,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import * as Arr from "effect/Array";
 import {
   FetchHttpClient,
@@ -383,9 +394,19 @@ const decodeAnswer = Schema.decodeUnknownEffect(Answer);
 const cursorOf = (answer: Answer) =>
   Option.fromNullishOr(answer.result_info?.cursor).pipe(Option.filter((cursor) => cursor !== ""));
 
-/** Whether R2 says that a listing goes on, and where. */
-const goesOn = (answer: Answer) =>
-  answer.result_info?.is_truncated === true && Option.isSome(cursorOf(answer));
+/** What R2 says of the listing after an answer. One that goes on needs a cursor and the flag. */
+const saysOf = (answer: Answer) => {
+  const truncated = answer.result_info?.is_truncated === true;
+  const cursor = Option.isSome(cursorOf(answer));
+
+  if (truncated && cursor) return "goes on";
+
+  return truncated || cursor ? "goes on, without the flag or the cursor" : "nothing more";
+};
+
+/** What R2 has to say of each answer: that it goes on, but for the last. */
+const expectedOf = (answers: ReadonlyArray<Answer>) =>
+  answers.map((_, index) => (index < answers.length - 1 ? "goes on" : "nothing more"));
 
 /** What an answer has, without a key or a cursor. */
 const summaryOf = (answer: Answer) => {
@@ -431,20 +452,28 @@ test.skipIf(!live)(
       withLast.map(({ result }) => result.length),
       shown,
     ).toEqual([2]);
-    expect(read.map(goesOn), shown).toEqual(read.map((_, index) => index < read.length - 1));
+    expect(read.map(saysOf), shown).toEqual(expectedOf(read));
   }),
   { timeout },
 );
 
 // The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
 // has not been seen, so R2 is asked without the layer, which would hide it, and the case prints what
-// each answer says. It asserts only what the layer relies on whatever that is: R2 says that a
-// listing goes on where it has one key more than an answer can have, and its cursors lead to every
-// key once.
+// each answer says before it asserts anything. R2 can answer with fewer keys than it was asked for.
+// The case then fails, as it has not seen what it is for.
 //
-// Cloudflare allows a token 1200 requests to its API in five minutes, and the whole job shares one.
-// So the Worker stores the keys through its binding, which that limit does not count, and only a few
-// requests go to the API.
+// Whatever R2 says there, the layer relies on it to say of each answer but the last that the listing
+// goes on, and on its cursors to lead to every key once.
+//
+// If a full answer says nothing, one more request with `start_after` could tell whether it was the
+// last. It can only if R2 has there just the keys that the answer lacks, which is asserted for one
+// key and for none. That is a condition and no proof: these keys are in ASCII, in NFC and of one
+// length, so the orders by the bytes, by NFC and of the rule in `r2-listing.ts` are the same. It
+// says nothing of other spellings, of a key that others begin with, or of another bucket.
+//
+// Cloudflare limits the API of R2 to 1200 requests in five minutes for all of an account. So the
+// Worker stores the keys through its binding, and only a few requests go to the API.
+// https://developers.cloudflare.com/r2/platform/limits/
 test.skipIf(!live)(
   "goes on after 1000 of 1001 keys over the API of R2, and shows what it says after exactly 1000",
   Effect.gen(function* () {
@@ -459,7 +488,8 @@ test.skipIf(!live)(
         return yield* decodeAnswer(answers.at(-1));
       });
 
-    // A listing that never ends must not use up the requests of the job.
+    // A listing that never ends must not use up the requests of the account. The last of ten answers
+    // then still says that it goes on.
     const answersOfAll = Stream.paginate({}, (options: Cloudflare.R2.ListOptions) =>
       Effect.map(ask(options), (answer) => [
         [answer],
@@ -467,42 +497,58 @@ test.skipIf(!live)(
       ]),
     ).pipe(Stream.take(10), Stream.runCollect);
 
-    const stored = yield* Effect.forEach(parts, (_, index) => send(`/boundary/${index}`), {
+    const keysOf = (answers: ReadonlyArray<Answer>) =>
+      answers.flatMap(({ result }) => result.map(({ key }) => key));
+
+    /** Lists the keys, and asks once more for those after the first answer. Prints what R2 said. */
+    const measure = (stored: ReadonlyArray<string>) =>
+      Effect.gen(function* () {
+        const answers = yield* answersOfAll;
+        const said = `R2 answered for ${stored.length} keys with ${summariesOf(answers)}`;
+
+        yield* Effect.logInfo(said);
+
+        const first = keysOf(answers.slice(0, 1));
+        const lacking = Arr.difference(stored, first);
+
+        const past = yield* Effect.forEach(first.slice(-1), (startAfter) => ask({ startAfter }));
+
+        const found = Equal.equals(Arr.sort(keysOf(past), Order.String), lacking)
+          ? "just the keys"
+          : "other than the keys";
+
+        const saidPast = `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${found} that the answer lacks`;
+
+        yield* Effect.logInfo(saidPast);
+
+        return { stored, answers, first, lacking, past, shown: `${said}\n${saidPast}` };
+      });
+
+    const responses = yield* Effect.forEach(parts, (_, index) => send(`/boundary/${index}`), {
       concurrency: 4,
     });
 
-    stored.forEach(ok);
+    responses.forEach(ok);
 
-    const listed = (answers: ReadonlyArray<Answer>) =>
-      answers.flatMap(({ result }) => result.map(({ key }) => key));
+    const above = yield* measure(keys);
 
-    // One more request with `start_after` could tell whether a full answer that says nothing was the
-    // last. It can only if R2 has the rest of the keys there after one that was cut, and none after
-    // the end, so the case prints both.
-    const printPast = (place: string, answers: ReadonlyArray<Answer>) =>
-      Effect.forEach(listed(answers).slice(-1), (startAfter) =>
-        Effect.flatMap(ask({ startAfter }), (rest) =>
-          Effect.logInfo(
-            `With start_after as the last key ${place}, R2 answered with ${summaryOf(rest)}`,
-          ),
-        ),
-      );
-
-    const above = yield* answersOfAll;
-
-    yield* Effect.logInfo(`R2 answered for 1001 keys with ${summariesOf(above)}`);
-    yield* printPast("in the first answer for 1001 keys", above.slice(0, 1));
     yield* Effect.provide(client.delete(keys.slice(-1)), RuntimeContext.phantom);
 
-    const exact = yield* answersOfAll;
+    const exact = yield* measure(keys.slice(0, -1));
 
-    yield* Effect.logInfo(`R2 answered for 1000 keys with ${summariesOf(exact)}`);
-    yield* printPast("of 1000 keys", exact);
+    for (const { stored, answers, first, lacking, past, shown } of [above, exact]) {
+      expect(
+        first.length,
+        `What R2 says after 1000 keys was not observed, as its first answer has another number.\n${shown}`,
+      ).toBe(1000);
+      expect(answers.map(saysOf), shown).toEqual(expectedOf(answers));
+      expect(Arr.sort(keysOf(answers), Order.String), shown).toEqual(stored);
+      expect(keysOf(past), shown).toEqual(lacking);
+    }
 
-    expect(above.slice(0, 1).map(goesOn)).toEqual([true]);
-    expect(Arr.sort(listed(above), Order.String)).toEqual(keys);
-    expect(Arr.sort(listed(exact), Order.String)).toEqual(keys.slice(0, -1));
+    expect(exact.past.map(saysOf), exact.shown).toEqual(["nothing more"]);
   }),
-  // It should take about half a minute: 1001 writes, 24 at a time, of up to half a second each.
+  // The Worker takes about half a minute to store the keys if each write takes half a second. That is
+  // assumed, and was not measured on R2.
   { timeout: 180_000 },
 );
