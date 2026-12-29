@@ -274,10 +274,12 @@ const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       async (input, init) => {
         const response = await fetch(input, init);
 
-        const body = await response.clone().text();
+        if (response.ok) {
+          const body = await response.clone().text();
 
-        // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
-        if (response.ok && Option.isNone(decodeError(body))) answers.push(body);
+          // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
+          if (Option.isNone(decodeError(body))) answers.push(body);
+        }
 
         return response;
       },
