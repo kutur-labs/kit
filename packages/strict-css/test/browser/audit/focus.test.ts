@@ -1918,6 +1918,37 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  // Nothing takes the focus from a part that the page hides behind a modal dialog.
+  it.effect.each([
+    {
+      case: "that a field with the focus controls",
+      html: `<div data-page>${field('id="focused" tabindex="-1"')}</div><div role="dialog" aria-modal="true" aria-label="Size">${sizes()}</div>`,
+    },
+    {
+      case: "with an option of a list of which another has the focus",
+      html: `<div role="listbox" aria-label="Sizes"><div data-page><div id="focused" role="option" tabindex="-1">One</div></div>${log("", option("Two", -1))}</div><div role="dialog" aria-modal="true" aria-label="Terms">Terms</div>`,
+    },
+    {
+      case: "that is a dialog which has the focus and holds the modal one",
+      html: log(
+        'role="dialog" aria-label="Rename"',
+        '<div data-page id="focused" tabindex="-1">Rename</div><div role="dialog" aria-modal="true" aria-label="Discard">Discard</div>',
+      ),
+    },
+  ])(
+    "passes one $case, until the page hides what has the focus behind a modal dialog",
+    ({ html }) =>
+      Effect.gen(function* () {
+        render(html);
+        focusOn("#focused");
+
+        expect(yield* unreachables).toEqual([]);
+        element("[data-page]").setAttribute("aria-hidden", "true");
+        expect(document.activeElement).toBe(element("#focused"));
+        expect(yield* unreachables).toEqual(down);
+      }),
+  );
+
   // The native modal is on top of the other, whose page it was opened from.
   it.effect("reports a native modal opened from a page that a modal dialog hides", () =>
     Effect.gen(function* () {

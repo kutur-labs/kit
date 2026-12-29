@@ -1604,8 +1604,10 @@ const isDriver = (element: Element) =>
  */
 export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* () {
   const page = yield* Dom;
-  const focused = innermost();
   const isUsable = usable();
+  const held = innermost();
+  // A modal may open and leave the focus on the page that it hides, where it excuses nothing.
+  const focused = held !== null && isUsable(held) ? held : null;
   const { isStop, isTabStop } = stopsWith(focused, isUsable);
 
   // What the arrows move through from an element that keeps the focus: the list that a field
