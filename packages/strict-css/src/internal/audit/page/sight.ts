@@ -88,9 +88,10 @@ export const innermost = () => {
 };
 
 // The modal dialog that makes all beside it inert, also from a shadow root. Of several open ones
-// it is the one with the focus or the trigger. No property tells the order of the others. `:modal`
-// matches a fullscreen element too: the standards do not call the rest inert then, but Chromium 161,
-// Firefox 162 and WebKit 27.2 give it neither the focus nor a hit.
+// it is the one with the focus or, where none has it, the one around the element given, such as the
+// trigger, although another may be on top of that one. No property tells the order. `:modal` matches a
+// fullscreen element too: the standards do not call the rest inert then, but Chromium 161, Firefox
+// 162 and WebKit 27.2 give it neither the focus nor a hit.
 export const activeModal = (trigger: Element | null) => {
   for (const node of [innermost(), trigger]) {
     const modal = node && lineage(node).find(isModal);

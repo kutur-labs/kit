@@ -25,7 +25,8 @@ const events = ["focus", "keydown"] as const;
 // A visually hidden field is a pixel wide, and where it is says nothing of the mark drawn for it.
 const isMoreThanPixel = ({ left, top, right, bottom }: Box) => right - left > 1 && bottom - top > 1;
 
-// What an element is now, which need not be why it lost the focus.
+// What an element is now, which need not be why it lost the focus. In one of several open modal
+// dialogs it is not called inert for another: nothing tells which of them is on top.
 const standingOf = (node: Element) => {
   if (!unshadowed(node).isConnected) return "is no longer on the page";
 

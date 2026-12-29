@@ -154,6 +154,21 @@ const tests = (engine: Engine) => {
           findings: lost("is inert"),
         },
         {
+          name: "a button beside two modal dialogs that take no focus",
+          markup: '<dialog id="dialog" inert>Wait</dialog><dialog id="second" inert>Wait</dialog>',
+          press: "window.dialog.showModal(); window.second.showModal(); remove.blur()",
+          findings: lost("is inert"),
+        },
+        {
+          // The second dialog makes it inert, but nothing tells the check which of the two is on top.
+          name: "a button in a modal dialog under a second one",
+          markup:
+            '<dialog id="dialog"><button id="save">Save</button></dialog><dialog id="second" inert>Wait</dialog>',
+          press:
+            "window.dialog.showModal(); window.save.focus(); window.second.showModal(); window.save.blur()",
+          findings: lost("is still on the page", 'button#save "Save"'),
+        },
+        {
           name: "a button put back",
           press: "main.append(remove)",
           findings: lost("is still on the page"),
