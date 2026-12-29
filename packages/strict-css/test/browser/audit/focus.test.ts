@@ -1537,6 +1537,145 @@ layer(audited, { buildPerTest: true })("focus, a box that scrolls", (it) => {
     }),
   );
 
+  const editor = (inside: string, attributes = "contenteditable") =>
+    `<div id="editor" ${attributes} role="textbox" aria-label="Note">Note${inside}</div>`;
+
+  const island = (inside: string) => `<div contenteditable="false">${inside}</div>`;
+
+  const photo =
+    '<img alt="" width="24" height="24" style="display: block" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">';
+
+  // In all three engines the arrows bring the caret of the editor to what lies past the edge.
+  it.effect.each([
+    { case: "that hides a text", html: editor(log()) },
+    {
+      case: "of plain text that hides a text",
+      html: editor(log(), "contenteditable=plaintext-only"),
+    },
+    {
+      case: "that hides the end of a table",
+      html: editor(
+        `<div style="width: 100px; overflow-x: auto"><table style="width: 300px"><tr><td>Size</td><td>Large</td></tr></table></div>`,
+      ),
+    },
+    { case: "that hides a photo", html: editor(log("", "", photo)) },
+    {
+      case: "that hides a formula",
+      html: editor(log("", "", "<math><mtext>Last</mtext></math>")),
+    },
+    {
+      case: "that hides a text after an island",
+      html: editor(log("", "", `${island("Next")}Last`)),
+    },
+    {
+      case: "that stays in place as the editor scrolls",
+      html: editor(log("", "", "Last", "position: fixed")),
+    },
+  ])("passes one in an editor $case, until it is no editor", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect(yield* unreachables).toEqual([]);
+      element("#editor").removeAttribute("contenteditable");
+      expect(yield* unreachables).toHaveLength(1);
+    }),
+  );
+
+  // The caret passes over an island on a line of its own in every engine, over one in a line of
+  // text in Firefox and WebKit, and over an SVG in Chromium and WebKit.
+  it.effect.each([
+    { case: "that is an island", html: editor(log('contenteditable="false"')) },
+    { case: "that lies in an island", html: editor(island(log())) },
+    { case: "that hides an island", html: editor(log("", "", island("Last"))) },
+    {
+      case: "that hides an island in a line of text",
+      html: editor(log("", "", '<div><span contenteditable="false">Last</span></div>')),
+    },
+    { case: "that hides a photo in an island", html: editor(log("", "", island(photo))) },
+    { case: "that hides a drawing", html: editor(log("", "", picture(24))) },
+    {
+      case: "out of the tab order, in an island of another editor",
+      html: editor(island(`<div contenteditable tabindex="-1">${log()}</div>`)),
+    },
+    {
+      case: "that is an island and a form with a field named isContentEditable",
+      html: editor(
+        `<form contenteditable="false" style="height: 100px; overflow-y: auto"><input type="hidden" name="isContentEditable">First<div style="height: 276px"></div>Last</form>`,
+      ),
+    },
+  ])("reports one in an editor $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
+  it.effect("reports one in an editor by the axis that hides only an island", () =>
+    Effect.gen(function* () {
+      render(
+        editor(
+          log(
+            "",
+            '<div id="wide" contenteditable="false" style="width: 300px; text-align: end">Right</div>',
+            "Last",
+            "width: 100px; scrollbar-width: none",
+          ),
+        ),
+      );
+
+      expect(yield* unreachables).toEqual([
+        { rule: "Focus", reason: Unreachable.make({ overflowX: 200, overflowY: 0 }) },
+      ]);
+      element("#wide").removeAttribute("contenteditable");
+      expect(yield* unreachables).toEqual([]);
+    }),
+  );
+
+  it.effect("reports one in an editor whose hidden text a shadow root draws", () =>
+    Effect.gen(function* () {
+      render(editor(log("", "", '<div id="host">Last</div>')));
+
+      expect(yield* unreachables).toEqual([]);
+      const drawn = document.createElement("div");
+      drawn.textContent = "Last";
+      element("#host").attachShadow({ mode: "open" }).append(drawn);
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
+  it.effect.each([
+    { state: "out of the tab order", attribute: "tabindex", value: "-1" },
+    { state: "invisible", attribute: "style", value: "visibility: hidden" },
+  ])("passes one in an editor, until the editor is $state", ({ attribute, value }) =>
+    Effect.gen(function* () {
+      render(editor(log("", "", "Last", "visibility: visible")));
+
+      expect(yield* unreachables).toEqual([]);
+      element("#editor").setAttribute(attribute, value);
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
+  // The box is in use there, and the editor around the modal is not.
+  it.effect.each([
+    { state: "in use", attributes: "contenteditable" },
+    { state: "inert", attributes: "contenteditable inert" },
+  ])("reports one in a native modal in an editor that is $state", ({ attributes }) =>
+    Effect.gen(function* () {
+      render(editor(`<dialog open aria-label="Terms">${log()}</dialog>`, attributes));
+      const dialog = document.querySelector("dialog");
+
+      expect(yield* unreachables).toEqual([]);
+      dialog?.close();
+      dialog?.showModal();
+
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+      expect(yield* unreachables).toEqual(down);
+    }),
+  );
+
   it.effect("passes one with a control in an open shadow root in it", () =>
     Effect.gen(function* () {
       render(log("", '<span id="host"></span>'));

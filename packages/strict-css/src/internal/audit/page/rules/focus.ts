@@ -1437,23 +1437,51 @@ const isSeen = (element: Element, around: ReadonlyArray<Element>) => {
   );
 };
 
+// Whether what an element holds can be edited. A formula or a drawing has no say in it, so the HTML
+// around it is asked.
+const isEditable = (element: Element) => {
+  const holder = ancestry(element).find((each) => each instanceof HTMLElement);
+
+  return holder !== undefined && unshadowed(holder).isContentEditable;
+};
+
+// The element that has the focus while the caret is in an editable one: the outermost of those
+// around it, short of a part that cannot be edited.
+const editingHostOf = (element: Element) => {
+  const around = ancestry(element);
+  const end = around.findIndex((each) => !isEditable(each));
+
+  return around.slice(0, end < 0 ? around.length : end).at(-1);
+};
+
+interface Content {
+  readonly box: Box;
+  /** Whether the arrows bring the caret of an editor to it, in every engine. */
+  readonly isOnCaretsWay: boolean;
+}
+
 // The content a box scrolls, as far as the boxes inside it that clip or scroll show it. What is
-// positioned against a box around the scroller does not scroll with it.
-const scrolledIn = (scroller: Element): ReadonlyArray<Box> =>
+// positioned against a box around the scroller does not scroll with it. The caret of an editor comes
+// to a text and to an `img`. Other drawings and a part that cannot be edited are passed over by some
+// engine.
+const scrolledIn = (scroller: Element): ReadonlyArray<Content> =>
   flatTree(scroller).flatMap((element) => {
     const around = lineage(element);
 
     if (!isSeen(element, around)) return [];
+    const lines = linesOf(element);
+    const isOnCaretsWay = (lines.length > 0 || matches(element, "img")) && isEditable(element);
 
-    if (element === scroller) return linesOf(element);
+    if (element === scroller) return lines.map((box) => ({ box, isOnCaretsWay }));
     const clippers = clippersOf(element, around);
     const end = clippers.indexOf(scroller);
 
     return end < 0
       ? []
-      : [...linesOf(element).map((line) => clippedBy(line, element)), ...drawingOf(element)].map(
-          (box) => clippers.slice(0, end).reduce(clippedBy, box),
-        );
+      : [...lines.map((line) => clippedBy(line, element)), ...drawingOf(element)].map((each) => ({
+          box: clippers.slice(0, end).reduce(clippedBy, each),
+          isOnCaretsWay,
+        }));
   });
 
 // The axes a reader can scroll a box on.
@@ -1513,8 +1541,9 @@ const scrolledPast = (by: number, at: number, isBack: boolean, size: number, isE
 
 // What a box scrolls on each axis to show content that lies past its edge. An empty box, a margin
 // or a padding there hides nothing, and neither does content that no scroll shows, which is hidden
-// on purpose. The DOM rounds the sizes, so a pixel proves nothing.
-const pastEdgeOf = (scroller: Element) => {
+// on purpose. The DOM rounds the sizes, so a pixel proves nothing. The caret of an editor in use
+// scrolls the box on each axis where a part on its way lies past the edge.
+const pastEdgeOf = (scroller: Element, isEdited: boolean) => {
   const { clientLeft, clientTop, clientWidth, clientHeight, scrollLeft, scrollTop } =
     unshadowed(scroller);
 
@@ -1526,11 +1555,11 @@ const pastEdgeOf = (scroller: Element) => {
   const down = scrolledPast(by.y, scrollTop, isBack.y, clientHeight, axes.y.isExact);
 
   const content = scrolledIn(scroller)
-    .map((box) => {
+    .map(({ box, isOnCaretsWay }) => {
       const [left, right] = toOwn(axes.x, [box.left, box.right]);
       const [top, bottom] = toOwn(axes.y, [box.top, box.bottom]);
 
-      return meet(
+      const part = meet(
         {
           left: left - clientLeft,
           right: right - clientLeft,
@@ -1544,12 +1573,16 @@ const pastEdgeOf = (scroller: Element) => {
           bottom: clientHeight + down.after,
         },
       );
+
+      return { ...part, isScrolledTo: isEdited && isOnCaretsWay };
     })
     // A visually hidden text shows a pixel.
     .filter((box) => box.right - box.left > 1 && box.bottom - box.top > 1);
 
-  const isHiddenX = content.some((box) => box.left < -1 || box.right > clientWidth + 1);
-  const isHiddenY = content.some((box) => box.top < -1 || box.bottom > clientHeight + 1);
+  const pastX = content.filter((box) => box.left < -1 || box.right > clientWidth + 1);
+  const pastY = content.filter((box) => box.top < -1 || box.bottom > clientHeight + 1);
+  const isHiddenX = pastX.length > 0 && !pastX.some(({ isScrolledTo }) => isScrolledTo);
+  const isHiddenY = pastY.length > 0 && !pastY.some(({ isScrolledTo }) => isScrolledTo);
 
   return isHiddenX || isHiddenY
     ? { overflowX: isHiddenX ? by.x : 0, overflowY: isHiddenY ? by.y : 0 }
@@ -1597,8 +1630,8 @@ const laidOut = (box: Element) => {
 // brings it near. How near differs by engine: Chromium lays out such a box a window away, Firefox and
 // WebKit none out of sight. Only those that cut something are changed, for no longer than it takes to
 // measure: these take their size back, so nothing on the page moves.
-const hiddenBy = (scroller: Element, cutting: ReadonlyArray<Element>) => {
-  if (cutting.length === 0) return pastEdgeOf(scroller);
+const hiddenBy = (scroller: Element, cutting: ReadonlyArray<Element>, isEdited: boolean) => {
+  if (cutting.length === 0) return pastEdgeOf(scroller, isEdited);
 
   const held = [...new Set(cutting.map((box) => unshadowed(box).getRootNode()))].map((root) => {
     const tree = root instanceof ShadowRoot ? root : doc();
@@ -1615,7 +1648,7 @@ const hiddenBy = (scroller: Element, cutting: ReadonlyArray<Element>) => {
   try {
     for (const { tree, adopted, sheet } of held) tree.adoptedStyleSheets = [...adopted, sheet];
 
-    return pastEdgeOf(scroller);
+    return pastEdgeOf(scroller, isEdited);
   } finally {
     for (const { tree, adopted } of held) tree.adoptedStyleSheets = adopted;
   }
@@ -1723,6 +1756,13 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     );
   };
 
+  // A box in an editor that the keyboard comes to, whose caret then moves through it.
+  const isEdited = (element: Element) => {
+    const host = editingHostOf(element);
+
+    return host !== undefined && isStop(host);
+  };
+
   const isReached = (element: Element) =>
     flatTree(element).some((each) => isStop(each) && scrollsWith(each, element)) ||
     isDriven(element) ||
@@ -1737,7 +1777,7 @@ export const unreachable = Effect.fn("Audit.rule.Focus.unreachable")(function* (
     if (Math.max(x, y) <= 1 && cutting.length === 0) return [];
 
     if (!isUsable(element) || isReached(element)) return [];
-    const hidden = hiddenBy(element, cutting);
+    const hidden = hiddenBy(element, cutting, isEdited(element));
 
     return hidden === undefined ? [] : [{ element, ...hidden }];
   });
