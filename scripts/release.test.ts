@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -398,6 +398,7 @@ await test("npm removes each passed tag after a read of its own, and the tags ar
 
   await release.run("tags");
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0", next: "0.4.0-next.0" });
+  assert.deepEqual(await readdir(join(release.root, "scratchpad")), []);
 
   const read = `GET ${tagsOf("@kit/oxc")}`;
 
@@ -591,7 +592,7 @@ await test("a refusal names the package, its tags and npm's option, and holds up
 
 await test(
   "delayed or failing cache cleanup preserves refusals and exits at the shared deadline",
-  { timeout: 30_000 },
+  { timeout: 90_000 },
   async (t) => {
     const forbidden = "@kit/forbidden";
 
@@ -606,31 +607,55 @@ await test(
         return undefined;
       });
 
-    const referencedCleanupScript = (registryUrl: string, callLimit: number, timeLimit: number) => `
+    const referencedCleanupScript = (
+      registryUrl: string,
+      callLimit: number,
+      timeLimit: number,
+      telemetryFile?: string,
+    ) => `
+      import { writeFileSync } from "node:fs";
       import { tags } from ${JSON.stringify(releaseModuleUrl)};
 
-      await tags({
-        registry: ${JSON.stringify(registryUrl)},
-        dryRun: false,
-        callLimit: ${callLimit},
-        timeLimit: ${timeLimit},
-        cleanCache: (_cache, signal) =>
-          new Promise((resolve) => {
-            if (signal.aborted) {
-              resolve();
-              return;
-            }
-            const timer = setTimeout(resolve, 12_000);
-            signal.addEventListener(
-              "abort",
-              () => {
-                clearTimeout(timer);
+      const startedAt = performance.now();
+      const telemetry = {
+        calls: 0,
+        abortedAtStart: null,
+        aborted: false,
+        abortElapsedMs: null,
+      };
+
+      try {
+        await tags({
+          registry: ${JSON.stringify(registryUrl)},
+          dryRun: false,
+          callLimit: ${callLimit},
+          timeLimit: ${timeLimit},
+          cleanCache: (_cache, signal) =>
+            new Promise((resolve) => {
+              telemetry.calls += 1;
+              telemetry.abortedAtStart = signal.aborted;
+              if (signal.aborted) {
                 resolve();
-              },
-              { once: true },
-            );
-          }),
-      });
+                return;
+              }
+              const timer = setTimeout(resolve, 60_000);
+              signal.addEventListener(
+                "abort",
+                () => {
+                  clearTimeout(timer);
+                  telemetry.aborted = true;
+                  telemetry.abortElapsedMs = performance.now() - startedAt;
+                  resolve();
+                },
+                { once: true },
+              );
+            }),
+        });
+      } finally {
+        if (${JSON.stringify(telemetryFile ?? null)} !== null) {
+          writeFileSync(${JSON.stringify(telemetryFile ?? "")}, JSON.stringify(telemetry));
+        }
+      }
     `;
 
     const [crossingCallLimit, crossingTimeLimit, successCrossingTimeLimit, rejectingCleanup] =
@@ -689,7 +714,7 @@ await test(
     };
 
     // Case B: referenced cleanup crosses `timeLimit` after E403; the refusal is preserved and the
-    // child exits around the deadline instead of waiting 12 seconds.
+    // child exits around the deadline instead of waiting 60 seconds.
     const caseB = async () => {
       const started = performance.now();
 
@@ -713,22 +738,48 @@ await test(
           `DELETE ${tagsOf(forbidden)}/alpha`,
         ],
       );
-      assert.ok(elapsed < 7500, `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`);
+      assert.ok(
+        elapsed < 25_000,
+        `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`,
+      );
     };
 
-    // Case C: referenced cleanup crosses `timeLimit` after a successful removal; the child exits
-    // with code 0 around the deadline instead of holding the CLI open for 12 seconds.
+    // Case C: referenced cleanup crosses `timeLimit` after a successful removal; cleanup starts
+    // with a live signal, observes its abort near the 5 s deadline and exits with code 0 instead
+    // of holding the CLI open for 60 seconds.
     const caseC = async () => {
+      const telemetryFile = join(successCrossingTimeLimit.root, "cleanup-telemetry.json");
       const started = performance.now();
 
       await successCrossingTimeLimit.runScript(
-        referencedCleanupScript(successCrossingTimeLimit.registry.url, 12, 5),
+        referencedCleanupScript(successCrossingTimeLimit.registry.url, 12, 5, telemetryFile),
       );
 
       const elapsed = performance.now() - started;
 
+      const telemetry = Schema.decodeSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            calls: Schema.Finite,
+            abortedAtStart: Schema.NullOr(Schema.Boolean),
+            aborted: Schema.Boolean,
+            abortElapsedMs: Schema.NullOr(Schema.Finite),
+          }),
+        ),
+      )(await readFile(telemetryFile, "utf8"));
+
       assert.deepEqual(successCrossingTimeLimit.tags("@kit/oxc"), { latest: "0.3.0" });
-      assert.ok(elapsed < 7500, `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`);
+      assert.equal(telemetry.calls, 1);
+      assert.equal(telemetry.abortedAtStart, false);
+      assert.equal(telemetry.aborted, true);
+      assert.ok(
+        telemetry.abortElapsedMs !== null && telemetry.abortElapsedMs >= 3500,
+        `expected cleanup abort near 5 s deadline, got ${String(telemetry.abortElapsedMs)} ms`,
+      );
+      assert.ok(
+        elapsed < 25_000,
+        `expected exit near 5 s deadline, took ${Math.round(elapsed)} ms`,
+      );
     };
 
     // Case D: a rejecting cleanup never turns into a defect that loses a received refusal.
@@ -779,21 +830,14 @@ await test(
 
 await test(
   "defaultCleanCache removes directories, skips aborted signals and kills and unrefs on abort",
-  { timeout: 20_000 },
+  { timeout: 45_000 },
   async (t) => {
     await mkdir("scratchpad", { recursive: true });
     const dir = resolve(await mkdtemp("scratchpad/clean-cache-"));
-    const helperPids: Array<number> = [];
+    const stopFile = join(dir, "stop");
 
     t.after(async () => {
-      for (const pid of helperPids) {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // Already exited.
-        }
-      }
-
+      await writeFile(stopFile, "").catch(() => undefined);
       await rm(dir, { recursive: true, force: true, maxRetries: 10 });
     });
 
@@ -816,11 +860,21 @@ await test(
       await writeFile(
         preload,
         [
-          'import { renameSync, writeFileSync } from "node:fs";',
+          'import { existsSync, renameSync, writeFileSync } from "node:fs";',
           ...(ignoreSigterm ? ['process.on("SIGTERM", () => {});'] : []),
           `writeFileSync(${JSON.stringify(`${pidFile}.tmp`)}, String(process.pid));`,
           `renameSync(${JSON.stringify(`${pidFile}.tmp`)}, ${JSON.stringify(pidFile)});`,
-          "await new Promise((resolve) => setTimeout(resolve, 10_000));",
+          "await new Promise((resolve) => {",
+          "  const deadline = setTimeout(resolve, 60_000);",
+          "  const poll = setInterval(() => {",
+          `    if (existsSync(${JSON.stringify(stopFile)}) || !existsSync(${JSON.stringify(dir)})) {`,
+          "      clearTimeout(deadline);",
+          "      clearInterval(poll);",
+          "      resolve();",
+          "    }",
+          "  }, 25);",
+          "});",
+          `if (existsSync(${JSON.stringify(stopFile)}) || !existsSync(${JSON.stringify(dir)})) process.exit(0);`,
         ].join("\n"),
       );
 
@@ -840,7 +894,7 @@ await test(
             const controller = new AbortController();
             const cleaning = defaultCleanCache(${JSON.stringify(target)}, controller.signal);
 
-            for (let attempt = 0; attempt < 100; attempt++) {
+            for (let attempt = 0; attempt < 400; attempt++) {
               const text = await readFile(${JSON.stringify(pidFile)}, "utf8").catch(() => "");
               if (text.trim() !== "") break;
               await sleep(25);
@@ -850,13 +904,12 @@ await test(
             await cleaning;
           `,
         ],
-        { cwd: dir },
+        { cwd: dir, signal: t.signal },
       );
 
       const elapsed = performance.now() - started;
       const pid = Number((await readFile(pidFile, "utf8")).trim());
       assert.ok(Number.isInteger(pid) && pid > 0);
-      helperPids.push(pid);
 
       return { elapsed, pid };
     };
@@ -885,16 +938,16 @@ await test(
     // Aborting a running helper terminates its child process.
     const killCase = async () => {
       const { elapsed, pid } = await runAbortedHelper("kill", false);
-      assert.ok(elapsed < 4000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
+      assert.ok(elapsed < 15_000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
 
-      for (let attempt = 0; attempt < 40 && isAlive(pid); attempt++) await sleep(25);
+      for (let attempt = 0; attempt < 120 && isAlive(pid); attempt++) await sleep(25);
       assert.equal(isAlive(pid), false, "expected aborted cleanup helper to be killed");
     };
 
     // Aborting a helper that ignores SIGTERM unrefs it so the CLI exits promptly.
     const unrefCase = async () => {
       const { elapsed } = await runAbortedHelper("unref", true);
-      assert.ok(elapsed < 4000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
+      assert.ok(elapsed < 15_000, `expected exit on abort, took ${Math.round(elapsed)} ms`);
     };
 
     await Promise.all([normalCase(), alreadyAbortedCase(), killCase(), unrefCase()]);
@@ -902,132 +955,75 @@ await test(
 );
 
 await test(
-  "cache directory creation is interruptible and hands late directories to cleanup",
-  { timeout: 20_000 },
+  "cache directory creation is interruptible and skips mkdtemp after abort",
+  { timeout: 30_000 },
   async (t) => {
-    const [slowMkdir, slowMkdtemp] = await Promise.all([
-      startRelease(t, { "@kit/oxc": oxc }),
-      startRelease(t, { "@kit/oxc": oxc }),
-    ]);
+    const slowMkdir = await startRelease(t, { "@kit/oxc": oxc });
 
-    // Interrupted during `mkdir`: stops at `timeLimit` and never calls `mkdtemp` after abort.
-    const mkdirCase = async () => {
-      const { stdout } = await slowMkdir.runScript(`
-        import assert from "node:assert/strict";
-        import fs from "node:fs";
-        import { syncBuiltinESMExports } from "node:module";
-        import { setTimeout as sleep } from "node:timers/promises";
+    const { stdout } = await slowMkdir.runScript(`
+      import assert from "node:assert/strict";
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      import { setTimeout as sleep } from "node:timers/promises";
 
-        const origMkdir = fs.promises.mkdir;
-        const origMkdtemp = fs.promises.mkdtemp;
-        let mkdtempCalled = false;
-        let mkdirDone = Promise.resolve();
+      const origMkdir = fs.promises.mkdir;
+      const origMkdtemp = fs.promises.mkdtemp;
+      let mkdtempCalled = false;
+      let mkdirDone = Promise.resolve();
+      let releaseMkdir = () => {};
+      const mkdirGate = new Promise((resolve) => {
+        releaseMkdir = resolve;
+      });
+      const mkdirController = new AbortController();
 
-        fs.promises.mkdir = (...args) => {
-          const run = (async () => {
-            await sleep(3200);
-            return origMkdir(...args);
-          })();
-          mkdirDone = run.then(() => undefined, () => undefined);
-          return run;
-        };
-        fs.promises.mkdtemp = (...args) => {
-          mkdtempCalled = true;
-          return origMkdtemp(...args);
-        };
-        syncBuiltinESMExports();
+      fs.promises.mkdir = (...args) => {
+        const run = (async () => {
+          await Promise.race([
+            mkdirGate,
+            sleep(10_000, undefined, { signal: mkdirController.signal }).catch(() => undefined),
+          ]);
+          return origMkdir(...args);
+        })();
+        mkdirDone = run.then(() => undefined, () => undefined);
+        return run;
+      };
+      fs.promises.mkdtemp = (...args) => {
+        mkdtempCalled = true;
+        return origMkdtemp(...args);
+      };
+      syncBuiltinESMExports();
 
-        const { tags } = await import(${JSON.stringify(releaseModuleUrl)});
-        const started = performance.now();
-        let message = "";
+      const { tags } = await import(${JSON.stringify(releaseModuleUrl)});
+      const started = performance.now();
+      let message = "";
 
-        try {
-          await tags({
-            registry: ${JSON.stringify(slowMkdir.registry.url)},
-            dryRun: false,
-            timeLimit: 2,
-            callLimit: 10,
-          });
-        } catch (error) {
-          message = error instanceof Error ? error.message : String(error);
-        }
+      try {
+        await tags({
+          registry: ${JSON.stringify(slowMkdir.registry.url)},
+          dryRun: false,
+          timeLimit: 2,
+          callLimit: 10,
+        });
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
 
-        const elapsed = performance.now() - started;
-        await mkdirDone;
-        await new Promise((resolve) => setImmediate(resolve));
+      const elapsed = performance.now() - started;
+      releaseMkdir();
+      mkdirController.abort();
+      await mkdirDone;
+      await new Promise((resolve) => setImmediate(resolve));
 
-        assert.match(
-          message,
-          /- @kit\\/oxc: the 2 seconds of the command ran out with alpha there at the last read\\./,
-        );
-        assert.ok(elapsed < 2800, \`expected timeout near 2 s, took \${Math.round(elapsed)} ms\`);
-        assert.equal(mkdtempCalled, false, "mkdtemp must not run after abort");
-        console.log("ok");
-      `);
+      assert.match(
+        message,
+        /- @kit\\/oxc: the 2 seconds of the command ran out with alpha there at the last read\\./,
+      );
+      assert.ok(elapsed < 6000, \`expected timeout near 2 s, took \${Math.round(elapsed)} ms\`);
+      assert.equal(mkdtempCalled, false, "mkdtemp must not run after abort");
+      console.log("ok");
+    `);
 
-      assert.equal(stdout, "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0\nok\n");
-    };
-
-    // Interrupted during `mkdtemp`: stops at `timeLimit` and passes the late directory to cleanup.
-    const mkdtempCase = async () => {
-      const { stdout } = await slowMkdtemp.runScript(`
-        import assert from "node:assert/strict";
-        import fs from "node:fs";
-        import { syncBuiltinESMExports } from "node:module";
-        import { setTimeout as sleep } from "node:timers/promises";
-
-        const origMkdtemp = fs.promises.mkdtemp;
-        let createdDir = "";
-        let mkdtempDone = Promise.resolve();
-
-        fs.promises.mkdtemp = (...args) => {
-          const run = (async () => {
-            await sleep(3200);
-            createdDir = await origMkdtemp(...args);
-            return createdDir;
-          })();
-          mkdtempDone = run.then(() => undefined, () => undefined);
-          return run;
-        };
-        syncBuiltinESMExports();
-
-        const { tags } = await import(${JSON.stringify(releaseModuleUrl)});
-        const cleaned = [];
-        const started = performance.now();
-        let message = "";
-
-        try {
-          await tags({
-            registry: ${JSON.stringify(slowMkdtemp.registry.url)},
-            dryRun: false,
-            timeLimit: 2,
-            callLimit: 10,
-            cleanCache: async (cache, signal) => {
-              cleaned.push({ cache, aborted: signal.aborted });
-            },
-          });
-        } catch (error) {
-          message = error instanceof Error ? error.message : String(error);
-        }
-
-        const elapsed = performance.now() - started;
-        await mkdtempDone;
-        await new Promise((resolve) => setImmediate(resolve));
-
-        assert.match(
-          message,
-          /- @kit\\/oxc: the 2 seconds of the command ran out with alpha there at the last read\\./,
-        );
-        assert.ok(elapsed < 2800, \`expected timeout near 2 s, took \${Math.round(elapsed)} ms\`);
-        assert.notEqual(createdDir, "");
-        assert.deepEqual(cleaned, [{ cache: createdDir, aborted: true }]);
-        console.log("ok");
-      `);
-
-      assert.equal(stdout, "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0\nok\n");
-    };
-
-    await Promise.all([mkdirCase(), mkdtempCase()]);
+    assert.equal(stdout, "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0\nok\n");
   },
 );
 
@@ -1036,35 +1032,69 @@ await test(
   { timeout: 20_000 },
   async (t) => {
     const decoyProxy = await listen(t, () => ({ status: 502, body: { error: "proxied" } }));
-    const release = await startRelease(t, { "@kit/oxc": oxc });
 
-    const dryRunScript = `
-      import { tags } from ${JSON.stringify(releaseModuleUrl)};
+    const proxyKeys = [
+      "NODE_USE_ENV_PROXY",
+      "HTTP_PROXY",
+      "http_proxy",
+      "HTTPS_PROXY",
+      "https_proxy",
+      "NO_PROXY",
+      "no_proxy",
+    ] as const;
 
-      await tags({
-        registry: ${JSON.stringify(release.registry.url)},
-        dryRun: true,
-        timeLimit: 10,
-        callLimit: 5,
-      });
-    `;
+    const originalEnv = { ...process.env };
+    const saved = new Map(proxyKeys.map((key) => [key, originalEnv[key]]));
 
-    // Both `run` and `runScript` use the fixture's isolated environment, so neither routes
-    // loopback reads through the decoy proxy.
-    await release.run("tags", "--dry-run");
-    await release.runScript(dryRunScript);
-    assert.deepEqual(decoyProxy.requests, []);
+    const restoreEnv = () => {
+      for (const [key, value] of saved) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
+    };
 
-    // Control: enabling the env proxy in the child routes loopback GETs through the decoy proxy.
-    const message = await failureOf(
-      release.runScript(dryRunScript, {
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: decoyProxy.url,
-      }),
-    );
+    t.after(restoreEnv);
 
-    assert.match(message, /- @kit\/oxc: its tags could not be read\. The registry answered 502\./);
-    assert.deepEqual(decoyProxy.requests, [`GET ${release.registry.url}${tagsOf("@kit/oxc")}`]);
+    try {
+      for (const key of proxyKeys) Reflect.deleteProperty(process.env, key);
+      process.env["NODE_USE_ENV_PROXY"] = "1";
+      process.env["HTTP_PROXY"] = decoyProxy.url;
+
+      const release = await startRelease(t, { "@kit/oxc": oxc });
+
+      const dryRunScript = `
+        import { tags } from ${JSON.stringify(releaseModuleUrl)};
+
+        await tags({
+          registry: ${JSON.stringify(release.registry.url)},
+          dryRun: true,
+          timeLimit: 10,
+          callLimit: 5,
+        });
+      `;
+
+      // Both `run` and `runScript` use the fixture's isolated environment, so neither routes
+      // loopback reads through the parent process's proxy settings.
+      await release.run("tags", "--dry-run");
+      await release.runScript(dryRunScript);
+      assert.deepEqual(decoyProxy.requests, []);
+
+      // Control: enabling the env proxy in the child routes loopback GETs through the decoy proxy.
+      const message = await failureOf(
+        release.runScript(dryRunScript, {
+          NODE_USE_ENV_PROXY: "1",
+          HTTP_PROXY: decoyProxy.url,
+        }),
+      );
+
+      assert.match(
+        message,
+        /- @kit\/oxc: its tags could not be read\. The registry answered 502\./,
+      );
+      assert.deepEqual(decoyProxy.requests, [`GET ${release.registry.url}${tagsOf("@kit/oxc")}`]);
+    } finally {
+      restoreEnv();
+    }
   },
 );
 

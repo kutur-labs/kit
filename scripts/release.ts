@@ -316,54 +316,29 @@ const removeTag = (
       }),
     );
 
-  // Keep cache creation interruptible so the shared deadline does not wait for filesystem setup,
-  // while handing any late-created directory to best-effort cleanup.
+  // Keep cache creation interruptible so the shared deadline does not wait for filesystem setup.
+  // A cache directory still in use or created after the deadline is left in the ignored
+  // `scratchpad` directory.
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
-      let created: string | undefined;
-      let handedOff = false;
-      let abortSignal: AbortSignal | undefined;
-
-      const cleanupLateCache = () => {
-        if (created === undefined || handedOff) return;
-        handedOff = true;
-        scheduleCleanup(created);
-      };
-
       const cache = yield* restore(
         Effect.tryPromise({
           try: async (signal) => {
-            abortSignal = signal;
-            signal.addEventListener("abort", cleanupLateCache, { once: true });
             await mkdir(scratchpad, { recursive: true });
 
             if (signal.aborted) throw new Error("Cache directory creation was interrupted.");
 
-            const dir = await mkdtemp(join(scratchpad, "npm-cache-"));
-            created = dir;
-
-            if (signal.aborted) {
-              cleanupLateCache();
-              throw new Error("Cache directory creation was interrupted.");
-            }
-
-            return dir;
+            return await mkdtemp(join(scratchpad, "npm-cache-"));
           },
-          catch: (error) => {
-            abortSignal?.removeEventListener("abort", cleanupLateCache);
-
-            return new Unremoved({
+          catch: (error) =>
+            new Unremoved({
               code: undefined,
               answer: `Could not create npm's cache directory: ${
                 error instanceof Error ? messages(error) : String(error)
               }`,
-            });
-          },
+            }),
         }),
       );
-
-      handedOff = true;
-      abortSignal?.removeEventListener("abort", cleanupLateCache);
 
       // Start best-effort cleanup without waiting here, so slow removal cannot push a received
       // npm error past `callLimit` or the command's deadline.
@@ -541,10 +516,10 @@ class Undiscovered extends Data.TaggedError("Undiscovered")<{
 // Removes the passed tags of each public package. What fails for one does not hold up the others,
 // and the error names each.
 //
-// No removal is tried again. A passed tag that stays does no more harm than before the run, and the
-// same job run again publishes nothing and comes back to it, as does the next release. One
-// deadline starts before workspace discovery and bounds it together with every package's work; when
-// it runs out, what npm or the registry is then asked is given up.
+// No removal is tried again. A passed tag that stays does no more harm than before the run, and
+// rerunning the job checks tags again, even if there is nothing left to publish; the next release
+// does too. One deadline starts before workspace discovery and bounds it together with every
+// package's work; when it runs out, what npm or the registry is then asked is given up.
 //
 // npm cannot remove a tag on the condition that it still points where it did. One that another
 // publisher moves between the read and the removal is removed all the same. Only release.yml
