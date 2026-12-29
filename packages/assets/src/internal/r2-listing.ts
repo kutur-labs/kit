@@ -194,29 +194,37 @@ const checkAnswer = (
  * stored since or listed before it, and nothing tells which. If R2 goes on, or has a full answer
  * that does not say whether it does, it can have such a key too.
  *
+ * R2 documents that `startAfter` leaves out the key it is given, and the S3 API was measured to do
+ * so in the first answer. One that has that key, or another one twice, is none to go by.
+ *
  * An answer that R2 cuts at its full size without saying so is noticed only if `startAfter` reaches
  * the keys it lacks.
  *
  * Only the keys of this one answer are compared, as `listedBy` does not keep those of earlier ones,
  * which can be the whole bucket.
  *
+ * https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
  * https://github.com/varveio/swath/pull/703
  */
 const confirmEnd = <E>(
   { keys, unconfirmed }: Answered,
-  ask: (from: Place) => Effect.Effect<Objects, E | UnconfirmedEnd>,
+  answerFrom: (from: Place) => Effect.Effect<Answered, E>,
 ): Effect.Effect<void, E | IncompleteListing> => {
   if (unconfirmed === undefined) return Effect.void;
 
-  const listed = new Set(keys);
+  return Effect.flatMap(answerFrom({ startAfter: unconfirmed }), (after) => {
+    const others = new Set(keys);
 
-  return Effect.flatMap(readAnswer(ask({ startAfter: unconfirmed })), (after) =>
-    after.next === undefined &&
-    after.unconfirmed === undefined &&
-    after.keys.every((key) => listed.has(key))
-      ? Effect.void
-      : Effect.fail(new IncompleteListing()),
-  );
+    others.delete(unconfirmed);
+
+    const isEnd =
+      after.next === undefined &&
+      after.unconfirmed === undefined &&
+      // Each key can be there once.
+      after.keys.every((key) => others.delete(key));
+
+    return isEnd ? Effect.void : Effect.fail(new IncompleteListing());
+  });
 };
 
 /**
@@ -244,11 +252,13 @@ export const listedBy = Effect.fnUntraced(function* <E>(
   let kept: ReadonlyArray<string> = [];
   let cursor: string | undefined;
 
-  do {
-    const answered = yield* readAnswer(ask(cursor === undefined ? {} : { cursor }));
+  const answerFrom = (from: Place) =>
+    Effect.tap(readAnswer(ask(from)), (answered) => checkAnswer(answered, request.prefix, past));
 
-    yield* checkAnswer(answered, request.prefix, past);
-    yield* confirmEnd(answered, ask);
+  do {
+    const answered = yield* answerFrom(cursor === undefined ? {} : { cursor });
+
+    yield* confirmEnd(answered, answerFrom);
 
     const { keys, next } = answered;
 

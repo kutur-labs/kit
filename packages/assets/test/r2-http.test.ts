@@ -423,25 +423,58 @@ it.live("takes a key from the API of R2 in another spelling for one that it did 
 
 const goingOn = { is_truncated: true, cursor: "more" };
 
+// More than 1000 keys, each of which R2 listed, and none of which is the one that it was asked after.
+const tooManyListed = [...otherKeys, ...otherKeys.slice(0, 2)];
+
+// R2 documents that `start_after` leaves out the key that it is given.
+// https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
 it.live.each([
   { answer: "has a key", body: bodyOf(["a/2"]) },
-  { answer: "has a key that it listed and one that it did not", body: bodyOf([firstKey, "a/2"]) },
+  {
+    answer: "has a key that it listed and one that it did not",
+    body: bodyOf([...otherKeys.slice(0, 1), "a/2"]),
+  },
   { answer: "has a key and says that it ends", body: bodyOf(["a/2"], { is_truncated: false }) },
-  { answer: "has a key that was not asked for", body: bodyOf(["b"]) },
-  { answer: "has 1000 keys that it listed and says nothing", body: bodyOf(fullPage) },
-  { answer: "has more than 1000 keys", body: bodyOf(manyKeys) },
+  { answer: "repeats the last one", body: bodyOf([firstKey]) },
+  {
+    answer: "has one of them twice",
+    body: bodyOf([...otherKeys.slice(0, 1), ...otherKeys.slice(0, 1)]),
+  },
+  {
+    answer: "has as many keys that it listed as it can have and says nothing",
+    body: bodyOf(otherKeys.slice(0, 2), { per_page: 2 }),
+  },
+  {
+    answer: "has a key that was not asked for",
+    body: bodyOf(["b"]),
+    reason: "UnexpectedListing",
+  },
+  {
+    answer: "has 1001 keys that it listed and says nothing",
+    body: bodyOf(tooManyListed),
+    reason: "UnexpectedListing",
+  },
+  {
+    answer: "has 1001 keys that it listed and says that it ends",
+    body: bodyOf(tooManyListed, { is_truncated: false }),
+    reason: "UnexpectedListing",
+  },
   { answer: "goes on without a key", body: bodyOf([], goingOn) },
-  { answer: "goes on after a key that it listed", body: bodyOf([firstKey], goingOn) },
+  {
+    answer: "goes on after a key that it listed",
+    body: bodyOf(otherKeys.slice(0, 1), goingOn),
+  },
   { answer: "goes on, and does not say where", body: bodyOf([], { is_truncated: true }) },
   { answer: "can have no key", body: bodyOf([], { is_truncated: false, per_page: 0 }) },
   { answer: "is no listing", body: "Welcome" },
-])("proves nothing of 1000 keys that say no more if the API of R2 $answer after them", ({ body }) =>
-  Effect.gen(function* () {
-    expect(yield* listingOf([bodyOf(rotated), body, bodyOf([])], { prefix: "a/" })).toMatchObject({
-      result: { failure: { operation: "list", reason: "IncompleteListing" } },
-      asked: [underA, afterRotated],
-    });
-  }),
+])(
+  "proves nothing of 1000 keys that say no more if the API of R2 $answer after them",
+  ({ body, reason = "IncompleteListing" }) =>
+    Effect.gen(function* () {
+      expect(yield* listingOf([bodyOf(rotated), body, bodyOf([])], { prefix: "a/" })).toMatchObject(
+        { result: { failure: { operation: "list", reason } }, asked: [underA, afterRotated] },
+      );
+    }),
 );
 
 it.live("asks the API of R2 for keys after a last answer, and not after one that goes on", () =>
