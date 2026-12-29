@@ -620,9 +620,9 @@ describe("what the package declares", { timeout: 60_000 }, () => {
       // `Audit` is 39,700: `Driver` with its documentation and the signatures of a
       // group's check, less `InteractionPage` (size is no constraint now).
       // The check of the focus after an action: 1,186,829 bytes measured, 5,924 more than without
-      // it, of which `Audit` is 40,640: `focusKept` and `checkFocusKept` (940), the reason
-      // `FocusCheckFailed` (453), the request (270), and the page's modules of the focus and of
-      // what shows (4,252) (size is no constraint now).
+      // it, of which `Audit` is 40,640: among them `focusKept` and `checkFocusKept` (940), the
+      // reason `FocusCheckFailed` (453), the request (270) and the page's modules of the focus and
+      // of what shows (4,252) (size is no constraint now).
       expect(bytes).toBeLessThanOrEqual(1_190_000);
     } finally {
       rmSync(out, { recursive: true, force: true });

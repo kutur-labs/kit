@@ -1722,6 +1722,40 @@ const tests = (engine: Engine) => {
         }),
     );
 
+    it.effect("refuses a stationary menu whose focused item keeps moving", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* menuPage(page, {
+          css: "main{height:auto} #menu{width:120px;height:60px;overflow:hidden} #item{position:relative}",
+          script: `
+            ${frames}
+            opened = () => {
+              let now = Math.round(performance.now());
+              performance.now = () => now;
+              onFrames((count) => {
+                if (!menu.matches(":popover-open")) {
+                  now += 50;
+                  return;
+                }
+                now += 250;
+                item.style.top = count % 2 === 0 ? "0px" : "4px";
+              });
+            };`,
+        });
+
+        const refused = yield* rejected(
+          Audit.popup({ ...options, ...inWindow }).pipe(Effect.provide(hosted(page))),
+          "a focused item that keeps moving inside a stationary menu",
+        );
+
+        expect(refused).toBeInstanceOf(Audit.AuditError);
+        expect(refused.reason._tag).toBe("PopupCheckFailed");
+        expect(refused.message).toBe(
+          "Cannot check the popup. The page did not come to rest within 5 seconds after Enter",
+        );
+      }),
+    );
+
     // What the page of a sweep can be, and what the check reports of each. The box around the list
     // cuts it away.
     const reports = {
