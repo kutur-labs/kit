@@ -452,15 +452,18 @@ it.live("checks a second answer of the API of R2 as it checks the first", () =>
       result_info: { is_truncated: true, cursor: "more", per_page: 2 },
     });
 
-    const second = (info: Schema.Json) =>
+    const second = (info?: Schema.Json) =>
       envelope({ result: [{ key: "a/3" }, { key: "a/4" }], result_info: info });
 
     const asked = [null, "more"];
 
-    expect(yield* listingOf(first, second({ is_truncated: false, per_page: 2 }))).toEqual({
-      result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
-      asked,
-    });
+    // R2 was seen to end a listing with an answer that has no `result_info`.
+    for (const last of [second({ is_truncated: false, per_page: 2 }), second()])
+      expect(yield* listingOf(first, last)).toEqual({
+        result: Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() }),
+        asked,
+      });
+
     expect(yield* listingOf(first, second({ per_page: 2 }))).toMatchObject({
       result: { failure: { operation: "list", reason: "IncompleteListing" } },
       asked,

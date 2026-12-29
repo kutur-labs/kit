@@ -1,7 +1,19 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
-import { Data, Effect, Match, Option, Result, Schedule, Schema, Stream } from "effect";
+import { RuntimeContext } from "alchemy";
+import {
+  Data,
+  Effect,
+  Equal,
+  Match,
+  Option,
+  Order,
+  Result,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import * as Arr from "effect/Array";
 import {
   FetchHttpClient,
@@ -13,7 +25,9 @@ import { expect, inject } from "vitest";
 
 import * as AssetBucket from "../src/AssetBucket.ts";
 import * as AssetSigning from "../src/AssetSigning.ts";
+import { refusalOfBody } from "../src/internal/r2-listing.ts";
 import { AssetBucketContract, AssetSigningContract } from "../src/testing/index.ts";
+import * as Boundary from "./alchemy/boundary.ts";
 import { appOrigin, Assets } from "./alchemy/bucket.ts";
 import AssetsFixture from "./alchemy/worker.ts";
 import { Shown } from "./hostile.ts";
@@ -253,39 +267,70 @@ const account = Effect.flatten(Cloudflare.CloudflareEnvironment).pipe(
   Effect.provide(Cloudflare.CloudflareApiLive()),
 );
 
+const decodeError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ success: Schema.Literal(false) })),
+);
+
+/**
+ * What an effect ends with, and what the API of R2 answered it, with what `refusalOfBody` makes of
+ * each answer. An error is not one of the answers, as the client can ask again after it.
+ */
+const withAnswers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fetch = yield* FetchHttpClient.Fetch;
+
+    const answers: Array<{
+      readonly text: string;
+      readonly refusal: ReturnType<typeof refusalOfBody>;
+    }> = [];
+
+    const result = yield* Effect.provideService(
+      effect,
+      FetchHttpClient.Fetch,
+      async (input, init) => {
+        const response = await fetch(input, init);
+
+        if (response.ok) {
+          const body = new Uint8Array(await response.clone().arrayBuffer());
+          const text = new TextDecoder().decode(body);
+
+          // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
+          if (Option.isNone(decodeError(text)))
+            answers.push({ text, refusal: refusalOfBody(body) });
+        }
+
+        return response;
+      },
+    );
+
+    return { result, answers };
+  });
+
+/** The client of alchemy for the API of R2, over the bucket of the stack. */
+const apiClient = Effect.gen(function* () {
+  const { bucketName } = yield* stack;
+  const { accountId, token } = yield* account;
+
+  return r2ClientOf(token, accountId, bucketName);
+});
+
 /**
  * The bucket over the API of R2, which is asked for two keys at a time, so that it has to go on. A
  * listing of it comes with the answers R2 gave, to show in a failure what it said.
  */
 const overApi = Effect.gen(function* () {
-  const { bucketName } = yield* stack;
-  const { accountId, token } = yield* account;
-  const client = r2ClientOf(token, accountId, bucketName);
+  const client = yield* apiClient;
 
   const bucket = yield* bucketOver({
     ...client,
     list: (options) => client.list({ ...options, limit: 2 }),
   });
 
-  const fetch = yield* FetchHttpClient.Fetch;
-
   const listed = (options: AssetBucket.ListOptions) =>
-    Effect.gen(function* () {
-      const answers: Array<string> = [];
-
-      const page = yield* bucket.list(options).pipe(
-        Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
-          const response = await fetch(input, init);
-
-          answers.push(await response.clone().text());
-
-          return response;
-        }),
-        Effect.result,
-      );
-
-      return { page, answers };
-    });
+    Effect.map(withAnswers(Effect.result(bucket.list(options))), ({ result: page, answers }) => ({
+      page,
+      answers: answers.map(({ text }) => text),
+    }));
 
   const store = (keys: ReadonlyArray<string>) =>
     Effect.forEach(keys, (key) =>
@@ -333,23 +378,80 @@ test.skipIf(!live)(
   { timeout },
 );
 
-/** An answer of the API that says whether it goes on, with its keys. */
-const decodeStated = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      result: Schema.Array(Schema.Struct({ key: Schema.String })),
-      result_info: Schema.Struct({ is_truncated: Schema.Boolean }),
-    }),
-  ),
+/** An answer of the API of R2 to a listing, with each field of its info as optional as documented. */
+const Answer = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Array(Schema.Struct({ key: Schema.String })),
+    result_info: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          is_truncated: Schema.optional(Schema.NullOr(Schema.Boolean)),
+          cursor: Schema.optional(Schema.NullOr(Schema.String)),
+          per_page: Schema.optional(Schema.NullOr(Schema.Finite)),
+        }),
+      ),
+    ),
+  }),
 );
 
-// The last key here comes in an answer with as many keys as R2 was asked for. A listing of 1000
-// keys can have such an answer, and is refused where R2 says nothing of whether that one goes on.
-// Two keys are too few to be refused unless R2 also states that it can have no more, so what it
-// says is read from the answers. R2 may end with that answer or with an empty one after it, and
-// the case prints which, as only the first shows how R2 marks a last answer that is full.
+type Answer = typeof Answer.Type;
+
+const decodeAnswer = Schema.decodeUnknownEffect(Answer);
+
+const cursorOf = (answer: Answer) =>
+  Option.fromNullishOr(answer.result_info?.cursor).pipe(Option.filter((cursor) => cursor !== ""));
+
+/** What R2 says of the listing after an answer. One that goes on needs a cursor and the flag. */
+const saysOf = (answer: Answer) => {
+  const truncated = answer.result_info?.is_truncated === true;
+  const cursor = Option.isSome(cursorOf(answer));
+
+  if (truncated && cursor) return "goes on";
+
+  return truncated || cursor ? "goes on, without the flag or the cursor" : "nothing more";
+};
+
+/** What R2 has to say of each answer: that it goes on, but for the last. */
+const expectedOf = (answers: ReadonlyArray<Answer>) =>
+  answers.map((_, index) => (index < answers.length - 1 ? "goes on" : "nothing more"));
+
+/** What an answer has, without a key or a cursor. */
+const summaryOf = (answer: Answer) => {
+  const { result, result_info: info } = answer;
+  const size = `${result.length} keys`;
+
+  if (info === undefined || info === null)
+    return `${size} and ${info === null ? "null as" : "no"} result_info`;
+
+  const cursor = Option.isSome(cursorOf(answer)) ? "a cursor" : "no cursor";
+
+  return `${size}, is_truncated ${info.is_truncated}, ${cursor} and per_page ${info.per_page}`;
+};
+
+const summariesOf = (answers: ReadonlyArray<Answer>) => answers.map(summaryOf).join(", then ");
+
+/** An answer with what `refusalOfBody` makes of it. */
+interface JudgedAnswer extends Answer {
+  readonly refusal: ReturnType<typeof refusalOfBody>;
+}
+
+/**
+ * What an answer has, and whether `refusalOfBody` takes it. That goes by this answer alone, and the
+ * layer also refuses a listing in which a cursor comes back.
+ */
+const judgementOf = (answer: JudgedAnswer) => {
+  const { refusal } = answer;
+  const verdict = refusal === undefined ? "takes" : `refuses with ${refusal._tag}`;
+
+  return `${summaryOf(answer)}, which refusalOfBody ${verdict}`;
+};
+
+// The last key here comes in an answer with as many keys as R2 was asked for. On 2026-12-29 R2 sent
+// no `result_info` with that answer, and the layer reads one that says nothing as the last if it has
+// fewer keys than it can have, as two are. So R2 has to say of every other one that it goes on, and
+// where. R2 may also end with an empty answer after the full one, and the case prints what it did.
 test.skipIf(!live)(
-  "is told by the API of R2 whether a listing goes on, also in the full answer with the last key",
+  "lists all keys over the API of R2, which says of every answer but the last that it goes on",
   Effect.gen(function* () {
     const { listed, store } = yield* overApi;
 
@@ -361,23 +463,136 @@ test.skipIf(!live)(
     const { page, answers } = yield* listed({ prefix });
     const shown = answers.join("\n");
 
-    const stated = Arr.getSomes(answers.map((answer) => decodeStated(answer)));
-    const full = stated.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
-
-    yield* Effect.logInfo(
-      `R2 answered with ${stated.map(({ result, result_info }) => `${result.length} keys and is_truncated ${result_info.is_truncated}`).join(", then ")}`,
-    );
-
     expect(page, shown).toEqual(Result.succeed({ keys, next: Option.none() }));
-    expect(stated.length, shown).toBe(answers.length);
+
+    const read = yield* Effect.forEach(answers, (answer) => decodeAnswer(answer));
+
+    yield* Effect.logInfo(`R2 answered with ${summariesOf(read)}`);
+
+    const withLast = read.filter(({ result }) => result.some(({ key }) => key === `${prefix}d`));
+
     expect(
-      full.map(({ result }) => result.length),
+      withLast.map(({ result }) => result.length),
       shown,
     ).toEqual([2]);
-    expect(
-      stated.slice(-1).map((answer) => answer.result_info.is_truncated),
-      shown,
-    ).toEqual([false]);
+    expect(read.map(saysOf), shown).toEqual(expectedOf(read));
   }),
   { timeout },
+);
+
+// The layer refuses an answer of 1000 keys that does not say whether it goes on. What R2 says there
+// has not been seen, so R2 is asked without the layer, which would hide it. The case prints what each
+// answer says, and whether `refusalOfBody` takes it, before it asserts anything. R2 can answer with
+// fewer keys than it was asked for. The case then fails, as it has not seen what it is for.
+//
+// Whatever R2 says there, the layer relies on it to say of each answer but the last that the listing
+// goes on, in an answer that the layer takes, and on its cursors to lead to every key once and never
+// to come back.
+//
+// If a full answer says nothing, one more request with `start_after` could tell whether it was the
+// last. It can only if R2 has there just the keys that the answer lacks, which is asserted for one
+// key and for none. That is a condition and no proof: these keys are in ASCII, in NFC and of one
+// length, so the orders by the bytes, by NFC and of the rule in `r2-listing.ts` are the same. It
+// says nothing of other spellings, of a key that others begin with, or of another bucket.
+//
+// Cloudflare limits the API of R2 to 1200 requests in five minutes for all of an account. So the
+// Worker stores the keys through its binding, and only a few requests go to the API.
+// https://developers.cloudflare.com/r2/platform/limits/
+test.skipIf(!live)(
+  "goes on after 1000 of 1001 keys over the API of R2, and shows what it says after exactly 1000",
+  Effect.gen(function* () {
+    const client = yield* apiClient;
+    const { prefix, keys, parts } = Boundary;
+
+    const ask = (options: Cloudflare.R2.ListOptions) =>
+      Effect.gen(function* () {
+        const listing = client.list({ ...options, prefix, limit: 1000 });
+        const { answers } = yield* withAnswers(Effect.provide(listing, RuntimeContext.phantom));
+
+        const last = answers.at(-1);
+        const answer = yield* decodeAnswer(last?.text);
+
+        return { ...answer, refusal: last?.refusal };
+      });
+
+    // A listing that never ends must not use up the requests of the account. The last of ten answers
+    // then still says that it goes on.
+    const answersOfAll = Stream.paginate({}, (options: Cloudflare.R2.ListOptions) =>
+      Effect.map(ask(options), (answer) => [
+        [answer],
+        Option.map(cursorOf(answer), (cursor) => ({ cursor })),
+      ]),
+    ).pipe(Stream.take(10), Stream.runCollect);
+
+    const keysOf = (answers: ReadonlyArray<Answer>) =>
+      answers.flatMap(({ result }) => result.map(({ key }) => key));
+
+    /** Lists the keys, and asks once more for those after the first answer. Prints what R2 said. */
+    const measure = (stored: ReadonlyArray<string>) =>
+      Effect.gen(function* () {
+        const answers = yield* answersOfAll;
+        const said = `R2 answered for ${stored.length} keys with ${answers.map(judgementOf).join(", then ")}`;
+
+        yield* Effect.logInfo(said);
+
+        const first = keysOf(answers.slice(0, 1));
+        const lacking = Arr.difference(stored, first);
+
+        const past = yield* Effect.forEach(first.slice(-1), (startAfter) => ask({ startAfter }));
+
+        const found = Equal.equals(Arr.sort(keysOf(past), Order.String), lacking)
+          ? "just the keys that the answer lacks"
+          : "other than the keys that the answer lacks";
+
+        // After fewer keys, R2 can answer with some of the others and go on.
+        const judged =
+          first.length === 1000 ? found : "not judged, as the first answer does not have 1000 keys";
+
+        const saidPast =
+          first.length === 0
+            ? `Skipped start_after for ${stored.length} keys, as the first answer had no keys`
+            : `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${judged}`;
+
+        yield* Effect.logInfo(saidPast);
+
+        return { stored, answers, first, lacking, past, shown: `${said}\n${saidPast}` };
+      });
+
+    const responses = yield* Effect.forEach(parts, (_, index) => send(`/boundary/${index}`), {
+      concurrency: 4,
+    });
+
+    responses.forEach(ok);
+
+    const above = yield* measure(keys);
+
+    yield* Effect.provide(client.delete(keys.slice(-1)), RuntimeContext.phantom);
+
+    const exact = yield* measure(keys.slice(0, -1));
+
+    for (const { stored, answers, first, lacking, past, shown } of [above, exact]) {
+      const cursors = Arr.getSomes(answers.map(cursorOf));
+
+      expect(
+        first.length,
+        `What R2 says after 1000 keys was not observed, as its first answer has another number.\n${shown}`,
+      ).toBe(1000);
+      expect(answers.map(saysOf), shown).toEqual(expectedOf(answers));
+      expect(
+        new Set(cursors).size,
+        `A cursor came back, and the layer refuses such a listing.\n${shown}`,
+      ).toBe(cursors.length);
+      expect(Arr.sort(keysOf(answers), Order.String), shown).toEqual(stored);
+      expect(keysOf(past), shown).toEqual(lacking);
+    }
+
+    expect(
+      above.answers.slice(0, 1).map(({ refusal }) => refusal),
+      above.shown,
+    ).toEqual([undefined]);
+    expect(exact.past.map(saysOf), exact.shown).toEqual(["nothing more"]);
+  }),
+  // The Worker takes about half a minute to store the keys if each write takes half a second. That is
+  // assumed, and was not measured on R2.
+  { timeout: 180_000 },
 );

@@ -185,6 +185,8 @@ export interface Bucket {
    * `after` and up to its last one, or to the end without a `next`, whose object
    * was there for all of the call. It tells nothing of keys past its last one, or
    * of objects stored or deleted since the call began. `keys` goes through all pages.
+   * Over the API of R2, an answer that says nothing of more keys is taken for the last
+   * if it has fewer than it can have, so one that R2 cut there would end the listing early.
    */
   readonly list: (options?: ListOptions) => Effect.Effect<KeyPage, AssetBucketError>;
 }

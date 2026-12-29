@@ -1,7 +1,18 @@
 import type { RuntimeContext } from "alchemy";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { ByteSize, Cause, Duration, Effect, Exit, Layer, Record, Schema, Stream } from "effect";
+import {
+  ByteSize,
+  Cause,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Record,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -12,6 +23,7 @@ import * as AssetBucket from "../../src/AssetBucket.ts";
 import * as AssetSigning from "../../src/AssetSigning.ts";
 import { AssetBucketContract, AssetSigningContract } from "../../src/testing/index.ts";
 import { type Ending, key, leak, leaked, operations, show } from "../hostile.ts";
+import * as Boundary from "./boundary.ts";
 import { Assets } from "./bucket.ts";
 
 const { ContractBucket } = AssetBucketContract;
@@ -104,6 +116,27 @@ const contracted = AssetsR2.layer(ContractBucket, Assets).pipe(
   ),
 );
 
+/** Stores a part of the keys in `boundary.ts`. */
+const storePart = (raw: Cloudflare.R2.ReadWriteBucketClient, index: string | undefined) => {
+  const part = Boundary.parts[Number(index)];
+
+  if (part === undefined) return Effect.die(new Error(`No part ${index}`));
+
+  // At most six connections of a request to a Worker wait for response headers at a time, and more
+  // are queued. One of so many writes can fail, so a failed one is tried again, with the same byte
+  // for the same key.
+  // https://developers.cloudflare.com/workers/platform/limits/#simultaneous-open-connections
+  return Effect.forEach(
+    part,
+    (key) =>
+      Effect.retry(raw.put(key, new Uint8Array([1])), {
+        schedule: Schedule.spaced("1 second"),
+        times: 3,
+      }),
+    { concurrency: 6, discard: true },
+  ).pipe(Effect.orDie);
+};
+
 const contractCase = <R>(
   cases: ReadonlyArray<{ readonly run: Effect.Effect<void, never, R> }>,
   index: string | undefined,
@@ -129,6 +162,7 @@ const shownOf = <Self>(bucket: AssetBucket.Tag<Self>) =>
  *
  * - `/bucket/:index` and `/signing/:index` run a contract case. The failure has
  *   what R2 answered the listings of the case with, as an error names no key.
+ * - `/boundary/:index` stores a part of the keys in `boundary.ts`.
  * - `/avatar` stores `avatar/ada` and answers with the HTTP metadata R2
  *   stored with it.
  * - `/failure` and `/defect` run each operation over a client that leaks the
@@ -173,6 +207,8 @@ export default class AssetsFixture extends Cloudflare.Worker<AssetsFixture>()(
             Effect.provide(contractCase(AssetSigningContract.cases, index), FetchHttpClient.layer),
             HttpServerResponse.empty({ status: 204 }),
           );
+        case "boundary":
+          return Effect.as(storePart(raw, index), HttpServerResponse.empty({ status: 204 }));
         case "avatar":
           return Effect.gen(function* () {
             yield* Avatar.put(Asset.Key.make("ada"), Stream.make(new Uint8Array([1])), {
