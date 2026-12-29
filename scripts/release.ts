@@ -1,6 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs, promisify } from "node:util";
 
 import { readChangesets } from "@changesets/read";
@@ -128,11 +129,27 @@ export const defaultTimeLimit = 300;
 // read that says whether the registry took it.
 export const defaultCallLimit = 60;
 
+const defaultCleanCache = (cache: string) =>
+  rm(cache, { recursive: true, force: true, maxRetries: 5 });
+
+export interface TagOptions {
+  readonly registry: string;
+  readonly dryRun: boolean;
+  readonly timeLimit: number;
+  readonly callLimit: number;
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly cleanCache?: (cache: string) => Promise<void>;
+}
+
 interface Options {
   readonly registry: string;
   readonly dryRun: boolean;
   readonly timeLimit: number;
   readonly callLimit: number;
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly cleanCache: (cache: string) => Promise<void>;
 }
 
 class Unread extends Data.TaggedError("Unread")<{
@@ -140,7 +157,7 @@ class Unread extends Data.TaggedError("Unread")<{
   readonly answer: string;
 }> {}
 
-// Every package has a `latest`, so an answer without one is not a list of tags.
+// This command requires a valid `latest` to compare versions, so an answer without one is rejected.
 const TagList = Schema.StructWithRest(
   Schema.Struct({
     latest: Schema.String.check(
@@ -218,19 +235,27 @@ class Unremoved extends Data.TaggedError("Unremoved")<{
 //
 // npm would ask the registry that its configuration gives for the package's scope (or for a
 // configured default scope on an unscoped package) before the one of --registry, so the scope is
-// pinned or cleared too: the tag goes where it was read. --workspaces=false keeps npm from taking
-// the configuration of a workspace in a directory above. npm makes each request once: by itself it
-// would repeat one that failed after waits that come to more than a minute. The arguments follow
-// `--`, so that npm takes no tag for an option.
-const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) => {
+// pinned or cleared too: the initial request goes where the tags were read. npm's
+// `make-fetch-happen` client still follows redirects on `DELETE` for 301, 302, 307 and 308
+// (rewriting only 303, and `POST` on 301 or 302, to `GET`). --workspaces=false keeps npm from
+// taking the configuration of a workspace in a directory above. --fetch-retries=0 disables retries,
+// so npm makes each request once: by itself it would repeat one that failed after waits that come
+// to more than a minute. The arguments follow `--`, so that npm takes no tag for an option.
+const removeTag = (
+  { registry, callLimit, cwd, env }: Options,
+  name: string,
+  tag: string,
+  scheduleCleanup: (cache: string) => void,
+) => {
   const [, scope] = /^(@[^/]+)\//.exec(name) ?? [];
+  const scratchpad = join(cwd, "scratchpad");
 
   return Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => {
-        await mkdir("scratchpad", { recursive: true });
+        await mkdir(scratchpad, { recursive: true });
 
-        return mkdtemp("scratchpad/npm-cache-");
+        return mkdtemp(join(scratchpad, "npm-cache-"));
       },
       catch: (error) =>
         new Unremoved({
@@ -258,7 +283,7 @@ const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) 
               name,
               tag,
             ],
-            { signal },
+            { cwd, env, signal },
           ),
         catch: (error) => {
           const failure = Option.getOrUndefined(readFailure(error))?.stdout.error;
@@ -268,25 +293,53 @@ const removeTag = ({ registry, callLimit }: Options, name: string, tag: string) 
             answer: failure ? `${failure.code}: ${failure.summary}` : String(error),
           });
         },
-      }),
-    // An npm that was stopped can still be writing here. What is then left is an ignored directory.
-    (cache) =>
-      Effect.ignore(
-        Effect.tryPromise(() => rm(cache, { recursive: true, force: true, maxRetries: 5 })),
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: Duration.seconds(callLimit),
+          orElse: () =>
+            Effect.fail(
+              new Unremoved({
+                code: undefined,
+                answer: `npm did not end within ${callLimit} seconds.`,
+              }),
+            ),
+        }),
       ),
-  ).pipe(
-    Effect.timeoutOrElse({
-      duration: Duration.seconds(callLimit),
-      orElse: () =>
-        Effect.fail(
-          new Unremoved({
-            code: undefined,
-            answer: `npm did not end within ${callLimit} seconds.`,
-          }),
-        ),
-    }),
+    // Start best-effort cleanup without waiting here, so slow removal cannot push a received npm
+    // error past `callLimit` or the command's deadline.
+    (cache) => Effect.sync(() => scheduleCleanup(cache)),
   );
 };
+
+// Waits for started cache removals only until the shared deadline, using an unreferenced timer so
+// cleanup cannot hold the command open past its limit or change an already-decided result.
+const waitWithinDeadline = Effect.fnUntraced(function* (
+  cleanups: ReadonlyArray<Promise<void>>,
+  deadline: bigint,
+) {
+  if (cleanups.length === 0) return;
+
+  const remainingNanos = deadline - (yield* Clock.monotonicTimeNanos);
+
+  if (remainingNanos <= 0n) return;
+
+  const remainingMs = Math.min(Math.ceil(Number(remainingNanos) / 1_000_000), 2_147_483_647);
+
+  yield* Effect.promise(async () => {
+    const controller = new AbortController();
+
+    try {
+      await Promise.race([
+        Promise.all(cleanups),
+        sleep(remainingMs, undefined, { ref: false, signal: controller.signal }).catch(
+          () => undefined,
+        ),
+      ]);
+    } finally {
+      controller.abort();
+    }
+  });
+});
 
 // The registry's answers for a package it does not know: the first in a scope, the second outside.
 // It gives no other sign, so a package that it knows is skipped too where it answers so by mistake.
@@ -302,6 +355,18 @@ const refusals = new Set(["E401", "E403", "EOTP", "EAUTHIP"]);
 const howToAllow = (name: string) =>
   `\n  Check that "Allow npm dist-tag" is selected for release.yml under Trusted publishing in the settings of ${name} on npmjs.com.`;
 
+const tagsToLog = (
+  dryRun: boolean,
+  due: ReadonlyArray<string>,
+  tried: ReadonlyMap<string, string | undefined>,
+): ReadonlyArray<string> => {
+  if (dryRun) return due;
+
+  const [tag] = due;
+
+  return tag === undefined || tried.has(tag) ? [] : [tag];
+};
+
 // Removes the passed tags of one package, or prints them alone, and returns what went wrong. Each
 // removal follows a read, and the last read shows that no passed tag is left. That read decides
 // where a removal failed too: npm can fail after the registry has removed the tag. A refusal ends
@@ -316,6 +381,15 @@ const removePassedTags = Effect.fnUntraced(function* (
 
   // What went wrong with each removal that npm was asked for, by tag, until a read shows it gone.
   const tried = new Map<string, string | undefined>();
+  const cleanups: Array<Promise<void>> = [];
+
+  const scheduleCleanup = (cache: string) => {
+    cleanups.push(
+      Promise.resolve()
+        .then(() => options.cleanCache(cache))
+        .catch(() => undefined),
+    );
+  };
 
   const withFailures = (problem: string) =>
     [
@@ -331,13 +405,14 @@ const removePassedTags = Effect.fnUntraced(function* (
 
       const due = passedTags(tags);
 
-      yield* Effect.forEach(passed === undefined ? due : [], (tag) =>
-        Console.log(`${name}: remove ${tag} ${tags[tag]}, latest is ${tags.latest}`),
-      );
-
       passed = due;
 
       for (const tag of tried.keys()) if (!due.includes(tag)) tried.set(tag, undefined);
+
+      yield* Effect.forEach(tagsToLog(options.dryRun, due, tried), (item) =>
+        Console.log(`${name}: remove ${item} ${tags[item]}, latest is ${tags.latest}`),
+      );
+
       const [tag] = due;
 
       if (options.dryRun || tag === undefined) return undefined;
@@ -347,7 +422,7 @@ const removePassedTags = Effect.fnUntraced(function* (
       if (tried.has(tag))
         return `${notRemoved} ${tried.get(tag) ?? "npm took the removal, but the registry still has the tag."}`;
 
-      const failure = yield* removeTag(options, name, tag).pipe(
+      const failure = yield* removeTag(options, name, tag, scheduleCleanup).pipe(
         Effect.as(undefined),
         Effect.catchTag("Unremoved", Effect.succeed),
       );
@@ -370,23 +445,35 @@ const removePassedTags = Effect.fnUntraced(function* (
 
   const now = yield* Clock.monotonicTimeNanos;
 
-  if (now >= deadline) return timedOut();
+  const result =
+    now >= deadline
+      ? timedOut()
+      : yield* removeEach.pipe(
+          Effect.catchTag("Unread", ({ status, answer }) =>
+            passed === undefined && status !== undefined && unknown.has(status)
+              ? Effect.as(
+                  Console.log(
+                    `${name}: skipped, the registry knows no public package of this name`,
+                  ),
+                  undefined,
+                )
+              : Effect.succeed(withFailures(`- ${name}: its tags could not be read. ${answer}`)),
+          ),
+          Effect.timeoutOrElse({
+            duration: Duration.nanos(deadline - now),
+            orElse: () => Effect.sync(timedOut),
+          }),
+        );
 
-  return yield* removeEach.pipe(
-    Effect.catchTag("Unread", ({ status, answer }) =>
-      passed === undefined && status !== undefined && unknown.has(status)
-        ? Effect.as(
-            Console.log(`${name}: skipped, the registry knows no public package of this name`),
-            undefined,
-          )
-        : Effect.succeed(withFailures(`- ${name}: its tags could not be read. ${answer}`)),
-    ),
-    Effect.timeoutOrElse({
-      duration: Duration.nanos(deadline - now),
-      orElse: () => Effect.sync(timedOut),
-    }),
-  );
+  yield* waitWithinDeadline(cleanups, deadline);
+
+  return result;
 });
+
+class Undiscovered extends Data.TaggedError("Undiscovered")<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
 
 // Removes the passed tags of each public package. What fails for one does not hold up the others,
 // and the error names each.
@@ -399,19 +486,24 @@ const removePassedTags = Effect.fnUntraced(function* (
 // npm cannot remove a tag on the condition that it still points where it did. One that another
 // publisher moves between the read and the removal is removed all the same. Only release.yml
 // publishes these packages, one run at a time.
-class Undiscovered extends Data.TaggedError("Undiscovered")<{
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
+export async function tags(options: TagOptions) {
+  const resolved: Options = {
+    registry: options.registry,
+    dryRun: options.dryRun,
+    timeLimit: options.timeLimit,
+    callLimit: options.callLimit,
+    cwd: resolve(options.cwd ?? process.cwd()),
+    env: options.env ?? process.env,
+    cleanCache: options.cleanCache ?? defaultCleanCache,
+  };
 
-async function tags(options: Options) {
   const answers = await Effect.runPromise(
     Effect.gen(function* () {
-      const limit = Duration.seconds(options.timeLimit);
+      const limit = Duration.seconds(resolved.timeLimit);
       const deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(limit);
 
       const { packages } = yield* Effect.tryPromise({
-        try: () => getPackages(process.cwd()),
+        try: () => getPackages(resolved.cwd),
         catch: (cause) =>
           new Undiscovered({
             message: cause instanceof Error ? messages(cause) : String(cause),
@@ -423,7 +515,7 @@ async function tags(options: Options) {
           orElse: () =>
             Effect.fail(
               new Undiscovered({
-                message: `The ${options.timeLimit} seconds of the command ran out while reading workspace packages.`,
+                message: `The ${resolved.timeLimit} seconds of the command ran out while reading workspace packages.`,
               }),
             ),
         }),
@@ -431,7 +523,7 @@ async function tags(options: Options) {
 
       return yield* Effect.forEach(
         packages.filter(({ packageJson }) => !packageJson.private),
-        ({ packageJson: { name } }) => removePassedTags(options, name, deadline),
+        ({ packageJson: { name } }) => removePassedTags(resolved, name, deadline),
         { concurrency: "unbounded" },
       );
     }).pipe(

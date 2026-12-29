@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -9,7 +10,14 @@ import { promisify } from "node:util";
 
 import * as Schema from "effect/Schema";
 
-import { defaultCallLimit, defaultTimeLimit, passedTags, releaseSteps } from "./release.ts";
+import {
+  defaultCallLimit,
+  defaultTimeLimit,
+  passedTags,
+  releaseSteps,
+  tags,
+  type TagOptions,
+} from "./release.ts";
 import { readWorkflow } from "./workflow-yaml.ts";
 
 const planOf = (...releases: Array<{ name: string; version: string; tag: string }>) =>
@@ -286,33 +294,27 @@ const startRelease = async (
     ].join("\n"),
   );
 
+  const env: NodeJS.ProcessEnv = {
+    // The fixture's programs, and the npm that ships with this Node.
+    PATH: [join(root, "bin"), dirname(process.execPath)].join(delimiter),
+    HOME: root,
+    npm_config_userconfig: machineConfig,
+    npm_config_globalconfig: join(root, "no-global.npmrc"),
+    GITHUB_ACTIONS: "true",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
+    ACTIONS_ID_TOKEN_REQUEST_URL: `${registry.url}/identity`,
+  };
+
   // Runs a program in `root` as a job of the workflow with `id-token: write` does. It gets none of
   // this process's variables.
   const runInJob = (file: string, args: ReadonlyArray<string>) =>
-    promisify(execFile)(file, [...args], {
-      cwd: root,
-      env: {
-        // The fixture's programs, and the npm that ships with this Node.
-        PATH: [join(root, "bin"), dirname(process.execPath)].join(delimiter),
-        HOME: root,
-        npm_config_userconfig: machineConfig,
-        npm_config_globalconfig: join(root, "no-global.npmrc"),
-        GITHUB_ACTIONS: "true",
-        ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
-        ACTIONS_ID_TOKEN_REQUEST_URL: `${registry.url}/identity`,
-      },
-    });
+    promisify(execFile)(file, [...args], { cwd: root, env });
 
-  const run = async (...args: ReadonlyArray<string>) => {
+  const assertIsolated = async <A>(action: () => Promise<A>) => {
     const asked = [machine, parent].map(({ requests }) => requests.length);
 
     try {
-      return await runInJob(process.execPath, [
-        resolve("scripts/release.ts"),
-        "--registry",
-        registry.url,
-        ...args,
-      ]);
+      return await action();
     } finally {
       assert.deepEqual(
         [machine, parent].map(({ requests }) => requests.length),
@@ -321,6 +323,26 @@ const startRelease = async (
       );
     }
   };
+
+  const run = (...args: ReadonlyArray<string>) =>
+    assertIsolated(() =>
+      runInJob(process.execPath, [
+        resolve("scripts/release.ts"),
+        "--registry",
+        registry.url,
+        ...args,
+      ]),
+    );
+
+  const runTags = (options: Omit<TagOptions, "registry" | "cwd" | "env">) =>
+    assertIsolated(() =>
+      tags({
+        ...options,
+        registry: registry.url,
+        cwd: root,
+        env,
+      }),
+    );
 
   return {
     root,
@@ -331,6 +353,7 @@ const startRelease = async (
     set: (name: string, tag: string, version: string) => packages.get(name)?.set(tag, version),
     remove: (name: string, tag: string) => packages.get(name)?.delete(tag),
     run,
+    runTags,
     npm: (...args: ReadonlyArray<string>) => runInJob("npm", args),
   };
 };
@@ -410,23 +433,60 @@ await test("a version that npm would hide a part of is compared whole", async (t
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
 });
 
-await test("a confirming read that shows a tag moved ahead keeps it", async (t) => {
-  const name = "@kit/oxc";
+await test("a confirming read decides later removals and logs only tags actually removed", async (t) => {
+  const moved = "@kit/oxc";
+  const lowered = "@kit/lowered";
+  const dropped = "@kit/dropped";
 
-  const release = await startRelease(t, { [name]: { ...oxc, beta: "0.2.0-beta.0" } }, (request) => {
-    if (request === `DELETE ${tagsOf(name)}/alpha`) release.set(name, "beta", "0.4.0-beta.0");
+  const release = await startRelease(
+    t,
+    {
+      [moved]: { ...oxc, beta: "0.2.0-beta.0" },
+      [lowered]: { ...oxc, beta: "0.2.0" },
+      [dropped]: { ...oxc, beta: "0.4.0" },
+    },
+    (request) => {
+      if (request === `DELETE ${tagsOf(moved)}/alpha`) release.set(moved, "beta", "0.4.0-beta.0");
 
-    return undefined;
-  });
+      if (request === `DELETE ${tagsOf(lowered)}/alpha`) release.set(lowered, "latest", "0.1.0");
 
-  await release.run("tags");
+      if (request === `DELETE ${tagsOf(dropped)}/alpha`) release.set(dropped, "beta", "0.2.0");
 
-  assert.deepEqual(release.tags(name), { latest: "0.3.0", beta: "0.4.0-beta.0" });
-  assert.deepEqual(
-    release.registry.requests.filter((request) => request.startsWith("DELETE")),
-    [`DELETE ${tagsOf(name)}/alpha`],
+      return undefined;
+    },
   );
-  assert.equal(release.registry.requests.at(-1), `GET ${tagsOf(name)}`);
+
+  const { stdout } = await release.run("tags");
+
+  assert.deepEqual(release.tags(moved), { latest: "0.3.0", beta: "0.4.0-beta.0" });
+  assert.deepEqual(release.tags(lowered), { latest: "0.1.0", beta: "0.2.0" });
+  assert.deepEqual(release.tags(dropped), { latest: "0.3.0" });
+  assert.deepEqual(stdout.trim().split("\n").sort(), [
+    "@kit/dropped: remove alpha 0.1.0-alpha.9, latest is 0.3.0",
+    "@kit/dropped: remove beta 0.2.0, latest is 0.3.0",
+    "@kit/lowered: remove alpha 0.1.0-alpha.9, latest is 0.3.0",
+    "@kit/oxc: remove alpha 0.1.0-alpha.9, latest is 0.3.0",
+  ]);
+
+  for (const name of [moved, lowered]) {
+    assert.deepEqual(
+      release.registry.requests.filter((request) => request.startsWith(`DELETE ${tagsOf(name)}/`)),
+      [`DELETE ${tagsOf(name)}/alpha`],
+    );
+    assert.equal(
+      release.registry.requests.filter((request) => request.includes(tagsOf(name))).at(-1),
+      `GET ${tagsOf(name)}`,
+    );
+  }
+
+  assert.deepEqual(
+    release.registry.requests.filter((request) => request.startsWith(`DELETE ${tagsOf(dropped)}/`)),
+    [`DELETE ${tagsOf(dropped)}/alpha`, `DELETE ${tagsOf(dropped)}/beta`],
+  );
+  assert.equal(
+    release.registry.requests.filter((request) => request.includes(tagsOf(dropped))).at(-1),
+    `GET ${tagsOf(dropped)}`,
+  );
 });
 
 // `run` holds this for every test. This one shows that npm would ask each of the two: the machine's
@@ -518,9 +578,9 @@ await test("a refusal names the package, its tags and npm's option, and holds up
       message,
       new RegExp(`- ${name}: ${tags} not removed\\. ${code}: .*${option(name)}`),
     );
-    assert.equal(
-      release.registry.requests.filter((request) => request.includes(`/${name}/dist-tags`)).at(-1),
-      `DELETE ${tagsOf(name)}/alpha`,
+    assert.deepEqual(
+      release.registry.requests.filter((request) => request.includes(`/${name}/dist-tags`)),
+      [`GET ${tagsOf(name)}`, `GET ${tagsOf(name)}`, `DELETE ${tagsOf(name)}/alpha`],
       "the first refusal ends the package",
     );
   }
@@ -528,6 +588,101 @@ await test("a refusal names the package, its tags and npm's option, and holds up
   assert.doesNotMatch(message, /- @kit\/oxc:/);
   assert.deepEqual(release.tags("@kit/oxc"), { latest: "0.3.0" });
 });
+
+await test(
+  "delayed cache cleanup preserves a received refusal and stays within the shared deadline",
+  { timeout: 30_000 },
+  async (t) => {
+    const name = "@kit/forbidden";
+
+    // Case A: cleanup crosses `callLimit` after npm already received E403, while staying within
+    // `timeLimit` so the refusal is preserved and the cache directory is still removed.
+    let cacheDir = "";
+
+    const crossingCallLimit = await startRelease(t, { [name]: oxc }, async (request) => {
+      if (request === `DELETE ${tagsOf(name)}/alpha`) {
+        await sleep(250);
+
+        return { status: 403 };
+      }
+
+      return undefined;
+    });
+
+    const callLimitMessage = await failureOf(
+      crossingCallLimit.runTags({
+        dryRun: false,
+        callLimit: 2,
+        timeLimit: 8,
+        cleanCache: async (cache) => {
+          cacheDir = cache;
+          await sleep(2200);
+          await rm(cache, { recursive: true, force: true, maxRetries: 5 });
+        },
+      }),
+    );
+
+    assert.match(
+      callLimitMessage,
+      /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
+    );
+    assert.deepEqual(
+      crossingCallLimit.registry.requests.filter((request) =>
+        request.includes(`/${name}/dist-tags`),
+      ),
+      [`GET ${tagsOf(name)}`, `GET ${tagsOf(name)}`, `DELETE ${tagsOf(name)}/alpha`],
+    );
+    assert.notEqual(cacheDir, "");
+    await assert.rejects(access(cacheDir), { code: "ENOENT" });
+
+    // Case B: cleanup crosses `timeLimit` after npm already received E403; the refusal is preserved
+    // and the command returns around the deadline instead of waiting for cleanup.
+    const slowCleanup = new AbortController();
+    t.after(() => slowCleanup.abort());
+
+    const crossingTimeLimit = await startRelease(t, { [name]: oxc }, async (request) => {
+      if (request === `DELETE ${tagsOf(name)}/alpha`) {
+        await sleep(250);
+
+        return { status: 403 };
+      }
+
+      return undefined;
+    });
+
+    const started = performance.now();
+
+    const timeLimitMessage = await failureOf(
+      crossingTimeLimit.runTags({
+        dryRun: false,
+        callLimit: 8,
+        timeLimit: 2,
+        cleanCache: async (cache) => {
+          try {
+            await sleep(5000, undefined, { ref: false, signal: slowCleanup.signal });
+            await rm(cache, { recursive: true, force: true, maxRetries: 5 });
+          } catch {
+            // Aborted in teardown or already removed with the fixture directory.
+          }
+        },
+      }),
+    );
+
+    const elapsed = performance.now() - started;
+
+    assert.match(
+      timeLimitMessage,
+      /- @kit\/forbidden: alpha not removed\. E403: .*\n {2}Check that "Allow npm dist-tag" is selected/,
+    );
+    assert.deepEqual(
+      crossingTimeLimit.registry.requests.filter((request) =>
+        request.includes(`/${name}/dist-tags`),
+      ),
+      [`GET ${tagsOf(name)}`, `GET ${tagsOf(name)}`, `DELETE ${tagsOf(name)}/alpha`],
+    );
+    assert.ok(elapsed < 3500, `expected return near 2 s deadline, took ${Math.round(elapsed)} ms`);
+  },
+);
 
 await test("any other failure is reported as npm gives it, after one try", async (t) => {
   const fails = `DELETE ${tagsOf("@kit/down")}/alpha`;
@@ -807,17 +962,24 @@ await test("a skipped response with an open body closes its socket right away", 
   assert.deepEqual([...closed].sort(), ["@kit/open-401", "kit-open-404"]);
 });
 
-const delayWorkspaceDiscovery = async (root: string, delayMs: number) => {
+const delayWorkspaceDiscovery = async (t: TestContext, root: string, delayMs: number) => {
   const workspaceFile = join(root, "pnpm-workspace.yaml");
   const content = "packages:\n  - packages/*\n  - packages/*/*\n";
   await rm(workspaceFile);
   await promisify(execFile)("mkfifo", [workspaceFile]);
 
+  let cancelled = false;
+  const controller = new AbortController();
+
   const writer = (async () => {
+    if (cancelled) return;
+
     const handle = await open(workspaceFile, "w");
 
     try {
-      await sleep(delayMs);
+      if (cancelled) return;
+
+      await sleep(delayMs, undefined, { signal: controller.signal });
       await rm(workspaceFile, { force: true });
       await writeFile(workspaceFile, content);
       await handle.writeFile(content);
@@ -826,9 +988,33 @@ const delayWorkspaceDiscovery = async (root: string, delayMs: number) => {
     }
   })();
 
-  return async () => {
-    await writer.catch(() => undefined);
+  let finished: Promise<void> | undefined;
+
+  const finish = () => {
+    finished ??= (async () => {
+      cancelled = true;
+      controller.abort();
+
+      // A write-only FIFO open blocks until a reader arrives; opening a temporary nonblocking
+      // reader releases a stranded writer if the child failed before discovery.
+      const reader = await open(workspaceFile, constants.O_RDONLY | constants.O_NONBLOCK).catch(
+        () => undefined,
+      );
+
+      try {
+        await writer.catch(() => undefined);
+      } finally {
+        await reader?.close();
+        await rm(workspaceFile, { force: true });
+      }
+    })();
+
+    return finished;
   };
+
+  t.after(finish);
+
+  return finish;
 };
 
 await test(
@@ -842,13 +1028,16 @@ await test(
       return undefined;
     });
 
-    const finishShared = await delayWorkspaceDiscovery(shared.root, 2000);
+    const finishShared = await delayWorkspaceDiscovery(t, shared.root, 2000);
+    let sharedMessage = "";
 
-    const sharedMessage = await failureOf(
-      shared.run("tags", "--time-limit", "4", "--call-limit", "10"),
-    );
-
-    await finishShared();
+    try {
+      sharedMessage = await failureOf(
+        shared.run("tags", "--time-limit", "4", "--call-limit", "10"),
+      );
+    } finally {
+      await finishShared();
+    }
 
     assert.match(
       sharedMessage,
@@ -857,13 +1046,16 @@ await test(
 
     // Discovery alone exceeds the 1 s budget, so no registry request is sent.
     const exceeded = await startRelease(t, { "@kit/oxc": oxc });
-    const finishExceeded = await delayWorkspaceDiscovery(exceeded.root, 1500);
+    const finishExceeded = await delayWorkspaceDiscovery(t, exceeded.root, 1500);
+    let exceededMessage = "";
 
-    const exceededMessage = await failureOf(
-      exceeded.run("tags", "--time-limit", "1", "--call-limit", "10"),
-    );
-
-    await finishExceeded();
+    try {
+      exceededMessage = await failureOf(
+        exceeded.run("tags", "--time-limit", "1", "--call-limit", "10"),
+      );
+    } finally {
+      await finishExceeded();
+    }
 
     assert.match(exceededMessage, /The 1 seconds of the command ran out while reading workspace/);
     assert.deepEqual(exceeded.registry.requests, []);
@@ -986,7 +1178,18 @@ await test("the publish job alone removes passed tags, after the action and wher
 
   assert.equal(publish.environment, "npm");
   assert.equal(publish.permissions?.["id-token"], "write");
-  assert.equal(steps[action]?.["id"], "publish");
+
+  const publishStep = Schema.decodeUnknownSync(
+    Schema.Struct({
+      id: Schema.String,
+      if: Schema.optional(Schema.Unknown),
+      with: Schema.Struct({ "publish-script": Schema.String }),
+    }),
+  )(steps[action]);
+
+  assert.equal(publishStep.id, "publish");
+  assert.equal(publishStep.if, undefined);
+  assert.equal(publishStep.with["publish-script"], "pnpm release:publish");
 
   assert.deepEqual(steps.slice(action + 1), [
     {
