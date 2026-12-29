@@ -15,10 +15,10 @@ concurrency:
 
 jobs:
   plan:
-    # Decides what a push does. With pending changesets it opens or updates the "Version
-    # Packages" pull request. With none, and a public package whose version is not on npm, the
-    # jobs below verify and publish. Most pushes are neither and end here, so the job installs
-    # no browser and restores no Turbo cache.
+    # Decides what a push does. With pending changesets it opens or updates the version
+    # pull request. With none, and a public package whose version is not on npm, the jobs below
+    # verify and publish. Most pushes are neither and end here, so the job installs no browser
+    # and restores no Turbo cache.
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -36,14 +36,14 @@ jobs:
       # Named for its pipefail: a failed script must not leave empty outputs behind `tee`.
       - id: pending
         shell: bash
-        run: pnpm exec node scripts/release.ts pending | tee -a "$GITHUB_OUTPUT"
+        run: pnpm exec node scripts/release.ts | tee -a "$GITHUB_OUTPUT"
       # The action publishes where it finds no changeset, and this job must not: it runs only
       # with changesets, and its publish script fails if it is reached all the same. The script
       # is set because the pull request's text says, where one is, that merging publishes.
       - if: steps.pending.outputs.changesets == 'true'
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          version-script: pnpm release:version
+          version-script: pnpm changeset version
           publish-script: "false"
           commit-message: "chore(release): version packages"
           pr-title: "chore(release): version packages"
