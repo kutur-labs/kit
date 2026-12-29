@@ -36,6 +36,9 @@ const around = (attributes: string, style = "", tag = "div") =>
 const line = (style = "", text = `First ${"word ".repeat(40)}`, attributes = "") =>
   box(`width: 200px; height: 60px; white-space: nowrap; ${style}`, text, attributes);
 
+/** Fills a line up to `width` with nothing to read. */
+const strut = (width: number) => `<span style="display: inline-block; width: ${width}px"></span>`;
+
 const pre = (text: string) =>
   box("margin: 0; width: 240px; font: 13px/24px monospace", text, "", "pre");
 
@@ -317,7 +320,8 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
         "display: flex; flex-wrap: wrap-reverse",
         `<p>${"word ".repeat(30)}</p>`,
       ),
-      ...named(["center", "end"], (value) => box(`align-content: ${value}`)),
+      ...named(["center", "end", "baseline"], (value) => box(`align-content: ${value}`)),
+      "a row at the left": box("display: flex; justify-content: left", block),
       ...named(["justify-content: center", "justify-content: flex-end"], (style) =>
         flex(`flex-direction: column; ${style}`),
       ),
@@ -333,6 +337,11 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       ),
       "letters below": below(`<p>Last</p>`),
       "a number": below("<p>42</p>"),
+      "the last line, below an upper border": box("border-top: 30px solid"),
+      "a line under the lower border": box(
+        "border: 30px solid; height: 24px; line-height: 24px",
+        "First<br>Last",
+      ),
       "Arabic, Thai and Japanese": below("<p>سلام น้ำ 水</p>"),
     },
     {
@@ -371,6 +380,12 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     {
       "past the right edge": line(),
       "past the left edge, right to left": line("", undefined, `dir="rtl"`),
+      "beside a left border": line("border-left: 40px solid", `${strut(200)}MMM`),
+      "under the right border": line("border-right: 60px solid", `${strut(200)}MMM`),
+      "by over the size of a small letter": line(
+        "",
+        `${strut(200)}<small style="font-size: 8px">MM</small>`,
+      ),
       "letters set apart": box(
         "width: 60px; height: 60px; white-space: nowrap; letter-spacing: 30px",
         "abcd",
@@ -381,10 +396,8 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "a word after no-break spaces": line("", `Short${"&nbsp;".repeat(90)}Last`),
     },
     {
-      "by under the size of a letter": line(
-        "width: 192px",
-        `<span style="display: inline-block; width: 190px">First</span>i`,
-      ),
+      "by under the size of a letter": line("width: 192px", `${strut(190)}i`),
+      "by under the size of a large letter": line("font-size: 48px", `${strut(182)}M`),
       "by the spacing after the last letter": box(
         "width: 60px; height: 60px; white-space: nowrap; letter-spacing: 30px",
         "ab",
@@ -400,6 +413,10 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "by no-break spaces": line("", `Short${"&nbsp;".repeat(90)}`),
       "by dashes": pre(`First\n${"-".repeat(90)}`),
       "by dot leaders": pre(`First${".".repeat(90)}`),
+      "partly out of reach, before the start": box(
+        "width: 200px; height: 60px",
+        `<div style="margin-left: -60px">MMMMMMMMMMMM</div><div style="width: 400px; height: 9px"></div>`,
+      ),
       "out of reach, before the start": box(
         "width: 200px; height: 60px",
         `<div style="margin-left: -300px">First Last</div><div style="width: 400px; height: 9px"></div>`,
@@ -422,6 +439,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
         [
           "float: left",
           "opacity: 0.5",
+          "opacity: 0.11",
           "container-type: inline-size",
           "display: flex",
           "display: grid",
@@ -451,10 +469,12 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
           "position: absolute; top: 300px",
           "overflow: hidden",
           "overflow: clip",
+          "overflow-x: clip",
+          "overflow-y: clip",
           "overflow: auto",
           "visibility: hidden",
           "opacity: 0",
-          "opacity: 0.05",
+          "opacity: 0.09",
         ],
         (style) => below(`<div style="${style}">Last</div>`),
       ),
@@ -470,6 +490,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     "hides an image",
     {
       "with a text alternative": below(image()),
+      "5px high": below(image("", undefined, 40, 5)),
       "over half past the side": wide(image("", undefined, 700)),
       "over half past the bottom": box("", image("", undefined, 40, 400)),
       "that covers its rectangle": wide(
@@ -489,6 +510,12 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "4px wide": below(image("", undefined, 4, 40)),
       positioned: below(image("position: relative")),
       transparent: below(image("opacity: 0")),
+      "in an element that is positioned": below(`<div style="position: relative">${image()}</div>`),
+      "in an aria-hidden element": below(`<div aria-hidden="true">${image()}</div>`),
+      "below, beside the reach": below(
+        image("display: block; margin-left: -300px"),
+        "overflow-x: hidden",
+      ),
       ...named(["contain", "none", "scale-down"], (fit) =>
         wide(image(`width: 900px; height: 40px; object-fit: ${fit}`)),
       ),
@@ -627,6 +654,8 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     {
       "a box without a height": around("", "height: 0; overflow: hidden"),
       "a box that cuts 10px": around("", "height: 90px; overflow: hidden"),
+      "a box that cuts its lower edge alone": around("", "height: 90px; overflow-y: clip"),
+      "a box that cuts its side alone": `<div style="width: 150px; overflow-x: clip">${box("width: 200px")}</div>`,
       "a box that scrolled away from it": `<div style="height: 300px; overflow: auto"><div style="height: 400px"></div>${box()}</div>`,
       "left of the window": `<div style="margin-left: -9999px; width: 200px">${box()}</div>`,
       "right of the window": `<div style="margin-left: 2000px; width: 200px">${box()}</div>`,
@@ -660,6 +689,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "one of the ids names an element in it": `<button aria-controls="none line">x</button>${beside(`<p id="line">x</p>`)}`,
       "one around it is named": `<button aria-controls="panel">x</button>${around(`id="panel"`)}`,
       "a link leads to a line in it": `<a href="#linked">x</a>${beside(`<p id="linked">x</p>`)}`,
+      "an area leads to a line in it": `<map name="parts"><area href="#mapped" alt="x"></map>${beside(`<p id="mapped">x</p>`)}`,
       "an encoded link leads to a line in it": `<a href="#z%C3%B3">x</a>${beside(`<p id="zó">x</p>`)}`,
       "a link leads to an id with a percent sign": `<a href="#a%zz">x</a>${beside(`<p id="a%zz">x</p>`)}`,
       "a link leads to it": `<a href="#log">x</a>${box("", inner, `id="log"`)}`,
@@ -682,6 +712,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     "is placed within 5,000 readings",
     {
       "a log of 10,000 rows": box("", rows(10_000)),
+      "4,900 rows beside an empty side": box("", `<div style="width: 3000px"></div>${rows(4900)}`),
       "300 rows, the last one past the side too": box(
         "width: 300px",
         `${rows(300)}<div style="white-space: nowrap">${"wide ".repeat(90)}</div>`,
@@ -691,7 +722,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       ),
     },
     {
-      "6,000 rows beside an empty side": box("", `<div style="width: 3000px"></div>${rows(6000)}`),
+      "5,100 rows beside an empty side": box("", `<div style="width: 3000px"></div>${rows(5100)}`),
     },
   ],
 ];
@@ -746,6 +777,46 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
+  // A line may stand in view by a part of a pixel, as an edge is known to a whole one.
+  it.effect.each([
+    [0.5, true],
+    [2, false],
+  ] as const)("reads a line that stands %f px in view", ([inView, isReported]) =>
+    Effect.gen(function* () {
+      const html = box("", `First<div id="gap" style="height: 60px"></div><p id="last">Last</p>`);
+
+      const found = yield* reported({ log: html }, () => {
+        const range = document.createRange();
+        range.selectNodeContents(element("#last"));
+
+        const { top } = range.getBoundingClientRect();
+        const { bottom } = element("[data-box]").getBoundingClientRect();
+
+        // 60px is the height the gap has so far.
+        element("#gap").style.height = `${60 + bottom - top - inView}px`;
+      });
+
+      expect(found).toEqual(isReported ? ["log"] : []);
+    }),
+  );
+
+  it.effect.each<readonly [string, Audit.Options, boolean]>([
+    ["leaves out", { rules: ["Focus"], exclude: "#log" }, false],
+    ["is not rooted at", { rules: ["Focus"], root: "main" }, false],
+    ["asks for another rule than", { rules: ["Target"] }, false],
+    [
+      "has by eye for its focus ring",
+      { rules: ["Focus"], checkedByEye: { "#log": ["focus"] } },
+      true,
+    ],
+  ])("follows the options for a box that a run %s", ([, options, isReported]) =>
+    Effect.gen(function* () {
+      render(`${box("", inner, `id="log"`)}<main><p>x</p></main>`);
+
+      expect(yield* Audit.run(options)).toHaveLength(isReported ? 1 : 0);
+    }),
+  );
+
   // Hidden is what is out of view now, also above the present offset.
   it.effect.each([
     ["the end of its text", inner, 1e6, true],
@@ -762,10 +833,13 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
-  it.effect("reads a line from right to left that is scrolled to its end", () =>
+  it.effect.each([
+    ["left to right", "ltr", 1e6],
+    ["right to left", "rtl", -1e6],
+  ] as const)("reads a line from %s that is scrolled to its end", ([, dir, offset]) =>
     Effect.gen(function* () {
-      const found = yield* reported({ log: line("", undefined, `dir="rtl"`) }, () => {
-        element("[data-box]").scrollLeft = -1e6;
+      const found = yield* reported({ log: line("", undefined, `dir="${dir}"`) }, () => {
+        element("[data-box]").scrollLeft = offset;
       });
 
       expect(found).toEqual(["log"]);
@@ -801,6 +875,20 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
+  it.effect("passes over a box that a script names as the popover of an input", () =>
+    Effect.gen(function* () {
+      const field = `<input id="by" type="button" value="x">`;
+
+      const found = yield* reported({ named: field + box(), other: box() }, () => {
+        const by = element("#by");
+
+        if (by instanceof HTMLInputElement) by.popoverTargetElement = element("[data-box]");
+      });
+
+      expect(found).toEqual(["other"]);
+    }),
+  );
+
   const modal = `<div role="dialog" aria-label="Rename"`;
 
   it.effect.each<readonly [string, string, (() => void) | undefined, boolean]>([
@@ -824,6 +912,7 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
       true,
     ],
     ["a link to a text", `<a href="#:~:text=Last">x</a>`, undefined, false],
+    ["a link to an element and a text", `<a href="#top:~:text=Last">x</a>`, undefined, false],
     [
       "a link to a text of another page",
       `<a href="https://kit.test/#:~:text=Last">x</a>`,
@@ -929,6 +1018,7 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     ["below the window", "", down, true],
     ["above the page", "", `<div style="margin-top: -400px"></div>`, false],
     ["below the window of a page that is cut", "html { overflow: hidden; }", down, false],
+    ["below the window of a page that is clipped", "html { overflow: clip; }", down, false],
     ["below the window of a body that is cut", "body { overflow: hidden; }", down, false],
     ["in the window of a page that is cut", "html { overflow: hidden; }", "", true],
     [
@@ -943,6 +1033,18 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
       "html, body { height: 100%; } body { overflow-x: hidden; }",
       down,
       true,
+    ],
+    [
+      "out of view in a body that scrolls, in a page clipped at its side",
+      "html, body { height: 100%; } html { overflow-x: clip; } body { overflow-x: hidden; }",
+      down,
+      false,
+    ],
+    [
+      "below the window of a page clipped at its lower edge, in a body cut at its side",
+      "html { overflow-y: clip; } body { overflow-x: hidden; }",
+      down,
+      false,
     ],
     [
       "below the window of a page and a body cut at their sides",
@@ -1022,13 +1124,34 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
   it.effect("leaves the page as it was", () =>
     Effect.gen(function* () {
       render(
-        `<button id="save">Save</button>${box("", inner, `id="scrolled"`)}${beside(`<div style="content-visibility: auto; contain-intrinsic-height: 500px"><p>x</p></div>`)}<div style="height: 3000px"></div><div style="content-visibility: auto"><p>x</p></div>`,
+        `<button id="save">Save</button>${box("", inner, `id="scrolled"`)}${beside(`<div id="near" style="content-visibility: auto; contain-intrinsic-height: 500px"><p>x</p></div>`)}<div style="height: 3000px"></div><div id="far" style="content-visibility: auto"><p>x</p></div>`,
       );
+
+      const skipped = new Map<string, boolean>();
+
+      for (const id of ["near", "far"]) {
+        element(`#${id}`).addEventListener("contentvisibilityautostatechange", (event) => {
+          if (event instanceof ContentVisibilityAutoStateChangeEvent)
+            skipped.set(id, event.skipped);
+        });
+      }
+
       element("#save").focus();
       element("#scrolled").scrollTop = 30;
       scrollTo(0, 10);
       // Reading the page's colors draws a probe on it, before any rule runs.
       const page = yield* measure(yield* scope({}));
+      // Each section tells whether it is skipped, in Firefox under load only after many frames.
+      yield* Effect.promise(() =>
+        expect
+          .poll(() => skipped)
+          .toEqual(
+            new Map([
+              ["near", false],
+              ["far", true],
+            ]),
+          ),
+      );
       yield* Effect.promise(() => afterFrames(3));
 
       const heard: Array<string> = [];
