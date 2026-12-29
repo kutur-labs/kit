@@ -350,13 +350,14 @@ const tests = (engine: Engine) => {
         yield* draw(page, {
           markup: '<input id="gone" aria-label="Gone" onfocus="this.remove()">',
         });
-        yield* Effect.promise(() => page.locator("#remove").blur());
 
         const entered = Effect.promise(async () => {
           await page.keyboard.press("Tab");
           await page.locator("#gone").waitFor({ state: "detached" });
         });
 
+    // The button keeps the focus for the Tab: without one WebKit starts at the top of the document,
+    // where on Linux it takes the button and on macOS skips it.
         expect(yield* Audit.focusKept(entered).pipe(Effect.provide(hosted(page)))).toEqual(
           lost("is no longer on the page", 'input#gone "Gone"'),
         );
