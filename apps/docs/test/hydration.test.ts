@@ -23,9 +23,9 @@ it.effect.each([
   { part: "table of contents", selector: "#nd-toc", width: 1280 },
 ])("holds the article in place while the $part arrives", ({ selector, width }) =>
   Effect.gen(function* () {
-    // The browser can draw the article before the column beside it has its content. To imitate that
-    // late arrival, the case takes the part out and puts it back after the article. The sidebar goes
-    // there too, though the server sends it before the article.
+    // The browser can draw the article before the column beside it reaches its final width. To
+    // imitate that, the case takes the part out and puts it back after the article. The sidebar
+    // goes there too, though the server sends it before the article.
     const light = Audit.variation("light");
 
     const variation = {
