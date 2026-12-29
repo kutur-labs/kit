@@ -548,7 +548,10 @@ test.skipIf(!live)(
         const judged =
           first.length === 1000 ? found : "not judged, as the first answer does not have 1000 keys";
 
-        const saidPast = `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${judged}`;
+        const saidPast =
+          first.length === 0
+            ? `Skipped start_after for ${stored.length} keys, as the first answer had no keys`
+            : `With start_after as the last key of the first answer for ${stored.length} keys, R2 answered with ${summariesOf(past)}, ${judged}`;
 
         yield* Effect.logInfo(saidPast);
 
