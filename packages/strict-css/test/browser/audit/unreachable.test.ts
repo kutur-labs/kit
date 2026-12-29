@@ -343,6 +343,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
         "First<br>Last",
       ),
       "Arabic, Thai and Japanese": below("<p>سلام น้ำ 水</p>"),
+      "a keycap, whose frame is a mark": below("<p>#\uFE0F\u20E3</p>"),
     },
     {
       "a line cut in half": box("height: 60px", "First<br>Second<br>Last"),
@@ -372,6 +373,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       ),
       "letters without a width": below(`<p style="letter-spacing: -60px">Last</p>`),
       bullets: below("<p>• •</p>"),
+      "an emoji that is a symbol": below("<p>\u{1F389}</p>"),
       "a pseudo-element": `<style>.after::after { content: "Last"; }</style>${below(`<p class="after"></p>`)}`,
     },
   ],
@@ -483,6 +485,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       ),
       "in an element of one that clips": below(`<div style="overflow: hidden"><p>Last</p></div>`),
       "aria-hidden text": below(`<p aria-hidden="true">Last</p>`),
+      "text with aria-hidden at false": below(`<p aria-hidden="false">Last</p>`),
       "a collapsed column": table("visibility: collapse"),
     },
   ],
@@ -496,7 +499,11 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "that covers its rectangle": wide(
         image("width: 900px; height: 40px; object-fit: cover; vertical-align: top"),
       ),
-      "without a padding": box("", image("width: 900px; height: 900px")),
+      "without a padding or a border": box("", image("width: 900px; height: 900px")),
+      "over half past the bottom, as high as one with a border": box(
+        "height: 60px",
+        image("display: block", undefined, 40, 120),
+      ),
     },
     {
       "with an empty alternative": below(image("", `alt=""`)),
@@ -524,6 +531,14 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       ),
       ...named(["top", "right", "bottom", "left"], (side) =>
         box("", image(`width: 900px; height: 900px; padding-${side}: 900px`)),
+      ),
+      ...named(
+        ["top", "right", "bottom", "left"].map((side) => `border-${side}`),
+        (side) => box("", image(`width: 900px; height: 900px; ${side}: 900px solid`)),
+      ),
+      "in view above its border": box(
+        "height: 60px",
+        image("display: block; border-bottom: 80px solid"),
       ),
       "shapes of an SVG": below(
         `<svg width="40" height="40"><title>Plan</title><path d="M0 0h9v9z"/></svg>`,
@@ -648,6 +663,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
     "is not cut by a box around it",
     {
       "a box that clips and holds it": around("", "height: 100px; overflow: hidden"),
+      "a box that clips at its side and holds it": around("", "height: 100px; overflow-x: clip"),
       "a box that scrolls and shows it": around("", "height: 300px; overflow: auto"),
       "beside nothing": box("width: 200px"),
     },
@@ -656,6 +672,12 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "a box that cuts 10px": around("", "height: 90px; overflow: hidden"),
       "a box that cuts its lower edge alone": around("", "height: 90px; overflow-y: clip"),
       "a box that cuts its side alone": `<div style="width: 150px; overflow-x: clip">${box("width: 200px")}</div>`,
+      // Shown whole, as the other axis is visible. The two axes are not told apart.
+      "a box that clips at its side, past its lower edge": around(
+        "",
+        "height: 60px; overflow-x: clip",
+      ),
+      "a box that clips at its lower edge, past its side": `<div style="width: 150px; overflow-y: clip">${box("width: 200px")}</div>`,
       "a box that scrolled away from it": `<div style="height: 300px; overflow: auto"><div style="height: 400px"></div>${box()}</div>`,
       "left of the window": `<div style="margin-left: -9999px; width: 200px">${box()}</div>`,
       "right of the window": `<div style="margin-left: 2000px; width: 200px">${box()}</div>`,
@@ -691,7 +713,7 @@ const groups: ReadonlyArray<readonly [string, Boxes, Boxes]> = [
       "a link leads to a line in it": `<a href="#linked">x</a>${beside(`<p id="linked">x</p>`)}`,
       "an area leads to a line in it": `<map name="parts"><area href="#mapped" alt="x"></map>${beside(`<p id="mapped">x</p>`)}`,
       "an encoded link leads to a line in it": `<a href="#z%C3%B3">x</a>${beside(`<p id="zó">x</p>`)}`,
-      "a link leads to an id with a percent sign": `<a href="#a%zz">x</a>${beside(`<p id="a%zz">x</p>`)}`,
+      "a link leads to an id as it is written": `<a href="#a%20b">x</a>${beside(`<p id="a%20b">x</p>`)}`,
       "a link leads to it": `<a href="#log">x</a>${box("", inner, `id="log"`)}`,
       "a link of an SVG leads to it": `<svg><a xlink:href="#drawn"><path d="M0 0h9v9z"/></a></svg>${box("", inner, `id="drawn"`)}`,
     },
@@ -913,6 +935,15 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     ],
     ["a link to a text", `<a href="#:~:text=Last">x</a>`, undefined, false],
     ["a link to an element and a text", `<a href="#top:~:text=Last">x</a>`, undefined, false],
+    ["a link whose fragment cannot be decoded", `<a href="#50%">x</a>`, undefined, false],
+    ["a link whose fragment is no UTF-8", `<a href="#%FF">x</a>`, undefined, false],
+    ["a link whose percent sign is encoded", `<a href="#50%25">x</a>`, undefined, true],
+    [
+      "a link of another page that cannot be decoded",
+      `<a href="https://kit.test/#50%">x</a>`,
+      undefined,
+      true,
+    ],
     [
       "a link to a text of another page",
       `<a href="https://kit.test/#:~:text=Last">x</a>`,
@@ -930,6 +961,19 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
   ])("judges the page with %s", ([, html, prepare, isReported]) =>
     Effect.gen(function* () {
       expect(yield* reported({ log: box() + html }, prepare)).toEqual(isReported ? ["log"] : []);
+    }),
+  );
+
+  // An engine decodes what it can of the first and finds the line. The audit does not tell which
+  // line such a link leads to, so it passes over the page.
+  it.effect.each([
+    ["a bare percent sign", "caf%C3%A9-50%", []],
+    ["an encoded percent sign", "caf%C3%A9-50%25", ["other"]],
+  ] as const)("follows a link with %s to a line in a box", ([, fragment, names]) =>
+    Effect.gen(function* () {
+      const linked = `<a href="#${fragment}">x</a>${beside(`<p id="café-50%">x</p>`)}`;
+
+      expect(yield* reported({ linked, other: box() })).toEqual(names);
     }),
   );
 
@@ -1213,8 +1257,9 @@ layer(audited, { buildPerTest: true })("focus, a box the keyboard cannot reach",
     }),
   );
 
-  // The reason for the rule. Where this fails in WebKit, Safari makes such a box a tab stop too.
-  it.effect("reaches a box by a real key where it is a tab stop, and in WebKit only there", () =>
+  // The reason for the rule, checked in the engines that are installed. It calls no audit. The WebKit
+  // here is Playwright's build and not Safari: where this fails in WebKit, look at Safari itself.
+  it.effect("scrolls a box by a real key, in WebKit only where it has a tabindex", () =>
     Effect.gen(function* () {
       render(
         `<button id="save">Save</button>${box("", inner, `id="plain"`)}${box("", inner, `id="stop" tabindex="0"`)}`,

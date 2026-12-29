@@ -33,8 +33,8 @@ const leastHeight = 4;
 
 const leastOpacity = 0.1;
 
-// The rectangles read for one box, at most 0.7s of WebKit's time. A box that takes more is not
-// judged.
+// The rectangles read for one box, so that a long log does not hold the audit up. A box that takes
+// more is not judged.
 const mostReads = 5000;
 
 // What HTML gives no tab stop without a `tabindex`, an editing host or a shadow root. A list of
@@ -233,8 +233,8 @@ const namesOf = (element: Element): ReadonlyArray<unknown> => [
 
 const withoutFragment = (url: string) => url.split("#")[0];
 
-// The fragment of a link within the page, as it is written and decoded.
-const fragmentsOf = (link: Element): ReadonlyArray<string> => {
+// The fragment of a link within the page.
+const fragmentOf = (link: Element): ReadonlyArray<string> => {
   const href = unshadowed(link).getAttribute("href") ?? unshadowed(link).getAttribute("xlink:href");
   const { baseURI, URL: here } = doc();
 
@@ -242,13 +242,17 @@ const fragmentsOf = (link: Element): ReadonlyArray<string> => {
   const url = new URL(href, baseURI);
 
   if (withoutFragment(url.href) !== withoutFragment(here)) return [];
-  const fragment = url.hash.slice(1);
 
+  return [url.hash.slice(1)];
+};
+
+// Undefined where a percent sign encodes nothing, or bytes that are not UTF-8. An engine decodes the
+// rest of such a fragment.
+const decoded = (fragment: string) => {
   try {
-    return [fragment, decodeURIComponent(fragment)];
+    return decodeURIComponent(fragment);
   } catch {
-    // A percent sign that encodes nothing stands for itself.
-    return [fragment];
+    return undefined;
   }
 };
 
@@ -264,20 +268,22 @@ interface Surroundings {
   readonly isPlain: boolean;
   /** The ids and the elements that some element names. */
   readonly named: ReadonlySet<unknown>;
-  /** The ids that a link of the page leads to. */
-  readonly linked: ReadonlySet<string>;
+  /** The ids that a link of the page leads to, as they are written and decoded. */
+  readonly linked: ReadonlySet<unknown>;
 }
 
 const surroundings = (): Surroundings => {
   const all = flatTree(doc().documentElement);
-  const linked = all.filter((element) => matches(element, "a, area")).flatMap(fragmentsOf);
+  const fragments = all.filter((element) => matches(element, "a, area")).flatMap(fragmentOf);
+  const linked = fragments.flatMap((fragment) => [fragment, decoded(fragment)]);
 
   return {
     isPlain:
       doc().compatMode === "CSS1Compat" &&
       !all.some(isOpenModal) &&
-      // A link to a text scrolls whatever box holds it.
-      !linked.some((fragment) => fragment.includes(":~:")),
+      // A link to a text scrolls whatever box holds it, and one that cannot be decoded may lead into
+      // any box.
+      !linked.some((id) => id === undefined || id.includes(":~:")),
     named: new Set(all.filter((element) => matches(element, naming)).flatMap(namesOf)),
     linked: new Set(linked),
   };
@@ -296,7 +302,9 @@ const isLinked = ({ linked }: Surroundings, element: Element) => {
   return id !== "" && linked.has(id);
 };
 
-// Whether nothing around the box cuts it, and the page can bring it into view.
+// Whether the box lies in each box around it that clips or scrolls, and the page can bring it into
+// view. Both axes are asked where only one of them clips: a box that passes the other edge is shown,
+// and is not judged.
 const isInView = (box: Element, around: ReadonlyArray<Element>) => {
   const { documentElement, body } = doc();
   const root = style(documentElement);
@@ -338,13 +346,11 @@ const isInView = (box: Element, around: ReadonlyArray<Element>) => {
 };
 
 const isJudged = (seen: Surroundings, box: Element) => {
+  if (!seen.isPlain || !(box instanceof HTMLElement) || !isLaidOutPlainly(box)) return false;
   const around = aroundOf(box);
   const within = [...unshadowed(box).querySelectorAll("*")];
 
   return (
-    seen.isPlain &&
-    box instanceof HTMLElement &&
-    isLaidOutPlainly(box) &&
     isPlain(box, plain, ["aria-label"]) &&
     within.every(isPlainWithin) &&
     around.every((element) =>
@@ -395,19 +401,31 @@ const opacityOf = (element: Element) =>
     1,
   );
 
-// An image that did not load has another size in each engine. One that leaves a part of its
-// rectangle empty may stand whole in the port while that part makes the box scroll.
+// What lies between the edge of an image and its picture.
+const rims = [
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+];
+
+// An image that did not load has another size in each engine, and one that still arrives has a width
+// before it is complete. One whose picture does not fill its rectangle may show all of it in the
+// port, while the rest makes the box scroll.
 const isPicture = (image: HTMLImageElement) => {
-  const { objectFit, objectPosition, paddingTop, paddingRight, paddingBottom, paddingLeft } =
-    style(image);
+  const computed = style(image);
 
   return (
     image.alt.trim() !== "" &&
     image.complete &&
     image.naturalWidth > 0 &&
-    ["fill", "cover"].includes(objectFit) &&
-    objectPosition === "50% 50%" &&
-    [paddingTop, paddingRight, paddingBottom, paddingLeft].every((padding) => padding === "0px")
+    ["fill", "cover"].includes(computed.objectFit) &&
+    computed.objectPosition === "50% 50%" &&
+    rims.every((rim) => computed.getPropertyValue(rim) === "0px")
   );
 };
 
