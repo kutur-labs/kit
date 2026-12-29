@@ -188,6 +188,7 @@ const styles = [
   "zoom: 1.1",
   "filter: blur(1px)",
   "clip-path: inset(0)",
+  "border-shape: circle(20px)",
   "mask-image: linear-gradient(#000, #000)",
   "contain: layout",
   "content-visibility: auto",

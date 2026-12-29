@@ -72,6 +72,7 @@ const still = {
   zoom: ["1", "normal"],
   filter: ["none"],
   "clip-path": ["none"],
+  "border-shape": ["none"],
   "mask-image": ["none"],
   // The standard's name for the next one. WebKit knows both and gives them one value.
   "mask-border-source": ["none"],
@@ -108,8 +109,9 @@ const displays = [
   "inline-grid",
 ];
 
-// At any other alignment WebKit 27.2 starts the scroll at the other end, on a plain block too.
-// Chromium 161 computes `flow-start` for `flex-start`.
+// At the end or the center WebKit 27.2 starts the scroll at the other end, on a plain block too. A
+// list of what may stand there, so `left`, a baseline and `safe` give no finding, though they start
+// it as these do. Chromium 161 computes `flow-start` for `flex-start`.
 const fromStart = [
   "normal",
   "start",
