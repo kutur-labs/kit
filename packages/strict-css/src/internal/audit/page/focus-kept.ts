@@ -11,10 +11,10 @@ import {
   isFocusDrawn,
   isInert,
   matches,
-  outline,
   partsOf,
-  partsShown,
+  partsToShow,
   rectOf,
+  reporting,
   restOf,
 } from "./sight.ts";
 
@@ -37,6 +37,14 @@ const standingOf = (node: Element) => {
   return isFocusDrawn(node) ? "is still on the page" : "is not drawn";
 };
 
+// What a finding says of a focus on no drawn element, by the one that had it last.
+const lostTo = (focus: Element | null, last: Element) => {
+  if (focus === null)
+    return `nothing after the action. This element was last seen with it and ${standingOf(last)}`;
+
+  return isFocusDrawn(focus) ? null : "this element, which is not drawn, after the action";
+};
+
 export const watchFocus = () => {
   let held: { readonly node: Element; readonly at: string } | undefined;
 
@@ -46,14 +54,6 @@ export const watchFocus = () => {
     const node = innermost();
 
     if (node) held = { node, at: located(node) };
-  };
-
-  const sample = () => {
-    const node = innermost();
-
-    if (node !== held?.node) note();
-
-    return node;
   };
 
   const holder = () => {
@@ -73,48 +73,48 @@ export const watchFocus = () => {
     for (const name of events) removeEventListener(name, note, true);
   };
 
-  const read = async (): Promise<ReadonlyArray<GeometryFinding>> => {
-    const found = (_tag: GeometryFinding["_tag"], at: string, property: string) => [
-      { _tag, at, property, expected: 1, actual: 0, state: "keyboard" as const },
-    ];
+  // The findings name an element as it was when it took the focus or heard a key.
+  const read = () =>
+    restOf("the action", {
+      select: () => {
+        const focus = innermost();
 
-    const focus = sample();
+        if (focus !== null && focus !== held?.node) note();
+        const { node, at } = holder();
 
-    if (focus === null) {
-      const { node, at } = holder();
+        const isAsked =
+          focus !== null && partsOf(focus).some((part) => isMoreThanPixel(rectOf(part)));
 
-      return found(
-        "KeyboardNavigation",
-        at,
-        `${focusLost} nothing after the action. This element was last seen with it and ${standingOf(node)}`,
-      );
-    }
+        return {
+          facts: { at, lost: lostTo(focus, node) },
+          parts: isAsked ? partsToShow(focus) : [],
+          settling: focus === null ? [] : [focus],
+        };
+      },
+      judge: ({ facts: { at, lost }, parts }, shown) => {
+        const found = (_tag: GeometryFinding["_tag"], where: string) =>
+          reporting([
+            {
+              _tag,
+              at,
+              property: `${focusLost} ${where}`,
+              expected: 1,
+              actual: 0,
+              state: "keyboard",
+            },
+          ]);
 
-    if (!isFocusDrawn(focus))
-      return found(
-        "KeyboardNavigation",
-        located(focus),
-        `${focusLost} this element, which is not drawn, after the action`,
-      );
+        if (lost !== null) return found("KeyboardNavigation", lost);
 
-    if (
-      partsOf(focus).some((part) => isMoreThanPixel(rectOf(part))) &&
-      (await partsShown(focus)).length === 0
-    )
-      return found(
-        "FocusObscured",
-        located(focus),
-        `${focusLost} this element, no part of which shows in the window, after the action`,
-      );
-
-    return [];
-  };
-
-  const look = () => {
-    const focus = sample();
-
-    return focus ? outline(focus) : [focus];
-  };
+        // Where no part is asked for, a visually hidden field has the focus.
+        return parts.length > 0 && shown.length === 0
+          ? found(
+              "FocusObscured",
+              "this element, no part of which shows in the window, after the action",
+            )
+          : reporting([]);
+      },
+    });
 
   const finish = async () => {
     try {
@@ -122,7 +122,7 @@ export const watchFocus = () => {
       // Before the wait: what takes the focus from here on did not have it during the action.
       holder();
 
-      return await restOf(look, "the action", read, (found) => found.length === 0);
+      return await read();
     } finally {
       cancel();
     }

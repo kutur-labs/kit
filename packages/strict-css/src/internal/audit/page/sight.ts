@@ -1,6 +1,7 @@
 // What a reader sees of an element, what has the focus and when a page rests, by one rule for the
 // checks that press a key or watch one.
 
+import type { GeometryFinding } from "../geometry.ts";
 import type { Box } from "./pixels.ts";
 
 import {
@@ -115,7 +116,7 @@ const takesPointer = (node: Element, modal: Element | undefined) =>
   style(node).pointerEvents !== "none" && !isInert(node, modal);
 
 /** An element and the part of its box that shows. */
-interface Part {
+export interface Part {
   readonly target: Element;
   readonly box: Box;
 }
@@ -147,7 +148,7 @@ const isHit = ({ target, box }: Part) => {
 // What `position-visibility` hides keeps its box and its computed styles. Only a hit test misses
 // it, as it misses all that takes no pointer. A miss tells of the innermost box around the part that
 // may be hidden, and so of all in that box. What no miss tells of counts as showing.
-export const isPainted = (seen: ReadonlyArray<Part>, trigger: Element | null) => {
+const isPainted = (seen: ReadonlyArray<Part>, trigger: Element | null) => {
   const parts = seen.map((part) => ({ ...part, around: hideable(part.target) }));
 
   if (parts.some(({ around }) => around.length === 0)) return true;
@@ -207,7 +208,7 @@ const clipOf = (box: Element): IntersectionObserverInit => {
   return { root: box, rootMargin: `${margin(overflowY)}px ${margin(overflowX)}px` };
 };
 
-export const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part>> => {
+const seenOf = async (nodes: ReadonlyArray<Element>): Promise<ReadonlyArray<Part>> => {
   if (nodes.length === 0) return [];
   const fixed = [...new Set(nodes.flatMap(fixedClippers))];
 
@@ -270,13 +271,9 @@ export const isFocusDrawn = (node: Element) =>
   isOpaqueControl(node) &&
   (isField(node) || partsOf(node).some((part) => hasArea(rectOf(part))));
 
-// The parts of an element that show in the window.
-export const partsShown = async (node: Element) => {
-  if (!isOpaqueControl(node)) return [];
-  const parts = await seenOf(partsOf(node).filter(isVisible));
-
-  return isPainted(parts, node) ? parts : [];
-};
+// The parts of an element that may show in the window, for a reading to measure.
+export const partsToShow = (node: Element) =>
+  isOpaqueControl(node) ? partsOf(node).filter(isVisible) : [];
 
 // What a finite animation still moves. One of a script runs on in a popup that has closed.
 const animated = () => {
@@ -318,12 +315,27 @@ export const placeOf = (node: Element) => {
   return [left, top, width, height].map(Math.round);
 };
 
-// What shows of an element and where. One without a box of its own, such as the holder of a portal,
-// is where its children are. Something may turn for ever: inside a box that shows, or as one here.
+// The place of each element but of those that turn, or that something around them turns.
+const placesOf = (nodes: ReadonlyArray<Element>) => {
+  const known = new Map<Element, boolean>();
+
+  const turns = (node: Element) => {
+    const is = known.get(node) ?? isTurning(node);
+    known.set(node, is);
+
+    return is;
+  };
+
+  return nodes.flatMap((node) => (lineage(node).some(turns) ? [] : placeOf(node)));
+};
+
+// What is drawn of an element and where. A native field at opacity 0 counts as the mark for it does.
+// One without a box of its own, such as the holder of a portal, is where its children are. Something
+// may turn for ever: inside a box that shows, or as one here.
 export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unknown> => {
   const isMoving = isHeldTurning || isTurning(node);
 
-  if (isDrawn(node) && hasArea(rectOf(node)))
+  if (isVisible(node) && isOpaqueControl(node) && hasArea(rectOf(node)))
     return [node, true, ...(isMoving ? [] : placeOf(node))];
 
   return [
@@ -334,20 +346,78 @@ export const outline = (node: Element, isHeldTurning = false): ReadonlyArray<unk
   ];
 };
 
-// Reads the page in each frame until it rests, and answers with what the last frame read. For up to
-// a second a reading has to be what `isDue` waits for. Then no finite animation may run, and six
-// frames in a row have to look the same and read the same: a component places a popup, hides it and
-// loses the focus in frames of their own.
-export const restOf = async <A>(
-  look: () => ReadonlyArray<unknown>,
+/** What `===` tells from another value, so that two selections of an unchanged page are equal. */
+type Fact = string | number | boolean | null;
+
+type Facts = Readonly<Record<string, Fact>>;
+
+/** All of the page that an answer is decided from before the browser is asked what shows. */
+interface Selection<Known extends Facts> {
+  readonly facts: Known;
+  /** What the browser is asked of. */
+  readonly parts: ReadonlyArray<Element>;
+  /** What has to stay the same and where it is from frame to frame. No answer is decided from it. */
+  readonly settling: ReadonlyArray<Element>;
+}
+
+/** What a reading answers, once the page rests. */
+interface Verdict<Answer> {
+  readonly answer: Answer;
+  /** What tells the answer from another one, by `===`. */
+  readonly key: ReadonlyArray<Fact>;
+  /** Whether it is what the check waits for. */
+  readonly isDue: boolean;
+}
+
+/** One way to read the page. The wait asks the browser what shows and compares what is read. */
+interface Reading<Known extends Facts, Answer> {
+  readonly select: () => Selection<Known>;
+  /** Decides from what was selected and from the parts of it that show, by nothing else. */
+  readonly judge: (selected: Selection<Known>, shown: ReadonlyArray<Part>) => Verdict<Answer>;
+  /** The element whose modal dialog is asked for where nothing has the focus. */
+  readonly beside?: () => Element | null;
+}
+
+/** A verdict on what a check has to report. The check waits for nothing to report. */
+export const reporting = (
+  answer: ReadonlyArray<GeometryFinding>,
+): Verdict<ReadonlyArray<GeometryFinding>> => ({
+  answer,
+  key: answer.flatMap(({ _tag, at, property }) => [_tag, at, property]),
+  isDue: answer.length === 0,
+});
+
+// What of a selection has to be the same once the browser has answered: all that is decided from.
+const decisive = <Known extends Facts>({ facts, parts }: Selection<Known>) => [
+  ...Object.values<Fact>(facts),
+  ...parts,
+  ...placesOf(parts),
+];
+
+// The parts that show, once the page has run its observers of this frame. The HTML Standard runs
+// them in "update the rendering": the animation frame callbacks, then the resize observers, then the
+// focus of what lost its box, then "update intersection observations", which queues a task that
+// calls the intersection observers. So this waits for that task also where there is no part. The hit
+// test needs the boxes that the browser answers with, so it reads the page then and not before.
+const measure = async (parts: ReadonlyArray<Element>, beside: () => Element | null) => {
+  const [seen] = await Promise.all([seenOf(parts), shownIn([doc().documentElement])]);
+
+  return isPainted(seen, beside()) ? seen : [];
+};
+
+// Reads the page in each frame until it rests, and answers with what the last frame read. A reading
+// counts only if all that it was decided from is still so when the browser answers, and no finite
+// animation runs then. For up to a second it also has to be what the check waits for. Six frames in
+// a row then have to answer the same and leave everything where it is: a component places a popup,
+// hides it and loses the focus in frames of their own.
+export const restOf = async <Known extends Facts, Answer>(
   after: string,
-  read: () => Promise<A>,
-  isDue: (found: A) => boolean,
-): Promise<A> => {
+  { select, judge, beside = () => null }: Reading<Known, Answer>,
+): Promise<Answer> => {
   const started = performance.now();
   let last: ReadonlyArray<unknown> = [];
   let equal = 0;
-  let found: A;
+  let verdict: Verdict<Answer>;
 
   do {
     await frame();
@@ -361,19 +431,19 @@ export const restOf = async <A>(
       );
     }
 
-    // Read in each frame, not only in the first of a row. What was due may be undone by a change
-    // that no look tells of, as when a box clips away what it holds and shows it again later. Never
-    // read again after the last frame: that answer could be another than the one the wait ended on.
-    const looked = look();
-    found = await read();
-    const isMet = isDue(found);
-    const next = [isMet, ...looked];
-    // The page runs while the browser prepares the answer. An answer about a page that no longer
-    // looks as it did when it was asked counts for nothing, at any time of the wait.
-    const isStill = isSame(look(), looked) && !animated();
-    equal = isStill && (elapsed > 1000 || isMet) && isSame(next, last) ? equal + 1 : 0;
+    const selected = select();
+    const decided = decisive(selected);
+    const outlines = selected.settling.flatMap((node) => outline(node));
+    const shown = await measure(selected.parts, beside);
+    const isStill = isSame(decisive(select()), decided) && !animated();
+    verdict = judge(selected, shown);
+    const next = [...verdict.key, ...outlines];
+    // Read in each frame, not only in the first of a row, and never again after the last one: what
+    // a clip hides moves no box, and another reading could answer something else.
+    const isCounted = isStill && (elapsed > 1000 || verdict.isDue);
+    equal = isCounted && isSame(next, last) ? equal + 1 : 0;
     last = next;
   } while (equal < 6);
 
-  return found;
+  return verdict.answer;
 };

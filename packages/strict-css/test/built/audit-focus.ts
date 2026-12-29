@@ -8,7 +8,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
 import { type Engine, hosted, html, opening, own, rejected, serving } from "./audit-driver.ts";
-import { afterSecond, type Cell, early, frames, overdue, sweep } from "./audit-frames.ts";
+import { arriving, frames, leaving, paired } from "./audit-frames.ts";
 
 const origin = serving(new Map([["/own", { body: own, csp: undefined }]]));
 
@@ -241,6 +241,19 @@ const tests = (engine: Engine) => {
           findings: undrawn('div#flat "Flat"'),
         },
         {
+          // Six frames in which only its place changes are no rest.
+          name: "a field at opacity 0 that a script moves out of the window in twelve frames",
+          css: "#label{position:absolute;top:0} #check{opacity:0}",
+          markup: '<label id="label"><input id="check" type="checkbox">Wrap</label>',
+          press: `
+          const { label, check } = window;
+          const at = (count) => { label.style.left = 1000 - 100 * Math.min(count, 12) + "px"; };
+          at(0);
+          check.focus();
+          onFrames(at)`,
+          findings: unseen("input#check"),
+        },
+        {
           name: "a landing below the window",
           css: "#title{position:absolute;top:3000px}",
           press: land,
@@ -349,6 +362,19 @@ const tests = (engine: Engine) => {
         press: `${land}; title.scrollIntoView({ behavior: "smooth" })`,
       },
       {
+        // The panel stays where it is, so it rests although the bar in it never does.
+        name: "a landing on a panel in which a script moves a bar in each frame",
+        markup: '<div id="panel" tabindex="-1">Upload<div id="bar">Now</div></div>',
+        press: `
+          const { panel, bar } = window;
+          panel.focus();
+          const move = (now) => {
+            bar.style.width = 100 + (now % 100) + "px";
+            requestAnimationFrame(move);
+          };
+          requestAnimationFrame(move)`,
+      },
+      {
         name: "a landing behind another element, which it does not look for",
         css: "#cover{position:fixed;inset:0;background:#fff}",
         markup: '<div id="cover"></div>',
@@ -363,78 +389,110 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    // What the page of a sweep can be, and what the check reports of each.
+    // What the page of a sweep can be, and what the check reports of each. A box is a checkbox at
+    // opacity 0 that shows by the label around it. A pixel is a field of that size. A child is all
+    // that shows of a heading that a box clips away, as it is fixed. Its twin in the same place is
+    // not fixed and never shows.
     const reports = {
       heading: [],
-      button: [],
       nothing: lost("is still on the page", title),
       clipped: unseen(title),
+      button: [],
+      left: lost("is still on the page"),
+      disabled: lost("is disabled"),
+      removed: lost("is no longer on the page"),
+      box: [],
+      "faded box": undrawn("input#box"),
+      pixel: [],
+      "left pixel": lost("is still on the page", "input#pixel"),
+      child: [],
+      "swapped child": unseen('h3#far "Results"'),
+      "moved child": unseen('h3#far "Results"'),
     };
 
-    // A reading asks what has the focus at the start of a frame and again once the browser has told
-    // what shows. That is asked of an element alone, so on nothing the reading is over at the start.
-    const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
-      ...(["nothing", "button", "clipped"] as const).flatMap((to) => {
-        const change = {
-          from: "heading",
-          to,
-          sees: to === "clipped" ? "resize" : "intersection",
-        } as const;
+    // The page that puts each of them.
+    const swept = {
+      css: `${wrapped.css}
+        #label{display:block} #box{opacity:0;margin:0;width:20px;height:20px}
+        #pixel{appearance:none;border:0;margin:0;position:absolute;width:1px;height:1px}
+        #hold{position:absolute;top:200px;left:0;width:0;height:0;overflow:clip} #far{width:100px;height:40px;margin:0}
+        #near,#twin{top:200px;left:0;width:60px;height:20px} #near{position:fixed} #twin{position:absolute;top:0;opacity:0}`,
+      markup: `<label id="label"><input id="box" type="checkbox">Wrap</label>
+        <input id="pixel" type="checkbox">
+        <div id="hold"><h3 id="far" tabindex="-1" aria-label="Results"><span id="near">One</span><span id="twin">Two</span></h3></div>`,
+      script: `
+        ${wrapped.script}
+        const { label, box, pixel, far, near, twin } = window;
+        // WebKit reads no text in a box without a height.
+        title.ariaLabel = "Members";
+        const take = (node) => node.focus({ preventScroll: true });
+        const leave = (node) => { take(node); node.blur(); };
+        const put = {
+          heading: () => { wrap.style.height = ""; take(title); },
+          nothing: () => leave(title),
+          clipped: () => { wrap.style.height = "0"; take(title); },
+          button: () => take(remove),
+          left: () => leave(remove),
+          disabled: () => {
+            remove.disabled = false;
+            main.append(remove);
+            leave(remove);
+            remove.disabled = true;
+          },
+          removed: () => remove.remove(),
+          box: () => { label.style.opacity = ""; take(box); },
+          "faded box": () => { take(box); label.style.opacity = "0"; },
+          pixel: () => take(pixel),
+          "left pixel": () => leave(pixel),
+          child: () => { near.style = twin.style = ""; take(far); },
+          "swapped child": () => { take(far); near.style.opacity = "0"; twin.style.opacity = "1"; },
+          "moved child": () => { take(far); near.style.left = "-5000px"; },
+        };`,
+    };
 
-        return [
-          ...sweep({ ...change, frames: early, courses: ["within", "after", "stays"] }),
-          ...sweep({ ...change, frames: afterSecond, courses: ["after", "stays"] }),
-        ];
-      }),
-      ...sweep({
-        from: "nothing",
-        to: "heading",
-        isOverdue: true,
-        sees: "callback",
-        frames: overdue,
-        courses: ["blink", "flicker", "stays"],
-      }),
-      // No flicker: one that lasts until the browser has compared what shows has the heading show at
-      // each reading, and its end is always missed.
-      ...sweep({
-        from: "clipped",
-        to: "heading",
-        isOverdue: true,
-        sees: "resize",
-        frames: overdue,
-        courses: ["blink", "stays"],
-      }),
-    ];
+    const cells = paired<keyof typeof reports>([
+      ...leaving({ from: "heading", to: "nothing" }),
+      // The heading and the button are both fine, so the button is left in the next frame.
+      ...leaving({ from: "heading", to: "button", next: "left" }),
+      ...leaving({ from: "heading", to: "clipped", sign: "clip" }),
+      ...leaving({ from: "box", to: "faded box" }),
+      ...leaving({ from: "pixel", to: "left pixel" }),
+      ...leaving({ from: "child", to: "swapped child" }),
+      ...leaving({ from: "child", to: "moved child", sign: "place" }),
+      ...arriving({ from: "nothing", to: "heading" }),
+      ...arriving({ from: "nothing", to: "left" }),
+      ...arriving({ from: "clipped", to: "heading", sign: "clip" }),
+      ...arriving({ from: "disabled", to: "removed" }),
+      ...arriving({ from: "faded box", to: "box" }),
+      ...arriving({ from: "left pixel", to: "pixel" }),
+      ...arriving({ from: "swapped child", to: "child" }),
+      ...arriving({ from: "moved child", to: "child", sign: "place" }),
+    ]);
 
     describe("changes from", () => {
-      for (const { name, truth, ...cell } of cells) {
-        it.effect(truth === undefined ? `${name}, which is missed` : name, () =>
+      for (const { name, truth, from, steps, isAnimated } of cells) {
+        it.effect(truth.length > 1 ? `${name}, which is missed` : name, () =>
           Effect.gen(function* () {
             const page = yield* opened();
             yield* draw(page, {
-              css: wrapped.css,
+              ...swept,
               press: `
-                ${wrapped.script}
-                // WebKit reads no text in a box without a height.
-                title.ariaLabel = "Members";
-                const put = {
-                  heading: () => { wrap.style.height = ""; ${land}; },
-                  button: () => remove.focus({ preventScroll: true }),
-                  nothing: () => document.activeElement.blur(),
-                  clipped: () => { wrap.style.height = "0"; ${land}; },
-                };
-                put.heading();
-                play(${JSON.stringify(cell)}, put)`,
+                ${swept.script}
+                put[${JSON.stringify(from)}]();
+                play(${JSON.stringify({ from, steps, isAnimated })}, put)`,
             });
             const found = yield* Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page)));
+
+            if (truth.length === 1) return expect(found).toEqual(reports[truth[0]]);
+
+            // Either answer is right. The change has to begin in the last frame that was read.
+            expect(truth.map((state) => reports[state])).toContainEqual(found);
 
             const last = yield* Effect.promise(() =>
               page.evaluate(() => document.body.dataset["frames"]),
             );
 
-            // Either answer is right. The change has to begin in the last frame that was read.
-            if (truth === undefined) expect(last).toBe(String(cell.steps[0]?.frame));
-            else expect(found).toEqual(reports[truth]);
+            expect(last).toBe(String(steps[0]?.frame));
           }),
         );
       }

@@ -10,18 +10,18 @@ import {
   innermost,
   isDrawn,
   isFocusDrawn,
-  isPainted,
   isSame,
   isTurning,
   lineage,
   matches,
   outline,
+  type Part,
   partsOf,
-  partsShown,
+  partsToShow,
   placeOf,
   rectOf,
+  reporting,
   restOf,
-  seenOf,
   visibility,
   windowBox,
 } from "./sight.ts";
@@ -62,6 +62,18 @@ const scrollersOf = (trigger: Element) => {
       box === root ? !isLocked() : ["auto", "scroll"].includes(style(box).overflowY),
     );
 };
+
+/** What the page says of the trigger once it rests. */
+interface Standing {
+  readonly parts: ReadonlyArray<Part>;
+  /** Whether nothing of the trigger shows and it has the focus. */
+  readonly isOut: boolean;
+  /** Whether what the check waited for held then. */
+  readonly isMet: boolean;
+}
+
+/** What follows a scroll: the next one, none of that box again or none at all. */
+type Turn = "on" | "idle" | "end";
 
 /** One scroll of a box around the trigger, whose bottom was at `from` before it. */
 interface Scroll {
@@ -145,19 +157,22 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   const popups = () => [...doc().querySelectorAll(popup)];
   const triggers = () => [...doc().querySelectorAll(target)];
 
-  const isSeen = async (nodes: ReadonlyArray<Element>) =>
-    isPainted(await seenOf(nodes), triggers()[0] ?? null);
+  const beside = () => triggers()[0] ?? null;
 
-  const shows = () => isSeen(popups().flatMap(flatTree).filter(isDrawn));
+  // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
+  const settling = () => {
+    const focus = innermost();
+
+    return [...(focus ? [focus] : []), ...popups(), ...triggers()];
+  };
 
   popups();
   const { putBack, misplaced } = keep();
-  const outlines = (nodes: ReadonlyArray<Element>) => nodes.flatMap((node) => outline(node));
-  const shown = () => [innermost(), ...outlines(popups())];
 
   // What a key that opens the popup changes, and what it was before the key.
   const state = () => [
-    ...shown(),
+    innermost(),
+    ...popups().flatMap((node) => outline(node)),
     ...popups().flatMap((node) => (isTurning(node) ? [] : placeOf(node))),
     ...[...triggers(), ...popups()].flatMap(signature),
   ];
@@ -165,49 +180,83 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   let before: ReadonlyArray<unknown> = [];
   let isUnseen = false;
 
-  const read = async (key: string, isClosing: boolean, away: boolean) => {
-    const issues: GeometryFinding[] = [];
-    const where = away ? ", with the trigger scrolled out" : "";
-
-    const report = (_tag: GeometryFinding["_tag"], property: string, expected: 0 | 1) => {
-      issues.push({ _tag, at, property, expected, actual: 1 - expected, state: "keyboard" });
-    };
-
-    const isShown = await shows();
-
-    if (isClosing && isShown)
-      report("PopupVisibility", `${popup} still shows after ${key}${where}`, 0);
-
-    if (!isClosing && !isShown)
-      report("PopupVisibility", `no part of ${popup} shows in the window after ${key}${where}`, 1);
-
+  // What a finding says has the focus, where no drawn element has it.
+  const lostTo = () => {
     const focus = innermost();
 
-    if (focus === null)
-      report("KeyboardNavigation", `${focusLost} nothing after ${key}${where}`, 1);
-    else if (!isFocusDrawn(focus))
-      report(
-        "KeyboardNavigation",
-        `${focusLost} ${located(focus)}, which is not drawn, after ${key}${where}`,
-        1,
-      );
+    if (focus === null) return "nothing";
 
-    return issues;
+    return isFocusDrawn(focus) ? null : `${located(focus)}, which is not drawn,`;
   };
 
-  // What changes while a popup is mounted, placed, hidden with its trigger and left by the focus.
-  const look = () => [...shown(), ...outlines(triggers())];
+  // What is wrong once the page rests after the key.
+  const read = (key: string, isClosing: boolean, away: boolean) => {
+    const after = `after ${key}${away ? ", with the trigger scrolled out" : ""}`;
 
-  // Answers whether it was still due once the page rests.
-  const restUntil = (after: string, isDue: () => boolean) =>
-    restOf(
-      look,
-      after,
-      () => Promise.resolve(isDue()),
-      (is) => is,
-    );
+    const found = (_tag: GeometryFinding["_tag"], property: string, expected: 0 | 1 = 1) => ({
+      _tag,
+      at,
+      property: `${property} ${after}`,
+      expected,
+      actual: 1 - expected,
+      state: "keyboard" as const,
+    });
 
-  const rest = (after: string) => restUntil(after, () => true);
+    return restOf(key, {
+      beside,
+      select: () => ({
+        facts: { lost: lostTo() },
+        parts: popups().flatMap(flatTree).filter(isDrawn),
+        settling: settling(),
+      }),
+      judge: ({ facts: { lost } }, { length }) => {
+        const issues: GeometryFinding[] = [];
+
+        if (isClosing && length > 0)
+          issues.push(found("PopupVisibility", `${popup} still shows`, 0));
+
+        if (!isClosing && length === 0)
+          issues.push(found("PopupVisibility", `no part of ${popup} shows in the window`));
+
+        if (lost !== null) issues.push(found("KeyboardNavigation", `${focusLost} ${lost}`));
+
+        return reporting(issues);
+      },
+    });
+  };
+
+  // What the last wait has read of the trigger.
+  let standing: Standing = { parts: [], isOut: false, isMet: false };
+
+  // Waits until the page rests and what the check waits for holds, and reads the trigger.
+  const rest = async (after: string, isDue: () => boolean = () => true) => {
+    standing = await restOf(after, {
+      beside,
+      select: () => {
+        const trigger = beside();
+
+        return {
+          facts: {
+            hasFocus: trigger !== null && doc().activeElement === trigger,
+            isMet: isDue(),
+          },
+          parts: trigger ? partsToShow(trigger) : [],
+          settling: settling(),
+        };
+      },
+      judge: ({ facts: { hasFocus, isMet } }, parts) => {
+        const isShown = parts.length > 0;
+
+        return {
+          answer: { parts, isOut: !isShown && hasFocus, isMet },
+          key: [isShown, isMet],
+          isDue: isMet,
+        };
+      },
+    });
+
+    return standing;
+  };
 
   // The page hears of the focus and the scroll that are put back in frames after that.
   const restore = async () => {
@@ -229,24 +278,15 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
 
     focusable(only(target))?.focus({ focusVisible: true });
 
-    await rest("the focus");
+    const { parts } = await rest("the focus");
+
     // The page may have drawn it anew.
-    const trigger = only(target);
+    if (doc().activeElement !== only(target)) throw new Error(`${at} did not take the focus`);
 
-    if (doc().activeElement !== trigger) throw new Error(`${at} did not take the focus`);
-
-    if ((await partsShown(trigger)).length === 0)
+    if (parts.length === 0)
       throw new Error(
         `${at} shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.`,
       );
-  };
-
-  // What shows of the trigger, and whether it is scrolled out: nothing shows and it has the focus.
-  const standing = async () => {
-    const trigger = only(target);
-    const parts = await partsShown(trigger);
-
-    return { parts, isOut: parts.length === 0 && doc().activeElement === trigger };
   };
 
   // Scrolls down until the trigger is `past` pixels above the window, `judge` ends it or nothing
@@ -256,7 +296,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   const scrollInTurns = async (
     past: number,
     deadline: number,
-    judge: (scroll: Scroll) => Promise<"on" | "idle" | "end">,
+    judge: (scroll: Scroll) => Turn | Promise<Turn>,
   ) => {
     const asked = new Map<Element, number>();
     const turns = new Set<Element>();
@@ -267,10 +307,11 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
       boxes().flatMap((box) => [box, unshadowed(box).clientHeight, unshadowed(box).scrollHeight]);
 
     // A list may add rows at its end, and only once it has drawn the end.
-    const hasGrown = () => {
+    const hasGrown = async () => {
       const before = lengths();
+      const { isMet } = await rest("the scroll", () => !isSame(lengths(), before));
 
-      return restUntil("the scroll", () => !isSame(lengths(), before));
+      return isMet;
     };
 
     let hasMoved = false;
@@ -319,7 +360,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   // Once the trigger is out, a box whose scroll does not move it is left alone, and a scroll that
   // takes its focus or shows it again is put back: the visit is then made where it was out before.
   const scrollFurther = async ({ box, start, from }: Scroll) => {
-    if (triggers().length === 1 && (await standing()).isOut)
+    if (triggers().length === 1 && standing.isOut)
       return bottomOf(only(target)) >= from ? "idle" : "on";
 
     unshadowed(box).scrollTo({ top: start, behavior: "instant" });
@@ -336,11 +377,11 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
     const deadline = performance.now() + 5000;
     let hasLeft = false;
 
-    await scrollInTurns(0, deadline, async () => {
-      const { parts, isOut } = await standing();
-      hasLeft = isOut;
+    await scrollInTurns(0, deadline, () => {
+      only(target);
+      hasLeft = standing.isOut;
 
-      return parts.length === 0 ? "end" : "on";
+      return standing.parts.length === 0 ? "end" : "on";
     });
 
     if (hasLeft && canScrollOut) await scrollInTurns(innerHeight, deadline, scrollFurther);
@@ -352,7 +393,8 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
   const leaveWindow = async (away: boolean) => {
     await enter();
     const hasLeft = await scrollOut();
-    const { parts, isOut } = await standing();
+    only(target);
+    const { parts, isOut } = standing;
 
     if (canScrollOut ? isOut : !hasLeft && !isOut) return;
 
@@ -394,14 +436,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
 
       before = state();
     },
-    // What is wrong once the page rests after the key.
-    read: (key: string, isClosing: boolean, away: boolean) =>
-      restOf(
-        look,
-        key,
-        () => read(key, isClosing, away),
-        (found) => found.length === 0,
-      ),
+    read,
     // Gets the page ready for the Escape that closes what the key opened, and answers the trigger.
     // Answers none where the key changed nothing: that Escape would close a dialog around it.
     leave: () => {
@@ -422,7 +457,7 @@ export const watchPopup = ({ trigger: target, popup, canScrollOut = true }: Popu
       try {
         // A popup that closes late moves the focus late. One that is out of sight while it is open
         // gives no sign of its end, so it gets all the time there is.
-        if (isClosing) await restUntil("Escape", () => !isUnseen && isSame(state(), before));
+        if (isClosing) await rest("Escape", () => !isUnseen && isSame(state(), before));
       } catch (cause) {
         putBack();
         throw cause;

@@ -1680,6 +1680,17 @@ const tests = (engine: Engine) => {
         options: inWindow,
         opened: 1,
       },
+      {
+        // The wait for the focus takes seven frames and the one for rows 26, the last ones of which
+        // are after its second. The page gets longer in its last frame, once that has begun.
+        name: "a menu on a page that gets longer in the last frame of the wait for rows",
+        css: "main{height:50px}",
+        script: `
+          ${frames}
+          const main = document.querySelector("main");
+          const put = { short: () => {}, long: () => { main.style.height = "300vh"; } };
+          play({ from: "short", steps: [{ frame: 33, moment: "resize", state: "long" }] }, put);`,
+      },
     ];
 
     it.effect.each(cases)(
@@ -1711,78 +1722,130 @@ const tests = (engine: Engine) => {
         }),
     );
 
-    // What the page of a sweep can be, and what the check reports of each.
+    // What the page of a sweep can be, and what the check reports of each. The box around the list
+    // cuts it away.
     const reports = {
       shown: [],
       nothing: [lost("Enter")],
       closed: [hidden("Enter", "#list")],
+      "cut and nothing": [hidden("Enter", "#list"), lost("Enter")],
+      gone: [],
+      "gone and nothing": [lost("Escape")],
+      reopened: ["PopupVisibility: #list still shows after Escape"],
     };
 
-    const cells: ReadonlyArray<Cell<keyof typeof reports>> = [
-      ...(["nothing", "closed"] as const).flatMap((to) =>
-        sweep({
-          from: "shown",
-          to,
-          sees: "intersection",
-          frames: [decides.early, decides.late],
-          courses: ["stays"],
-        }),
-      ),
-      ...sweep({
-        from: "nothing",
-        to: "shown",
-        isOverdue: true,
-        sees: "intersection",
-        frames: [decides.late],
-        courses: ["blink", "stays"],
-      }),
-      ...sweep({
-        from: "closed",
-        to: "shown",
-        isOverdue: true,
-        sees: "callback",
-        frames: [1, decides.late],
-        courses: ["blink", "flicker", "stays"],
-      }),
+    type State = keyof typeof reports;
+
+    const swept: ReadonlyArray<{
+      readonly key: "Enter" | "Escape";
+      readonly cells: ReadonlyArray<Cell<State>>;
+    }> = [
+      {
+        key: "Enter",
+        cells: [
+          ...(["nothing", "closed"] as const).flatMap((to) =>
+            sweep({
+              from: "shown",
+              to,
+              frames: [decides.early, decides.late],
+              courses: ["stays"],
+            }),
+          ),
+          ...sweep({
+            from: "nothing",
+            to: "shown",
+            isOverdue: true,
+            frames: [decides.late],
+            courses: ["blink", "stays"],
+          }),
+          ...sweep({
+            from: "closed",
+            to: "shown",
+            isOverdue: true,
+            frames: [1, decides.late],
+            courses: ["blink", "flicker", "stays"],
+          }),
+          // Two faults, of which one is over in this frame and the other in the next. Where the last
+          // reading of the wait still finds the first of them, both are reported.
+          ...sweep({
+            from: "cut and nothing",
+            to: "nothing",
+            next: "shown",
+            isOverdue: true,
+            sign: "clip",
+            frames: [decides.late - 1, decides.late],
+            courses: ["stays"],
+          }),
+        ],
+      },
+      {
+        key: "Escape",
+        cells: (["gone and nothing", "reopened"] as const).flatMap((state) => [
+          ...sweep({
+            from: "gone",
+            to: state,
+            frames: [decides.early, decides.late],
+            courses: ["stays"],
+          }),
+          ...sweep({
+            from: state,
+            to: "gone",
+            isOverdue: true,
+            frames: [decides.late],
+            courses: ["blink", "stays"],
+          }),
+        ]),
+      },
     ];
 
-    // The check waits as the one of the focus does, which audit-focus.ts sweeps in full. These are the
-    // cells in which it reads something else: whether the popup is drawn, and the focus only once the
-    // browser has told what shows, also where nothing has it. A list that opens after a reading that
-    // found none drawn is missed, and those two cells are left out.
-    describe("changes from", () => {
-      for (const { name, truth, ...cell } of cells) {
-        if (truth === undefined) continue;
-
-        it.effect(name, () =>
+    // The check waits as the one of the focus does, which audit-focus.ts sweeps. These are the cells
+    // in which it decides from something else: whether the popup is drawn and shows, also once
+    // Escape has closed it.
+    describe.each(swept)("changes after $key from", ({ key, cells }) => {
+      for (const { name, from, steps, isAnimated, truth } of cells)
+        it.effect(truth.length > 1 ? `${name}, which is missed` : name, () =>
           Effect.gen(function* () {
             const page = yield* opened();
             yield* menuPage(page, {
               ...panel,
-              css: "main{height:auto} #list{position:fixed;top:0}",
+              css: "main{height:auto} #box{position:fixed;top:0;overflow:clip} #list{height:40px}",
               script: `
                 ${frames}
-                const { list } = window;
-                const opens = (isOpen) => { list.hidden = !isOpen; };
-                const put = {
-                  shown: () => { opens(true); list.focus({ preventScroll: true }); },
-                  nothing: () => { opens(true); document.activeElement.blur(); },
-                  closed: () => { opens(false); actions.focus({ preventScroll: true }); },
+                const { box, list } = window;
+                const opens = (isOpen) => {
+                  box.style.height = "";
+                  list.hidden = !isOpen;
+                  (isOpen ? list : actions).focus({ preventScroll: true });
                 };
-                actions.onclick = () => play(${JSON.stringify(cell)}, put);
-                document.addEventListener("keydown", ({ key }) => { if (key === "Escape") put.closed(); });`,
+                const leave = () => document.activeElement.blur();
+                const put = {
+                  shown: () => opens(true),
+                  nothing: () => { opens(true); leave(); },
+                  closed: () => opens(false),
+                  "cut and nothing": () => { put.nothing(); box.style.height = "0"; },
+                  gone: () => opens(false),
+                  "gone and nothing": () => { opens(false); leave(); },
+                  reopened: () => { opens(true); actions.focus({ preventScroll: true }); },
+                };
+                const swept = () => play(${JSON.stringify({ from, steps, isAnimated })}, put);
+                actions.onclick = ${key === "Enter" ? "swept" : "put.shown"};
+                document.addEventListener("keydown", ({ key }) => {
+                  if (key === "Escape") ${key === "Escape" ? "swept" : "put.closed"}();
+                });`,
             });
 
             const found = yield* Audit.popup({ ...options, ...panel.options, ...inWindow }).pipe(
               Effect.provide(hosted(page)),
             );
 
-            expect(found.map(({ _tag, property }) => `${_tag}: ${property}`)).toEqual(
-              reports[truth],
-            );
+            const told = found.map(({ _tag, property }) => `${_tag}: ${property}`);
+
+            if (truth.length === 1) return expect(told).toEqual(reports[truth[0]]);
+
+            // Either answer is right, as the change begins after the last reading.
+            expect(truth.map((state) => reports[state])).toContainEqual(told);
           }),
         );
-      }
     });
 
     it.effect("says in GeometryFailed what the window did not show", () =>
@@ -2752,6 +2815,18 @@ const tests = (engine: Engine) => {
         name: "that loses the focus when the page scrolls",
         css: "main{padding-top:50px}",
         script: `addEventListener("scroll", () => actions.blur());`,
+        message:
+          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
+      },
+      {
+        // The waits for the focus and for the scroll take seven frames each. The focus goes in the
+        // last one, once that has begun.
+        name: "that loses the focus in the last frame of the wait for the scroll",
+        css: "main{padding-top:50px}",
+        script: `
+          ${frames}
+          const put = { held: () => {}, left: () => actions.blur() };
+          play({ from: "held", steps: [{ frame: 14, moment: "resize", state: "left" }] }, put);`,
         message:
           'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
       },
