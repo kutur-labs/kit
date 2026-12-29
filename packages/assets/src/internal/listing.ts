@@ -35,8 +35,8 @@ export interface KeyPage {
 /**
  * The storage did not say all that a listing has to: its answer was cut, has an
  * object without a key, has no count or another than of the keys in it, or does
- * not say whether and where it goes on. One over the API of R2 that does not say
- * whether can be taken for the last, which `refusalOfBody` decides.
+ * not say whether and where it goes on. One over the API of R2 that says neither is
+ * taken for the last if it has fewer keys than it can have, as `refusalOfBody` decides.
  */
 export class IncompleteListing extends Data.TaggedError("IncompleteListing") {}
 

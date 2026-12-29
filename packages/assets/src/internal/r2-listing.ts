@@ -102,17 +102,12 @@ export const refusalOfBody = (body: Uint8Array): IncompleteListing | undefined =
 
   const most = info?.per_page ?? Infinity;
 
-  // An answer with as many keys as it can have ends a listing only if it says that it is not
-  // truncated, or has no `result_info`. On 2026-12-29 the last answer of R2 to a listing had the two
-  // keys it was asked for and no `result_info`, and the one before it said that it was truncated and
-  // had a cursor. An answer that has `result_info`, and does not say there whether it is truncated,
-  // was not seen. With as many keys as it can have it could be cut, so it is refused.
-  const isFullAndUnclear =
-    info !== undefined &&
-    info?.is_truncated === undefined &&
-    result.length === Math.min(most, largestAnswer);
+  // The clients of Cloudflare take one without a cursor for the last page. One with as many keys
+  // as it can have that says no more can as well be cut, and nothing says where to go on.
+  const isFullAndSilent =
+    info?.is_truncated === undefined && result.length === Math.min(most, largestAnswer);
 
-  return isFullAndUnclear || result.length > most ? new IncompleteListing() : undefined;
+  return isFullAndSilent || result.length > most ? new IncompleteListing() : undefined;
 };
 
 const inNfc = (text: string) => text.normalize("NFC");
