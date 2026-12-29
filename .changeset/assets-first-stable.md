@@ -4,10 +4,11 @@
 
 First stable version: typed file storage for Effect. Install it with `pnpm add @kutur-kit/assets effect`.
 
-- `Asset` declares the bucket, keys, accepted content types and maximum size of a kind of file, and each operation checks them.
-- A bucket is a service whose Layer chooses the storage: `/memory` and `/filesystem` for tests and development, `/s3` for S3 and stores with its API, and `/alchemy/r2` for an R2 bucket declared with alchemy.
-- Buckets read byte ranges, list keys page by page and create an object only where its key is free.
-- `AssetSigning` makes signed URLs for uploads and downloads, and `AssetDelivery` addresses for the objects of public buckets.
+- `Asset` declares the bucket, keys, accepted content types and maximum size of a kind of file. Its operations check the key. Reads, writes and signed uploads also check the content type and the size; `delete` and signed downloads do not.
+- A bucket is a service whose Layer chooses the storage: `/memory` for tests, `/filesystem` for development, `/s3` for S3 or a store with its API, and `/alchemy/r2` for an R2 bucket declared with alchemy.
+- Buckets read byte ranges and list keys page by page. To list an R2 bucket, use `/alchemy/r2`: `/s3` does not support that.
+- `create` of a bucket stores an object only where its key is free. With `/s3`, the storage has to honor `If-None-Match`. With `/alchemy/r2`, `create` needs alchemy's Worker binding, `ReadWriteBucketBinding`, and fails with `ReadWriteBucketHttp`.
+- `AssetSigning` signs URLs for uploads and downloads. `AssetDelivery` gives the URLs of objects in public buckets.
 - `@kutur-kit/assets/testing` has contracts for other buckets and signers.
 
 It requires Effect 4.2.2 or later 4.x. `/s3` requires `@distilled.cloud/aws` 1.0.0-rc.25. `/alchemy/r2` requires that too, with `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.88.
