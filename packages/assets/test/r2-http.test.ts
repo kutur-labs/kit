@@ -379,17 +379,59 @@ it.live.each(silent)(
     }),
 );
 
+const decomposed = "a/e\u0301";
+
+// In the bucket that https://github.com/varveio/swath/pull/703 measured over the S3 API, a key came
+// after longer ones that begin with it, and one that is not in NFC where its NFC has it. But
+// `start-after` went by the bytes of the key, and so gave back keys that were listed before it.
+// Whether the API of Cloudflare does so too was not seen.
+it.live.each([
+  { last: "one that another begins with", before: ["a/z.jpg.orig"], key: "a/z.jpg" },
+  {
+    last: "a folder with ten keys",
+    before: Array.from({ length: 10 }, (_, index) => `a/z/${index}`),
+    key: "a/z/",
+  },
+  { last: "one that is not in NFC", before: ["a/zz"], key: decomposed },
+])(
+  "ends with 1000 keys from the API of R2 if it has only listed ones after the last, $last",
+  ({ before, key }) =>
+    Effect.gen(function* () {
+      const others = fullPage.slice(before.length + 1);
+      const answers = [bodyOf([...others, ...before, key]), bodyOf(before)];
+
+      expect(yield* listingOf(answers, { prefix: "a/" })).toEqual({
+        result: Result.succeed({ keys: [...others, key, ...before], next: Option.none() }),
+        asked: [underA, { ...underA, start_after: key }],
+      });
+    }),
+);
+
+// The first is an object of its own in a bucket that Cloudflare set to keep keys as bytes, and the
+// second in every bucket.
+it.live("takes a key from the API of R2 in another spelling for one that it did not list", () =>
+  Effect.gen(function* () {
+    const listed = bodyOf([...otherKeys, decomposed]);
+
+    for (const other of ["a/\u00e9", "a/E\u0301"])
+      expect(yield* listingOf([listed, bodyOf([other])], { prefix: "a/" })).toMatchObject({
+        result: { failure: { operation: "list", reason: "IncompleteListing" } },
+        asked: [underA, { ...underA, start_after: decomposed }],
+      });
+  }),
+);
+
 const goingOn = { is_truncated: true, cursor: "more" };
 
 it.live.each([
   { answer: "has a key", body: bodyOf(["a/2"]) },
-  { answer: "has a key that it listed", body: bodyOf([firstKey]) },
+  { answer: "has a key that it listed and one that it did not", body: bodyOf([firstKey, "a/2"]) },
   { answer: "has a key and says that it ends", body: bodyOf(["a/2"], { is_truncated: false }) },
   { answer: "has a key that was not asked for", body: bodyOf(["b"]) },
-  { answer: "has 1000 keys and says nothing", body: bodyOf(fullPage) },
+  { answer: "has 1000 keys that it listed and says nothing", body: bodyOf(fullPage) },
   { answer: "has more than 1000 keys", body: bodyOf(manyKeys) },
   { answer: "goes on without a key", body: bodyOf([], goingOn) },
-  { answer: "goes on after a key", body: bodyOf(["a/2"], goingOn) },
+  { answer: "goes on after a key that it listed", body: bodyOf([firstKey], goingOn) },
   { answer: "goes on, and does not say where", body: bodyOf([], { is_truncated: true }) },
   { answer: "can have no key", body: bodyOf([], { is_truncated: false, per_page: 0 }) },
   { answer: "is no listing", body: "Welcome" },
@@ -424,10 +466,13 @@ it.live("asks the API of R2 for keys after a last answer, and not after one that
       }),
       asked,
     });
-    expect(yield* listingOf([...answers, bodyOf(["a/2"])], { prefix: "a/" })).toMatchObject({
-      result: { failure: { reason: "IncompleteListing" } },
-      asked,
-    });
+
+    // The second is one that R2 listed, but not in its last answer.
+    for (const key of ["a/2", "a/10000"])
+      expect(yield* listingOf([...answers, bodyOf([key])], { prefix: "a/" })).toMatchObject({
+        result: { failure: { reason: "IncompleteListing" } },
+        asked,
+      });
   }),
 );
 

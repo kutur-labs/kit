@@ -149,7 +149,7 @@ interface Answered {
   readonly keys: ReadonlyArray<string>;
   /** The cursor R2 goes on with. None where the listing ends here. */
   readonly next?: string | undefined;
-  /** The key that R2 has to have no other after, for the listing to end here. */
+  /** The last key. The listing ends here only if `keys` has all that R2 lists after it. */
   readonly unconfirmed?: string | undefined;
 }
 
@@ -189,20 +189,35 @@ const checkAnswer = (
 
 /**
  * Asks R2 once more where an answer does not show that it is the last, for the keys after its last
- * one. If R2 has any, or goes on, then it either cut the answer, was given a key since or has
- * another order for `startAfter` than for its listing, and nothing tells which.
+ * one. R2 can give back some that it listed: `start-after` of the S3 API was measured to go by the
+ * bytes of the key, and the listing by another order. A key that the answer lacks was cut from it,
+ * stored since or listed before it, and nothing tells which. If R2 goes on, or has a full answer
+ * that does not say whether it does, it can have such a key too.
+ *
+ * An answer that R2 cuts at its full size without saying so is noticed only if `startAfter` reaches
+ * the keys it lacks.
+ *
+ * Only the keys of this one answer are compared, as `listedBy` does not keep those of earlier ones,
+ * which can be the whole bucket.
+ *
+ * https://github.com/varveio/swath/pull/703
  */
 const confirmEnd = <E>(
-  { unconfirmed }: Answered,
+  { keys, unconfirmed }: Answered,
   ask: (from: Place) => Effect.Effect<Objects, E | UnconfirmedEnd>,
-): Effect.Effect<void, E | IncompleteListing> =>
-  unconfirmed === undefined
-    ? Effect.void
-    : Effect.flatMap(readAnswer(ask({ startAfter: unconfirmed })), ({ keys, next }) =>
-        keys.length === 0 && next === undefined
-          ? Effect.void
-          : Effect.fail(new IncompleteListing()),
-      );
+): Effect.Effect<void, E | IncompleteListing> => {
+  if (unconfirmed === undefined) return Effect.void;
+
+  const listed = new Set(keys);
+
+  return Effect.flatMap(readAnswer(ask({ startAfter: unconfirmed })), (after) =>
+    after.next === undefined &&
+    after.unconfirmed === undefined &&
+    after.keys.every((key) => listed.has(key))
+      ? Effect.void
+      : Effect.fail(new IncompleteListing()),
+  );
+};
 
 /**
  * The keys that a listing asks for, from all that R2 has under its prefix.

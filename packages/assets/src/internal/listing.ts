@@ -37,8 +37,8 @@ export interface KeyPage {
  * object without a key, has no count or another than of the keys in it, or does
  * not say whether and where it goes on. One over the API of R2 that says neither is
  * taken for the last if it has fewer keys than it can have, as `refusalOfBody` decides.
- * With as many, it is the last if R2 then lists no key after its last one, and the
- * listing fails with this if R2 does, as `listedBy` decides.
+ * With as many, R2 is asked for the keys after its last one. It is the last if it has all
+ * of those, and the listing fails with this if it lacks one, as `listedBy` decides.
  */
 export class IncompleteListing extends Data.TaggedError("IncompleteListing") {}
 

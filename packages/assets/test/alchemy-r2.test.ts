@@ -492,10 +492,11 @@ test.skipIf(!live)(
 // to come back.
 //
 // The one more request of the layer has `start_after`. It tells whether a full answer was the last
-// only if R2 has there just the keys that the answer lacks, which is asserted for one key and for
-// none. That is a condition and no proof: these keys are in ASCII, in NFC and of one length, so the
-// orders by the bytes, by NFC and of the rule in `r2-listing.ts` are the same. It says nothing of
-// other spellings, of a key that others begin with, or of another bucket.
+// only if R2 has there all keys that the answer lacks. The layer also takes keys there that the
+// answer has. The case asserts that R2 has just those that it lacks, for one key and for none. That
+// is a condition and no proof: these keys are in ASCII, in NFC and of one length, so the orders by the
+// bytes, by NFC and of the rule in `r2-listing.ts` are the same. It says nothing of other spellings,
+// of a key that others begin with, or of another bucket.
 //
 // The layer then lists the 1000 keys itself, and has to make that request. If R2 begins to say of a
 // full answer that it is the last, the layer needs no other, and the case fails to tell of it.
