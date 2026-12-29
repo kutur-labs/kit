@@ -153,7 +153,10 @@ interface Answered {
   readonly unconfirmed?: string | undefined;
 }
 
-/** The keys in one answer, and what R2 says of those after it. Fails unless the answer says that. */
+/**
+ * The keys in one answer, and what R2 says of those after it. A full answer that says nothing of them
+ * does not fail here, and has its last key as `unconfirmed`.
+ */
 const readAnswer = <E>(
   asked: Effect.Effect<Objects, E | UnconfirmedEnd>,
 ): Effect.Effect<Answered, E | IncompleteListing> =>
