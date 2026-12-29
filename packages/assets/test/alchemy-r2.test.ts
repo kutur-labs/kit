@@ -253,9 +253,14 @@ const account = Effect.flatten(Cloudflare.CloudflareEnvironment).pipe(
   Effect.provide(Cloudflare.CloudflareApiLive()),
 );
 
+const decodeError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ success: Schema.Literal(false) })),
+);
+
 /**
  * The bucket over the API of R2, which is asked for two keys at a time, so that it has to go on. A
- * listing of it comes with the answers R2 gave, to show in a failure what it said.
+ * listing of it comes with the answers R2 gave, to show in a failure what it said. An error is not
+ * one of them, as the client can ask again after it.
  */
 const overApi = Effect.gen(function* () {
   const { bucketName } = yield* stack;
@@ -277,7 +282,10 @@ const overApi = Effect.gen(function* () {
         Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
           const response = await fetch(input, init);
 
-          answers.push(await response.clone().text());
+          const body = await response.clone().text();
+
+          // Cloudflare can send an error with the status 200 too, such as the one with the code 971.
+          if (response.ok && Option.isNone(decodeError(body))) answers.push(body);
 
           return response;
         }),
