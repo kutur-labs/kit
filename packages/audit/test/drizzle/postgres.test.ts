@@ -1694,6 +1694,7 @@ it.live("stores an entry by itself that comes while the transaction looks at its
       );
 
     expect(Exit.isSuccess(exit)).toBe(true);
+    yield* Latch.await(stored);
     expect(yield* reader.entries).toEqual([first, second]);
   }).pipe(Effect.scoped),
 );
