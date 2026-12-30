@@ -49,6 +49,12 @@ export const ControlDiscoveryFailed = Schema.TaggedStruct("ControlDiscoveryFaile
  */
 export const PopupCheckFailed = Schema.TaggedStruct("PopupCheckFailed", { issue: Schema.String });
 
+/**
+ * Where an action left the focus could not be checked: the check saw no focused element during the
+ * action, the page did not come to rest or the document changed.
+ */
+export const FocusCheckFailed = Schema.TaggedStruct("FocusCheckFailed", { issue: Schema.String });
+
 /** The `root` option matches no element. */
 export const RootNotFound = Schema.TaggedStruct("RootNotFound", { root: Schema.String });
 
@@ -144,6 +150,7 @@ export const AuditErrorReason = Schema.Union([
   InvalidOption,
   ControlDiscoveryFailed,
   PopupCheckFailed,
+  FocusCheckFailed,
   RootNotFound,
   MatchesNothing,
   NothingRendered,
@@ -180,6 +187,7 @@ const sentence = (reason: AuditErrorReason): string =>
     ResultUndecoded: ({ issue }) => `The page's answer did not decode: ${issue}`,
     ControlDiscoveryFailed: ({ issue }) => `Cannot identify control groups. ${issue}`,
     PopupCheckFailed: ({ issue }) => `Cannot check the popup. ${issue}`,
+    FocusCheckFailed: ({ issue }) => `Cannot check the focus. ${issue}`,
     InvalidOption: ({ option, value, expected }) =>
       `The option ${option} is ${value}, where the audit expects ${expected}.`,
     MatchesNothing: ({ option, selector }) =>

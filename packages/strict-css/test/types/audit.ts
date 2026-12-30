@@ -331,6 +331,27 @@ export const drivenLack: Record<keyof typeof driving, "lacks"> = drivenInVitest;
 
 export const restingRun: Record<keyof typeof resting, "runs"> = restingInVitest;
 
+// `focusKept` and `checkFocusKept` require no driver and propagate the action's error and services.
+declare const action: Effect.Effect<string, "stopped", FileSystem.FileSystem>;
+
+export const focusOfAction: Effect.Effect<
+  ReadonlyArray<Audit.GeometryFinding>,
+  Audit.AuditError | "stopped",
+  Audit.Host | FileSystem.FileSystem
+> = Audit.focusKept(action);
+
+export const keepsFocus: Effect.Effect<
+  void,
+  Audit.GeometryFailed | Audit.AuditError | "stopped",
+  Audit.Host | FileSystem.FileSystem
+> = Audit.checkFocusKept(action);
+
+// @ts-expect-error -- The check takes no options after the action.
+export const focusWithOptions = Audit.checkFocusKept(action, {});
+
+// @ts-expect-error -- Nor does what gives the findings.
+export const findingsWithOptions = Audit.focusKept(action, {});
+
 // A snapshot is a run kept as data: it needs what a run needs, and findings do not fail it.
 export const taken: Effect.Effect<Audit.Snapshot, Audit.AuditError, Audit.Host | Audit.Statements> =
   Audit.snapshot("account", { level: "AA" });

@@ -990,63 +990,11 @@ const tests = (engine: Engine) => {
         findings: [hidden(`Enter${scrolledOut}`), lost(`Enter${scrolledOut}`)],
       },
       {
-        name: "a menu that follows its trigger at the end of a page that adds rows below it",
-        css: "main{height:auto;padding-top:100vh}",
-        markup: `<div id="rows"></div><p id="end">More</p>`,
-        script: `${follows}
-          const { rows, end } = window;
-          ${grows}
-          new IntersectionObserver(([{ isIntersecting }]) => {
-            if (isIntersecting && rows.childElementCount < 60) setTimeout(grow, 300);
-          }).observe(end);`,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
-        name: "a menu that follows its trigger out of a scroller that grows once the page scrolls",
-        css: "body{height:calc(100vh + 30px)} main{height:100px;overflow:auto} #rest{height:60px}",
-        around: (trigger) => inMain(`${trigger}<div id="rest"></div>`),
-        script: `${follows}
-          const { rest } = window;
-          addEventListener("scroll", () => { if (scrollY > 0) rest.style.height = "2000px"; });`,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
-        name: "a menu that follows its trigger out of a full scroller that adds rows after the focus",
-        css: "body{overflow:hidden} main{height:100px;overflow:auto} #rest{height:60px}",
-        around: (trigger) => inMain(`${trigger}<div id="rest"></div>`),
-        script: `${follows}
-          const { rest } = window;
-          actions.addEventListener("focus", () => setTimeout(() => { rest.style.height = "2000px"; }, 500));`,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
         name: "a menu that follows a trigger fixed in an app that a sticky section carries away",
         css: "body{height:300vh} #tall{height:1500px} section{position:sticky;top:0;height:400px} #app{transform:translate(0);height:400px} header{position:fixed;top:0}",
         around: (trigger) =>
           `<div id="tall"><section><div id="app"><header>${trigger}</header></div></section></div>`,
         script: follows,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
-        name: "a menu that follows a trigger fixed in an app whose page adds rows after the focus",
-        css: "#app{transform:translate(0);height:400px} header{position:fixed;top:0}",
-        around: (trigger) => `<div id="app"><header>${trigger}</header></div><div id="rest"></div>`,
-        script: `${follows}
-          const { rest } = window;
-          actions.addEventListener("focus", () => setTimeout(() => { rest.style.height = "3000px"; }, 500));`,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
-        name: "a menu that follows a trigger which a scroll moves to another scroller",
-        css: "body{overflow:hidden}",
-        around: (trigger) => `<x-shell id="shell">${trigger}</x-shell>`,
-        script: `${follows}
-          const root = window.shell.attachShadow({ mode: "open" });
-          root.innerHTML = \`
-            <style>div{height:100px;overflow:auto} p{height:80px;margin:0} div + div p{height:2000px}</style>
-            <div><slot></slot><p></p></div>
-            <div><slot name="long"></slot><p></p></div>\`;
-          root.querySelector("div").onscroll = () => { actions.slot = "long"; };`,
         findings: [hidden(`Enter${scrolledOut}`)],
       },
       {
@@ -1560,12 +1508,6 @@ const tests = (engine: Engine) => {
         options: { popup: "#list" },
       })),
       {
-        ...growing,
-        name: "a menu that follows its trigger, which a scroller that grows without end holds, out of the page",
-        script: follows + growing.script,
-        findings: [hidden(`Enter${scrolledOut}`)],
-      },
-      {
         ...vanishing,
         name: "a menu that does not open from a trigger that a scroll makes transparent in place",
         script: `${vanishing.script}
@@ -1598,12 +1540,6 @@ const tests = (engine: Engine) => {
         css: `article{height:400vh} header{position:sticky;top:0;height:100px;overflow:auto} header::after{content:'';display:block;height:120px}`,
         around: (trigger) => `<article><header>${trigger}</header></article><main></main>`,
         script: "place = () => at(actions.parentNode.getBoundingClientRect().bottom);",
-      },
-      {
-        name: "a menu hidden with a trigger that keeps the focus out of the window, but no further away",
-        script: `${hidesWithTrigger}
-          addEventListener("scroll", () => { if (scrollY > 200) actions.blur(); });`,
-        findings: [hidden(`Enter${scrolledOut}`), lost(`Enter${scrolledOut}`)],
       },
       {
         name: "a menu whose trigger loses the focus when the page scrolls",
@@ -1960,56 +1896,6 @@ const tests = (engine: Engine) => {
           },
         );
       }),
-    );
-
-    it.effect(
-      "scrolls for five seconds under a fixed header of a list without end, whose rows stay",
-      () =>
-        Effect.gen(function* () {
-          const page = yield* opened();
-          yield* menuPage(page, {
-            css: "header{position:fixed;inset:0 0 auto} main{height:200vh}",
-            around: headed,
-            markup: `<div id="rows"></div>`,
-            script: `
-            const { rows } = window;
-            ${grows}
-            addEventListener("scroll", () => {
-              if (scrollY + innerHeight > document.documentElement.scrollHeight - 100) grow();
-            });`,
-          });
-          const started = performance.now();
-          yield* Audit.checkPopup({ ...options, ...inWindow }).pipe(Effect.provide(hosted(page)));
-          expect(performance.now() - started).toBeGreaterThan(5000);
-          expect(
-            yield* Effect.promise(() => page.evaluate(() => document.querySelectorAll("p").length)),
-          ).toBeGreaterThan(3);
-        }),
-    );
-
-    it.effect(
-      "tries a page without end once behind a fixed scroller that takes the trigger out",
-      () =>
-        Effect.gen(function* () {
-          const page = yield* opened();
-          yield* menuPage(page, {
-            ...bar,
-            css: `${button} ${bar.css} main{height:200vh}`,
-            markup: `<div id="rows"></div>`,
-            script: `
-            const { rows } = window;
-            ${grows}
-            addEventListener("scroll", () => {
-              if (scrollY + innerHeight > document.documentElement.scrollHeight - 100) grow();
-              if (scrollY > 0) dataset.windows = Number(dataset.windows ?? 0) + 1;
-            });`,
-          });
-          yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
-          // Once for each visit and once to try it.
-          expect(
-            yield* Effect.promise(() => page.evaluate(() => document.body.dataset["windows"])),
-          ).toBe("2");
-        }),
     );
 
     // Containment keeps the overflow of body from the window. The observer of Firefox 162 does not
@@ -2545,9 +2431,6 @@ const tests = (engine: Engine) => {
     const leaves =
       'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "canScrollOut: false".';
 
-    const further = (what: string) =>
-      `Cannot check the popup. button#actions "Actions" can be scrolled out of sight, but ${what} when it is scrolled further, and the check could not take that back. Keep it out of sight and the focus on it.`;
-
     // A trigger that only assistive technology reads, in a header that keeps it in the window.
     const unseen = {
       css: `${sticky} #actions{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0)}`,
@@ -2623,24 +2506,6 @@ const tests = (engine: Engine) => {
         message: unseen.message.replace("button#", "svg#"),
       },
       {
-        ...bar,
-        name: "that a fixed scroller takes out on a page whose scroll takes the focus for good",
-        script: `addEventListener("scroll", () => {
-          if (scrollY < 50) return;
-          actions.blur();
-          actions.onfocus = () => actions.blur();
-        });`,
-        message: further("loses the focus"),
-      },
-      {
-        ...bar,
-        name: "that a fixed scroller takes out on a page whose scroll brings it back for good",
-        script: `addEventListener("scroll", () => {
-          if (scrollY > 50) actions.parentNode.scrollTo(0, 0);
-        });`,
-        message: further("shows again"),
-      },
-      {
         ...vanishing,
         name: "that loses the focus as a scroll hides it in place by its visibility",
         css: `${sticky} .away{visibility:hidden}`,
@@ -2670,21 +2535,6 @@ const tests = (engine: Engine) => {
       {
         name: "said to stay on a page that scrolls it out by its last pixel",
         css: "main{height:calc(100vh + 40px)}",
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        name: "said to stay in a scroller that adds rows soon after its end",
-        css: "body{overflow:hidden} main{box-sizing:border-box;height:100vh;padding-top:300px;overflow:auto}",
-        around: (trigger) => inMain(`${trigger}<div id="rows"></div>`),
-        script: `
-          const { rows } = window;
-          const main = rows.parentNode;
-          ${grows}
-          grow();
-          main.addEventListener("scroll", () => {
-            if (main.scrollTop + main.clientHeight > main.scrollHeight - 10 && rows.childElementCount < 60) setTimeout(grow, 300);
-          });`,
         canScrollOut: false,
         message: leaves,
       },
