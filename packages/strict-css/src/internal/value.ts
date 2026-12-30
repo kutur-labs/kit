@@ -77,13 +77,11 @@ export const framed = (id: string): Framed => Object.freeze({ [framesKey]: id })
 export type Loose = string | number | boolean | null | undefined | object;
 
 /** A list a constructor is given, or the empty one for what is no list. */
-// oxlint-disable-next-line anti-slop/no-object-parameters -- this is where what a cast let through is read: the constructors of the rules take typed options, and hand each member here to be held to a list
 export const listOf = (given: Loose): ReadonlyArray<Loose> =>
   // SAFETY: a list's members are values, each read back by what takes it.
   Array.isArray(given) ? (given as ReadonlyArray<Loose>) : [];
 
 /** The id of keyframes, or `undefined` for a value that is none. */
-// oxlint-disable-next-line anti-slop/no-object-parameters -- a guard: it is asked of what a look, a list and a rule are given, before any of it is read as a value
 export const framesOf = (value: Loose): string | undefined =>
   Predicate.isObject(value) &&
   Predicate.hasProperty(value, framesKey) &&

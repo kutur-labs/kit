@@ -169,7 +169,8 @@ type Pseudo = `::${string}`;
 // the union for an editor to offer.
 type Loosely<V> = V | (string & {}) | number | object;
 
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- the three types below are a bound for inference that no code reads a value from: they take any value so that `Checked` is what refuses one, with a sentence */
+// The three types below are a bound for inference that no code reads a value from: they take any
+// value so that `Checked` is what refuses one, with a sentence.
 
 type LooseProperties = { readonly [K in Key]?: Loosely<Field<K>> };
 
@@ -180,8 +181,6 @@ type LooseKeys = { readonly [key: string]: unknown };
 
 type Written = LooseProperties &
   LooseKeys & { readonly [E: Pseudo]: (LooseProperties & LooseKeys) | Bounded<string, string> };
-
-/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
 
 // --- A value by condition, checked --------------------------------------------------------------
 
@@ -2785,7 +2784,7 @@ export type Frame = {
  * @category models
  */
 export interface Declarations {
-  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- a bound for inference that no code reads a value from: `CheckedDeclarations` holds each field to its key, so a wrong field is one error, on that field
+  // Bound for inference: `CheckedDeclarations` holds each field to its key.
   readonly [key: string]: unknown;
 }
 

@@ -112,13 +112,9 @@ export type Cases = { readonly [name: string]: Look.Like };
 
 // What a variant is inferred against: a case of any value. `FitCases` holds each to a look, so
 // a case that is none is a sentence on that case.
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- a bound for inference that no code reads a value from: it takes any value so that `FitCases` is what refuses one, with a sentence */
-
 type Written = { readonly [name: string]: unknown };
 
 type Axis = Written | Optional<Written> | Default<Written, string> | Flag<unknown>;
-
-/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
 
 type Axes = { readonly [variant: string]: Axis };
 

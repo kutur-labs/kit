@@ -5,9 +5,7 @@
 // build can tell the two apart, so each value made is marked under a symbol of the realm's
 // registry. Every copy of the package reads the same symbol: Vite's dev server can bundle the
 // binding and a compiled module's import of `Drawing` into two copies, and a library may bring one
-// of its own. A symbol every copy shares is one a program can name, so a program that writes
-// the mark onto a list of its own needs no reflection: the `/strict-css` preset of
-// @kutur-kit/oxc reports `Symbol.for` given this key (`kit/strict-css-realm-key`).
+// of its own.
 export const marked = Symbol.for("strict-css");
 
 /** What is marked, or not: a read of the mark off anything. */

@@ -267,7 +267,6 @@ export interface SealedElement<
     value: SealedValue<Name>,
   ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
   prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }
@@ -308,7 +307,6 @@ export interface SealedVoidElement<
     value: SealedValue<Name>,
   ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
   prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }
@@ -359,7 +357,6 @@ export interface SealedSvgElement<
         ? unknown
         : { readonly [K in Exclude<keyof A, Html.SvgAttribute<Tag>>]: never }),
   ): this;
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
   prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }

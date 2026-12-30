@@ -53,9 +53,8 @@ jobs:
       # One suite at a time, as in CI's legs and `pnpm release:check`: each starts several browsers,
       # and side by side on one runner they were slow enough to fail tests that pass in CI.
       - run: pnpm exec turbo run test:browser --concurrency=1 --filter @kutur-kit/strict-css --filter @kutur-kit/ui --filter @kutur-kit/effect-ui-gallery
-      # Holds the /effect-ui preset's table of drawn parts to the package, the /strict-css preset
-      # to the compiler, and the fixtures of both to their rules.
-      - run: pnpm exec turbo run test --filter @kutur-kit/oxc --filter @kutur-kit/oxc-ui-tests --filter @kutur-kit/oxc-strict-css-tests
+      # Holds the /effect-ui preset's table of drawn parts to the package and its fixtures to its rules.
+      - run: pnpm exec turbo run test --filter @kutur-kit/oxc --filter @kutur-kit/oxc-ui-tests
       - uses: ./.github/actions/save-turbo-cache
         with:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
