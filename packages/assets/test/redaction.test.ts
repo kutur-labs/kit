@@ -1,5 +1,3 @@
-import { inspect } from "node:util";
-
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as Endpoint from "@distilled.cloud/aws/Endpoint";
 import * as Retry from "@distilled.cloud/aws/Retry";
@@ -14,7 +12,6 @@ import {
   Deferred,
   Duration,
   Effect,
-  Exit,
   Fiber,
   FileSystem,
   Layer,
@@ -296,139 +293,7 @@ it.effect("gives the answer of an S3 request to the caller and to no span", () =
   }).pipe(Effect.provide([aws, answering(() => new Response(""))])),
 );
 
-const url = `${endpoint}/${key}`;
-
 const byte = new Uint8Array([5]);
-
-/** An answer that breaks off after a byte, and names what was asked for. */
-const breaking = () =>
-  new Response(
-    new ReadableStream({
-      start: (controller) => {
-        controller.enqueue(byte);
-      },
-      pull: (controller) => {
-        controller.error(leaked(url));
-      },
-    }),
-    // Of a private object too.
-    { headers: { "content-length": "5", "content-disposition": `attachment; filename="${key}"` } },
-  );
-
-const accessors = {
-  text: ({ text }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(text),
-  json: ({ json }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(json),
-  bytes: ({ arrayBuffer }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(arrayBuffer),
-  "a form": ({ formData }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(formData),
-  parameters: (response: HttpClientResponse.HttpClientResponse) =>
-    Effect.asVoid(response.urlParamsBody),
-  "a socket": ({ upgrade }: HttpClientResponse.HttpClientResponse) => Effect.asVoid(upgrade),
-};
-
-const object = S3.getObject({ Bucket: "avatars", Key: key });
-
-const bodyOf = ({ Body = Stream.empty }: S3.GetObjectOutput) => Body;
-
-for (const { reader, reading, told } of [
-  {
-    reader: "of the S3 client reads its body to the end",
-    reading: Effect.flatMap(S3Assets.request(options)(object), (answer) =>
-      Stream.runDrain(bodyOf(answer)),
-    ),
-    told: "Decode error (200 GET )",
-  },
-  {
-    reader: "of the S3 client handles its failure as the client's own",
-    reading: Effect.flatMap(S3Assets.request(options)(object), (answer) =>
-      Stream.runDrain(bodyOf(answer)),
-    ).pipe(
-      Effect.catchIf(HttpClientError.isHttpClientError, (error) =>
-        Effect.fail([error.request, error.response, error.response?.headers, error.cause]),
-      ),
-    ),
-    told: "AssetBucketError",
-  },
-  ...Object.entries(accessors).map(([accessor, access]) => ({
-    reader: `of an HTTP client reads it as ${accessor}`,
-    reading: Effect.flatMap(S3Assets.request(options)(HttpClient.get(url)), access),
-    told: "Decode error (200 GET )",
-  })),
-  {
-    reader: "of the S3 client reads its body in the request",
-    reading: S3Assets.request(options)(
-      Effect.flatMap(object, (answer) => Stream.runDrain(bodyOf(answer))),
-    ),
-    told: "request failed in bucket avatars: HttpClientError: DecodeError (200)\n",
-  },
-])
-  it.effect(`shows nothing of the key where a caller ${reader}`, () =>
-    Effect.gen(function* () {
-      const shown = yield* show(reading);
-
-      expect(shown.text).toContain(told);
-      expect(shown.spans.map(({ name }) => name)).toEqual(["caller", "AssetBucket.request"]);
-      expect([...shown.logs, ...shown.reports]).toEqual([]);
-      expect(JSON.stringify(shown)).not.toMatch(/Confidential|storage\.test/u);
-
-      const error = yield* Effect.flip(Effect.sandbox(reading));
-
-      expect(inspect(error, { depth: Infinity, showHidden: true, getters: true })).not.toMatch(
-        /Confidential|storage\.test/u,
-      );
-    }).pipe(Effect.provide([aws, answering(breaking)])),
-  );
-
-it.effect("gives the body of an S3 request to a caller that reads it after the request", () =>
-  Effect.gen(function* () {
-    const answer = yield* S3Assets.request(options)(object);
-
-    expect(answer).toMatchObject({ ContentType: "application/pdf", ContentLength: 5 });
-    expect(yield* Stream.mkString(Stream.decodeText(bodyOf(answer)))).toBe("bytes");
-  }).pipe(Effect.provide([aws, answering(stored)])),
-);
-
-/** The body of a web response, as a caller makes one of an answer: that of `fetch`, or else a new one. */
-const webTextOf = (response: HttpClientResponse.HttpClientResponse) => {
-  const web = Option.getOrElse(
-    HttpClientResponse.toWeb(response),
-    () => new Response(Stream.toReadableStream(response.stream)),
-  );
-
-  return Effect.promise(() => web.text());
-};
-
-it.effect("gives a web response the body of an S3 request, or what it fails with", () =>
-  Effect.gen(function* () {
-    const get = S3Assets.request(options)(HttpClient.get(url));
-
-    const whole = yield* get.pipe(Effect.provide([aws, answering(stored)]));
-
-    // Nothing but the answer has its body.
-    expect(whole).toMatchObject({ status: 200, url: "", headers: { "content-length": "5" } });
-    expect(yield* webTextOf(whole)).toBe("bytes");
-
-    const broken = yield* get.pipe(Effect.provide([aws, answering(breaking)]));
-    const cause = yield* Effect.flip(Effect.sandbox(webTextOf(broken)));
-
-    expect(Cause.pretty(cause)).toContain("Decode error (200 GET )");
-    expect(inspect(cause, { depth: Infinity, showHidden: true, getters: true })).not.toMatch(
-      /Confidential|storage\.test/u,
-    );
-  }),
-);
-
-it.effect("gives the answer in an error of an S3 request no body that it did not have", () =>
-  Effect.gen(function* () {
-    const response = yield* S3Assets.request(options)(HttpClient.get(url));
-    const { response: refused = response } = yield* Effect.flip(response.text);
-
-    expect(refused).not.toBe(response);
-    expect(refused.headers).toEqual({});
-
-    for (const read of [refused.text, webTextOf(refused)])
-      expect(Exit.isFailure(yield* Effect.exit(read))).toBe(true);
-  }).pipe(Effect.provide([aws, answering(breaking)])),
-);
 
 type Body = Stream.Stream<Uint8Array>;
 

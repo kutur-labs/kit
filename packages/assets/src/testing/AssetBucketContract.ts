@@ -325,10 +325,12 @@ export const cases: ReadonlyArray<Case> = [
     }).pipe(Effect.orDie),
   },
   {
-    name: "lists its keys in the order of their bytes, a page at a time",
+    name: "lists its keys a page at a time",
     run: Effect.gen(function* () {
       const bucket = yield* ContractBucket;
       const all = { prefix: "contract/list/" };
+
+      const sorted = (keys: ReadonlyArray<string>) => [...keys].sort(AssetBucket.keyOrder);
 
       const expectKeys = (
         label: string,
@@ -336,7 +338,11 @@ export const cases: ReadonlyArray<Case> = [
         expected: ReadonlyArray<string>,
       ) =>
         Effect.flatMap(bucket.list(options), ({ keys, next }) =>
-          expectEqual<unknown>(label, [expected, null], [keys, Option.getOrNull(next)]),
+          expectEqual<unknown>(
+            label,
+            [sorted(expected), null],
+            [sorted(keys), Option.getOrNull(next)],
+          ),
         );
 
       yield* Effect.forEach([...listed, ...others].reverse(), (key) => put(key, ["a"]));
@@ -346,28 +352,19 @@ export const cases: ReadonlyArray<Case> = [
         { prefix: "contract/list/a" },
         listed.slice(1, 8),
       );
-      yield* expectKeys(
-        "keys after one that is there",
-        { ...all, after: "contract/list/a-b" },
-        listed.slice(6),
-      );
-      yield* expectKeys(
-        "keys after one that is not there",
-        { ...all, after: "contract/list/a.c" },
-        listed.slice(7),
-      );
       yield* expectKeys("keys under a prefix of none", { prefix: "contract/list/b/" }, []);
 
       yield* expectKeys("as many keys as there are", { ...all, limit: listed.length }, listed);
       yield* expectKeys("keys under the longest prefix", { prefix: "a".repeat(1024) }, []);
 
       const pages = yield* Stream.runCollect(
-        Stream.paginate("", (after) =>
-          Effect.map(bucket.list({ ...all, after, limit: 4 }), ({ keys, next }) => [[keys], next]),
+        Stream.paginate(undefined as string | undefined, (cursor) =>
+          Effect.map(bucket.list({ ...all, cursor, limit: 4 }), ({ keys, next }) => [[keys], next]),
         ),
       );
 
-      yield* expectEqual("keys of all pages", listed, pages.flat());
+      yield* expectEqual("keys of all pages", sorted(listed), sorted(pages.flat()));
+      yield* expectEqual("duplicate keys across pages", listed.length, new Set(pages.flat()).size);
       yield* expectEqual(
         "pages of more than 4 keys",
         [],
@@ -375,8 +372,8 @@ export const cases: ReadonlyArray<Case> = [
       );
       yield* expectEqual(
         "keys as a stream",
-        listed,
-        yield* Stream.runCollect(AssetBucket.keys(ContractBucket, { ...all, limit: 3 })),
+        sorted(listed),
+        sorted(yield* Stream.runCollect(AssetBucket.keys(ContractBucket, { ...all, limit: 3 }))),
       );
 
       yield* Effect.forEach([...listed, ...others], remove);
@@ -384,20 +381,23 @@ export const cases: ReadonlyArray<Case> = [
     }).pipe(Effect.orDie),
   },
   {
-    name: "refuses to list what no key starts with or comes after",
+    name: "refuses to list what no key starts with or a malformed cursor",
     run: Effect.gen(function* () {
       const bucket = yield* ContractBucket;
 
-      for (const text of ["\ud800", "a".repeat(1025)])
-        for (const options of [{ prefix: text }, { after: text }])
-          yield* expectEqual(
-            `result for ${JSON.stringify(options).slice(0, 40)}`,
-            "UnaddressableKey",
-            yield* Effect.match(bucket.list(options), {
-              onFailure: ({ reason }) => reason,
-              onSuccess: () => "success",
-            }),
-          );
+      for (const options of [
+        { prefix: "\ud800" },
+        { prefix: "a".repeat(1025) },
+        { cursor: "\ud800" },
+      ])
+        yield* expectEqual(
+          `result for ${JSON.stringify(options).slice(0, 40)}`,
+          "UnaddressableKey",
+          yield* Effect.match(bucket.list(options), {
+            onFailure: ({ reason }) => reason,
+            onSuccess: () => "success",
+          }),
+        );
     }).pipe(Effect.orDie),
   },
   {

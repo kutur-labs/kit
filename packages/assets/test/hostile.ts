@@ -156,7 +156,7 @@ export const operations = (bucket: AssetBucket.Bucket) => ({
   get: Effect.asVoid(bucket.get(key)),
   head: Effect.asVoid(bucket.head(key)),
   delete: bucket.delete(key),
-  list: Effect.asVoid(bucket.list({ prefix: key, after: key })),
+  list: Effect.asVoid(bucket.list({ prefix: key, cursor: key })),
 });
 
 /** Reads the object's body to its end. */

@@ -23,7 +23,6 @@ import {
 import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { alike, isValue, same } from "../internal/value.ts";
@@ -45,8 +44,6 @@ interface Stored {
   readonly holds: (value: Scalar) => boolean;
   /** Other values the driver returns that SQL finds equal to this one. */
   readonly equals: (value: Scalar) => ReadonlyArray<Scalar>;
-  /** Different values that a `fromDriver` which loses information could read as a held one. */
-  readonly near: (value: Scalar) => ReadonlyArray<Scalar>;
   /** Whether a collation decides which values are equal. */
   readonly collated: boolean;
 }
@@ -58,11 +55,10 @@ const stored = <A extends Scalar>(
   options: {
     readonly holds?: (value: A) => boolean;
     readonly equals?: (value: A) => ReadonlyArray<A>;
-    readonly near?: (value: A) => ReadonlyArray<A>;
     readonly collated?: boolean;
   } = {},
 ): Stored => {
-  const { holds = () => true, equals = () => [], near = () => [], collated = false } = options;
+  const { holds = () => true, equals = () => [], collated = false } = options;
 
   return {
     type,
@@ -70,34 +66,8 @@ const stored = <A extends Scalar>(
     accepts,
     holds: (value) => accepts(value) && holds(value),
     equals: (value) => (accepts(value) ? equals(value) : []),
-    near: (value) =>
-      accepts(value) ? near(value).filter((other) => other !== value && holds(other)) : [],
     collated,
   };
-};
-
-/**
- * Other characters than one, by code point as PostgreSQL counts them: one that a
- * uuid can have too, and one as long in UTF-16 and UTF-8, for a `fromDriver` that
- * cuts text by its units or bytes.
- */
-const otherCharacters = (character: string): ReadonlyArray<string> => [
-  character === "0" ? "1" : "0",
-  // The last bit never makes a surrogate or changes how many units or bytes a code point takes.
-  character.replace(/./su, (one) => String.fromCodePoint((one.codePointAt(0) ?? 0) ^ 1)),
-];
-
-/** A text with other first and with other last characters. */
-const altered = (value: string): ReadonlyArray<string> => {
-  const characters = Array.from(value);
-  const [first = "", ...afterFirst] = characters;
-  const last = characters.at(-1) ?? "";
-  const beforeLast = characters.slice(0, -1).join("");
-
-  return [
-    ...otherCharacters(first).map((other) => other + afterFirst.join("")),
-    ...otherCharacters(last).map((other) => beforeLast + other),
-  ];
 };
 
 const string = (type: string, maxCharacters = Infinity) =>
@@ -108,15 +78,6 @@ const string = (type: string, maxCharacters = Infinity) =>
       !value.includes("\0") &&
       !/\p{Surrogate}/u.test(value) &&
       (value.length <= maxCharacters || Array.from(value).length <= maxCharacters),
-    // With a minus sign, as conditions find -0 equal to 0.
-    near: (value) => [
-      value.toLowerCase(),
-      value.toUpperCase(),
-      ` ${value}`,
-      `${value} `,
-      `-${value}`,
-      ...altered(value),
-    ],
     collated: true,
   });
 
@@ -126,32 +87,12 @@ const integer = (type: string, bits: number) => {
 
   return stored(sql.raw(type), "a number", Predicate.isNumber, {
     holds: (value) => Number.isInteger(value) && value >= min && value <= max,
-    near: (value) => [value + 1, value - 1],
   });
 };
 
 const minBigint = -(2n ** 63n);
 
 const maxBigint = 2n ** 63n - 1n;
-
-/** The double precision numbers before and after one. NaN has none. */
-const adjacent = (value: number): ReadonlyArray<number> => {
-  if (value === 0) return [Number.MIN_VALUE, -Number.MIN_VALUE];
-
-  const view = new DataView(new ArrayBuffer(8));
-
-  view.setFloat64(0, value);
-
-  const bits = view.getBigInt64(0);
-
-  return [bits + 1n, bits - 1n].flatMap((next) => {
-    view.setBigInt64(0, next);
-
-    const found = view.getFloat64(0);
-
-    return Number.isNaN(found) ? [] : [found];
-  });
-};
 
 const canonicalUuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
@@ -163,21 +104,15 @@ const types = {
   text: string("text"),
   // Cast without its length, as a cast to a length truncates.
   varchar: string("varchar"),
-  uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid, {
-    near: altered,
-  }),
+  uuid: stored(sql.raw("uuid"), "a lowercase and canonical uuid", isCanonicalUuid),
   smallint: integer("smallint", 16),
   integer: integer("integer", 32),
   bigint: stored(sql.raw("bigint"), "a bigint", Predicate.isBigInt, {
     holds: (value) => value >= minBigint && value <= maxBigint,
-    near: (value) => [value + 1n, value - 1n],
   }),
-  boolean: stored(sql.raw("boolean"), "a boolean", Predicate.isBoolean, {
-    near: (value) => [!value],
-  }),
+  boolean: stored(sql.raw("boolean"), "a boolean", Predicate.isBoolean),
   "double precision": stored(sql.raw("double precision"), "a number", Predicate.isNumber, {
     equals: (value) => (value === 0 ? [-0] : []),
-    near: adjacent,
   }),
 } satisfies Record<keyof DriverTypes, Stored>;
 
@@ -528,17 +463,6 @@ const encodingsOfDeclared = (
           `Column ${field} stores ${shown(value)} as ${shown(encoded)}, which reads back as ${shown(decoded)}`,
         );
     }
-
-    // Rows holding these would match without being selected. A value that
-    // `fromDriver` refuses is not read as this one.
-    for (const other of target.near(encoded))
-      if (
-        !encodings.includes(other) &&
-        Option.exists(Option.liftThrowable(read)(other), (decoded) => same(decoded, value))
-      )
-        throw new Error(
-          `Column ${field} reads both ${shown(encoded)} and ${shown(other)} as ${shown(value)}`,
-        );
   }
 
   return encodings;

@@ -12,34 +12,30 @@ export const largestPage = 1000;
 export interface ListRequest {
   /** What each key starts with. Empty for every key. */
   readonly prefix: string;
-  /** The key that all others come after, in the order of a listing. It need not be stored. */
-  readonly after?: string | undefined;
+  /** Opaque cursor returned as `next` by the previous page. */
+  readonly cursor?: string | undefined;
   /** How many keys to answer with at most: 1 to 1000. */
   readonly limit: number;
 }
 
-/** Keys a store has, in the order of a listing. */
+/** Keys a store has in its native listing order. */
 export interface ListedKeys {
   readonly keys: ReadonlyArray<string>;
-  /** Whether the store has more keys like these after the last one. */
-  readonly goesOn: boolean;
+  /** Opaque cursor for the next page, if more keys follow. */
+  readonly next?: string | undefined;
 }
 
-/** Keys of a bucket, in the order of a listing. */
+/** Keys of a bucket. */
 export interface KeyPage {
   readonly keys: ReadonlyArray<string>;
-  /** The key to list on after, which is the last one here. None where there are no more keys. */
+  /** Opaque cursor for the next page. None where there are no more keys. */
   readonly next: Option.Option<string>;
 }
 
 /**
  * The storage did not say all that a listing has to: its answer was cut, has an
  * object without a key, has no count or another than of the keys in it, or does
- * not say whether and where it goes on. One over the API of R2 that says neither is
- * taken for the last if it has fewer keys than it can have, as `refusalOfBody` decides.
- * With as many, R2 is asked for the keys after its last one. It is the last if it has all
- * of those. The listing fails with this if it lacks one, or if what R2 answers there does
- * not show that, as `listedBy` decides.
+ * not say whether and where it goes on.
  */
 export class IncompleteListing extends Data.TaggedError("IncompleteListing") {}
 
@@ -65,9 +61,9 @@ const rank = (unit: number) => {
 };
 
 /**
- * The order in which buckets list keys: that of their bytes in UTF-8, which is
- * that of code points. `<` compares units of UTF-16, which has an emoji before
- * some characters that UTF-8 has after it.
+ * The order in which memory and filesystem buckets list keys: that of their bytes
+ * in UTF-8, which is that of code points. `<` compares units of UTF-16, which has
+ * an emoji before some characters that UTF-8 has after it.
  */
 export const keyOrder: Order.Order<string> = Order.make((one, other) => {
   const shared = Math.min(one.length, other.length);
@@ -92,13 +88,15 @@ export const isPartOfKey = (text: string) =>
 /** The answer of a store that has all its keys at hand, such as one in memory. */
 export const listedFrom = (
   keys: Iterable<string>,
-  { prefix, after, limit }: ListRequest,
+  { prefix, cursor, limit }: ListRequest,
 ): ListedKeys => {
   const found = [...keys]
-    .filter((key) => key.startsWith(prefix) && (after === undefined || isAfter(key, after)))
+    .filter((key) => key.startsWith(prefix) && (cursor === undefined || isAfter(key, cursor)))
     .sort(keyOrder);
 
-  return { keys: found.slice(0, limit), goesOn: found.length > limit };
+  const page = found.slice(0, limit);
+
+  return { keys: page, next: found.length > limit ? page.at(-1) : undefined };
 };
 
 /**
@@ -106,29 +104,13 @@ export const listedFrom = (
  * there for missing, so an answer that leaves room for doubt is refused.
  */
 export const pageOf = (
-  { keys, goesOn }: ListedKeys,
-  { prefix, after, limit }: ListRequest,
+  { keys, next }: ListedKeys,
+  { prefix, limit }: ListRequest,
 ): Effect.Effect<KeyPage, ListingRefusal> => {
-  // What a client makes of an object without a key. The page after it would be the first again.
-  if (keys.includes("")) return Effect.fail(new IncompleteListing());
+  if (keys.includes("") || next === "") return Effect.fail(new IncompleteListing());
 
-  const isAsked = (key: string) =>
-    key.startsWith(prefix) && (after === undefined || isAfter(key, after));
+  if (keys.length > limit || !keys.every((key) => key.startsWith(prefix)))
+    return Effect.fail(new UnexpectedListing());
 
-  if (keys.length > limit || !keys.every(isAsked)) return Effect.fail(new UnexpectedListing());
-
-  const isOrdered = keys.every((key, index) => {
-    const before = keys[index - 1];
-
-    return before === undefined || isAfter(key, before);
-  });
-
-  if (!isOrdered) return Effect.fail(new UnorderedListing());
-
-  const last = keys.at(-1);
-
-  // Nobody could say where the next page starts.
-  if (goesOn && last === undefined) return Effect.fail(new IncompleteListing());
-
-  return Effect.succeed({ keys, next: goesOn ? Option.fromUndefinedOr(last) : Option.none() });
+  return Effect.succeed({ keys, next: Option.fromUndefinedOr(next) });
 };

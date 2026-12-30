@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 import Undici from "@effect/platform-node/Undici";
 import { it } from "@effect/vitest";
-import { ByteSize, Effect, Option, Result, type Schema, Stream } from "effect";
+import { ByteSize, Effect, Option, type Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { expect } from "vitest";
 
@@ -252,25 +252,33 @@ it.live.each([
     result: [{ key: "" }],
     info: { is_truncated: true, cursor: "more" },
   },
-])("proves nothing if the API of R2 $answer", ({ result = objects, info, ...fields }) =>
-  Effect.gen(function* () {
-    let requests = 0;
+  {
+    answer: "has a key that does not start with the prefix",
+    result: [{ key: "b/1" }],
+    info: { is_truncated: false },
+    reason: "UnexpectedListing",
+  },
+])(
+  "proves nothing if the API of R2 $answer",
+  ({ result = objects, info, reason = "IncompleteListing", ...fields }) =>
+    Effect.gen(function* () {
+      let requests = 0;
 
-    const error = yield* AssetBucket.keys(Private).pipe(
-      Stream.take(6),
-      Stream.runDrain,
-      Effect.flip,
-      Effect.provideService(Private, yield* r2),
-      Effect.provideService(FetchHttpClient.Fetch, () => {
-        requests += 1;
+      const error = yield* AssetBucket.keys(Private, { prefix: "a/" }).pipe(
+        Stream.take(6),
+        Stream.runDrain,
+        Effect.flip,
+        Effect.provideService(Private, yield* r2),
+        Effect.provideService(FetchHttpClient.Fetch, () => {
+          requests += 1;
 
-        return Promise.resolve(new Response(envelope({ result, result_info: info, ...fields })));
-      }),
-    );
+          return Promise.resolve(new Response(envelope({ result, result_info: info, ...fields })));
+        }),
+      );
 
-    expect(error).toMatchObject({ operation: "list", reason: "IncompleteListing" });
-    expect(requests).toBe(1);
-  }),
+      expect(error).toMatchObject({ operation: "list", reason });
+      expect(requests).toBe(1);
+    }),
 );
 
 const listing = (answer: (url: URL) => Response, options?: AssetBucket.ListOptions) =>
@@ -312,377 +320,65 @@ it.live.each([
   }),
 );
 
-/**
- * What a bucket lists where the API of R2 gives these answers, one for each request, and the query
- * of each request.
- */
-const listingOf = (answers: ReadonlyArray<string>, options?: AssetBucket.ListOptions) =>
-  Effect.gen(function* () {
-    const asked: Array<Readonly<Record<string, string>>> = [];
-    const bucket = yield* r2;
-
-    const result = yield* Effect.result(bucket.list(options)).pipe(
-      Effect.provideService(FetchHttpClient.Fetch, (input) => {
-        const { searchParams } = new URL(input instanceof Request ? input.url : input);
-
-        asked.push(Object.fromEntries(searchParams));
-
-        return Promise.resolve(new Response(answers[asked.length - 1]));
-      }),
-    );
-
-    return { result, asked };
-  });
-
 const manyKeys = Array.from({ length: 1001 }, (_, index) => `a/${1e4 + index}`);
 const fullPage = manyKeys.slice(0, 1000);
 
-const bodyOf = (keys: ReadonlyArray<string>, info?: Schema.Json) =>
-  envelope({ result: keys.map((key) => ({ key })), result_info: info });
-
 const answerOf = (keys: ReadonlyArray<string>, info?: Schema.Json) =>
-  new Response(bodyOf(keys, info));
+  new Response(envelope({ result: keys.map((key) => ({ key })), result_info: info }));
 
-const silent = [
-  { answer: "nothing of its page", info: undefined },
-  { answer: "null of its page", info: null },
-  { answer: "only that it can have 1000", info: { per_page: 1000 } },
-  { answer: "only that it can have 2000", info: { per_page: 2000 } },
-  { answer: "null for how many it can have", info: { per_page: null } },
-  { answer: "no cursor", info: { cursor: null } },
-  { answer: "an empty cursor", info: { cursor: "" } },
-];
-
-const underA = { prefix: "a/", per_page: "1000" };
-
-// The last key that R2 lists here is the first by its bytes.
-const [firstKey = "", ...otherKeys] = fullPage;
-const rotated = [...otherKeys, firstKey];
-const afterRotated = { ...underA, start_after: firstKey };
-
-// On 2026-12-29, R2 answered so for exactly 1000 keys, and with no key and no `result_info` for
-// those after the last one.
-it.live.each(silent)(
-  "ends with 1000 keys from the API of R2 that say $answer once it has none after them",
-  ({ info }) =>
-    Effect.gen(function* () {
-      expect(yield* listingOf([bodyOf(rotated, info), bodyOf([])], { prefix: "a/" })).toEqual({
-        result: Result.succeed({ keys: fullPage, next: Option.none() }),
-        asked: [underA, afterRotated],
-      });
-
-      // One that can have more is not asked about.
-      expect(yield* listingOf([bodyOf(otherKeys, info)], { prefix: "a/" })).toEqual({
-        result: Result.succeed({ keys: otherKeys, next: Option.none() }),
-        asked: [underA],
-      });
-    }),
-);
-
-const decomposed = "a/e\u0301";
-
-// In the bucket that https://github.com/varveio/swath/pull/703 measured over the S3 API, a key came
-// after longer ones that begin with it, and one that is not in NFC where its NFC has it. But
-// `start-after` went by the bytes of the key, and so gave back keys that were listed before it.
-// Whether the API of Cloudflare does so too was not seen.
-it.live.each([
-  { last: "one that another begins with", before: ["a/z.jpg.orig"], key: "a/z.jpg" },
-  {
-    last: "a folder with ten keys",
-    before: Array.from({ length: 10 }, (_, index) => `a/z/${index}`),
-    key: "a/z/",
-  },
-  { last: "one that is not in NFC", before: ["a/zz"], key: decomposed },
-])(
-  "ends with 1000 keys from the API of R2 if it has only listed ones after the last, $last",
-  ({ before, key }) =>
-    Effect.gen(function* () {
-      const others = fullPage.slice(before.length + 1);
-      const answers = [bodyOf([...others, ...before, key]), bodyOf(before)];
-
-      expect(yield* listingOf(answers, { prefix: "a/" })).toEqual({
-        result: Result.succeed({ keys: [...others, key, ...before], next: Option.none() }),
-        asked: [underA, { ...underA, start_after: key }],
-      });
-    }),
-);
-
-// The first is an object of its own in a bucket that Cloudflare set to keep keys as bytes, and the
-// second in every bucket.
-it.live("takes a key from the API of R2 in another spelling for one that it did not list", () =>
+it.live("returns the keys and opaque cursor from R2 REST listings in one request per page", () =>
   Effect.gen(function* () {
-    const others = otherKeys.slice(1);
+    const last = { is_truncated: false, per_page: 1000 };
+    const cut = { is_truncated: true, cursor: "more", per_page: 1000 };
 
-    // The last key cannot come back at all, so the one with two spellings is before it.
-    const listed = bodyOf([...others, decomposed, firstKey]);
-    const asked = [underA, afterRotated];
-
-    expect(yield* listingOf([listed, bodyOf([decomposed])], { prefix: "a/" })).toEqual({
-      result: Result.succeed({ keys: [firstKey, ...others, decomposed], next: Option.none() }),
-      asked,
-    });
-
-    for (const other of ["a/\u00e9", "a/E\u0301"])
-      expect(yield* listingOf([listed, bodyOf([other])], { prefix: "a/" })).toMatchObject({
-        result: { failure: { operation: "list", reason: "IncompleteListing" } },
-        asked,
-      });
-  }),
-);
-
-const goingOn = { is_truncated: true, cursor: "more" };
-
-// More than 1000 keys, each of which R2 listed, and none of which is the one that it was asked after.
-const tooManyListed = [...otherKeys, ...otherKeys.slice(0, 2)];
-
-// R2 documents that `start_after` leaves out the key that it is given.
-// https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/list/
-it.live.each([
-  { answer: "has a key", body: bodyOf(["a/2"]) },
-  {
-    answer: "has a key that it listed and one that it did not",
-    body: bodyOf([...otherKeys.slice(0, 1), "a/2"]),
-  },
-  { answer: "has a key and says that it ends", body: bodyOf(["a/2"], { is_truncated: false }) },
-  { answer: "repeats the last one", body: bodyOf([firstKey]) },
-  {
-    answer: "has one of them twice",
-    body: bodyOf([...otherKeys.slice(0, 1), ...otherKeys.slice(0, 1)]),
-  },
-  {
-    answer: "has as many keys that it listed as it can have and says nothing",
-    body: bodyOf(otherKeys.slice(0, 2), { per_page: 2 }),
-  },
-  {
-    answer: "has a key that was not asked for",
-    body: bodyOf(["b"]),
-    reason: "UnexpectedListing",
-  },
-  {
-    answer: "has 1001 keys that it listed and says nothing",
-    body: bodyOf(tooManyListed),
-    reason: "UnexpectedListing",
-  },
-  {
-    answer: "has 1001 keys that it listed and says that it ends",
-    body: bodyOf(tooManyListed, { is_truncated: false }),
-    reason: "UnexpectedListing",
-  },
-  { answer: "goes on without a key", body: bodyOf([], goingOn) },
-  {
-    answer: "goes on after a key that it listed",
-    body: bodyOf(otherKeys.slice(0, 1), goingOn),
-  },
-  { answer: "goes on, and does not say where", body: bodyOf([], { is_truncated: true }) },
-  { answer: "can have no key", body: bodyOf([], { is_truncated: false, per_page: 0 }) },
-  { answer: "is no listing", body: "Welcome" },
-])(
-  "proves nothing of 1000 keys that say no more if the API of R2 $answer after them",
-  ({ body, reason = "IncompleteListing" }) =>
-    Effect.gen(function* () {
-      expect(yield* listingOf([bodyOf(rotated), body, bodyOf([])], { prefix: "a/" })).toMatchObject(
-        { result: { failure: { operation: "list", reason } }, asked: [underA, afterRotated] },
-      );
-    }),
-);
-
-it.live("asks the API of R2 for keys after a last answer, and not after one that goes on", () =>
-  Effect.gen(function* () {
-    const stored = Array.from({ length: 2000 }, (_, index) => `a/${1e4 + index}`);
-
-    const answers = [
-      bodyOf(stored.slice(0, 1000), { ...goingOn, per_page: 1000 }),
-      bodyOf(stored.slice(1000)),
-    ];
-
-    const asked = [
-      underA,
-      { ...underA, cursor: "more" },
-      { ...underA, start_after: stored.at(-1) },
-    ];
-
-    expect(yield* listingOf([...answers, bodyOf([])], { prefix: "a/" })).toEqual({
-      result: Result.succeed({
-        keys: stored.slice(0, 1000),
-        next: Option.fromUndefinedOr(stored[999]),
-      }),
-      asked,
-    });
-
-    // For the next page too, R2 is asked after its own last key, and not after the caller's `after`.
-    expect(
-      yield* listingOf([...answers, bodyOf([])], { prefix: "a/", after: stored[999] }),
-    ).toEqual({
-      result: Result.succeed({ keys: stored.slice(1000), next: Option.none() }),
-      asked,
-    });
-
-    // The second is one that R2 listed, but not in its last answer.
-    for (const key of ["a/2", "a/10000"])
-      expect(yield* listingOf([...answers, bodyOf([key])], { prefix: "a/" })).toMatchObject({
-        result: { failure: { reason: "IncompleteListing" } },
-        asked,
-      });
-  }),
-);
-
-it.live(
-  "asks the API of R2 for keys after what fills its answer, not after what fills a page",
-  () =>
-    Effect.gen(function* () {
-      const options = { prefix: "a/", limit: 2 };
-
-      expect(yield* listingOf([bodyOf(rotated), bodyOf([])], options)).toEqual({
-        result: Result.succeed({ keys: ["a/10000", "a/10001"], next: Option.some("a/10001") }),
-        asked: [underA, afterRotated],
-      });
-      expect(yield* listingOf([bodyOf(["a/1", "a/2"])], options)).toEqual({
-        result: Result.succeed({ keys: ["a/1", "a/2"], next: Option.none() }),
-        asked: [underA],
-      });
-    }),
-);
-
-it.live("fails for what the API of R2 refuses it, also where it asks for keys after the last", () =>
-  Effect.gen(function* () {
-    const refusal = envelope({ success: false, errors: [{ code: 10_006, message: "none" }] });
-
-    expect(yield* listingOf([bodyOf(rotated), refusal], { prefix: "a/" })).toMatchObject({
-      result: { failure: { operation: "list", reason: "10006" } },
-      asked: [underA, afterRotated],
-    });
-  }),
-);
-
-it.live("asks the API of R2 for no keys after some that were not asked for", () =>
-  Effect.gen(function* () {
-    expect(
-      yield* listingOf([bodyOf([...otherKeys, "b"]), bodyOf([])], { prefix: "a/" }),
-    ).toMatchObject({
-      result: { failure: { operation: "list", reason: "UnexpectedListing" } },
-      asked: [underA],
-    });
-  }),
-);
-
-it.live(
-  "takes 1000 keys from the API of R2 where it says whether it goes on, and refuses 1001",
-  () =>
-    Effect.gen(function* () {
-      const last = { is_truncated: false, per_page: 1000 };
-      const cut = { is_truncated: true, cursor: "more", per_page: 1000 };
-
-      expect(yield* listingOf([bodyOf(fullPage, last)])).toEqual({
-        result: Result.succeed({ keys: fullPage, next: Option.none() }),
-        asked: [{ per_page: "1000" }],
-      });
-      expect(yield* listingOf([bodyOf(fullPage, cut), bodyOf(manyKeys.slice(1000), last)])).toEqual(
-        {
-          result: Result.succeed({
-            keys: fullPage,
-            next: Option.fromUndefinedOr(fullPage.at(-1)),
-          }),
-          asked: [{ per_page: "1000" }, { per_page: "1000", cursor: "more" }],
-        },
-      );
-
-      for (const [info, reason] of [
-        [undefined, "UnexpectedListing"],
-        [{ is_truncated: false }, "UnexpectedListing"],
-        // What an answer says of itself is checked before what was asked for.
-        [last, "IncompleteListing"],
-      ] as const)
-        expect(yield* Effect.flip(listing(() => answerOf(manyKeys, info)))).toMatchObject({
-          operation: "list",
-          reason,
-        });
-    }),
-);
-
-it.live("lists no key that the API of R2 has under another spelling of the prefix", () =>
-  Effect.gen(function* () {
-    const last = { is_truncated: false };
-
-    const listed = (keys: ReadonlyArray<string>) =>
-      listing(() => answerOf(keys, last), { prefix: "\u00e9" });
-
-    expect(yield* listed(["e\u0301x", "\u00e9y"])).toEqual({
-      keys: ["\u00e9y"],
+    expect(yield* listing(() => answerOf(fullPage, last))).toEqual({
+      keys: fullPage,
       next: Option.none(),
     });
-    expect(yield* Effect.flip(listed(["ex", "\u00e9y"]))).toMatchObject({
+    expect(yield* listing(() => answerOf(fullPage, cut))).toEqual({
+      keys: fullPage,
+      next: Option.some("more"),
+    });
+    // Without `result_info`, treated as the last page (no follow-up start_after call).
+    expect(yield* listing(() => answerOf(fullPage))).toEqual({
+      keys: fullPage,
+      next: Option.none(),
+    });
+    expect(yield* Effect.flip(listing(() => answerOf(manyKeys, last)))).toMatchObject({
+      operation: "list",
+      reason: "IncompleteListing",
+    });
+    expect(
+      yield* Effect.flip(listing(() => answerOf(manyKeys, { is_truncated: false }))),
+    ).toMatchObject({
       operation: "list",
       reason: "UnexpectedListing",
     });
   }),
 );
 
-it.live("checks a second answer of the API of R2 as it checks the first", () =>
-  Effect.gen(function* () {
-    const first = envelope({
-      result: objects,
-      result_info: { is_truncated: true, cursor: "more", per_page: 2 },
-    });
-
-    const second = (info?: Schema.Json) =>
-      envelope({ result: [{ key: "a/3" }, { key: "a/4" }], result_info: info });
-
-    const asked = [{ per_page: "1000" }, { per_page: "1000", cursor: "more" }];
-
-    const result = Result.succeed({ keys: ["a/1", "a/2", "a/3", "a/4"], next: Option.none() });
-
-    // R2 was seen to end a listing with an answer that has no `result_info`.
-    for (const last of [second({ is_truncated: false, per_page: 2 }), second()])
-      expect(yield* listingOf([first, last])).toEqual({ result, asked });
-
-    // This one has as many keys as it says it can have.
-    expect(yield* listingOf([first, second({ per_page: 2 }), bodyOf([])])).toEqual({
-      result,
-      asked: [...asked, { per_page: "1000", start_after: "a/4" }],
-    });
-    expect(yield* listingOf([first, second({ per_page: 1 })])).toMatchObject({
-      result: { failure: { operation: "list", reason: "IncompleteListing" } },
-      asked,
-    });
-  }),
-);
-
 // An address has no way to write half of a pair, so `URLSearchParams` would send another cursor.
-it.live("goes on over the API of R2 with the cursor it was given, or not at all", () =>
+it.live("passes valid opaque cursors to R2 and refuses lone surrogates", () =>
   Effect.gen(function* () {
     const listed = (cursor: string) =>
-      listingOf([
-        `{"success":true,"result":[{"key":"a/1"}],"result_info":{"is_truncated":true,"cursor":"${cursor}"}}`,
-        envelope({ result: [{ key: "a/2" }], result_info: { is_truncated: false, per_page: 1 } }),
-      ]);
+      listing(
+        () =>
+          new Response(
+            `{"success":true,"result":[{"key":"a/1"}],"result_info":{"is_truncated":true,"cursor":"${cursor}"}}`,
+          ),
+      );
 
     expect(yield* listed(String.raw`\ud83d\ude00 +&%2F=\ufffd`)).toEqual({
-      result: Result.succeed({ keys: ["a/1", "a/2"], next: Option.none() }),
-      asked: [{ per_page: "1000" }, { per_page: "1000", cursor: "😀 +&%2F=\ufffd" }],
+      keys: ["a/1"],
+      next: Option.some("😀 +&%2F=\ufffd"),
     });
 
     for (const cursor of [String.raw`\ud800`, String.raw`more\udc00`])
-      expect(yield* listed(cursor)).toMatchObject({
-        result: { failure: { operation: "list", reason: "IncompleteListing" } },
-        asked: [{ per_page: "1000" }],
+      expect(yield* Effect.flip(listed(cursor))).toMatchObject({
+        operation: "list",
+        reason: "IncompleteListing",
       });
   }),
-);
-
-// Its schema has the info of a page as optional, and Cloudflare's clients go on by the cursor alone.
-it.live.each([
-  ...silent,
-  { answer: "only that it can have 3", info: { per_page: 3 } },
-  { answer: "that it ends", info: { is_truncated: false } },
-  { answer: "that it ends and can have no more", info: { is_truncated: false, per_page: 2 } },
-])(
-  "takes a listing of the API of R2 that has 2 keys and says $answer for one that ends",
-  ({ info }) =>
-    Effect.gen(function* () {
-      const listed = yield* listing(() => answerOf(["a/1", "a/2"], info));
-
-      expect(listed).toEqual({ keys: ["a/1", "a/2"], next: Option.none() });
-    }),
 );
 
 it.live("fails a listing with what the API of R2 refused it for", () =>

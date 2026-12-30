@@ -25,7 +25,7 @@ import * as AssetBucket from "../AssetBucket.ts";
 import * as AssetSigningModule from "../AssetSigning.ts";
 import { cancel, concat } from "../internal/bytes.ts";
 import { headersOnly } from "../internal/headers-only.ts";
-import { largestAnswer, listedBy, refusalOfBody } from "../internal/r2-listing.ts";
+import { pageFromR2, refusalOfBody } from "../internal/r2-listing.ts";
 import { partOf, UnexpectedRange, unsatisfied } from "../internal/range.ts";
 import {
   type Asked,
@@ -181,16 +181,17 @@ export const layer = <Self, Id extends string, R = never>(
           object === null ? Option.none() : Option.some(infoOf(object)),
         );
 
-      const list = (request: AssetBucket.ListRequest) =>
-        listedBy((from) => {
-          const options = {
-            limit: largestAnswer,
-            ...(request.prefix !== "" && { prefix: request.prefix }),
-            ...from,
-          };
+      const list = (request: AssetBucket.ListRequest) => {
+        const options = {
+          limit: request.limit,
+          ...(request.prefix !== "" && { prefix: request.prefix }),
+          ...(request.cursor !== undefined && { cursor: request.cursor }),
+        };
 
-          return handling(client.list(options), { isOfObject: false, refusalOfBody });
-        }, request);
+        return handling(client.list(options), { isOfObject: false, refusalOfBody }).pipe(
+          Effect.flatMap(pageFromR2),
+        );
+      };
 
       return AssetBucket.make<Self, Id, Failure>(
         bucket,

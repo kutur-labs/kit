@@ -91,43 +91,27 @@ It asks for a page at a time. `list` of a bucket gives one page, for a job that 
 ```ts
 const program = Effect.gen(function* () {
   const uploads = yield* Uploads;
-  // `next` is an Option of the key to go on after, and None at the end.
-  const { keys, next } = yield* uploads.list({ prefix: "invoice/", after, limit: 100 });
+  // `next` is an Option of the opaque cursor to pass next, and None at the end.
+  const { keys, next } = yield* uploads.list({ prefix: "invoice/", cursor, limit: 100 });
 });
 ```
 
-- `prefix` is any start of a key. `after` is any text, and need not be a key that is there. Both have at most 1024 bytes in UTF-8.
+- `prefix` is any start of a key (at most 1024 bytes in UTF-8). `cursor` is the opaque `next` returned by the previous page.
 - `limit` is 1000 by default, which is the most it can be. A page can have fewer keys and still be followed by others, so only `next` tells.
-- Keys come in the order of their bytes in UTF-8, `AssetBucket.keyOrder`. `<` and PostgreSQL's default collations have another. `COLLATE "C"` has the same.
+- Keys come in the backend's native listing order. Memory and filesystem layers sort by `AssetBucket.keyOrder` (UTF-8 byte order).
 - The keys are the stored ones, with the name of the asset first. Keys of other code are there too, also those that this package [does not take](#keys-and-addresses) and that `delete` refuses.
-
-A page tells of the keys after `after` up to its last one, or of all after `after` where `next` is None. An object under one of those keys that was there before the call, and is not deleted during it, is in the page. This needs a storage that lists what it has stored, as S3 and R2 do. So a key that a page lacks proves little by itself:
-
-- A page with a `next` says nothing of the keys past its last one. They can be in the pages that follow.
-- An object that is stored or deleted during a call can be in the page or not.
-- Pages are of different moments. An object that is stored behind the place the listing has reached is in none of them, and a key of an earlier page can be of an object that is deleted by now.
 
 Before you act on a missing key, such as by deleting its row, ask `head` for it, and make sure that nothing stores the object in the meantime.
 
-Where the answer of the storage does not show as much as this, the call fails, with one of these reasons:
+Where the answer of the storage does not show that it is whole or matches the request, the call fails with one of these reasons:
 
-| Reason              | The answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncompleteListing` | Was cut, has an object without a key, does not say whether or where it goes on, or has something this package does not know. From S3, also one with no count or another than of its keys. From R2, also one with half a surrogate pair in a key or a cursor. From the API of R2, also one that is not UTF-8, has more keys than it says an answer can have, or says that it can have none. The clients of S3 and R2 accept such an answer, often as a shorter list. One over the API of R2 that says neither whether nor where it goes on can be the last, see below. |
-| `UnexpectedListing` | Is about another bucket, prefix or place, or has keys that were not asked for. A storage that repeats the key a listing begins after as a token needs `repeatsStartAfterAsToken`.                                                                                                                                                                                                                                                                                                                                                                                     |
-| `UnorderedListing`  | Has its keys in no order or in another, so the next page could leave some out. Directory buckets of AWS do that. `alchemy/r2` sorts them, and fails so only where R2 names a key of the page twice. It does not tell of one that is named twice before `after` or past the page.                                                                                                                                                                                                                                                                                      |
+| Reason              | The answer                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IncompleteListing` | Was cut, has an object without a key, does not say whether or where it goes on, or has something this package does not know (including malformed JSON/UTF-8 or lone surrogates in R2 keys or cursors). |
+| `UnexpectedListing` | Is about another bucket, prefix or continuation token, or has keys that were not asked for or exceed `limit`.                                                                                          |
+| `UnorderedListing`  | Returned by `S3Assets.abortUnfinished` when multipart upload keys go backward.                                                                                                                         |
 
-Cloudflare does not document that R2 sorts by the bytes of a key, and [one bucket was measured](https://github.com/varveio/swath/pull/703) that has `IMG_0000000.jpg` after `IMG_0000000.jpg.orig`. So for each page, `alchemy/r2` reads all keys under the `prefix`, up to 1000 a request, sorts them and keeps those of the page. A page of a prefix with 50,000 keys takes at least 50 requests, and `AssetBucket.keys` over all of them at least 2,500 with the default `limit`. It takes more where R2 answers with fewer than 1000 keys and goes on. Workers limit the requests of one invocation, and a call over the limit fails. List under a narrow `prefix`, with a `limit` of 1000.
-
-Over the API of R2, which `ReadWriteBucketHttp` of alchemy uses, the `result_info` of an answer says with `is_truncated` whether a listing goes on, and with a cursor where. Cloudflare documents each of these as optional. An answer with `is_truncated: false`, and with no cursor or an empty one, is the last. One without `is_truncated`, and with no cursor or an empty one, is the last if it has fewer keys than it can have, which is 1000, or its `per_page` if that is less. An answer that R2 cut below that number without saying so would still end the listing early, without an error. One that has a cursor that is not empty and no `is_truncated: true` is refused with `IncompleteListing`.
-
-With as many keys as it can have, an answer that does not say whether it goes on could be cut or be the last. So `list` makes one more request, with `start_after` set to the last key of that answer. The listing ends if R2 has no key there, or only others that the answer before has, each of them once. If R2 has a key there that the answer before lacks, `list` fails with `IncompleteListing`, also where that key was stored between the two requests. It also does so if R2 gives back the key in `start_after` or any key twice, says that it goes on, or gives as many keys as it can and does not say that it ends. As in every answer, more keys than its own `per_page` fail first, with `IncompleteListing`. Otherwise more than 1000 keys, or one outside the `prefix`, fail with `UnexpectedListing`. An answer that R2 cuts at its full size without saying so is noticed only if `start_after` reaches the keys it lacks, and else ends the listing early without an error. R2 was not seen to cut an answer silently.
-
-The second request is made where the keys under a `prefix` fill the last answer, such as 1000 or 2000 of them, and is one request more for each page. An answer that says it is the last needs none, and neither does a listing over the binding of a Worker, whose answers always say whether they go on.
-
-This was measured on one bucket on 2026-12-29. For exactly 1000 keys, R2 answered with all of them and no `result_info`, and with no key for `start_after`. For 1001, it answered with 1000 keys, `is_truncated: true` and a cursor, and `start_after` gave the one that was missing. The keys were of one length and in ASCII. How this API orders keys that are not in NFC, or a key and longer ones that begin with it, was not measured.
-
-[Another project measured such keys](https://github.com/varveio/swath/pull/703) on one bucket over the S3 API of R2. There, `start-after` gives back keys that were listed before its key, such as `IMG_0000000.jpg.orig` after `IMG_0000000.jpg`. `list` takes these for listed if the last answer has them. It does not compare with earlier answers, as it does not keep their keys. So `list` can fail with `IncompleteListing` although no key is missing, wherever `start_after` on a full last answer gives back keys of an earlier answer, or as many as fill an answer. That can be so where the last key is the start of 1000 others or more, or is not in NFC and has keys of an earlier answer between its bytes and its NFC form. Fewer than 1000 such keys are enough where R2 puts fewer in an answer. List under a narrower `prefix` there.
+`alchemy/r2` issues one R2 `list` request per page and forwards R2's opaque `cursor`. On the R2 REST API (`ReadWriteBucketHttp`), an answer without `result_info` is treated as the final page.
 
 The memory layer sorts its keys for each page. The filesystem layer also reads the record of every object, which is enough for development.
 
@@ -175,7 +159,7 @@ Each operation of a bucket is one span, `AssetBucket.<operation>`, and each sign
 Covered are the buckets and signers of this package and those made with `AssetBucket.make` and `AssetSigning.make`:
 
 - Every failure and defect of an operation, those of finalizers and of interrupted operations included. This holds for `S3Assets.request` and `S3Assets.abortUnfinished` too.
-- The same while a body `get` returned is opened, read and closed, however its reader ends, and while a body or an answer that `S3Assets.request` returned is read.
+- The same while a body `get` returned is opened, read and closed, however its reader ends.
 - Everything the storage client, `HttpClient`, `Signer`, credential provider, file system or your own store traces, logs or reports through Effect meanwhile. None of it is recorded, the SDK's `TelemetryDebug` included.
 - What Effect's HTTP logger and tracer record of requests that reach the routes of `delivery/local` and `signing/local`.
 
@@ -219,20 +203,6 @@ A bucket that cannot be addressed so fails every call with the reason `Unaddress
 - `virtual-hosted` needs a name of lowercase letters, digits and hyphens, and an endpoint with a host name. A name with dots works over `http` only: over `https`, a wildcard certificate such as AWS's does not cover it. Use `path` for these.
 - `path` takes the names S3 allows, those of older buckets with capitals and underscores included.
 
-`repeatsStartAfterAsToken` of `S3Assets.layer` is for a storage that answers a [listing](#listing-keys) after a key with that key as its `ContinuationToken`, though none was sent. Tigris does, as recorded on 2026-12-27:
-
-```ts
-export const AvatarsLive = S3Assets.layer(Avatars, {
-  bucket: "avatars",
-  addressing: "virtual-hosted",
-  repeatsStartAfterAsToken: true,
-});
-```
-
-It is `false` by default: an answer that names a token is about another request, and fails with the reason `UnexpectedListing`. So `list` with `after`, and every page of `AssetBucket.keys` past the first, fail on such a storage without the option. With it, the token can be left out, be empty or be the key the listing was asked to begin after, in an answer that also names that key as `StartAfter`. Any other is refused. Only `true` turns it on, and no text such as `"false"`.
-
-Leave it out for a storage with opaque tokens, where a token can have the text of a key and stand for another place. RustFS names the place after the key `x` with the token `eA==`, which can be a key too. In a bucket of `eA==`, `x` and `y`, asked with that token and with `start-after=eA==` at once, it goes by the token, answers `y` alone and names both. With the option, that answer given for the keys after `eA==`, such as by a cache, is accepted, and `x` is missing without an error. Its answer to the token alone names no `StartAfter` and is refused.
-
 For what this package has no operation for, such as the CORS and lifecycle rules of a bucket, `S3Assets.request` runs a request of the S3 client of `@distilled.cloud/aws` as the layer runs its own:
 
 ```ts
@@ -248,9 +218,7 @@ const rules = S3.getBucketCors({ Bucket: "avatars" }).pipe(
 );
 ```
 
-It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. Handle the errors of the S3 client in it, and log outside of it: what it logs is not recorded.
-
-A `getObject` there has none of the checks of `get`. You can read its body after the request, and what the body fails with then names no key either: it is an `HttpClientError` without the address and the headers, whose cause is an `AssetBucketError` that says why. An `HttpClientResponse` from there has no web `Response` behind it, which would have both: `HttpClientResponse.toWeb` gives `Option.none()`, as for a client without `fetch`. Make a `Response` over its `stream` where you need one.
+It needs the services of the layer, and no others: the bucket is where `addressing` says, no [redirect](#redirects) is followed, and no [key](#private-keys) is in its errors and spans. What you pass it can be several requests. All have to be for this bucket: one for another fails with the reason `UnexpectedUrl`, as does one for none. Handle the errors of the S3 client in it, and log outside of it: what it logs is not recorded. Callers reading raw streaming bodies returned by `S3Assets.request` handle redaction themselves; use `Bucket.get` for object bodies.
 
 Two helpers are for code that sends requests itself:
 
@@ -430,7 +398,7 @@ for (const { name, run } of AssetBucketContract.cases)
   it.effect(name, () => run.pipe(Effect.provide(Memory.layer(AssetBucketContract.ContractBucket))));
 ```
 
-Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part. Its `list` returns `{ keys, goesOn }`: at most `limit` keys in the order of `AssetBucket.keyOrder`, and whether more follow. `make` refuses another answer with the reasons in [Listing keys](#listing-keys):
+Make an implementation with `AssetBucket.make(bucket, store)` or `AssetSigning.make(bucket, signer)`. The store's effects can fail with anything: `make` gives them the errors and spans described in [Errors](#errors) and calls them only with [stored keys](#keys-and-addresses). A store's `create` returns `Option.none()` for a key that is taken, and `make` fails with `AssetBucket.ObjectExists`. It fails with `AssetBucket.WriteConflict` itself where the storage left that open. Its `get` is given a byte range as its second argument. It returns the part with `range`, or ignores the argument and returns the whole object, from which `make` cuts the part. Its `list` returns `{ keys, next }`: at most `limit` keys under `prefix` and an opaque `next` cursor when more follow. `make` refuses empty keys, empty cursors, keys outside `prefix`, or pages above `limit`:
 
 ```ts
 import { AssetBucket } from "@kutur-kit/assets";
@@ -444,7 +412,7 @@ const layer = Layer.effect(
       get: (key) => client.read(key),
       head: (key) => client.stat(key),
       delete: (key) => client.remove(key),
-      list: ({ prefix, after, limit }) => client.names({ prefix, after, limit }),
+      list: ({ prefix, cursor, limit }) => client.names({ prefix, cursor, limit }),
     }),
   ),
 );
@@ -469,8 +437,6 @@ const layer = Layer.effect(
 - `put` of the filesystem layer is atomic for one process only. Its `create` is atomic between processes and needs a file system with hard links.
 - The HTTP logger and tracer record a request that reaches no local route with its path as sent, key included. Such requests are CORS preflights that a middleware answers, paths with malformed percent-encoding and methods Effect's router does not know, such as `PROPFIND`.
 - `list` of the S3 layer needs a storage that answers with a `KeyCount` and names keys XML can hold. A page with a key that has a control character fails.
-- `list` of the S3 layer does not support R2, which can sort by something else than the bytes of a key. It can fail there with `UnorderedListing` or `UnexpectedListing`, or leave out keys without an error, such as those after a key that is not in Unicode NFC. Use `alchemy/r2`.
-- R2 [normalizes keys to NFC](https://developers.cloudflare.com/r2/reference/unicode-interoperability/) by default, so two keys that differ only in that are one object there. A listing has such a key as it was last uploaded. `list` goes by the bytes of the `prefix`, so a key in the other spelling is not in the page, although R2 has it under that prefix: `prefix: "\u00e9"` leaves out `e\u0301x`. A `prefix` that ends between a letter and its combining mark can miss the key. Neither happens where keys and prefixes are in NFC before you use them.
-- The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, the listings of keys, with [`repeatsStartAfterAsToken`](#storage), and of unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
+- The S3 layer is tested against RustFS, and `alchemy/r2` against R2. No test runs the S3 layer against AWS or R2. For Tigris, `objects-limit-2`, `objects-continuation`, and unfinished uploads are verified with answers recorded on 2026-12-27, and nothing else is.
 - On AWS, `s3` addresses general purpose buckets by name. It has no support for directory buckets and access point ARNs.
 - A changed `cacheControl` applies to new objects; stored objects keep theirs.

@@ -46,18 +46,29 @@ interface Signed {
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-// The signature covers everything a client must not change.
-const sign = (secret: Redacted.Redacted<string>, signed: Signed) =>
-  Effect.promise(async () => {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(Redacted.value(secret)),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
+const fromHex = (value: string): Uint8Array<ArrayBuffer> | undefined => {
+  if (value.length === 0 || value.length % 2 !== 0 || !/^[\da-f]+$/iu.test(value)) return undefined;
 
-    const message = [
+  const bytes = new Uint8Array(value.length / 2);
+
+  for (let index = 0; index < bytes.length; index++)
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
+
+  return bytes;
+};
+
+const importKey = (secret: Redacted.Redacted<string>) =>
+  crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(Redacted.value(secret)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+
+const messageOf = (signed: Signed) =>
+  new TextEncoder().encode(
+    [
       signed.method,
       signed.key,
       signed.expires,
@@ -65,20 +76,23 @@ const sign = (secret: Redacted.Redacted<string>, signed: Signed) =>
       signed.contentLength ?? "",
       signed.ifNoneMatch ?? "",
       signed.cacheControl ?? "",
-    ].join("\n");
+    ].join("\n"),
+  );
 
-    return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)));
+// The signature covers everything a client must not change.
+const sign = (secret: Redacted.Redacted<string>, signed: Signed) =>
+  Effect.promise(async () =>
+    hex(await crypto.subtle.sign("HMAC", await importKey(secret), messageOf(signed))),
+  );
+
+const verifySignature = (secret: Redacted.Redacted<string>, signed: Signed, signature: string) =>
+  Effect.promise(async () => {
+    const bytes = fromHex(signature);
+
+    if (bytes === undefined) return false;
+
+    return crypto.subtle.verify("HMAC", await importKey(secret), bytes, messageOf(signed));
   });
-
-// Compares in time independent of where the strings differ.
-const equal = (a: string, b: string) => {
-  let difference = a.length ^ b.length;
-
-  for (let index = 0; index < Math.max(a.length, b.length); index++)
-    difference |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);
-
-  return difference === 0;
-};
 
 /**
  * Refuses an empty secret, such as one from a variable that is not set.
@@ -177,9 +191,11 @@ export const routes = <Self, Id extends string>(
       const expires = Number(query.get("expires"));
       const signature = query.get("signature") ?? "";
       const now = yield* Clock.currentTimeMillis;
-      const expected = yield* sign(options.secret, { ...signed, expires });
 
-      return now <= expires * 1000 && equal(signature, expected);
+      return (
+        now <= expires * 1000 &&
+        (yield* verifySignature(options.secret, { ...signed, expires }, signature))
+      );
     });
 
   const upload = Effect.gen(function* () {

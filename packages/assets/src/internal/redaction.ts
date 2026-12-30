@@ -3,19 +3,8 @@ import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as ErrorReporter from "effect/ErrorReporter";
-import * as Cookies from "effect/http/Cookies";
-import * as Headers from "effect/http/Headers";
-import * as HttpBody from "effect/http/HttpBody";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientError from "effect/http/HttpClientError";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
-import * as UrlParams from "effect/http/UrlParams";
-import * as Inspectable from "effect/Inspectable";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
-import * as Pipeable from "effect/Pipeable";
 import * as Pull from "effect/Pull";
 import * as References from "effect/References";
 import * as Result from "effect/Result";
@@ -175,84 +164,6 @@ export const body =
   (bucket: string) =>
   <E>(stored: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, AssetBucketError> =>
     enclosed(stored, silent, redact(bodyFailure(bucket)));
-
-/**
- * A client whose answers can be read after the request that got them has ended,
- * where nobody replaces what they fail with. Everything read from one fails with an
- * `HttpClientError`, as other code expects, that names no address and holds
- * neither the request nor the headers of the answer. Its cause says what failed.
- */
-export const unnamed = (
-  bucket: string,
-  name: Operation,
-  client: HttpClient.HttpClient,
-): HttpClient.HttpClient =>
-  HttpClient.transformResponse(
-    client,
-    Effect.map((response) => {
-      const { status } = response;
-
-      const request = HttpClientRequest.makeWith(
-        response.request.method,
-        "",
-        UrlParams.empty,
-        Option.none(),
-        Headers.empty,
-        HttpBody.empty,
-      );
-
-      const change = (cause: Cause.Cause<HttpClientError.HttpClientError>) =>
-        Cause.map(redact(failure(bucket, name))(cause), (error) => {
-          const refused = { request, response: answer(Headers.empty, Cookies.empty), cause: error };
-
-          return new HttpClientError.HttpClientError({
-            reason:
-              // An empty body is told by its tag.
-              error.reason === "EmptyBodyError"
-                ? new HttpClientError.EmptyBodyError(refused)
-                : new HttpClientError.DecodeError(refused),
-          });
-        });
-
-      const reading = <A>(read: () => Effect.Effect<A, HttpClientError.HttpClientError>) =>
-        ending(Effect.updateContext(Effect.suspend(read), silent<never>), change);
-
-      // It has every field itself, so what Effect adds to an answer is an error here and not
-      // read past `change`. `HttpClientResponse.toWeb` gives none for it, as for any client but
-      // `fetch`: the `Response` of `fetch` has the address, and fails with what it likes.
-      const answer = (
-        headers: Headers.Headers,
-        cookies: Cookies.Cookies,
-      ): HttpClientResponse.HttpClientResponse => ({
-        ...Inspectable.BaseProto,
-        ...Pipeable.Prototype,
-        [HttpIncomingMessage.TypeId]: HttpIncomingMessage.TypeId,
-        [HttpClientResponse.TypeId]: HttpClientResponse.TypeId,
-        toJSON() {
-          return HttpIncomingMessage.inspect(this, { _id: "HttpClientResponse", status });
-        },
-        request,
-        url: "",
-        status,
-        headers,
-        cookies,
-        remoteAddress: Option.none(),
-        stream: enclosed(
-          Stream.suspend(() => response.stream),
-          silent,
-          change,
-        ),
-        text: reading(() => response.text),
-        json: reading(() => response.json),
-        arrayBuffer: reading(() => response.arrayBuffer),
-        formData: reading(() => response.formData),
-        urlParamsBody: reading(() => response.urlParamsBody),
-        upgrade: reading(() => response.upgrade),
-      });
-
-      return answer(response.headers, response.cookies);
-    }),
-  );
 
 /** What a store sees of a caller's body that failed. */
 export class BodyFailed extends Data.TaggedError("BodyFailed") {}

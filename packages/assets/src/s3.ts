@@ -7,7 +7,6 @@ import * as ByteSize from "effect/ByteSize";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -44,28 +43,6 @@ export interface Options {
    * something else, such as a missing bucket.
    */
   readonly addressing: Addressing;
-}
-
-export interface LayerOptions extends Options {
-  /**
-   * Whether the storage answers a listing that begins after a key (`start-after`)
-   * with that key as the `ContinuationToken` too, though none was sent, as Tigris
-   * does. Without it, `list` with `after` and every page of `AssetBucket.keys` past
-   * the first fail there with the reason `UnexpectedListing`. With it, the token of
-   * an answer can be left out, be empty or be that key, in an answer that also
-   * names the key as `StartAfter`. Any other is refused. Only `true` turns it on.
-   *
-   * Leave it out for a storage with opaque tokens: one can have the text of a key and
-   * stand for another place, and an answer about that place is taken for the one that
-   * was asked for. RustFS names the place after the key `x` with the token `eA==`,
-   * which can be a key too. In a bucket of `eA==`, `x` and `y`, asked with that
-   * token and with `start-after=eA==` at once, it goes by the token, answers `y`
-   * alone and names both. Were that answer given for the keys after `eA==`, such as
-   * by a cache, `x` would be missing without an error.
-   *
-   * @default false
-   */
-  readonly repeatsStartAfterAsToken?: boolean | undefined;
 }
 
 export interface SigningOptions extends Options {
@@ -148,15 +125,13 @@ const readObject = (
  */
 export const layer = <Self, Id extends string>(
   bucket: AssetBucket.Tag<Self, Id>,
-  options: LayerOptions,
+  options: Options,
 ): Layer.Layer<Self, never, Requirements> =>
   Layer.effect(
     bucket,
     Effect.gen(function* () {
       const { object: send, other: ask } = yield* client(options);
       const Bucket = options.bucket;
-      // Only the value itself: a text from the environment, such as `"false"`, turns nothing on.
-      const repeatsStartAfterAsToken = options.repeatsStartAfterAsToken === true;
       const conflict = new AssetBucket.WriteConflict({ bucket: bucket.id });
 
       type Body = Stream.Stream<Uint8Array, AssetBucket.BodyFailed>;
@@ -245,12 +220,9 @@ export const layer = <Self, Id extends string>(
               Bucket,
               // Left out where they ask for nothing, as an empty one is another request.
               Prefix: request.prefix === "" ? undefined : request.prefix,
-              StartAfter: request.after,
+              ContinuationToken: request.cursor,
               MaxKeys: request.limit,
-            }).pipe(
-              (listing) => listedKeys(listing, Bucket, request, repeatsStartAfterAsToken),
-              ask,
-            ),
+            }).pipe((listing) => listedKeys(listing, Bucket, request), ask),
         },
         {
           kind: "client",
@@ -387,9 +359,9 @@ export const abortUnfinished = ({
  *
  * The request goes where those of `layer` go and needs the same services. It
  * follows no redirect. It fails with an `AssetBucketError` alone, and one span,
- * `AssetBucket.request`, is all that is recorded of it, so neither has a key. A
- * body in its answer can be read later, and fails without one too: with an
- * `HttpClientError` that has no address and an `AssetBucketError` as its cause.
+ * `AssetBucket.request`, is all that is recorded of it, so neither has a key.
+ * Callers reading raw streaming bodies returned by `request` handle redaction
+ * themselves; use `Bucket.get` for object bodies.
  * Handle the errors of the S3 client in what you pass, as above, as nothing else
  * sees them. Log outside of it: what it logs is not recorded.
  * It can be several requests, all for this bucket: one for another fails with
@@ -400,13 +372,9 @@ export const request =
   <A, E>(
     asked: Effect.Effect<A, E, Requirements>,
   ): Effect.Effect<A, AssetBucket.AssetBucketError, Requirements> =>
-    Effect.flatMap(client(options), ({ other: ask }) =>
-      ask(
-        Effect.updateService(asked, HttpClient.HttpClient, (http) =>
-          Redaction.unnamed(options.bucket, "request", http),
-        ),
-      ),
-    ).pipe(Redaction.recorded(options.bucket, "request", recordedOf(options.bucket)));
+    Effect.flatMap(client(options), ({ other: ask }) => ask(asked)).pipe(
+      Redaction.recorded(options.bucket, "request", recordedOf(options.bucket)),
+    );
 
 /**
  * Where the objects of a bucket are, without a slash at its end, for requests
