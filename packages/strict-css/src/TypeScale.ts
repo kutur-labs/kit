@@ -13,7 +13,7 @@
  *
  * A look that branches a text size by a width, a height or a density of the window, or a size
  * of a container, draws it within 2.5 times across its branches: zoom moves the window across
- * the condition. The types hold the sizes of one unit to it, and the build every size (SC118).
+ * the condition. The types and style module runtime hold the sizes of one unit to it.
  *
  * ```ts
  * import * as TypeScale from "@kutur-kit/strict-css/TypeScale"

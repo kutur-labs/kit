@@ -5,7 +5,6 @@ import * as Predicate from "effect/Predicate";
 import { Issue, type GeometryFinding, type GeometryOptions } from "../geometry.ts";
 import { located, selectorOf } from "./dom.ts";
 import { indicators as markersFor, inView } from "./group.ts";
-import { checkOptical, withoutGraphics } from "./optical.ts";
 import {
   type Box,
   type Capture,
@@ -42,6 +41,43 @@ const changed = (before: Image, after: Image, box: Box, node?: Element, threshol
   }
 
   return count;
+};
+
+// Opacity preserves layout and hit testing. An inline or layered important
+// opacity can win over an adopted sheet, so restore those overrides by value.
+const withoutGraphics = async (nodes: readonly Element[], capture: () => Promise<Image>) => {
+  if (!nodes.length) return capture();
+  const sheet = new CSSStyleSheet();
+
+  sheet.replaceSync(
+    nodes.map(selectorOf).join(",") + "{opacity:0!important;transition:none!important}",
+  );
+  const restore = new Map<Element, string | null>();
+  document.adoptedStyleSheets.push(sheet);
+
+  try {
+    for (const node of nodes) {
+      if (getComputedStyle(node).getPropertyValue("opacity") === "0") continue;
+
+      if (node instanceof HTMLElement || node instanceof SVGElement) {
+        restore.set(node, node.getAttribute("style"));
+        node.style.setProperty("transition", "none", "important");
+        node.style.setProperty("opacity", "0", "important");
+      }
+
+      if (getComputedStyle(node).getPropertyValue("opacity") !== "0")
+        throw new Error("Cannot isolate " + located(node));
+    }
+
+    return await capture();
+  } finally {
+    for (const [node, original] of restore) {
+      if (original !== null) node.setAttribute("style", original);
+      else if (node.hasAttribute("style")) node.removeAttribute("style");
+    }
+
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((entry) => entry !== sheet);
+  }
 };
 
 const without = (item: Element, capture: Capture, rect: Rect) =>
@@ -391,9 +427,6 @@ const comparePaint = async (
     if (options.paint === "pixels") {
       await compareItems(options, state, items, visible, issues, capture, rect, before);
       await checkIconPaint(items, visible, options, state, issues, record, before, capture, rect);
-
-      if (options.optical)
-        await checkOptical(options, items, visible, state, issues, record, before, capture, rect);
     }
 
     await compareSelection(

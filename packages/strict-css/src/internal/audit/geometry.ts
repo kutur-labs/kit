@@ -43,20 +43,7 @@ const label = Schema.Union([kind, Schema.Struct({ kind, text: Schema.NonEmptyStr
 
 export type Label = typeof label.Type;
 
-const fraction = Schema.Finite.pipe(
-  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1)),
-);
-
-const optical = Schema.Struct({
-  tolerance: Schema.optional(distance),
-  minWidthRatio: Schema.optional(fraction),
-  minHeightRatio: Schema.optional(fraction),
-  items: Schema.optional(selector),
-});
-
 const group = {
-  keycaps: Schema.optional(Schema.Boolean),
-  optical: Schema.optional(optical),
   labels: Schema.optional(Schema.Union([kind, Schema.NonEmptyArray(label)])),
   count: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))),
   panels: Schema.optional(Schema.Union([Schema.Literal(true), selector])),
@@ -181,9 +168,6 @@ export const Issue = Schema.Struct({
     "Containment",
     "HitOwnership",
     "StateDistinctness",
-    "Keycap",
-    "OpticalCenter",
-    "ContentDensity",
     "UncoveredControls",
     "GroupConsistency",
     "VisualOrder",
@@ -244,7 +228,7 @@ const discovery = Schema.Struct({
 });
 
 const candidate = Schema.Struct({
-  kind: Schema.Literals(["row", "keycaps", "group"]),
+  kind: Schema.Literals(["row", "group"]),
   root: selector,
   members: Schema.NonEmptyArray(selector),
 });
@@ -342,8 +326,6 @@ const measurement = Schema.Struct({
   state: State,
   check: Schema.Literals([
     "geometry",
-    "optical",
-    "keycap",
     "paint",
     "label",
     "labelContrast",

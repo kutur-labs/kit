@@ -67,112 +67,61 @@ interface Titled {
   readonly title?: string | undefined;
 }
 
-// What each side of a diff is given. One side may be absent, and never both: `artifacts` that
-// held no side would read as screenshots given and show none.
-type Sides<Held> =
-  | { readonly before: Held; readonly after?: Held | undefined }
-  | { readonly before?: Held | undefined; readonly after: Held };
-
-// An artifact of unknown kind takes nothing of a run's screenshots: its `artifacts` would be one
-// bundle or two sides, and its type does not say which. `any` is of unknown kind and is turned
-// away first: it passes for a snapshot, and one bundle given for what is a diff shows no
-// screenshot.
-interface Unshown {
-  readonly artifacts?: never;
-  readonly links?: never;
-  readonly embed?: never;
-}
-
-// A link names a file of a bundle, so `links` is taken where the bundle is: for a snapshot or a
-// report beside `artifacts`, for a diff by the side. The other side may still be absent or
-// `undefined`, and a caller that holds `ArtifactBundle | undefined` gives it as it is. A diff's
-// `links` that names no directory links nothing, so it is taken whichever side has the bundle:
-// a caller whose sides are decided at run time matches no one shape below it.
-type HtmlShots<T> = 0 extends 1 & T
-  ? Unshown
-  : [T] extends [Snapshot | Report]
-    ? | { readonly artifacts?: ArtifactBundle | undefined; readonly links?: undefined }
-      | { readonly artifacts: ArtifactBundle; readonly links?: string | undefined }
-    : [T] extends [PageDiff | ReportDiff]
-      ? | {
-            readonly artifacts?: Sides<ArtifactBundle> | undefined;
-            readonly links?:
-              | { readonly before?: undefined; readonly after?: undefined }
-              | undefined;
-          }
-        | {
-            readonly artifacts: {
-              readonly before: ArtifactBundle;
-              readonly after?: ArtifactBundle | undefined;
-            };
-            readonly links?:
-              | { readonly before?: string | undefined; readonly after?: undefined }
-              | undefined;
-          }
-        | {
-            readonly artifacts: {
-              readonly before?: ArtifactBundle | undefined;
-              readonly after: ArtifactBundle;
-            };
-            readonly links?:
-              | { readonly before?: undefined; readonly after?: string | undefined }
-              | undefined;
-          }
-        | {
-            readonly artifacts: {
-              readonly before: ArtifactBundle;
-              readonly after: ArtifactBundle;
-            };
-            readonly links?:
-              | { readonly before?: string | undefined; readonly after?: string | undefined }
-              | undefined;
-          }
-      : Unshown;
+type Sides<Held> = {
+  readonly before?: Held | undefined;
+  readonly after?: Held | undefined;
+};
 
 /**
  * What `formatHtml` takes beside the artifact `T`. `artifacts` are the screenshots: one bundle
- * for a snapshot or a report, and for a diff a bundle for each side as `{ before, after }`, one
- * of them at least. Without `links` each image is held in the document. `links` is a directory
- * as the page will reach it, under which each image is linked by its file's name: one for a
- * snapshot or a report, and one for each side of a diff that has a bundle; a side given none
- * holds its images. An artifact whose type does not say its kind takes a `title` alone: one
- * typed `Reportable` or `any`, or by a type parameter. A function that gives screenshots takes
- * the artifact as `Snapshot | Report` or as `PageDiff | ReportDiff`.
+ * for a snapshot or a report, and `{ before, after }` for a diff. Without `links` each image is
+ * held in the document; `links` is a directory (or `{ before, after }`) under which each image is
+ * linked by its file's name. An artifact whose type does not say its kind takes `title` alone.
  *
  * @since 0.3.0
  * @category formatting
  */
-export type HtmlOptions<T extends Reportable = Reportable> = Titled & {
-  readonly embed?: never;
-} & HtmlShots<T>;
-
-// `embed: false` links the images of a directory, so it is taken where one is given.
-type Embedding<Directories> =
-  | { readonly artifacts?: Directories | undefined; readonly embed?: true | undefined }
-  | { readonly artifacts: Directories; readonly embed?: boolean | undefined };
-
-type WriteShots<T> = 0 extends 1 & T
-  ? Unshown
-  : [T] extends [Snapshot | Report]
-    ? Embedding<string>
+export type HtmlOptions<T extends Reportable = Reportable> = Titled &
+  ([T] extends [Snapshot | Report]
+    ? {
+        readonly artifacts?: ArtifactBundle | undefined;
+        readonly links?: string | undefined;
+      }
     : [T] extends [PageDiff | ReportDiff]
-      ? Embedding<Sides<string>>
-      : Unshown;
+      ? {
+          readonly artifacts?: Sides<ArtifactBundle> | undefined;
+          readonly links?: Sides<string> | undefined;
+        }
+      : {
+          readonly artifacts?: undefined;
+          readonly links?: undefined;
+        });
 
 /**
  * What `writeHtml` takes beside the artifact `T`. `artifacts` are directories
- * `layerArtifactsFile` wrote, read with `readArtifacts`: one for a snapshot or a report, and for
- * a diff one for each side as `{ before, after }`, one of them at least. With `embed: false`,
- * which needs `artifacts`, the file links each image where it is, by its path from the file's
- * directory. An artifact whose type does not say its kind takes a `title` alone, as it does for
- * `formatHtml`.
+ * `layerArtifactsFile` wrote, read with `readArtifacts`: one for a snapshot or a report, and
+ * `{ before, after }` for a diff. With `embed: false`, the file links each image where it is,
+ * relative to the file's directory. An artifact whose type does not say its kind takes `title`
+ * alone.
  *
  * @since 0.3.0
  * @category formatting
  */
-export type WriteHtmlOptions<T extends Reportable = Reportable> = Titled & {
-  readonly links?: never;
-} & WriteShots<T>;
+export type WriteHtmlOptions<T extends Reportable = Reportable> = Titled &
+  ([T] extends [Snapshot | Report]
+    ? {
+        readonly artifacts?: string | undefined;
+        readonly embed?: boolean | undefined;
+      }
+    : [T] extends [PageDiff | ReportDiff]
+      ? {
+          readonly artifacts?: Sides<string> | undefined;
+          readonly embed?: boolean | undefined;
+        }
+      : {
+          readonly artifacts?: undefined;
+          readonly embed?: undefined;
+        });
 
 // Markup
 

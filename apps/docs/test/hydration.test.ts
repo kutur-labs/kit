@@ -90,7 +90,13 @@ it.effect.each(["Macintosh", "Windows NT 10.0", "X11; Linux x86_64"])(
 
       if (mac) expect(sizes[0]).toBe(sizes[1]);
       expect((yield* layout).stability).toEqual({ cls: 0, shifts: [] });
-      const audit = Audit.checkControls({ root: "[data-search-full]" }).pipe(Effect.provide(host));
+      const audit = Audit.checkGroup({
+        root: "[data-search-full]",
+        items: "kbd",
+        axis: "row",
+        sizing: "uniform",
+        hitOwnership: false,
+      }).pipe(Effect.provide(host));
       yield* audit;
       yield* Effect.promise(() =>
         page.evaluate(() => {

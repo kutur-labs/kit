@@ -1502,7 +1502,6 @@ export class GeometryFailed extends Schema.TaggedError<
           const unit =
             [
               "UncoveredControls",
-              "ContentDensity",
               "VisualOrder",
               "StateDistinctness",
               "HitOwnership",
@@ -1781,19 +1780,6 @@ const pageOfHost = Effect.flatMap(Host, ({ page }) =>
 
 const browserPage = Effect.andThen(Driver, pageOfHost);
 
-export const interactions = (options: GeometryOptions) =>
-  Effect.flatMap(browserPage, (page) => visitStates(page, options, () => undefined));
-
-/** Check enabled items by hover, focus and press. Fails if a state is unreachable. */
-export const checkInteractions = (options: GeometryOptions) =>
-  Effect.flatMap(browserPage, (page) => {
-    let screenshot: string | undefined;
-
-    return visitStates(page, options, (png) => {
-      screenshot ??= png;
-    }).pipe(Effect.flatMap((issues) => assertGeometry({ issues, screenshot })));
-  });
-
 export type { ContentOptions } from "./internal/audit/content.ts";
 
 export class ContentFailed extends Schema.TaggedError<
@@ -1911,7 +1897,6 @@ type ComponentOptions = Omit<
 } & (
     | { readonly paint: "pixels" }
     | {
-        readonly optical?: undefined;
         readonly clearGap?: false;
         readonly hoverContrast?: undefined;
         readonly selectionContrast?: undefined;
@@ -1942,23 +1927,6 @@ export const controlRow = (options: RowOptions): GroupOptions => ({
   ...options,
   axis: "row",
   sizing: "uniform",
-});
-
-/** Single characters have square caps. Multi-character keys can grow with their labels. */
-export const keycaps = (
-  options: Pick<
-    RowOptions,
-    "root" | "items" | "count" | "gap" | "name" | "tolerance" | "report" | "labels" | "optical"
-  >,
-): GroupOptions => ({
-  items: "kbd",
-  hitOwnership: false,
-  ...options,
-  axis: "row",
-  sizing: "uniform",
-  paint: "pixels",
-  keycaps: true,
-  optical: options.optical ?? {},
 });
 
 /** A tab list with roving focus and one selected tab. */
@@ -3000,9 +2968,7 @@ export const auditControls = Effect.fn("Audit.auditControls")(function* (options
       count: entry.members.length,
     };
 
-    const coverage = yield* auditGroup(
-      entry.kind === "keycaps" ? keycaps(options) : controlRow(options),
-    );
+    const coverage = yield* auditGroup(controlRow(options));
 
     automatic.push(coverage);
   }

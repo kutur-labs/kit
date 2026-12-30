@@ -1936,126 +1936,6 @@ const readPositioned = (app: App, row: Row, verdicts: Verdicts): void => {
   });
 };
 
-// How far a box's shadow reaches past its border box at most, in CSS pixels, of a value the build
-// resolved: each layer that is not inset and not clear, its larger offset, its spread above 0 and
-// its blur. `undefined` for a length the build cannot read.
-const shadowReach = (text: string): number | undefined => {
-  let most = 0;
-
-  for (const layer of items(text)) {
-    const words = layer.split(/\s+(?![^(]*\))/).filter((word) => word !== "");
-
-    if (words.includes("inset") || words.length === 0 || layer === "none") continue;
-
-    const lengths = words.filter(
-      (word) => /^-?[\d.]/.test(word) || /^(?:calc|min|max|clamp)\(/.test(word),
-    );
-
-    const color = words.filter((word) => !lengths.includes(word)).join(" ");
-
-    // A clear layer draws nothing: effect-ui's `#0000` for no shadow.
-    if (/^(?:transparent|#[\da-f]{3}0|#[\da-f]{6}00)$/i.test(color)) continue;
-
-    const read = lengths.map((length) =>
-      evaluate(length, (unit) =>
-        new Map([
-          ["px", 1],
-          ["rem", 16],
-          ["", 1],
-        ]).get(unit),
-      ),
-    );
-
-    if (read.some((each) => each === undefined)) return undefined;
-
-    const [x = 0, y = 0, blur = 0, spread = 0] = read.map((each) => each ?? 0);
-
-    most = Math.max(most, Math.max(Math.abs(x), Math.abs(y)) + Math.max(spread, 0) + blur);
-  }
-
-  return most;
-};
-
-/**
- * A box's shadow in the flow that reaches more than 0.5rem past its border box: an inline box's,
- * and a box's that is positioned or makes a stacking context, is painted after the text of the
- * lines before it, and covers it (round c3 P1, P2: a paragraph before a span with a spread of
- * 100vmax was one color in Chromium, Firefox and WebKit). A box fixed or absolute lies over what
- * is beside it, and its shadow with it, and so does one that states it lies over the page as a
- * layer (`on: Surface.unknown`, a popup's or a dialog's): that stacking is the page's, a stated
- * limit. A shadow within 0.5rem is a box's edge and a card's drop.
- */
-const readShadow = (app: App, row: Row, verdicts: Verdicts): void => {
-  const field = row.slots.get("boxShadow")?.field;
-
-  // A box that names Surface.unknown lies over the page as a layer of its own: a popup, a dialog.
-  if (field === undefined || onOf(row)?.includes(unknownName) === true) return;
-
-  const position = row.slots.get("position")?.field;
-
-  const own = new Map(
-    [...row.slots].flatMap(([id, slot]) =>
-      id.startsWith("--") ? [[id, slot.field] as const] : [],
-    ),
-  );
-
-  const fields = fieldsOf([field, position]);
-  const tokens = tokensIn(app, treesOf(fields), own);
-
-  const atoms = [
-    ...new Set(
-      [
-        ...fields.flatMap((each) => each.branches.flatMap((branch) => branch.lits)),
-        ...literalsOf(app, tokens),
-      ].map(atomOf),
-    ),
-  ].sort();
-
-  for (const cell of cellsOf(atoms)) {
-    const tree = pick(field, cell);
-
-    if (tree === undefined) continue;
-
-    for (const choice of choicesOf(app, openGroups(app, tokens), cell, tokens)) {
-      const scope: Scope = { store: app.store, cell, own, env: (id) => choice.tokens.get(id) };
-      const reach = farShadow(scope, tree, pick(position, cell));
-
-      if (reach === false) continue;
-
-      verdicts.unknown.push({
-        row,
-        branch: `${cellText(cell)}${choice.said}`,
-        pair: `boxShadow ${shownOf(tree)}`,
-        unknown:
-          reach === undefined
-            ? "what the shadow covers past the box, by a length the build cannot read"
-            : `what the shadow covers ${Math.round(reach * 10) / 10}px past the box, in the flow, where an inline box's shadow, and a positioned one's, is painted over the text of the lines before it`,
-        field,
-        fix: "Keep each layer's offset, spread above 0 and blur within 0.5rem together, or draw the shadow on a box placed with position absolute or fixed, or one that states it lies over the page as a layer (on: Surface.unknown).",
-      });
-
-      return;
-    }
-  }
-};
-
-// How far a shadow in the flow reaches past 0.5rem in a place, `undefined` where the build cannot
-// read it, and `false` where it reaches no farther or its box is placed out of the flow.
-const farShadow = (
-  scope: Scope,
-  tree: Tree,
-  placed: Tree | undefined,
-): number | false | undefined => {
-  const where = placed === undefined ? undefined : known(() => resolved(scope, placed));
-
-  if (where === "absolute" || where === "fixed") return false;
-
-  const text = known(() => resolved(scope, tree));
-  const reach = text === undefined ? undefined : shadowReach(text);
-
-  return reach !== undefined && reach <= 8 ? false : reach;
-};
-
 // The pseudo-elements of a row that set a color of text, but the placeholder, read on its own.
 const textPseudos = (row: Row): ReadonlyArray<string> => [
   ...new Set(
@@ -2135,8 +2015,6 @@ const readElement = (app: App, element: Drawable): Verdicts => {
   for (const row of element.rows) readMarks(app, row, verdicts);
 
   for (const row of element.rows) readPositioned(app, row, verdicts);
-
-  for (const row of element.rows) readShadow(app, row, verdicts);
 
   for (const row of element.rows) readTimeline(row, verdicts);
 

@@ -192,7 +192,7 @@ it("keeps Effect CLI and Schema out of Vite config loading", () => {
 describe("the colors a build reads", () => {
   // The evaluator of colors and the check of contrast are the build's: no part of a page, and a
   // style module that makes a look loads neither. The compiler alone imports the check.
-  it.each(["src/internal/color.ts", "src/internal/contrast.ts", "src/internal/owed.ts"])(
+  it.each(["src/internal/color.ts", "src/internal/contrast.ts"])(
     "%s is loaded by the plugin's entry alone",
     (module) => {
       expect(
@@ -201,17 +201,17 @@ describe("the colors a build reads", () => {
     },
   );
 
-  // The checks of what else a reader is owed read the app as the check of contrast does.
-  it.each([
-    ["src/internal/contrast.ts", ["src/internal/compiler.ts", "src/internal/owed.ts"]],
-    ["src/internal/owed.ts", ["src/internal/compiler.ts"]],
-  ])("are checked by %s, which the compiler alone imports", (module, importers) => {
-    expect(
-      sources.filter((file) =>
-        (graph.get(file) ?? []).some((specifier) => resolved(file, specifier) === module),
-      ),
-    ).toEqual(importers);
-  });
+  // The check of contrast is imported by the compiler alone.
+  it.each([["src/internal/contrast.ts", ["src/internal/compiler.ts"]]])(
+    "are checked by %s, which the compiler alone imports",
+    (module, importers) => {
+      expect(
+        sources.filter((file) =>
+          (graph.get(file) ?? []).some((specifier) => resolved(file, specifier) === module),
+        ),
+      ).toEqual(importers);
+    },
+  );
 });
 
 describe("what a view loads with the binding", () => {

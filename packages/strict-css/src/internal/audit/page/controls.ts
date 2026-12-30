@@ -1,17 +1,9 @@
-import type { RecordCheck } from "./group.ts";
+import type { Command, ControlGroup, StabilityOptions } from "../geometry.ts";
 
-import {
-  Issue,
-  type Command,
-  type ControlGroup,
-  type GeometryFinding,
-  type GeometryOptions,
-  type StabilityOptions,
-} from "../geometry.ts";
-import { located, selectorOf, sharesId } from "./dom.ts";
+import { selectorOf, sharesId } from "./dom.ts";
 import { helper } from "./text-contract.ts";
 
-export const inputAction = "input:is([type=button],[type=submit],[type=reset])";
+const inputAction = "input:is([type=button],[type=submit],[type=reset])";
 
 const action = "button,[role=button]," + inputAction;
 
@@ -52,9 +44,6 @@ const unique = (node: Element) => {
 
   return selector;
 };
-
-const shortcut =
-  "button,a[href],[role=button],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],kbd";
 
 const isRow = (parent: Element, items: Element[]) => {
   const css = getComputedStyle(parent);
@@ -99,14 +88,6 @@ const includeWrapped = (scope: Element, groups: Map<Element, Element[]>, control
 
 const groupsIn = (scope: Element) => {
   const groups = new Map<Element, Element[]>();
-  const keys = new Map<Element, Element[]>();
-
-  for (const item of scope.querySelectorAll("kbd")) {
-    const parent = item.parentElement;
-
-    if (parent?.closest(shortcut) && visible(item)) add(keys, parent, item);
-  }
-
   const controls = [...scope.querySelectorAll(control)].filter(visible);
 
   for (const item of controls) {
@@ -123,7 +104,7 @@ const groupsIn = (scope: Element) => {
 
   includeWrapped(scope, groups, controls);
 
-  return { groups, keys };
+  return groups;
 };
 
 export const discoverControls = (
@@ -146,7 +127,7 @@ export const discoverControls = (
   });
 
   const result: ControlGroup[] = [];
-  const { groups, keys } = groupsIn(scope);
+  const groups = groupsIn(scope);
 
   const add = (root: Element, kind: ControlGroup["kind"], items: Element[]) => {
     const [first, ...rest] = items;
@@ -156,8 +137,6 @@ export const discoverControls = (
     result.push({ root: unique(root), kind, members: [unique(first), ...rest.map(unique)] });
     contracts.push(new Set(items));
   };
-
-  for (const [root, items] of keys) add(root, "keycaps", items);
 
   for (const [root, items] of groups) {
     if (isRow(root, items)) add(root, "row", items);
@@ -169,62 +148,4 @@ export const discoverControls = (
   }
 
   return result;
-};
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-export const keyLabel = (item: Element) => {
-  const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  let label = "";
-
-  for (let part = walker.nextNode(); part; part = walker.nextNode()) {
-    const parent = part.parentElement;
-
-    if (
-      !parent ||
-      parent.closest("svg") ||
-      helper(parent) ||
-      getComputedStyle(parent).visibility !== "visible"
-    )
-      continue;
-    range.selectNodeContents(part);
-
-    if (range.getClientRects().length) label += part.textContent;
-  }
-
-  const text = label.trim();
-
-  return [...segmenter.segment(text)].length > 1 ? undefined : text;
-};
-
-export const checkKeycaps = (
-  options: GeometryOptions,
-  items: readonly Element[],
-  state: GeometryFinding["state"],
-  issues: GeometryFinding[],
-  record: RecordCheck,
-) => {
-  if (!options.keycaps) return;
-  const _tag = "Keycap";
-  const tolerance = options.tolerance ?? 2;
-
-  for (const item of items) {
-    if (keyLabel(item) !== undefined) {
-      const { width, height } = item.getBoundingClientRect();
-
-      if (Math.abs(width - height) > tolerance)
-        issues.push(
-          Issue.make({
-            _tag,
-            at: located(item),
-            state,
-            property: "single key width",
-            expected: height,
-            actual: width,
-          }),
-        );
-      record(item, "keycap", "checked");
-    } else record(item, "keycap", "skipped", "Multi-character keys can grow");
-  }
 };
