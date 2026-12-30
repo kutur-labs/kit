@@ -18,10 +18,11 @@ const hostOrder = [
 // Vitest starts the files that took longest first or, where it has no timings, as on a CI runner,
 // the largest. The tests on the Playwright host take the longest, and each of their files is a few
 // lines that call audit-host.ts, audit-popup.ts or audit-focus.ts: they would start last, and the
-// other workers would wait for the slowest engine. Putting them in measured longest-first order
-// prevents the slightly larger audit-focus-* files from starting ahead of slower Firefox and
-// WebKit host and popup suites when no timings are cached. The class is in this file because
-// scripts/mutations.ts copies the config alone.
+// other workers would wait for the slowest engine. Listing them in the longest-first order measured
+// in CI run 52636273980 keeps the slightly larger audit-focus-* files from starting ahead of the
+// Firefox and WebKit host and popup suites, which could delay the start of the longest suites when
+// no timings are cached. The class is in this file because scripts/mutations.ts copies the config
+// alone.
 class HostsFirst extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     const sorted = await super.sort(files);
