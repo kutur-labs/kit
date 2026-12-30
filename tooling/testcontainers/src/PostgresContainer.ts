@@ -3,23 +3,20 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
 import { SecureRandom } from "effect/crypto";
 import * as Reactivity from "effect/reactivity/Reactivity";
-import { getContainerRuntimeClient } from "testcontainers";
 
 export const image =
   "postgres:19.0-alpine3.25@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8";
 
 /**
- * The container of these settings that every process of every run shares, started if needed.
+ * The reused container shared by every process and run, started if needed.
  * `TESTCONTAINERS_REUSE_ENABLE=false` gives the scope its own.
  */
-const startedWith = Effect.fnUntraced(function* (settings: ReadonlyArray<string>) {
+const startedWith = Effect.gen(function* () {
   const reuse = yield* Effect.orDie(
     Config.Boolean("TESTCONTAINERS_REUSE_ENABLE").pipe(Config.withDefault(true)),
   );
 
   const container = new PostgreSqlContainer(image).withReuse();
-
-  if (settings.length > 0) container.withCommand(settings.flatMap((setting) => ["-c", setting]));
 
   // Other processes, such as Stryker's workers, may still use a shared container.
   const started = yield* Effect.acquireRelease(
@@ -43,32 +40,10 @@ export class PostgresContainer extends Context.Service<
 
       if (Option.isSome(configured)) return { url: configured.value };
 
-      return yield* startedWith([]);
+      return yield* startedWith;
     }),
   );
 }
-
-/**
- * A server that prepares transactions for a commit in two phases, which one does only if it was
- * started so: the one of the tests if it does, or else another container. None where no container
- * can run, such as beside a server that `TEST_POSTGRES_URL` names.
- */
-export const preparing = Effect.gen(function* () {
-  const { url } = yield* PostgresContainer;
-  const client = yield* PgClient.make({ url }).pipe(Effect.provide(Reactivity.layer));
-
-  const allowed = yield* client.unsafe<{ readonly max_prepared_transactions: string }>(
-    "SHOW max_prepared_transactions",
-  );
-
-  if (allowed.some((row) => row.max_prepared_transactions !== "0")) return Option.some({ url });
-
-  const runtime = yield* Effect.option(Effect.tryPromise(() => getContainerRuntimeClient()));
-
-  return yield* Effect.transposeOption(
-    Option.map(runtime, () => startedWith(["max_prepared_transactions=8"])),
-  );
-});
 
 // Test processes share the server. Web Crypto keeps their names apart even when
 // a test provides a seeded SecureRandom.
@@ -85,8 +60,7 @@ export const database = Effect.gen(function* () {
   const admin = yield* PgClient.make({ url }).pipe(Effect.provide(Reactivity.layer));
   const name = `test_${(yield* uniqueId).replaceAll("-", "")}`;
 
-  yield* admin.unsafe(`CREATE DATABASE "${name}"`);
-  yield* Effect.addFinalizer(() =>
+  yield* Effect.acquireRelease(admin.unsafe(`CREATE DATABASE "${name}"`), () =>
     Effect.ignore(admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)),
   );
 

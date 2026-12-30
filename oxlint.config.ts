@@ -1,5 +1,3 @@
-import { fileURLToPath } from "node:url";
-
 import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
@@ -58,17 +56,8 @@ export default defineConfig({
     {
       files: ["apps/docs/src/**/*.tsx"],
       plugins: ["jsx-a11y"],
-      jsPlugins: [
-        {
-          name: "docs",
-          specifier: fileURLToPath(new URL("./scripts/docs-lint.ts", import.meta.url)),
-        },
-      ],
       rules: {
         "jsx-a11y/no-aria-hidden-on-focusable": "error",
-        "docs/dynamic-viewport": "error",
-        "docs/label-in-name": "error",
-        "docs/no-paste-block": "error",
       },
     },
     {

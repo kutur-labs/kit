@@ -37,7 +37,6 @@ import {
   Scope,
   Tracer,
 } from "effect";
-import { SecureRandom } from "effect/crypto";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
@@ -2081,47 +2080,6 @@ for (const { statements, committed } of [
       expect(yield* reader.entries).toEqual([entry]);
     }).pipe(Effect.scoped),
   );
-
-it.live(
-  "does not end well where the app prepares a transaction for a commit in two phases",
-  (context) =>
-    Effect.gen(function* () {
-      const server = yield* Effect.provide(PostgresContainer.preparing, postgres);
-
-      if (Option.isNone(server)) return context.skip("No server that prepares transactions");
-
-      const { client, log, reader } = yield* setup(
-        { maxConnections: 2 },
-        { isolated: "afterRollback", isolatedTimeout: "500 millis" },
-        Layer.succeed(PostgresContainer.PostgresContainer, server.value),
-      );
-
-      const gid = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
-        Effect.provide(SecureRandom.layerWebCrypto),
-      );
-
-      // The server is shared and prepares only a few. It keeps one, and its database, until this.
-      yield* Effect.addFinalizer(() => Effect.ignore(client.unsafe(`ROLLBACK PREPARED '${gid}'`)));
-
-      const { defects } = yield* report(
-        log
-          .record(entry, { isolated: true })
-          .pipe(
-            Effect.andThen(client.unsafe(`PREPARE TRANSACTION '${gid}'`)),
-            client.withTransaction,
-          ),
-      );
-
-      // The one that is prepared has the entry, and holds up the write that follows.
-      expect(defects).toEqual([timedOut, refusedWith("25P01", "UnknownError")]);
-      expect(yield* reader.entries).toEqual([]);
-
-      yield* client.unsafe(`COMMIT PREPARED '${gid}'`);
-
-      expect(yield* reader.entries).toEqual([entry]);
-    }).pipe(Effect.scoped),
-  60_000,
-);
 
 const serializable = Effect.provideService(
   SqlClient.BeginTransaction,

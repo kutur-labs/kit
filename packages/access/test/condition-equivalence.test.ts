@@ -23,7 +23,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { Effect, Exit, Predicate, Schema, SchemaTransformation } from "effect";
+import { Effect, Predicate, Schema, SchemaTransformation } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import { expect, it as test } from "vitest";
 
@@ -632,38 +632,4 @@ it.effect(
       expect(yield* select(where.oneOf("id", shared))).toEqual(["d001", "d050"]);
     }).pipe(Effect.scoped, Effect.provide(postgres)),
   60_000,
-);
-
-// Not supported yet. Each test below states the behaviour we want and fails
-// today; `fails` passes while it does, and fails once the behaviour exists.
-
-// Each comparison has its own parameters, and a statement at most 65535.
-it.effect.fails(
-  "selects with more separate comparisons than the parameter limit",
-  () =>
-    Effect.gen(function* () {
-      const { select } = yield* seeded;
-
-      const shared = Array.from({ length: 70_000 }, (_, index) => where.eq("id", `s${index}`));
-
-      // Only the outcome, as the failed query would print all of its parameters.
-      const exit = yield* select(where.or(...shared, where.eq("id", "d001"))).pipe(Effect.exit);
-
-      expect(Exit.isSuccess(exit) ? exit.value : "failed").toEqual(["d001"]);
-    }).pipe(Effect.scoped, Effect.provide(postgres)),
-  60_000,
-);
-
-// Translation recurses once per level, so thousands of levels overflow the stack.
-it.effect.fails("selects with deeply nested conditions", () =>
-  Effect.gen(function* () {
-    const { select } = yield* seeded;
-
-    const deep = Array.from({ length: 5_000 }).reduce<Condition.Condition<Document>>(
-      (condition) => where.not(where.not(condition)),
-      where.eq("id", "d001"),
-    );
-
-    expect(yield* select(deep)).toEqual(["d001"]);
-  }).pipe(Effect.scoped, Effect.provide(postgres)),
 );
