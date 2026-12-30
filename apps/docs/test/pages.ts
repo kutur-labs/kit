@@ -132,7 +132,13 @@ export const pagesIn = (name: Audit.VariationName) => {
 
         const full = yield* Effect.promise(() => page.locator("[data-search-full]").isVisible());
         yield* full
-          ? Audit.checkControls({ root: "[data-search-full]" }).pipe(Effect.provide(host))
+          ? Audit.checkGroup({
+              root: "[data-search-full]",
+              items: "kbd",
+              axis: "row",
+              sizing: "uniform",
+              hitOwnership: false,
+            }).pipe(Effect.provide(host))
           : Effect.void;
 
         const inspect = Effect.gen(function* () {
