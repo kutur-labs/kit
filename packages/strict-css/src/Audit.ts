@@ -63,6 +63,7 @@ import {
   type GeometryFinding,
   type StabilityOptions,
   type PopupStep,
+  type FocusStep,
   focusLost,
   Issue,
   Command,
@@ -1412,6 +1413,9 @@ const pageFailed = (op: (typeof Command.Type)["op"], error: string) => {
       reason: AuditErrorReason.cases.ControlDiscoveryFailed.make({ issue }),
     });
 
+  if (op === "focus")
+    return new AuditError({ reason: AuditErrorReason.cases.FocusCheckFailed.make({ issue }) });
+
   return op === "popup" ? popupFailed(issue) : invalidGeometry(error);
 };
 
@@ -2087,6 +2091,34 @@ export const popup = (options: PopupOptions): Effect.Effect<Findings, AuditError
 /** Fails with GeometryFailed where `popup` finds something wrong. */
 export const checkPopup = (options: PopupOptions) =>
   popup(options).pipe(Effect.flatMap((issues) => assertGeometry({ issues })));
+
+/**
+ * Runs an action, waits until the page rests and gives what is wrong with the focus then: it is on
+ * nothing, on an element that is not drawn, or on one with a part wider and taller than one CSS
+ * pixel of which no part shows in the window.
+ * Requires no `Driver`, as `during` presses the keys and waits for the outcome. A change that comes
+ * after it may not be seen.
+ * Fails with an AuditError, of reason `FocusCheckFailed` where the check saw no focused element
+ * from the start of the action to its end or the page does not come to rest, and also where another
+ * document is loaded.
+ */
+export const focusKept = <A, E, R>(
+  during: Effect.Effect<A, E, R>,
+): Effect.Effect<Findings, AuditError | E, Host | R> =>
+  Effect.suspend(() => {
+    const id = String(++recording);
+    const ask = (to: FocusStep) => requestGeometry({ op: "focus", id, to });
+
+    return Effect.acquireUseRelease(
+      ask("start"),
+      () => during.pipe(Effect.andThen(ask("finish"))),
+      () => Effect.ignore(ask("cancel")),
+    ).pipe(Effect.map(({ issues }) => issues));
+  });
+
+/** Fails with GeometryFailed where `focusKept` finds something wrong. */
+export const checkFocusKept = <A, E, R>(during: Effect.Effect<A, E, R>) =>
+  focusKept(during).pipe(Effect.flatMap((issues) => assertGeometry({ issues })));
 
 type ClickOutcome = GroupOptions["clickOutcome"];
 

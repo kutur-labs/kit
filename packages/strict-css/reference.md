@@ -1502,13 +1502,13 @@ Pass `Audit.tabs({ root: "#tabs", activation: "manual" })` or `Audit.toggleGroup
 
 `Audit.checkPopup({ trigger: "#actions", popup: "#menu", key: "Enter" })` focuses the trigger, presses the key and waits until the page rests. Some part of what `popup` matches must then show in the window, and none after Escape, or it reports `PopupVisibility`. After both keys a drawn element must have the focus, or it reports `KeyboardNavigation`. It reads where the focus puts the trigger, then with it scrolled out. The first findings end the check, and `Audit.popup` returns them.
 
-Both require `Audit.Driver`, which only `Audit.layerPlaywright` provides, and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close.
+Both require `Audit.Driver`, which only `Audit.layerPlaywright` provides, and no build statements. Start with the popup closed. `key`, `"Enter"` by default, takes any key of Playwright's `keyboard.press`. A popup has a second to open or close. One that a box around it clips away for a while passes if it shows again within that second.
 
-`canScrollOut`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down by script. The visit is made at least where the trigger first leaves, and up to a window further while scrolls move it. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check waits a second for rows added at an end, which stay. One that never leaves costs five seconds if the page goes on adding rows or takes scrolls back. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
+`canScrollOut`, `true` by default, says whether the check can scroll the trigger out of the window while it keeps the focus. It scrolls each box around it down from the inside out: first past the trigger plus one viewport, and if it still shows, to the end of that scroller. A trigger that a scroll hides in place, as by an `opacity` of 0, counts as scrolled out. The check tries this before any key, and again for the second visit, and fails with an `AuditError` of reason `PopupCheckFailed` if the page says otherwise:
 
 - "cannot be scrolled out of the window". Put content below it, or pass `canScrollOut: false`, which skips the second visit, if the layout keeps it there, as a sticky header does.
 - "loses the focus when it is scrolled out of the window".
-- "can be scrolled out of sight", with `canScrollOut: false`, or where it shows again or loses the focus further on for good.
+- "can be scrolled out of sight", with `canScrollOut: false`.
 
 The reason is the same if `trigger` is not one element, takes no focus or shows no part with it, if the page does not rest within five seconds or, without a finding, cannot be put back, or if it has no `document.scrollingElement`. A key that navigates gives an `AuditError`. The wait needs animation frames and a running clock.
 
@@ -1527,7 +1527,34 @@ Limits:
 - `trigger` and `popup` find elements of the document, and a shadow root counts as part of its host.
 - The rest of the audit reads names such as `document.body`, which a form named `body` replaces.
 - The Escape can also close a dialog around the trigger. A popup stays open if it ignores Escape, or if its key changed neither the focus nor its box, nor an attribute or the visibility of it or the trigger.
-- Six frames without a change count as rest, also once the page is put back. The check misses what a debounced handler or a late focus does later, and a new window.
+- Six frames in a row count as rest if the popup, the trigger and the focused element stay where they are and the check reads the same, also once the page is put back. The answer is the one of the last reading. The check is meant for a page that has come to rest, and what it can miss on one that still changes is the same as for [the focus](#check-that-an-action-keeps-the-focus). That includes what a debounced handler or a late focus does after the last reading. It misses a new window too.
+
+### Check that an action keeps the focus
+
+`Audit.checkFocusKept(during)` runs an action, such as `Effect.promise(() => page.keyboard.press("Enter"))`, waits until the page rests and reads what has the focus. On nothing, or on an element that is not drawn, it reports `KeyboardNavigation`. Where no part of the focused element shows in the window, it reports `FocusObscured`. For a focus on nothing it names the element last seen with it and what that element is now, such as disabled or no longer on the page. It calls inert also an element outside every open modal dialog and fullscreen element that the check sees, which cannot take the focus in any of the three engines. It sees those in the document and in open shadow roots, not one in a closed shadow root. An element in one of several is not called inert for another, as the check cannot tell which of them is on top. `Audit.focusKept` returns the findings.
+
+Both require `Audit.Host` and what `during` requires, and no build statements. They do not require `Audit.Driver`, as `during` presses the keys, so they run under `Audit.layerVitest` too. A check inside `during` that drives the page, such as `Audit.checkPopup`, still requires the driver.
+
+Press keys on a focused element inside `during`, and wait there for the outcome, such as the removed row or the enabled button. If the action ends before its request is answered, the check can read the page before the change and pass.
+
+After the action the check reads the page in each frame until it rests: six frames in a row in which the focused element stays where it is and the check finds the same. A reading that finds something to report within the first second starts the count again, as does one after which a finite animation on a visible element still runs. The check asks `document.getAnimations()`, which leaves out animations in shadow trees, and counts only those on the document's default timeline. Across frames the wait compares where the focused element is (for `checkPopup`, the popup and the trigger too), by its position and size rounded to CSS pixels. Of an element without a drawn box of at least 1x1 CSS pixel it compares the children instead. The answer is the one of the last reading:
+
+- A loss of the focus, or a clip of the focused element, that is over within the first second is not reported.
+- What is there at the last reading is reported.
+- The six frames have to agree on the findings themselves, not only on whether there are any.
+
+It fails with an `AuditError` of reason `FocusCheckFailed` where the check saw no focused element during the action, the page does not come to rest within five seconds, or the document changed.
+
+Limits:
+
+- It judges where the focus ended, not whether that is the right place, whether it was away in between or what a screen reader says. Assert the landing with Playwright's `toBeFocused()`.
+- It does not check that the focused element shows a ring or that nothing covers it. `Audit.check` does both for controls, and neither for a heading with `tabindex="-1"`.
+- It knows what had the focus, not what was clicked. Clicking a button can leave nothing focused in WebKit.
+- A script that moves the focus inside one shadow root tells the page of no event. If no key press or reading revealed the move before the element it moved to is gone, the finding names the one before. The check reads the page at the end of the action and in each frame while it waits.
+- The focus in a frame or a closed shadow root counts as on the frame or the host. An `aria-activedescendant` is not followed.
+- Elements or animations adopted from another realm (such as a same-origin `<iframe>`) are not handled specially.
+- What `during` scrolls out of the window counts as out of it too.
+- A focused `<area>` in an image map has `display: none` in the user-agent style sheet and is reported as not drawn, matching `checkPopup`.
 
 ### Group options
 

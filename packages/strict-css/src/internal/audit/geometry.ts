@@ -259,10 +259,18 @@ const popup = Schema.Struct({
   ]),
 });
 
-/** How a popup check starts the property of a lost focus, which its message gives without numbers. */
+const focus = Schema.Struct({
+  op: Schema.Literal("focus"),
+  id: selector,
+  to: Schema.Literals(["start", "finish", "cancel"]),
+});
+
+/** How a finding on where the focus is starts its property, which its message gives without numbers. */
 export const focusLost = "the focus is on";
 
 export type PopupStep = (typeof popup.Type)["step"];
+
+export type FocusStep = (typeof focus.Type)["to"];
 
 export type ControlGroup = typeof candidate.Type;
 
@@ -276,6 +284,7 @@ type Request =
   | typeof resize.Type
   | typeof restore.Type
   | typeof popup.Type
+  | typeof focus.Type
   | { readonly op: "content"; readonly options: typeof Content.Type }
   | { readonly op: "target"; readonly options: StabilityOptions; readonly selector: string }
   | {
@@ -302,6 +311,7 @@ export const Command: Schema.Codec<Request, string> = Schema.fromJsonString(
     resize,
     restore,
     popup,
+    focus,
     Schema.Struct({ op: Schema.Literal("content"), options: Content }),
     Schema.Struct({ op: Schema.Literal("target"), options: Watch, selector }),
     Schema.Struct({

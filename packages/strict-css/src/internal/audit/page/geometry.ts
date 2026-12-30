@@ -13,6 +13,7 @@ import {
 import { stress } from "./content.ts";
 import { discoverControls } from "./controls.ts";
 import { ancestry, located, nextFrame, selectorOf, sharesId, unsupportedPalette } from "./dom.ts";
+import { watchFocus } from "./focus-kept.ts";
 import { annotate, inspectPaint } from "./geometry-pixels.ts";
 import { disabled, groupChecks, scrollAxis, type RecordCheck } from "./group.ts";
 import { cornersOf, type Capture } from "./pixels.ts";
@@ -629,6 +630,7 @@ export const geometryTools = () => {
   const active = new Map<string, ReturnType<typeof watch>>();
   const containers = new Map<string, ReturnType<typeof resize>>();
   const popups = new Map<string, ReturnType<typeof watchPopup>>();
+  const focuses = new Map<string, ReturnType<typeof watchFocus>>();
 
   const stepPopup = async ({ id, step }: Extract<typeof Command.Type, { op: "popup" }>) => {
     const none = { issues: [], targets: [], error: null };
@@ -661,6 +663,67 @@ export const geometryTools = () => {
     return none;
   };
 
+  const stepFocus = async ({ id, to }: Extract<typeof Command.Type, { op: "focus" }>) => {
+    const none = { issues: [], targets: [], error: null };
+
+    if (to === "start") {
+      focuses.set(id, watchFocus());
+
+      return none;
+    }
+
+    const watched = focuses.get(id);
+    focuses.delete(id);
+
+    if (to === "cancel") {
+      watched?.cancel();
+
+      return none;
+    }
+
+    if (!watched) throw new Error("The document changed during the focus check");
+
+    return { ...none, issues: await watched.finish() };
+  };
+
+  const readKeys = (command: Extract<typeof Command.Type, { op: "keys" }>) => {
+    const { root, items } = select(command.options);
+
+    const members = items.map((node) => ({
+      selector: selectorOf(node),
+      disabled: Boolean(node.closest(disabled)),
+      unavailable: Boolean(node.closest(":disabled,[inert]")),
+      focused: node === document.activeElement,
+      tabIndex:
+        node instanceof HTMLElement && !node.closest(":disabled,[inert]") ? node.tabIndex : -1,
+      selected: node.getAttribute(command.attribute) === "true",
+    }));
+
+    return encode({
+      issues: [],
+      targets: [],
+      keys: { rtl: getComputedStyle(root).direction === "rtl", members },
+      error: null,
+    });
+  };
+
+  const stopWatch = async (
+    command: Extract<typeof Command.Type, { op: "finish" | "cancel" }>,
+    capture: Capture,
+  ) => {
+    const stop = active.get(command.id);
+
+    if (!stop && command.op === "finish")
+      throw new Error("The document changed during the stability check");
+    active.delete(command.id);
+
+    if (stop && command.op === "finish")
+      return encode({ ...(await stop.finish(capture)), targets: [], error: null });
+    stop?.cancel();
+
+    return encode({ issues: [], targets: [], error: null });
+  };
+
   const run = Effect.fn("Audit.geometry.page")(function* (input: string, capture: Capture) {
     const command = yield* Schema.decodeEffect(Command)(input);
 
@@ -681,6 +744,8 @@ export const geometryTools = () => {
         });
 
       if (command.op === "popup") return encode(await stepPopup(command));
+
+      if (command.op === "focus") return encode(await stepFocus(command));
 
       if (command.op === "content")
         return encode({
@@ -704,26 +769,7 @@ export const geometryTools = () => {
         return encode({ issues: [], targets: [], error: null });
       }
 
-      if (command.op === "keys") {
-        const { root, items } = select(command.options);
-
-        const members = items.map((node) => ({
-          selector: selectorOf(node),
-          disabled: Boolean(node.closest(disabled)),
-          unavailable: Boolean(node.closest(":disabled,[inert]")),
-          focused: node === document.activeElement,
-          tabIndex:
-            node instanceof HTMLElement && !node.closest(":disabled,[inert]") ? node.tabIndex : -1,
-          selected: node.getAttribute(command.attribute) === "true",
-        }));
-
-        return encode({
-          issues: [],
-          targets: [],
-          keys: { rtl: getComputedStyle(root).direction === "rtl", members },
-          error: null,
-        });
-      }
+      if (command.op === "keys") return readKeys(command);
 
       if (command.op === "target") return interactionTarget(command);
 
@@ -739,17 +785,7 @@ export const geometryTools = () => {
         return encode({ issues: [], targets: [], error: null });
       }
 
-      const stop = active.get(command.id);
-
-      if (!stop && command.op === "finish")
-        throw new Error("The document changed during the stability check");
-      active.delete(command.id);
-
-      if (stop && command.op === "finish")
-        return encode({ ...(await stop.finish(capture)), targets: [], error: null });
-      stop?.cancel();
-
-      return encode({ issues: [], targets: [], error: null });
+      return stopWatch(command, capture);
     });
   });
 
