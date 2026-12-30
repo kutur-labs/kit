@@ -13,6 +13,7 @@ import type { Listed, OverrideMade, Store } from "./store.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Semaphore from "effect/Semaphore";
 
 import {
   appOf,
@@ -34,14 +35,13 @@ import {
   NamesMissing,
   OverridesAlike,
   type Contrasted,
-  type Owed,
   type Diagnostic,
+  type Owed,
   type Refusal,
   type Thrown,
 } from "./errors.ts";
 import { isOwnPlace, pathOf } from "./frames.ts";
 import { contentId } from "./names.ts";
-import { owed } from "./owed.ts";
 import { packageDirectory } from "./package-directory.ts";
 import { adopt, empty, made, swap } from "./registry.ts";
 import { rootScheme, type Schemes } from "./schemes.ts";
@@ -233,29 +233,18 @@ export const diagnose = (refusal: Refusal): Diagnostic => {
   };
 };
 
-const lockKey: unique symbol = Symbol.for("@kutur-kit/strict-css/lock/1");
+const lockKey: unique symbol = Symbol.for("@kutur-kit/strict-css/lock/2");
 
 interface Locked {
-  [lockKey]?: Promise<void>;
+  [lockKey]?: Semaphore.Semaphore;
 }
 
-// SAFETY: the slot is this package's own: it is empty or holds the promise `locked` put there.
+// SAFETY: the slot is this package's own: it is empty or holds the semaphore `realmLock` put there.
 const realm = globalThis as typeof globalThis & Locked;
 
 // One pass at a time has the realm's store. The slot is shared by every copy of the package, as
 // the store is.
-const locked = Effect.promise(async () => {
-  const before = realm[lockKey] ?? Promise.resolve();
-  let release = (): void => undefined;
-
-  realm[lockKey] = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  await before;
-
-  return release;
-});
+const realmLock = (): Semaphore.Semaphore => (realm[lockKey] ??= Semaphore.makeUnsafe(1));
 
 /**
  * Runs an effect while `store` is the realm's, so the style modules it runs write there. The
@@ -265,23 +254,24 @@ export const within = <A, E, R>(
   store: Store,
   use: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
-  Effect.acquireUseRelease(
-    Effect.map(locked, (release) => {
-      const frames = Error.stackTraceLimit;
-
-      // A refusal is placed by the frame of the style module that made the value. A recipe's
-      // rows are made many calls below it, past the ten frames a stack holds by default.
-      Error.stackTraceLimit = 200;
-
-      return { release, frames, before: swap(store) };
-    }),
-    () => use,
-    ({ before, frames, release }) =>
+  realmLock().withPermit(
+    Effect.acquireUseRelease(
       Effect.sync(() => {
-        Error.stackTraceLimit = frames;
-        swap(before);
-        release();
+        const frames = Error.stackTraceLimit;
+
+        // A refusal is placed by the frame of the style module that made the value. A recipe's
+        // rows are made many calls below it, past the ten frames a stack holds by default.
+        Error.stackTraceLimit = 200;
+
+        return { frames, before: swap(store) };
       }),
+      () => use,
+      ({ before, frames }) =>
+        Effect.sync(() => {
+          Error.stackTraceLimit = frames;
+          swap(before);
+        }),
+    ),
   );
 
 /** Runs what may throw a refusal, and fails with it. Anything else thrown is a defect. */
@@ -633,8 +623,7 @@ const pairShown = (
 
 /**
  * What the build's checks of the whole app refuse of a pass's modules, taken together as one app
- * that draws `schemes`: contrast, the schemes, and what else a reader is owed of an element
- * (`owed.ts`). Each refusal is placed in its source by the host.
+ * that draws `schemes`. Each refusal is placed in its source by the host.
  */
 export const appRefused = (
   compiled: Compiled,
@@ -681,10 +670,7 @@ export const appRefused = (
 
     const app = { ...made, themes };
 
-    return yield* placedAll(evaluator, [
-      ...check(app, drawables, root),
-      ...owed(app, drawables, root),
-    ]);
+    return yield* placedAll(evaluator, check(app, drawables, root));
   });
 
 // Each refusal at its place in the source.

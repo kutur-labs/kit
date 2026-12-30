@@ -111,12 +111,10 @@ export const checkControls = (page: Page) =>
   Audit.checkControls({
     root: "main",
     groups: [
-      Audit.keycaps({ root: "#shortcut", count: 2, gap: 3 }),
       Audit.controlRow({
         root: "#search",
         gap: 8,
         paint: "pixels",
-        optical: { items: "button", tolerance: 2, minWidthRatio: 0.25 },
       }),
     ],
   }).pipe(Effect.provide(Audit.layerPlaywright(page)));

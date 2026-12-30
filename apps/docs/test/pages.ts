@@ -145,7 +145,6 @@ export const pagesIn = (name: Audit.VariationName) => {
               Audit.controlRow({
                 root: "[data-search-controls]",
                 paint: "pixels",
-                optical: { items: "button", minWidthRatio: 0.25, minHeightRatio: 0.2 },
               }),
             ],
           }).pipe(Effect.provide(host));

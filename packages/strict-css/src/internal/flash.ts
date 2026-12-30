@@ -1,5 +1,5 @@
-// What a flash is, as the build counts one in keyframes (`owed.ts`) and the audit counts one in a
-// page: one definition, so the two never disagree on what WCAG 2.2 2.3.1 calls a general flash.
+// What a flash is, as the page audit counts one (`audit/page/rules/flashes.ts`): WCAG 2.2 2.3.1's
+// definition of a general or red flash.
 
 import type { Rgba } from "./color.ts";
 

@@ -719,38 +719,6 @@ export class OverridesAlike extends Data.TaggedError("OverridesAlike")<
   }
 }
 
-/** What the build's checks of what a reader is owed say of one element: where, and what fails. */
-interface OwedFields extends Placed {
-  /** The element: its module and export, and a recipe's row. */
-  readonly element: string;
-  /** The cell of conditions, and the theme, where it fails. */
-  readonly branch: string;
-  /** What fails, and what answers it. */
-  readonly issue: string;
-}
-
-/** An animation that can flash more than three times in one second (WCAG 2.2 2.3.1). */
-export class Flashes extends Data.TaggedError("Flashes")<OwedFields> {
-  override get message(): string {
-    return shownToken(this.sentence);
-  }
-
-  private get sentence(): string {
-    return `${this.element}, ${this.branch}: ${this.issue}`;
-  }
-}
-
-/** A text size that zoom up to 500% does not bring to twice its size (WCAG 2.2 1.4.4). */
-export class Unzoomable extends Data.TaggedError("Unzoomable")<OwedFields> {
-  override get message(): string {
-    return shownToken(this.sentence);
-  }
-
-  private get sentence(): string {
-    return `${this.element}, ${this.branch}: ${this.issue}`;
-  }
-}
-
 export class ContainerCapability extends Data.TaggedError("ContainerCapability")<
   Placed & {
     readonly element: string;
@@ -791,8 +759,6 @@ export const codes = {
   Unstated: "SC113",
   Unresolved: "SC114",
   SurfaceMisdrawn: "SC115",
-  Flashes: "SC117",
-  Unzoomable: "SC118",
   SchemeUndrawn: "SC121",
   FocusUnseen: "SC122",
   DuplicateSurface: "SC123",
@@ -843,7 +809,7 @@ export type Contrasted =
   | FocusUnseen;
 
 /** What the build's checks of what a reader is owed refuse, beside contrast. */
-export type Owed = Flashes | Unzoomable | ContainerCapability;
+export type Owed = ContainerCapability;
 
 /** A refusal as a tool prints it: a code, where, and the refusal's own sentence. */
 export interface Diagnostic {

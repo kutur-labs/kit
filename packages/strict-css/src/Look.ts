@@ -1187,7 +1187,7 @@ type Unscaled<L> = L extends Wide
       : L;
 
 // The conditions zoom moves the window across: a width, a height or a density of the window, and
-// a size of a container (SC118's `zoomBranched`).
+// a size of a container.
 type WindowLit =
   | `${string}@min-width:${string}`
   | `${string}@min-height:${string}`
@@ -1245,7 +1245,7 @@ type ApartIn<N extends string> = true extends {
 /**
  * A text size branched by the window or a container whose sizes of one unit are more than 2.5
  * times apart: zoom moves the window across the condition, so zoom to 500% may not double the
- * text (WCAG 2.2 1.4.4, SC118). Sizes of px, rem, pt and the size keywords are read in pixels,
+ * text (WCAG 2.2 1.4.4). Sizes of px, rem, pt and the size keywords are read in pixels,
  * a `Css.fluid` by both its bounds; an em, a percentage and `inherit` are refused, being shares of
  * the size around. A calculation the build reads.
  */
@@ -1312,7 +1312,7 @@ type Factors<L> = L extends number
 
 /**
  * A `zoom` or a `scale` branched by the window or a container whose factors written as numbers
- * are more than 2.5 times apart, as the build reads them with the text size (SC118). A factor of a
+ * are more than 2.5 times apart. A factor of a
  * percentage or of two axes the build reads.
  */
 type FactorBranched<V> =

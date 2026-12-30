@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { chromium, firefox, webkit, type BrowserType, type Page } from "playwright";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 
 import { declaring } from "../src/internal/emit.ts";
 import { engineWords, untypedSamples } from "./by-hand.ts";
@@ -199,33 +199,42 @@ const origin = "https://engines.test/";
 // The three engines, each with a page in standards mode: a page with no doctype reads a number
 // as a length for some properties.
 const started = async (versions: ByEngine<string>): Promise<Engines> => {
-  const pages = await Promise.all(
-    engineNames.map(async (engine) => {
-      const browser = await launchers[engine].launch();
+  const launched: Array<Browser> = [];
+  let pages: Array<{ readonly browser: Browser; readonly page: Page }>;
 
-      if (browser.version() !== versions[engine]) {
-        throw new Error(
-          `${engine} is ${browser.version()} and Playwright pins ${versions[engine]}: run pnpm exec playwright install`,
+  try {
+    pages = await Promise.all(
+      engineNames.map(async (engine) => {
+        const browser = await launchers[engine].launch();
+        launched.push(browser);
+
+        if (browser.version() !== versions[engine]) {
+          throw new Error(
+            `${engine} is ${browser.version()} and Playwright pins ${versions[engine]}: run pnpm exec playwright install`,
+          );
+        }
+
+        const page = await browser.newPage();
+
+        // The page, and nothing for any file it asks for.
+        await page.route(`${origin}**`, (route) =>
+          route.request().url() === origin
+            ? route.fulfill({
+                contentType: "text/html",
+                body: "<!doctype html><html><head></head><body></body></html>",
+              })
+            : route.fulfill({ status: 404, body: "" }),
         );
-      }
 
-      const page = await browser.newPage();
+        await page.goto(origin);
 
-      // The page, and nothing for any file it asks for.
-      await page.route(`${origin}**`, (route) =>
-        route.request().url() === origin
-          ? route.fulfill({
-              contentType: "text/html",
-              body: "<!doctype html><html><head></head><body></body></html>",
-            })
-          : route.fulfill({ status: 404, body: "" }),
-      );
-
-      await page.goto(origin);
-
-      return { browser, page };
-    }),
-  );
+        return { browser, page };
+      }),
+    );
+  } catch (error) {
+    await Promise.allSettled(launched.map((browser) => browser.close()));
+    throw error;
+  }
 
   const [a, b, c] = pages;
 
@@ -707,104 +716,105 @@ const main = async (): Promise<void> => {
   const versions = pinned();
   const engines = await started(versions);
 
-  // `--rules` asks of the at-rules alone, `--pseudo` of the pseudo-elements alone and
-  // `--functions` of the functions alone: each keeps the rest of the file.
-  const alone = (["--rules", "--pseudo", "--functions"] as const).find((flag) =>
-    process.argv.includes(flag),
-  );
+  try {
+    // `--rules` asks of the at-rules alone, `--pseudo` of the pseudo-elements alone and
+    // `--functions` of the functions alone: each keeps the rest of the file.
+    const alone = (["--rules", "--pseudo", "--functions"] as const).find((flag) =>
+      process.argv.includes(flag),
+    );
 
-  if (alone !== undefined) {
-    // SAFETY: the file this script writes, of this interface.
-    const held = JSON.parse(readFileSync(enginesFile, "utf8")) as EngineFile;
+    if (alone !== undefined) {
+      // SAFETY: the file this script writes, of this interface.
+      const held = JSON.parse(readFileSync(enginesFile, "utf8")) as EngineFile;
 
-    if (JSON.stringify(held.engines) !== JSON.stringify(versions)) {
-      throw new Error("the file was written for other engines: run the whole step");
+      if (JSON.stringify(held.engines) !== JSON.stringify(versions)) {
+        throw new Error("the file was written for other engines: run the whole step");
+      }
+
+      const asking: Readonly<Record<typeof alone, () => Promise<Partial<EngineFile>>>> = {
+        "--rules": async () => ({
+          descriptors: await descriptorsOf(engines),
+          inventory: await inventoryOf(engines),
+        }),
+        "--pseudo": () => appliedOf(engines, held),
+        "--functions": () => functionsOf(engines, held),
+      };
+
+      const part = await asking[alone]();
+
+      writeFileSync(enginesFile, `${JSON.stringify({ ...held, ...part }, null, 1)}\n`);
+
+      return;
     }
 
-    const asking: Readonly<Record<typeof alone, () => Promise<Partial<EngineFile>>>> = {
-      "--rules": async () => ({
-        descriptors: await descriptorsOf(engines),
-        inventory: await inventoryOf(engines),
-      }),
-      "--pseudo": () => appliedOf(engines, held),
-      "--functions": () => functionsOf(engines, held),
+    // The names first: which of two names of one property is the key depends on them, and the
+    // draft table is asked about under the names it then has.
+    const names = namesOf();
+    const dataPool = poolOf();
+    const first = await engines.ask({ names, questions: [], pool: dataPool, kinds: kindTexts });
+
+    // An engine's own keywords: the ones in the values its properties compute to.
+    const computed = [...new Set(engineNames.flatMap((engine) => first[engine].initials))].filter(
+      (word) => !dataPool.includes(word),
+    );
+
+    const again = await engines.ask({ names, questions: [], pool: computed, kinds: {} });
+    const { sets, beyond } = setsOf(first);
+
+    const draft: EngineFile = {
+      engines: versions,
+      asked: "",
+      properties: said(
+        each((engine) => new Set(first[engine].names)),
+        names,
+      ),
+      answers: {},
+      sets,
+      beyond: Object.fromEntries(
+        Object.keys(beyond)
+          .sort()
+          .map((name) => [name, (beyond[name] ?? []).join(" ")]),
+      ),
+      pool: [...dataPool, ...computed].sort(),
+      found: {},
+      applies: {},
+      undrawn: {},
+      uncomputed: {},
+      plain: {},
+      pseudoReads: {},
+      descriptors: {},
+      inventory: {},
+      functions: {},
+      computes: {},
+      lies: { chromium: 0, firefox: 0, webkit: 0 },
     };
 
-    const part = await asking[alone]();
+    const discovered: EngineFile = { ...draft, found: foundOf(draft, [first, again], names) };
+    const asked = askedOf(discovered);
+    const second = await engines.ask(asked);
 
-    writeFileSync(enginesFile, `${JSON.stringify({ ...held, ...part }, null, 1)}\n`);
+    const file: EngineFile = {
+      ...discovered,
+      asked: hashOf(asked),
+      answers: said(
+        each((engine) => new Set(second[engine].ids)),
+        [...new Set(asked.questions.map((question) => question.id))],
+      ),
+      lies: each((engine) => second[engine].lies.length),
+    };
+
+    const whole: EngineFile = {
+      ...file,
+      ...(await appliedOf(engines, file)),
+      descriptors: await descriptorsOf(engines),
+      inventory: await inventoryOf(engines),
+      ...(await functionsOf(engines, file)),
+    };
+
+    writeFileSync(enginesFile, `${JSON.stringify(whole, null, 1)}\n`);
+  } finally {
     await engines.close();
-
-    return;
   }
-
-  // The names first: which of two names of one property is the key depends on them, and the
-  // draft table is asked about under the names it then has.
-  const names = namesOf();
-  const dataPool = poolOf();
-  const first = await engines.ask({ names, questions: [], pool: dataPool, kinds: kindTexts });
-
-  // An engine's own keywords: the ones in the values its properties compute to.
-  const computed = [...new Set(engineNames.flatMap((engine) => first[engine].initials))].filter(
-    (word) => !dataPool.includes(word),
-  );
-
-  const again = await engines.ask({ names, questions: [], pool: computed, kinds: {} });
-  const { sets, beyond } = setsOf(first);
-
-  const draft: EngineFile = {
-    engines: versions,
-    asked: "",
-    properties: said(
-      each((engine) => new Set(first[engine].names)),
-      names,
-    ),
-    answers: {},
-    sets,
-    beyond: Object.fromEntries(
-      Object.keys(beyond)
-        .sort()
-        .map((name) => [name, (beyond[name] ?? []).join(" ")]),
-    ),
-    pool: [...dataPool, ...computed].sort(),
-    found: {},
-    applies: {},
-    undrawn: {},
-    uncomputed: {},
-    plain: {},
-    pseudoReads: {},
-    descriptors: {},
-    inventory: {},
-    functions: {},
-    computes: {},
-    lies: { chromium: 0, firefox: 0, webkit: 0 },
-  };
-
-  const discovered: EngineFile = { ...draft, found: foundOf(draft, [first, again], names) };
-  const asked = askedOf(discovered);
-  const second = await engines.ask(asked);
-
-  const file: EngineFile = {
-    ...discovered,
-    asked: hashOf(asked),
-    answers: said(
-      each((engine) => new Set(second[engine].ids)),
-      [...new Set(asked.questions.map((question) => question.id))],
-    ),
-    lies: each((engine) => second[engine].lies.length),
-  };
-
-  const whole: EngineFile = {
-    ...file,
-    ...(await appliedOf(engines, file)),
-    descriptors: await descriptorsOf(engines),
-    inventory: await inventoryOf(engines),
-    ...(await functionsOf(engines, file)),
-  };
-
-  writeFileSync(enginesFile, `${JSON.stringify(whole, null, 1)}\n`);
-
-  await engines.close();
 };
 
 if (process.argv[1] === import.meta.filename) await main();

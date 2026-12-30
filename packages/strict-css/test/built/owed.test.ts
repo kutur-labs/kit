@@ -11,7 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 
 import * as Cond from "../../src/Cond.ts";
-import * as Css from "../../src/Css.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
 import { hashed, render } from "../../src/internal/emit.ts";
@@ -22,7 +21,7 @@ import * as Reveal from "../../src/Reveal.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
-import { animated, looked, scaled } from "../animated.ts";
+import { animated, looked } from "../animated.ts";
 import { classOf } from "../untyped.ts";
 
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
@@ -555,115 +554,4 @@ describe("Reveal.onHover (owner's answer 5)", () => {
     expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false);
     expect(await computed(page, "#t", "opacity")).toBe("1");
   });
-});
-
-describe("an animation that flashes (SC117)", () => {
-  // How many times the opacity turns back in one second, sampled each frame.
-  const turns = async (page: Page): Promise<number> =>
-    page.locator("#t").evaluate(
-      (element) =>
-        new Promise<number>((resolve) => {
-          const seen: Array<number> = [];
-          const start = performance.now();
-
-          const frame = (now: number) => {
-            seen.push(Number(getComputedStyle(element).opacity));
-
-            if (now - start < 1000) {
-              requestAnimationFrame(frame);
-
-              return;
-            }
-
-            let count = 0;
-            let last = 0;
-
-            for (let index = 1; index < seen.length; index += 1) {
-              const direction = Math.sign((seen[index] ?? 0) - (seen[index - 1] ?? 0));
-
-              if (direction !== 0 && direction !== last) count += 1;
-
-              if (direction !== 0) last = direction;
-            }
-
-            resolve(count);
-          };
-
-          requestAnimationFrame(frame);
-        }),
-    );
-
-  it.each(["chromium", "firefox", "webkit"] as const)(
-    "turns its opacity more than 6 times a second in %s at 200ms, and fewer at 1.6s",
-    async (engine) => {
-      const breathe = Motion.keyframes({ "50%": { opacity: 0.4 } });
-
-      const fast = animated({
-        animationName: breathe,
-        animationDuration: "200ms",
-        animationIterationCount: "infinite",
-        animationTimingFunction: "linear",
-      });
-
-      const slow = animated({
-        animationName: breathe,
-        animationDuration: "1.6s",
-        animationIterationCount: "infinite",
-        animationTimingFunction: "linear",
-      });
-
-      // Each flash is two changes, so more than 3 flashes are more than 6 changes.
-      expect(await turns(await opened(engine, {}, drawn(fast, "div")))).toBeGreaterThan(6);
-      expect(await turns(await opened(engine, {}, drawn(slow, "div")))).toBeLessThanOrEqual(3);
-    },
-  );
-});
-
-describe("a text size zoom does not double (SC118)", () => {
-  // Page zoom z is a viewport of 1/z the CSS pixels at z device pixels for each: the device
-  // pixels of the text at 100% and at 500% zoom in a window `width` pixels wide.
-  const zoomed = async (
-    engine: Engine,
-    look: Sheet.Made,
-    width = 1280,
-  ): Promise<readonly [number, number]> => {
-    const sizes: Array<number> = [];
-
-    for (const zoom of [1, 5]) {
-      const page = await opened(
-        engine,
-        { viewport: { width: width / zoom, height: 800 / zoom }, deviceScaleFactor: zoom },
-        drawn(look, "p"),
-      );
-
-      const css = await page.locator("#t").evaluate((element) => {
-        const own = element.getAttribute("style") ?? "";
-
-        element.setAttribute("style", own.replace(/font:[^;]*/, ""));
-
-        return Number.parseFloat(getComputedStyle(element).fontSize);
-      });
-
-      sizes.push(css * zoom);
-    }
-
-    return [sizes[0] ?? 0, sizes[1] ?? 0];
-  };
-
-  // S10: a length of the viewport in a text size is Css.fluid's middle term. calc(1rem + 1vw)
-  // reached 1.95 times its size at 500% in a window 5120px wide (round c1 Z1).
-  it.each(["chromium", "firefox", "webkit"] as const)(
-    "doubles a Css.fluid size zoomed to five times in %s, in a narrow window and a wide one",
-    async (engine) => {
-      const fluid = Look.make({
-        fontSize: scaled(Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem")),
-      });
-
-      for (const width of [320, 1280, 5120]) {
-        const [at, most] = await zoomed(engine, fluid, width);
-
-        expect(most).toBeGreaterThanOrEqual(2 * at - 0.5);
-      }
-    },
-  );
 });

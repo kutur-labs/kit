@@ -107,7 +107,7 @@ const animation = constructedBy(
 
 const size = constructedBy(
   "is a size of a type scale: TypeScale.make(sizes), each a length zoom scales or a Css.fluid whose bounds are within 2.5 times, or inherit",
-  "A text size owes doubling when the page is zoomed (1.4.4): the type scale checks each size once, in the types and when the module runs, and the build reads each size, token and theme of one (S10, SC118).",
+  "A text size owes doubling when the page is zoomed (1.4.4): the type scale checks each size once, in the types and when the module runs (S10).",
   "1.4.4, 1.4.3",
   "value",
 );
