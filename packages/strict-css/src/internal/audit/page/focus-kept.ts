@@ -73,7 +73,6 @@ export const watchFocus = () => {
     for (const name of events) removeEventListener(name, note, true);
   };
 
-  // The findings name an element as it was when it took the focus or heard a key.
   const read = () =>
     restOf("the action", {
       select: () => {
@@ -106,7 +105,7 @@ export const watchFocus = () => {
 
         if (lost !== null) return found("KeyboardNavigation", lost);
 
-        // Where no part is asked for, a visually hidden field has the focus.
+        // The window check needs a part wider and taller than one CSS pixel.
         return parts.length > 0 && shown.length === 0
           ? found(
               "FocusObscured",

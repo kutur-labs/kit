@@ -301,6 +301,33 @@ const tests = (engine: Engine) => {
           root.firstChild.focus({ preventScroll: true })`,
           findings: unseen('h2#slotted "Details"'),
         },
+        {
+          // Slotted span created in a same-origin iframe keeps its foreign prototype after adoption.
+          name: "a 1x1 heading with an adopted span",
+          markup: '<div id="host"></div><iframe id="frame" style="display:none"></iframe>',
+          press: `
+          const span = window.frame.contentDocument.createElement("span");
+          span.style.cssText = "display:block;width:60px;height:20px";
+          span.textContent = "Details";
+          window.host.append(span);
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<h2 id="slotted" tabindex="-1" aria-label="Details" style="position:absolute;top:3000px;width:1px;height:1px;overflow:visible;margin:0"><slot></slot></h2>';
+          root.firstChild.focus({ preventScroll: true })`,
+          findings: unseen('h2#slotted "Details"'),
+        },
+        {
+          // Slot created in a same-origin iframe keeps its foreign prototype after adoption.
+          name: "a 1x1 heading with an adopted slot",
+          markup:
+            '<div id="host"><span style="display:block;width:60px;height:20px">Details</span></div><iframe id="frame" style="display:none"></iframe>',
+          press: `
+          const slot = window.frame.contentDocument.createElement("slot");
+          const root = window.host.attachShadow({ mode: "open" });
+          root.innerHTML = '<h2 id="slotted" tabindex="-1" aria-label="Details" style="position:absolute;top:3000px;width:1px;height:1px;overflow:visible;margin:0"></h2>';
+          root.firstChild.append(slot);
+          root.firstChild.focus({ preventScroll: true })`,
+          findings: unseen('h2#slotted "Details"'),
+        },
       ],
     )("reports $name", ({ findings, ...fixture }) =>
       Effect.gen(function* () {

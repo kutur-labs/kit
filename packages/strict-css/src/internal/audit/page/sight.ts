@@ -19,11 +19,17 @@ export const isSame = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown
 
 export const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
+const isSlot = (node: Element): node is HTMLSlotElement =>
+  node.namespaceURI === "http://www.w3.org/1999/xhtml" && node.localName === "slot";
+
+const isShadowRoot = (root: Node): root is ShadowRoot =>
+  root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in root;
+
 // An element and those around it as the page is drawn, out through slots and shadow hosts.
 export const lineage = (node: Element): ReadonlyArray<Element> => {
   const { assignedSlot, parentElement } = unshadowed(node);
   const root = unshadowed(node).getRootNode();
-  const parent = assignedSlot ?? parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  const parent = assignedSlot ?? parentElement ?? (isShadowRoot(root) ? root.host : null);
 
   return parent === null ? [node] : [node, ...lineage(parent)];
 };
@@ -127,7 +133,7 @@ const across = (start: number, end: number) => {
 // Each line of a text and each side of a ring may be all that is painted there.
 const isHit = ({ target, box }: Part) => {
   const root = unshadowed(target).getRootNode();
-  const tree = root instanceof ShadowRoot ? root : doc();
+  const tree = isShadowRoot(root) ? root : doc();
 
   return [...unshadowed(target).getClientRects()].some((rect) => {
     const line = meet(rect, box);
@@ -267,13 +273,8 @@ const flatChildrenOf = (node: Element): ReadonlyArray<Element> => {
 
   if (shadowRoot) return [...shadowRoot.children];
 
-  if (node instanceof HTMLSlotElement && node.getRootNode() instanceof ShadowRoot) {
-    const assigned = node.assignedNodes();
-
-    return assigned.length > 0
-      ? assigned.filter((child): child is Element => child instanceof Element)
-      : [...children];
-  }
+  if (isSlot(node) && isShadowRoot(node.getRootNode()))
+    return node.assignedNodes().length > 0 ? node.assignedElements() : [...children];
 
   return [...children];
 };
