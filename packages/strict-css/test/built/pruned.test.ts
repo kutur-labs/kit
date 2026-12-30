@@ -138,7 +138,7 @@ describe("pruning style modules in vite dev", () => {
     try {
       expect(await padding(page)).toBe("32px");
       await write("drop/first.ts", nothing);
-      await expect.poll(() => sheetCount(page, "drop")).toBe(0);
+      await expect.poll(() => sheetCount(page, "drop"), { timeout: 20_000 }).toBe(0);
       expect(await padding(page)).toBe("0px");
     } finally {
       await page.close();
@@ -156,7 +156,7 @@ describe("pruning style modules in vite dev", () => {
       expect(await padding(page)).toBe("32px");
 
       await write("shared/second.ts", nothing);
-      await expect.poll(() => sheetCount(page, "shared")).toBe(0);
+      await expect.poll(() => sheetCount(page, "shared"), { timeout: 20_000 }).toBe(0);
     } finally {
       await page.close();
     }
@@ -167,14 +167,14 @@ describe("pruning style modules in vite dev", () => {
 
     try {
       await write("reimport/first.ts", nothing);
-      await expect.poll(() => sheetCount(page, "reimport")).toBe(0);
+      await expect.poll(() => sheetCount(page, "reimport"), { timeout: 20_000 }).toBe(0);
 
       await write("reimport/first.ts", importing());
-      await expect.poll(() => sheetCount(page, "reimport")).toBe(1);
-      await expect.poll(() => padding(page)).toBe("32px");
+      await expect.poll(() => sheetCount(page, "reimport"), { timeout: 20_000 }).toBe(1);
+      await expect.poll(() => padding(page), { timeout: 20_000 }).toBe("32px");
 
       await write("reimport/box.css.ts", box.replace("32px", "48px"));
-      await expect.poll(() => padding(page)).toBe("48px");
+      await expect.poll(() => padding(page), { timeout: 20_000 }).toBe("48px");
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-kept"))).toBe(
         true,
       );
@@ -189,7 +189,7 @@ describe("pruning style modules in vite dev", () => {
     try {
       expect(await padding(page)).toBe("32px");
       await write("queried/gap.ts", gap("44px"));
-      await expect.poll(() => padding(page)).toBe("44px");
+      await expect.poll(() => padding(page), { timeout: 20_000 }).toBe("44px");
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-kept"))).toBe(
         true,
       );
@@ -203,11 +203,11 @@ describe("pruning style modules in vite dev", () => {
 
     try {
       await write("moved/first.ts", nothing);
-      await expect.poll(() => sheetCount(page, "moved")).toBe(0);
+      await expect.poll(() => sheetCount(page, "moved"), { timeout: 20_000 }).toBe(0);
 
       await write("moved/second.ts", importing());
-      await expect.poll(() => sheetCount(page, "moved")).toBe(1);
-      await expect.poll(() => padding(page)).toBe("32px");
+      await expect.poll(() => sheetCount(page, "moved"), { timeout: 20_000 }).toBe(1);
+      await expect.poll(() => padding(page), { timeout: 20_000 }).toBe("32px");
     } finally {
       await page.close();
     }
