@@ -1,5 +1,11 @@
 # @kutur-kit/strict
 
+## 0.3.0
+
+### Minor Changes
+
+- 350ae94: Narrow hidden-script checks to common colliding pnpm commands and remove the `pnpmCommands` export.
+
 ## 0.2.0
 
 ### Minor Changes

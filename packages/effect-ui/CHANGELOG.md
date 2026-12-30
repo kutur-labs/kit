@@ -1,5 +1,18 @@
 # @kutur-kit/ui
 
+## 0.4.0
+
+### Minor Changes
+
+- 489be5c: Fix dev-mode pruning of unused style modules by skipping self-watching on the client and safely reading `import.meta.hot.data?.strictCss` after prune. Move dev `/@strict-css/sheet.css` freshness and link-swap updates into `@kutur-kit/strict-css/vite`, removing `@kutur-kit/ui`'s internal middleware override, emitted-JS parsing and live CSSOM `deleteRule` script in favor of a simple `<link>` refresh on style edits and deletions.
+
+### Patch Changes
+
+- Updated dependencies [86f81a2]
+- Updated dependencies [489be5c]
+- Updated dependencies [14a5e3f]
+  - @kutur-kit/strict-css@0.6.0
+
 ## 0.3.0
 
 ### Minor Changes

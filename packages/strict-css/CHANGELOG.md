@@ -1,5 +1,20 @@
 # @kutur-kit/strict-css
 
+## 0.6.0
+
+### Minor Changes
+
+- 86f81a2: Remove the compile-time flash/zoom prover (`SC117`/`SC118`), `Audit.keycaps`, `Audit.interactions`, `Audit.checkInteractions`, `optical` pixel centering, and the `0.5rem` in-flow `boxShadow` reach refusal. Simplify `Audit.HtmlOptions` and `Audit.WriteHtmlOptions`, and serialize compiler passes with `Effect` `Semaphore`.
+- 489be5c: Fix dev-mode pruning of unused style modules by skipping self-watching on the client and safely reading `import.meta.hot.data?.strictCss` after prune. Move dev `/@strict-css/sheet.css` freshness and link-swap updates into `@kutur-kit/strict-css/vite`, removing `@kutur-kit/ui`'s internal middleware override, emitted-JS parsing and live CSSOM `deleteRule` script in favor of a simple `<link>` refresh on style edits and deletions.
+- 14a5e3f: **Breaking change** for an exhaustive `match` over the reasons of `AuditError`: it needs a case for the new reason `FocusCheckFailed`.
+
+  Adds `Audit.checkFocusKept(during)` and `Audit.focusKept(during)`, which run an action and check where it leaves the focus without requiring `Audit.Driver`.
+
+  - `KeyboardNavigation` reports a focus on nothing or on an element that is not drawn, and `FocusObscured` one on an element with a part wider and taller than one CSS pixel of which no part shows in the window.
+  - `FocusCheckFailed` reports when no focused element was seen during the action, the page did not rest within five seconds, or the document changed.
+  - Extracts shared sight and settlement helpers into `sight.ts` with open shadow-root and slot-fallback flat-tree traversal (without cross-realm iframe adoption guards).
+  - Simplifies `Audit.checkPopup` scrolling to a bounded inside-out pass over each enclosing scroller (trigger bottom plus one viewport, then scroller bottom), removing the infinite-growth polling and `scrollFurther` retry loop.
+
 ## 0.5.0
 
 ### Minor Changes
