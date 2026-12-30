@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/oxc",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and @kutur-kit/strict-css rules.",
   "license": "MIT",
   "repository": {
