@@ -1,5 +1,7 @@
+import type * as SqlError from "effect/sql/SqlError";
+
 import * as PgClient from "@effect/sql-pg/PgClient";
-import { eq, getColumns, getTableName, type Query, sql } from "drizzle-orm";
+import { eq, getTableName, type Query, sql } from "drizzle-orm";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import * as Cause from "effect/Cause";
@@ -7,7 +9,6 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as ErrorReporter from "effect/ErrorReporter";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -17,8 +18,6 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
-import * as Struct from "effect/Struct";
 
 import { AuditLog, type Entry } from "../Audit.ts";
 import { sqlStates } from "../internal/sql-states.ts";
@@ -101,64 +100,6 @@ const textsOf = (entry: Entry) =>
     spanId: entry.spanId ?? null,
   }) satisfies Record<TextColumn, string | null>;
 
-/** The columns of a row as text, where only SQL NULL is `null`. */
-type Stored = ReadonlyMap<string, string | null>;
-
-// Another name than that of the table, whatever the app calls it.
-const wantedName = (table: Table) => sql.identifier(`wanted_${getTableName(table)}`);
-
-/** Entries as rows to join with, in one parameter: a statement has a limited number of them. */
-const wantedOf = (table: Table, entries: ReadonlyArray<Entry>) => {
-  const rows = entries.map((entry, index) => ({ index, id: entry.id, ...jsonsOf(entry) }));
-
-  // Of an entry's JSON its text, as a JSON null would be read as SQL NULL.
-  return sql`json_to_recordset(${JSON.stringify(rows)}::json)
-    as ${wantedName(table)}(index int, id uuid, target text, details text)`;
-};
-
-const readable = (table: Table) => {
-  const texts = Struct.omit(getColumns(table), ["at", ...jsonColumns]);
-  const wanted = wantedName(table);
-
-  // JavaScript reads different numbers of jsonb as one, so PostgreSQL compares them.
-  const isSame = (column: JsonColumn) =>
-    sql<string>`(${table[column]} is not distinct from ${wanted}.${sql.identifier(column)}::jsonb)::text`.as(
-      column,
-    );
-
-  return {
-    // Which of the entries it was asked for.
-    index: sql<string>`${wanted}.index::text`.as("index"),
-    ...Record.map(texts, (column, name) => sql<string | null>`${column}::text`.as(name)),
-    // Without the time zone and the date style of the session.
-    at: sql<string>`trim_scale(extract(epoch from ${table.at})::numeric * 1000)::text`.as("at"),
-    target: isSame("target"),
-    details: isSame("details"),
-  };
-};
-
-/**
- * Whether a row has the entry in every column of the table. It compares what PostgreSQL stored with
- * the entry itself, and not with the parameters: the client writes a lone surrogate as U+FFFD. Only
- * JSON is compared as a parameter, where `JSON.stringify` escapes such a surrogate.
- */
-const isStoredAs = (entry: Entry, stored: Stored) => {
-  const jsons = jsonsOf(entry);
-
-  return (
-    Object.entries(textsOf(entry)).every(([column, text]) => stored.get(column) === text) &&
-    stored.get("at") === String(entry.at.epochMilliseconds) &&
-    jsonColumns.every((column) => {
-      const json = jsons[column];
-
-      return (
-        stored.get(column) === "true" &&
-        (json === null || Equal.equals(JSON.parse(json), entry[column]))
-      );
-    })
-  );
-};
-
 /** Why an entry is not stored: the tag of a `SqlError` reason, or one of the adapter. */
 export const Reason = Schema.Literals([
   // PostgreSQL or the client. `UnknownError` is also for what is no `SqlError`.
@@ -177,10 +118,8 @@ export const Reason = Schema.Literals([
   "DifferentRow",
   "IsolatedTimeout",
   "MissingRow",
-  "SharedConstraint",
   "UnfinishedTransaction",
   "UnfollowedTransaction",
-  "UnsupportedTable",
 ]);
 
 export type Reason = typeof Reason.Type;
@@ -200,12 +139,7 @@ export class EntryNotStored extends Schema.TaggedError<
    * PostgreSQL reported no error:
    *
    * - `MissingRow` if the table does not have the entry, as after a trigger that returns `NULL`;
-   * - `DifferentRow` if what it has differs from the entry, as a trigger changed it or another entry
-   *   has its id;
-   * - `UnsupportedTable` if the table is a view, a foreign, partitioned or temporary one or has child
-   *   tables;
-   * - `SharedConstraint` if a deferrable constraint of the table and one of another table in its
-   *   schema have the same name;
+   * - `DifferentRow` if what it has differs from the entry, as another entry has its id;
    * - `IsolatedTimeout` if an isolated entry took longer than `isolatedTimeout`. It can still be
    *   stored, if its transaction was committing by then;
    * - `UnfinishedTransaction` if a transaction was about to commit while a nested one, in a fiber of
@@ -238,33 +172,6 @@ export class EntryNotStored extends Schema.TaggedError<
   }
 }
 
-/**
- * What a write depends on besides the row. It is read with each insert, so a migration between
- * writes does not make it stale, and in a row of its own, which is there when the insert returns none.
- */
-const catalogOf = (table: Table) => ({
-  // Of any other kind, rows and triggers of the entry could belong to other tables.
-  isSupported: sql<string>`(relkind = 'r' and relpersistence <> 't' and not exists (
-    select from pg_catalog.pg_inherits where inhparent = entries.oid
-  ))::text`.as("is_supported"),
-  // The constraints and constraint triggers that can run at the commit, or SQL NULL.
-  deferrable: sql<string | null>`(
-    select string_agg(format('%I.%I', nspname, conname), ', ')
-    from pg_catalog.pg_constraint
-    join pg_catalog.pg_namespace on pg_namespace.oid = connamespace
-    where conrelid = entries.oid and condeferrable
-  )`.as("deferrable"),
-  // PostgreSQL finds constraints to run by schema and name, which several tables can share.
-  isShared: sql<string>`exists (
-    select from pg_catalog.pg_constraint own
-    join pg_catalog.pg_constraint other using (conname, connamespace)
-    where own.conrelid = entries.oid and own.condeferrable
-      and other.condeferrable and other.oid <> own.oid
-  )::text`.as("is_shared"),
-  source: sql`pg_catalog.pg_class entries`,
-  isEntries: sql`entries.oid = quote_ident(${getTableName(table)})::regclass`,
-});
-
 const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 
 const codeOf = ({ _tag, cause }: SqlError.SqlErrorReason) => {
@@ -287,22 +194,6 @@ const refused = (table: Table, cause: Cause.Cause<SqlError.SqlError | EntryNotSt
     operation: error?.reason.operation,
     code: error && codeOf(error.reason),
   });
-};
-
-/**
- * What a transaction fails with that PostgreSQL refused for the sake of another one. Its own `COMMIT`
- * would fail with this reason, by which an app runs it again. It has nothing that PostgreSQL wrote.
- */
-const passingError = (refusal: EntryNotStored) => {
-  const { message, operation, reason } = refusal;
-  const told = { message, operation, cause: refusal };
-
-  if (reason === "SerializationError")
-    return new SqlError.SqlError({ reason: new SqlError.SerializationError(told) });
-
-  return reason === "DeadlockError"
-    ? new SqlError.SqlError({ reason: new SqlError.DeadlockError(told) })
-    : undefined;
 };
 
 interface Limited {
@@ -433,49 +324,11 @@ export const make = Effect.fnUntraced(function* (
     ({ sql, params }: Pick<Query, "sql" | "params">) =>
       client.queryTextValues(sql, params);
 
-  /** The entries that the table does not have. Fails if it has something else under the id of one. */
-  const missingOf = Effect.fnUntraced(function* (
-    client: Database["$client"],
-    entries: ReadonlyArray<Entry>,
-  ) {
-    const { fields, values } = yield* runOn(client)(
-      drizzle
-        .select(readable(table))
-        .from(wantedOf(table, entries))
-        .innerJoin(table, eq(table.id, sql`${wantedName(table)}.id`))
-        .toSQL(),
-    );
-
-    const rows = values.map(
-      (row): Stored => new Map(fields.map(({ name }, column) => [name, row[column] ?? null])),
-    );
-
-    const found = new Map(rows.map((row) => [row.get("index"), row]));
-
-    const isAsGiven = entries.every((entry, index) => {
-      const row = found.get(String(index));
-
-      return row === undefined || isStoredAs(entry, row);
-    });
-
-    yield* expect(isAsGiven, "DifferentRow");
-
-    return entries.filter((_, index) => !found.has(String(index)));
-  });
-
-  const expectAll = (client: Database["$client"], entries: ReadonlyArray<Entry>) =>
-    Effect.flatMap(missingOf(client, entries), ({ length }) => expect(length === 0, "MissingRow"));
-
-  const write = Effect.fnUntraced(function* (
-    client: Database["$client"],
-    entry: Entry,
-    isJoining: boolean,
-  ) {
+  const write = Effect.fnUntraced(function* (client: Database["$client"], entry: Entry) {
     const run = runOn(client);
     const jsons = jsonsOf(entry);
-    const { source, isEntries, ...catalog } = catalogOf(table);
 
-    const inserted = drizzle.$with("inserted").as(
+    const { values } = yield* run(
       drizzle
         .insert(table)
         .values({
@@ -485,34 +338,39 @@ export const make = Effect.fnUntraced(function* (
           at: DateTime.toDate(entry.at),
         })
         .onConflictDoNothing({ target: table.id })
-        .returning({ id: table.id }),
-    );
-
-    const {
-      values: [[id, isSupported, deferrable, isShared] = []],
-    } = yield* run(
-      drizzle
-        .with(inserted)
-        .select({ id: sql<string | null>`(select id from ${inserted})`.as("id"), ...catalog })
-        .from(source)
-        .where(isEntries)
+        .returning({ id: table.id })
         .toSQL(),
     );
 
-    yield* expect(isSupported === "true", "UnsupportedTable");
-    yield* expect(isShared === "false", "SharedConstraint");
-    // No row without an error: the id is there from an earlier try, or a trigger dropped the entry.
-    yield* expect(Predicate.isNullish(id) || id === entry.id, "DifferentRow");
+    if (values.length === 1) return;
 
-    // Deferred triggers would run as the transaction commits, after the check. In the caller's, an
-    // error of theirs would reach the caller as PostgreSQL wrote it.
-    const constraints = isJoining ? deferrable : "ALL";
+    const {
+      values: [[status] = []],
+    } = yield* run(
+      drizzle
+        .select({
+          status: sql<string>`case when (
+            ${eq(table.action, entry.action)}
+            and ${eq(table.outcome, entry.outcome)}
+            and ${table.reason} is not distinct from ${entry.reason ?? null}
+            and ${table.target} is not distinct from ${asJsonb(jsons.target)}
+            and ${table.details} is not distinct from ${asJsonb(jsons.details)}
+            and ${table.actorId} is not distinct from ${entry.actor?.id ?? null}
+            and ${table.actorKind} is not distinct from ${entry.actor?.kind ?? null}
+            and ${table.actorOnBehalfOf} is not distinct from ${entry.actor?.onBehalfOf ?? null}
+            and ${eq(table.at, DateTime.toDate(entry.at))}
+            and ${table.traceId} is not distinct from ${entry.traceId ?? null}
+            and ${table.spanId} is not distinct from ${entry.spanId ?? null}
+          ) then 'same' else 'different' end`.as("status"),
+        })
+        .from(table)
+        .where(eq(table.id, entry.id))
+        .toSQL(),
+    );
 
-    yield* Predicate.isNullish(constraints)
-      ? Effect.void
-      : run({ sql: `SET CONSTRAINTS ${constraints} IMMEDIATE`, params: [] });
+    if (status === undefined) return yield* notStored("MissingRow");
 
-    yield* expectAll(client, [entry]);
+    yield* expect(status === "same", "DifferentRow");
   });
 
   type Failure = SqlError.SqlError | EntryNotStored;
@@ -530,10 +388,6 @@ export const make = Effect.fnUntraced(function* (
       ),
     );
 
-  /**
-   * Runs a write of an entry. What a trigger made of an entry that differs is rolled back, also when
-   * the caller goes on.
-   */
   const store = <A>(writing: Effect.Effect<A, Failure>) => told(writing, Effect.die);
 
   const limited = <A, E>(writing: Effect.Effect<A, E>) =>
@@ -542,29 +396,28 @@ export const make = Effect.fnUntraced(function* (
       orElse: () => Effect.die(notStored("IsolatedTimeout")),
     });
 
-  /** Writes in a transaction, or in a savepoint of the caller's. */
+  /** Writes in a savepoint when joining a caller's transaction, or auto-committed outside one. */
   const writeJoined = (entry: Entry) =>
     Effect.serviceOption($client.transactionService).pipe(
       Effect.flatMap((joined) =>
-        $client.withTransaction(write($client, entry, Option.isSome(joined))),
+        Option.isSome(joined)
+          ? $client.withTransaction(write($client, entry))
+          : write($client, entry),
       ),
       // The caller may have provided another for its own transaction, such as a read-only one.
       Effect.provideService(SqlClient.BeginTransaction, undefined),
     );
 
   /**
-   * Writes in a transaction that can be interrupted at any statement. `withTransaction` waits for
-   * its `COMMIT` and `ROLLBACK` for as long as they take, so one that stalls would keep the
-   * connection and the scope. The client ends an interrupted statement within 5 seconds, and closes
-   * a connection that is released with its transaction open.
+   * Writes in a transaction that can be interrupted at any statement so a timed-out write
+   * queued in a pooler or blocked on a lock rolls back instead of auto-committing.
    */
   const writeIsolated = Effect.fnUntraced(function* (entry: Entry) {
     const connection = yield* isolatedClient.reserve;
-
     const run = (statement: string) => isolatedClient.queryTextValues(statement);
 
     yield* run("BEGIN").pipe(
-      Effect.andThen(write(isolatedClient, entry, false)),
+      Effect.andThen(write(isolatedClient, entry)),
       Effect.andThen(run("COMMIT")),
       // PostgreSQL answers so when it had to roll back.
       Effect.flatMap(({ command }) => expect(command !== "ROLLBACK", "MissingRow")),
@@ -626,32 +479,7 @@ export const make = Effect.fnUntraced(function* (
       ),
     );
 
-  /**
-   * Looks at the entries of the caller's transaction as that is about to commit. The savepoint is what
-   * PostgreSQL refuses where that transaction is over: a query alone would be answered.
-   */
-  const looking = <A>(running: Effect.Effect<A, Failure>, otherwise: A) =>
-    limited(
-      told(unlessFailed($client.withTransaction(running), otherwise), (refusal) => {
-        const error = passingError(refusal);
-
-        return error === undefined ? Effect.die(refusal) : Effect.fail(error);
-      }),
-    );
-
   const keeper: Keeper = {
-    repair: (entries) =>
-      looking(
-        Effect.gen(function* () {
-          const missing = yield* missingOf($client, entries);
-
-          yield* Effect.forEach(missing, (entry) => write($client, entry, true), { discard: true });
-
-          return missing.length > 0;
-        }),
-        false,
-      ),
-    verify: (entries) => looking(expectAll($client, entries), undefined),
     refuseUnfinished: Effect.die(notStored("UnfinishedTransaction")),
     // Nobody can interrupt the caller here, so it is the pool that was closed.
     writeAgain: (one) =>

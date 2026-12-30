@@ -181,7 +181,7 @@ it.effect("fails with the body's error, also where a store stored what came befo
       get: () => Effect.succeedNone,
       head: () => Effect.succeedNone,
       delete: () => Effect.void,
-      list: () => Effect.succeed({ keys: [], goesOn: false }),
+      list: () => Effect.succeed({ keys: [] }),
     });
 
     const body = Stream.fail("body failed");
@@ -247,23 +247,14 @@ const listing = (listed: AssetBucket.ListedKeys) => {
 };
 
 it.effect.each([
-  { answer: "keys in no order", keys: ["a/c", "a/b"], reason: "UnorderedListing" },
-  { answer: "a key twice", keys: ["a/b", "a/b"], reason: "UnorderedListing" },
   { answer: "a key under another prefix", keys: ["a/b", "b"], reason: "UnexpectedListing" },
-  { answer: "the key it was to begin after", keys: ["a/a", "a/b"], reason: "UnexpectedListing" },
   { answer: "more keys than asked for", keys: ["a/b", "a/c", "a/d"], reason: "UnexpectedListing" },
-  { answer: "no key and that more follow", keys: [], reason: "IncompleteListing" },
   { answer: "an empty key", keys: ["", "a/b"], reason: "IncompleteListing" },
-  // The other way around in the units of UTF-16.
-  {
-    answer: "a character past the others first",
-    keys: ["a/\u{10000}", "a/\ue000"],
-    reason: "UnorderedListing",
-  },
-])("takes no page from a store that answers with $answer", ({ keys, reason }) =>
+  { answer: "an empty cursor", keys: ["a/b"], next: "", reason: "IncompleteListing" },
+])("takes no page from a store that answers with $answer", ({ keys, next = "cur", reason }) =>
   Effect.gen(function* () {
-    const { bucket } = listing({ keys, goesOn: true });
-    const error = yield* Effect.flip(bucket.list({ prefix: "a/", after: "a/a", limit: 2 }));
+    const { bucket } = listing({ keys, next });
+    const error = yield* Effect.flip(bucket.list({ prefix: "a/", cursor: "prev", limit: 2 }));
 
     expect(error).toMatchObject({ operation: "list", bucket: "public", reason });
   }),
@@ -271,7 +262,7 @@ it.effect.each([
 
 it.effect("takes no empty key from a store, which would list from the start again", () =>
   Effect.gen(function* () {
-    const { asked, bucket } = listing({ keys: [""], goesOn: true });
+    const { asked, bucket } = listing({ keys: [""], next: "cur" });
 
     const error = yield* Stream.runDrain(Stream.take(AssetBucket.keys(Public), 3)).pipe(
       Effect.flip,
@@ -283,16 +274,16 @@ it.effect("takes no empty key from a store, which would list from the start agai
   }),
 );
 
-it.effect("asks a store for 1000 keys unless told otherwise, and says where the next are", () =>
+it.effect("asks a store for 1000 keys unless told otherwise, and returns its next cursor", () =>
   Effect.gen(function* () {
-    const { asked, bucket } = listing({ keys: ["a", "b"], goesOn: true });
+    const { asked, bucket } = listing({ keys: ["a", "b"], next: "opaque-token" });
 
-    expect(yield* bucket.list()).toEqual({ keys: ["a", "b"], next: Option.some("b") });
-    yield* bucket.list({ after: "", limit: 2 });
+    expect(yield* bucket.list()).toEqual({ keys: ["a", "b"], next: Option.some("opaque-token") });
+    yield* bucket.list({ cursor: "", limit: 2 });
 
     expect(asked).toEqual([
-      { prefix: "", after: undefined, limit: 1000 },
-      { prefix: "", after: undefined, limit: 2 },
+      { prefix: "", cursor: undefined, limit: 1000 },
+      { prefix: "", cursor: undefined, limit: 2 },
     ]);
 
     for (const limit of [0, 1.5, 1001, Number.NaN]) {

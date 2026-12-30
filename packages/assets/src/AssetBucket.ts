@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 import { exactly } from "./internal/bytes.ts";
 import {
   isPartOfKey,
+  isWellFormed,
   keyOrder,
   type KeyPage,
   largestPage,
@@ -132,11 +133,8 @@ export interface GetOptions {
 export interface ListOptions {
   /** Only keys that start with it. It need not end at a slash. */
   readonly prefix?: string | undefined;
-  /**
-   * Only keys that come after this one, such as `next` of the page before. It
-   * need not be the key of an object.
-   */
-  readonly after?: string | undefined;
+  /** Opaque cursor returned as `next` by the previous page. */
+  readonly cursor?: string | undefined;
   /**
    * How many keys a page has at most, from 1 to 1000. It can have fewer, also
    * where more follow.
@@ -177,20 +175,12 @@ export interface Bucket {
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, AssetBucketError>;
   readonly delete: (key: string) => Effect.Effect<void, AssetBucketError>;
   /**
-   * A page of the keys the bucket has, in the order of `keyOrder`, also of
-   * objects that other code stored under a key this package does not take. An
-   * answer that does not show that it is whole fails with the reason
-   * `IncompleteListing`, one about something else with `UnexpectedListing` and
-   * one in another order with `UnorderedListing`. So a page has every key past
-   * `after` and up to its last one, or to the end without a `next`, whose object
-   * was there for all of the call. It tells nothing of keys past its last one, or
-   * of objects stored or deleted since the call began. `keys` goes through all pages.
-   * Over the API of R2, an answer that says nothing of more keys is taken for the last
-   * if it has fewer than it can have, so one that R2 cut there would end the listing early.
-   * With as many as it can have, R2 is asked once more, for the keys after its last one.
-   * If one of them is not in that answer, the page fails with `IncompleteListing`.
-   * If R2 left a key out of that answer without saying so and the second request
-   * misses it too, the listing ends early.
+   * A page of the keys the bucket has in the backend's native listing order,
+   * including objects stored by other code under keys this package does not
+   * take. Returns an opaque `next` cursor when more pages follow. An answer
+   * that does not show that it is whole fails with the reason
+   * `IncompleteListing`, and one about something else with `UnexpectedListing`.
+   * `keys` goes through all pages.
    */
   readonly list: (options?: ListOptions) => Effect.Effect<KeyPage, AssetBucketError>;
 }
@@ -259,8 +249,8 @@ export interface Store<E> {
   readonly head: (key: string) => Effect.Effect<Option.Option<Info>, E>;
   readonly delete: (key: string) => Effect.Effect<void, E>;
   /**
-   * The first keys of those that are asked for, in the order of `keyOrder`, and
-   * whether there are more. `make` checks both, and that no other key is there.
+   * A page of keys under `request.prefix` and an opaque `next` cursor when more
+   * follow. `make` checks that no key is empty, outside the prefix or above `limit`.
    */
   readonly list: (request: ListRequest) => Effect.Effect<ListedKeys, E>;
 }
@@ -395,16 +385,16 @@ export const make = <Self, Id extends string, E>(
     );
   }
 
-  const list = ({ prefix = "", after, limit = largestPage }: ListOptions = {}) => {
+  const list = ({ prefix = "", cursor, limit = largestPage }: ListOptions = {}) => {
     if (!Number.isInteger(limit) || limit < 1 || limit > largestPage)
       return Effect.die(
         new Error(`limit must be an integer from 1 to ${largestPage}, not ${limit}`),
       );
 
-    const request: ListRequest = { prefix, after: after === "" ? undefined : after, limit };
+    const request: ListRequest = { prefix, cursor: cursor === "" ? undefined : cursor, limit };
 
     return Effect.suspend((): Effect.Effect<KeyPage, E | ListingRefusal | UnaddressableKey> =>
-      isPartOfKey(prefix) && isPartOfKey(after ?? "")
+      isPartOfKey(prefix) && (request.cursor === undefined || isWellFormed(request.cursor))
         ? Effect.flatMap(store.list(request), (listed) => pageOf(listed, request))
         : Effect.fail(new UnaddressableKey()),
     ).pipe(Redaction.recorded(bucket.id, "list", { kind, attributes: attributes?.("list") }));
@@ -424,7 +414,7 @@ export const make = <Self, Id extends string, E>(
 };
 
 /**
- * The keys of a bucket in the order of `keyOrder`, a page of `list` at a time.
+ * The keys of a bucket in its backend's listing order, a page of `list` at a time.
  * They are not of one moment: the key of an object that is stored or deleted
  * meanwhile is there or not.
  *
@@ -434,12 +424,12 @@ export const make = <Self, Id extends string, E>(
  */
 export const keys = <Self, Id extends string>(
   bucket: Tag<Self, Id>,
-  { after, ...options }: ListOptions = {},
+  { cursor, ...options }: ListOptions = {},
 ): Stream.Stream<string, AssetBucketError, Self> =>
   Stream.unwrap(
     Effect.map(bucket, ({ list }) =>
-      Stream.paginate(after, (from) =>
-        Effect.map(list({ ...options, after: from }), (page) => [page.keys, page.next] as const),
+      Stream.paginate(cursor, (from) =>
+        Effect.map(list({ ...options, cursor: from }), (page) => [page.keys, page.next] as const),
       ),
     ),
   );

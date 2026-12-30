@@ -101,7 +101,7 @@ const contracted = AssetsR2.layer(ContractBucket, Assets).pipe(
           Effect.succeed({
             ...client,
             list: (options) =>
-              Effect.tap(client.list({ ...options, limit: 4 }), ({ objects, truncated }) =>
+              Effect.tap(client.list(options), ({ objects, truncated }) =>
                 Effect.sync(() => {
                   const { prefix, cursor } = options ?? {};
                   const place = cursor === undefined ? "from the start" : "from a cursor";

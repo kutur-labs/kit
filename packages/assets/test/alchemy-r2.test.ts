@@ -452,9 +452,7 @@ interface JudgedAnswer extends Answer {
 }
 
 /**
- * What an answer has, and whether `refusalOfBody` takes it. That goes by this answer alone. The layer
- * asks R2 again for one refused with `UnconfirmedEnd`, and refuses a listing in which a cursor comes
- * back.
+ * What an answer has, and whether `refusalOfBody` takes it.
  */
 const judgementOf = (answer: JudgedAnswer) => {
   const { refusal } = answer;
@@ -499,7 +497,7 @@ test.skipIf(!live)(
     ).toEqual([2]);
     expect(read.map(saysOf), shown).toEqual(expectedOf(read));
 
-    const unconfirmed = scan.filter(({ refusal }) => refusal?._tag === "UnconfirmedEnd");
+    const unconfirmed = scan.filter(({ refusal }) => refusal !== undefined);
 
     expect(confirming.map(saysOf), shown).toEqual(unconfirmed.map(() => "nothing more"));
   }),
@@ -645,8 +643,8 @@ test.skipIf(!live)(
       [layered.scan, layered.afterKey].map((answers) =>
         answers.map(({ refusal }) => refusal?._tag),
       ),
-      `The layer did not list with a full answer that says nothing and one more.\n${saidToLayer}`,
-    ).toEqual([["UnconfirmedEnd"], [undefined]]);
+      `The layer did not list with a full answer that says nothing.\n${saidToLayer}`,
+    ).toEqual([[undefined], []]);
   }),
   // The Worker takes about half a minute to store the keys if each write takes half a second. That is
   // assumed, and was not measured on R2.

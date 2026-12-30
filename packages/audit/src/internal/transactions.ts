@@ -1,6 +1,5 @@
 import type { Entry } from "../Audit.ts";
 import type * as PgClient from "@effect/sql-pg/PgClient";
-import type * as SqlError from "effect/sql/SqlError";
 
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -12,13 +11,6 @@ type Client = (typeof PgClient.PgClient)["Service"];
 
 /** Has the entries of one log last. */
 export interface Keeper {
-  /**
-   * Writes the entries that the transaction it is run in has no more, and answers whether there were
-   * any. It dies of one that it cannot write, and fails where the app is to run the transaction again.
-   */
-  readonly repair: (entries: ReadonlyArray<Entry>) => Effect.Effect<boolean, SqlError.SqlError>;
-  /** Changes nothing, and ends as `repair` does unless the transaction has every entry. */
-  readonly verify: (entries: ReadonlyArray<Entry>) => Effect.Effect<void, SqlError.SqlError>;
   /** Ends a transaction that must not commit, as a savepoint with an entry of it has not finished. */
   readonly refuseUnfinished: Effect.Effect<never>;
   /** Writes an entry in what is around the level that lost it: a transaction, or none. */
@@ -154,29 +146,9 @@ const heldBy = ({ lasting, unfinished }: Level): ReadonlyArray<Lasting> => [
   ...[...unfinished].flatMap(heldBy),
 ];
 
-const byKeeper = (lasting: Iterable<Lasting>) => {
-  const kept = new Map<Keeper, Array<Entry>>();
-
-  for (const { keeper, entry } of lasting) {
-    const entries = kept.get(keeper) ?? [];
-
-    entries.push(entry);
-    kept.set(keeper, entries);
-  }
-
-  return [...kept];
-};
-
 /**
- * Asks for what a transaction is to have, as it is about to commit. Its own statements can have
- * undone that, such as with a savepoint that code made itself. A savepoint commits nothing.
- *
- * To write one entry can undo another, as a trigger of the table can do anything. So nothing is
- * written after the last look, which is at all of them.
- *
- * The code of a savepoint that has not finished can undo its entry between the look and the commit.
- * So a transaction with such a one does not commit. No savepoint gets an entry once this began, as
- * the transaction is over for the log then.
+ * Refuses to commit a transaction while a nested savepoint that holds an isolated entry has not
+ * finished, since its code could still undo the entry. A savepoint commits nothing.
  */
 const keepLasting = Effect.fnUntraced(function* (level: Level) {
   if (level.parent !== undefined) return;
@@ -188,13 +160,6 @@ const keepLasting = Effect.fnUntraced(function* (level: Level) {
   const [first] = unfinished;
 
   yield* first === undefined ? Effect.void : first.keeper.refuseUnfinished;
-
-  const kept = byKeeper(level.lasting);
-  const repaired = yield* Effect.forEach(kept, ([{ repair }, entries]) => repair(entries));
-
-  yield* repaired.includes(true)
-    ? Effect.forEach(kept, ([{ verify }, entries]) => verify(entries), { discard: true })
-    : Effect.void;
 });
 
 /**

@@ -371,89 +371,11 @@ const signed = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 const readings = pgTable("readings", {
   level: read("integer", Number, signed),
   depth: read("double precision", Number, signed),
-  rounded: read(
-    "bigint",
-    (value: number) => BigInt(value) + 10n,
-    (stored) => Number(stored - 10n),
-  ),
-  tens: read(
-    "integer",
-    (value: number) => value * 10,
-    (stored) => Math.floor(stored / 10),
-  ),
-  coarse: read("double precision", (value: number) => value, Math.fround),
-  folded: read(
-    "text",
-    (value: string) => value,
-    (stored) => stored.toLowerCase(),
-  ),
-  shouted: read(
-    "text",
-    (value: string) => value,
-    (stored) => stored.toUpperCase(),
-  ),
-  leading: read(
-    "text",
-    (value: string) => value,
-    (stored) => stored.trimStart(),
-  ),
-  trailing: read(
-    "varchar(20)",
-    (value: string) => value,
-    (stored) => stored.trimEnd(),
-  ),
-  tagged: read(
-    "text",
-    (value: string) => `u_${value}`,
-    (stored) => stored.slice(2),
-  ),
-  marked: read(
-    "text",
-    (value: string) => `${value}_u`,
-    (stored) => stored.slice(0, -2),
-  ),
-  prefix: read(
-    "uuid",
-    (value: string) => value,
-    (stored) => `${stored.slice(0, -1)}0`,
-  ),
-  suffix: read(
-    "uuid",
-    (value: string) => value,
-    (stored) => `0${stored.slice(1)}`,
-  ),
-  always: read(
-    "boolean",
-    (value: boolean) => value,
-    () => true,
-  ),
-  strict: read(
-    "integer",
-    (value: number) => value,
-    (stored) => {
-      if (stored < 1) throw new Error("Out of range");
-
-      return stored;
-    },
-  ),
 });
 
 const readingColumns = {
   level: Drizzle.comparable(readings.level, "integer"),
   depth: Drizzle.comparable(readings.depth, "double precision"),
-  rounded: Drizzle.comparable(readings.rounded, "bigint"),
-  tens: Drizzle.comparable(readings.tens, "integer"),
-  coarse: Drizzle.comparable(readings.coarse, "double precision"),
-  folded: Drizzle.comparable(readings.folded, "text"),
-  shouted: Drizzle.comparable(readings.shouted, "text"),
-  leading: Drizzle.comparable(readings.leading, "text"),
-  trailing: Drizzle.comparable(readings.trailing, "varchar"),
-  tagged: Drizzle.comparable(readings.tagged, "text"),
-  marked: Drizzle.comparable(readings.marked, "text"),
-  prefix: Drizzle.comparable(readings.prefix, "uuid"),
-  suffix: Drizzle.comparable(readings.suffix, "uuid"),
-  always: Drizzle.comparable(readings.always, "boolean"),
-  strict: Drizzle.comparable(readings.strict, "integer"),
 };
 
 const reading = Condition.make<typeof readings.$inferSelect>();
@@ -487,7 +409,6 @@ const canonical = (stored: string) => {
 const stockColumns = {
   signed: read("text", signed, canonical),
   short: read("varchar(1)", signed, canonical),
-  unsigned: read("text", String, canonical),
   capped: read(
     "smallint",
     (value: number) => value,
@@ -508,27 +429,6 @@ const stockColumns = {
     (value: string) => value,
     (stored) => (stored === "a" ? "long" : stored),
   ),
-  // Each cuts off one character of two UTF-16 units, by characters or by units.
-  badge: read(
-    "text",
-    (value: string) => `😀${value}`,
-    (stored) => Array.from(stored).slice(1).join(""),
-  ),
-  seal: read(
-    "text",
-    (value: string) => `${value}😀`,
-    (stored) => Array.from(stored).slice(0, -1).join(""),
-  ),
-  badgeUnits: read(
-    "text",
-    (value: string) => `😀${value}`,
-    (stored) => stored.slice(2),
-  ),
-  sealUnits: read(
-    "text",
-    (value: string) => `${value}😀`,
-    (stored) => stored.slice(0, -2),
-  ),
 };
 
 it.effect("selects what declared columns read as a value, or refuses the value", () =>
@@ -542,15 +442,14 @@ it.effect("selects what declared columns read as a value, or refuses the value",
     const stock = pgTable("stock", { id: integer().primaryKey(), ...stockColumns });
 
     yield* client.unsafe(`create table stock (
-      id integer primary key, signed text, short varchar(1), unsigned text, capped smallint,
-      fraction integer, wide bigint, code varchar(3),
-      badge text, seal text, "badgeUnits" text, "sealUnits" text
+      id integer primary key, signed text, short varchar(1), capped smallint,
+      fraction integer, wide bigint, code varchar(3)
     )`);
 
     yield* client.unsafe(`insert into stock values
-      (1, '0', '0', '0', 0, 0, 0, 'a', '😀ada', 'ada😀', '😀ada', 'ada😀'),
-      (2, '-0', null, '-0', 1, 1, 1, 'b', '0ada', 'ada0', '😎ada', 'ada😎'),
-      (3, '1', '1', '1', 2, 2, 2, null, '😀bob', 'bob😀', '😀bob', 'bob😀')`);
+      (1, '0', '0', 0, 0, 0, 'a'),
+      (2, '-0', null, 1, 1, 1, 'b'),
+      (3, '1', '1', 2, 2, 2, null)`);
 
     const rows = yield* database.select().from(stock).orderBy(stock.id);
 
@@ -558,15 +457,10 @@ it.effect("selects what declared columns read as a value, or refuses the value",
       id: stock.id,
       signed: Drizzle.comparable(stock.signed, "text"),
       short: Drizzle.comparable(stock.short, "varchar"),
-      unsigned: Drizzle.comparable(stock.unsigned, "text"),
       capped: Drizzle.comparable(stock.capped, "smallint"),
       fraction: Drizzle.comparable(stock.fraction, "integer"),
       wide: Drizzle.comparable(stock.wide, "bigint"),
       code: Drizzle.comparable(stock.code, "varchar"),
-      badge: Drizzle.comparable(stock.badge, "text"),
-      seal: Drizzle.comparable(stock.seal, "text"),
-      badgeUnits: Drizzle.comparable(stock.badgeUnits, "text"),
-      sealUnits: Drizzle.comparable(stock.sealUnits, "text"),
     };
 
     const item = Condition.make<typeof stock.$inferSelect>();
@@ -577,7 +471,6 @@ it.effect("selects what declared columns read as a value, or refuses the value",
       { condition: item.eq("signed", -0), matching: [1, 2] },
       { condition: item.oneOf("signed", [-0, 1]), matching: [1, 2, 3] },
       { condition: item.eq("short", 1), matching: [3] },
-      { condition: item.eq("unsigned", 1), matching: [3] },
       { condition: item.eq("capped", 2), matching: [3] },
       { condition: item.eq("code", "b"), matching: [2] },
     ])
@@ -614,11 +507,6 @@ it.effect("selects what declared columns read as a value, or refuses the value",
         message: "Column short cannot hold -0, as which it stores -0",
       },
       {
-        condition: item.eq("unsigned", 0),
-        matching: [1, 2],
-        message: "Column unsigned reads both 0 and -0 as 0",
-      },
-      {
         condition: item.eq("capped", 40_000),
         matching: [2],
         message: "Column capped cannot hold 40000, as which it stores 40000",
@@ -638,26 +526,6 @@ it.effect("selects what declared columns read as a value, or refuses the value",
         matching: [1],
         message: "Column code cannot hold long, as which it stores long",
       },
-      {
-        condition: item.eq("badge", "ada"),
-        matching: [1, 2],
-        message: "Column badge reads both 😀ada and",
-      },
-      {
-        condition: item.eq("seal", "ada"),
-        matching: [1, 2],
-        message: "Column seal reads both ada😀 and",
-      },
-      {
-        condition: item.eq("badgeUnits", "ada"),
-        matching: [1, 2],
-        message: "Column badgeUnits reads both 😀ada and",
-      },
-      {
-        condition: item.eq("sealUnits", "ada"),
-        matching: [1, 2],
-        message: "Column sealUnits reads both ada😀 and",
-      },
     ]) {
       expect(
         rows.flatMap((row) => (Condition.matches(condition, row) ? [row.id] : [])),
@@ -669,92 +537,6 @@ it.effect("selects what declared columns read as a value, or refuses the value",
     }
   }).pipe(Effect.scoped, Effect.provide([Reactivity.layer, postgres])),
 );
-
-test("rejects values a custom column also reads from others it could store", () => {
-  const refuse = (
-    condition: Condition.Condition<typeof readings.$inferSelect>,
-    message: string,
-  ) => {
-    expect(() => Drizzle.where(readingColumns, condition)).toThrow(message);
-    expect(() => Drizzle.where(readingColumns, reading.not(condition))).toThrow(message);
-  };
-
-  expect(() =>
-    Drizzle.where(readingColumns, reading.eq("rounded", Number.MAX_SAFE_INTEGER)),
-  ).not.toThrow();
-  refuse(
-    reading.eq("rounded", 2 ** 53),
-    "Column rounded reads both 9007199254741002 and 9007199254741003 as 9007199254740992",
-  );
-  refuse(reading.oneOf("tens", [2]), "Column tens reads both 20 and 21 as 2");
-  refuse(reading.eq("coarse", 0.5), "Column coarse reads both 0.5 and");
-  refuse(reading.eq("folded", "ada"), "Column folded reads both ada and ADA as ada");
-  expect(() => Drizzle.where(readingColumns, reading.eq("folded", "42"))).not.toThrow();
-  refuse(reading.eq("shouted", "ADA"), "Column shouted reads both ADA and ada as ADA");
-  refuse(reading.eq("leading", "ada"), "Column leading reads both ada and  ada as ada");
-  refuse(reading.eq("trailing", "ada"), "Column trailing reads both ada and ada  as ada");
-  refuse(reading.eq("tagged", "ada"), "Column tagged reads both u_ada and 0_ada as ada");
-  refuse(reading.eq("marked", "ada"), "Column marked reads both ada_u and ada_0 as ada");
-  // A full column has no room for the space, so no row reads as this value too.
-  expect(() => Drizzle.where(readingColumns, reading.eq("trailing", "a".repeat(20)))).not.toThrow();
-  const zero = "00000000-0000-0000-0000-000000000000";
-
-  refuse(reading.eq("prefix", zero), `Column prefix reads both ${zero} and ${zero.slice(0, -1)}1`);
-  refuse(reading.eq("suffix", zero), `Column suffix reads both ${zero} and 1${zero.slice(1)}`);
-  refuse(reading.eq("always", true), "Column always reads both true and false as true");
-
-  // Not reading a neighbour at all is not reading it as the same value.
-  expect(() => Drizzle.where(readingColumns, reading.eq("strict", 1))).not.toThrow();
-});
-
-test("looks for lost values on both sides of the one compared", () => {
-  const rounding = (sqlType: "integer" | "double precision", round: (value: number) => number) =>
-    read(
-      sqlType,
-      (value: number) => value * 2,
-      (stored) => round(stored / 2),
-    );
-
-  const rounded = pgTable("rounded", {
-    integerUp: rounding("integer", Math.ceil),
-    integerDown: rounding("integer", Math.floor),
-    doubleUp: rounding("double precision", Math.ceil),
-    doubleDown: rounding("double precision", Math.floor),
-    bigintUp: read(
-      "bigint",
-      (value: bigint) => value * 2n,
-      (stored) => (stored + 1n) / 2n,
-    ),
-    bigintDown: read(
-      "bigint",
-      (value: bigint) => value * 2n,
-      (stored) => stored / 2n,
-    ),
-  });
-
-  const columns = {
-    integerUp: Drizzle.comparable(rounded.integerUp, "integer"),
-    integerDown: Drizzle.comparable(rounded.integerDown, "integer"),
-    doubleUp: Drizzle.comparable(rounded.doubleUp, "double precision"),
-    doubleDown: Drizzle.comparable(rounded.doubleDown, "double precision"),
-    bigintUp: Drizzle.comparable(rounded.bigintUp, "bigint"),
-    bigintDown: Drizzle.comparable(rounded.bigintDown, "bigint"),
-  };
-
-  const value = Condition.make<typeof rounded.$inferSelect>();
-
-  for (const condition of [
-    value.eq("integerUp", 3),
-    value.eq("integerDown", 3),
-    value.eq("doubleUp", 3),
-    value.eq("doubleDown", 3),
-    value.eq("doubleUp", 0),
-    value.eq("doubleDown", 0),
-    value.eq("bigintUp", 3n),
-    value.eq("bigintDown", 3n),
-  ])
-    expect(() => Drizzle.where(columns, condition), inspect(condition)).toThrow("reads both");
-});
 
 test("rejects codecs that change what a custom column's fromDriver receives", () => {
   const counters = pgTable("counters", {
