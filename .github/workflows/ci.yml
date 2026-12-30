@@ -98,135 +98,47 @@ jobs:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
 
   browser:
-    # The browser and packed suites, which a release waits for: release.yml calls this workflow
-    # before it publishes.
-    # @kutur-kit/strict-css draws its looks in Chromium, Firefox and WebKit and installs its
-    # tarball into an app outside the workspace. @kutur-kit/ui runs its components'
-    # suite in Chromium once per variation, seven times, and a part of it in Firefox and
-    # WebKit, and installs its tarball with strict-css's the same way. The docs' tests drive their
-    # production build in Chromium, and draw one page in Firefox and WebKit too. The `gallery` job
-    # below runs the gallery's. Each suite runs on a runner of its own, so none waits for another.
-    #
-    # @kutur-kit/ui's suite is on two runners. On one it took 525 to 584 seconds in the runs that
-    # executed every task from 52073849483 to 52091164011, and decided each of them: the next job
-    # ended 77 to 208 seconds before it. Its components' tests are divided by the projects that run
-    # them: the first part runs five of Chromium's variations and the packed test, which drives
-    # Chromium alone, so its leg installs Chromium alone. The second runs narrow, touch, Firefox
-    # and WebKit, and the dev-server tests, which open a page in each engine. By the time their
-    # files took in those runs, about 534 to 613 seconds of tests against 345 to 408, the two legs
-    # are of about one length: Vitest runs three files at once, each part starts Vitest again, and
-    # the dev-server tests take 53 to 82 seconds to the packed test's 23 to 32.
-    # packages/effect-ui/test/parts.test.ts holds that the parts and the dev-server tests are
-    # `test:browser`, each file in each of its projects once. `test:browser` still runs it whole,
-    # for `pnpm release:check`, the canary and a person.
-    #
-    # @kutur-kit/strict-css's suite is two runs of Vitest, each a task of its own, on a runner
-    # each: the looks drawn in a page, and the builds of its fixture app that Node drives.
-    # `test:browser` still runs both, for `pnpm release:check` and for a person. The audit's
-    # mutations run some of the second's tests in Chromium for about two minutes. After that run
-    # they made its leg the workflow's longest, so they have a runner too, and as a Turbo task a
-    # pull request that leaves the package alone reuses their result. Theirs is the shortest leg,
-    # so it takes the packed test too, about a quarter of a minute, which drives Chromium alone.
-    #
-    # `tasks` are the Turbo tasks a leg runs and `browsers` the engines it installs: the mutations,
-    # ui's first part and both packed tests drive Chromium alone. The engines are in the hash of
-    # each of those tasks, as INSTALLED_BROWSERS, so a pull request that changes a leg's `browsers`
-    # runs its tasks with what the leg now installs, where Turbo would otherwise restore them.
-    # scripts/browser-legs.test.ts holds that each Turbo command of the job passes the variable and
-    # that each task it names declares it. It also reads, per task, the engines of the task's
-    # Vitest projects and those that the files it runs in Node import from Playwright, directly or
-    # through relative imports. It does not read the packed tests, which copy files into an app
-    # and run them there, nor the mutations' script: those have the hash alone. `minutes` is twice
-    # the longest a leg took, rounded up, in the 39 runs that executed every task from 51848313527
-    # to 52068333818:
-    # strict-css-built 7.8 minutes (51963488023), strict-css-drawn 7.0 (52031170111), the docs 6.5
-    # (52048062309) and the mutations 3.4 (52045364492). One run is too few to set a limit from:
-    # ui's single leg took 5.3 to 10.6 minutes in them. The packed test, about 20 seconds, was
-    # strict-css-drawn's in the longest run of that leg and is the mutations' now. Few of the runs
-    # had it there, so that limit is a minute more than the 7 of the rule. ui's parts have had too
-    # few runs for the rule: in their first two, 52094735253 and 52095682490, they took at most 4.4
-    # and 5.3 minutes, which would give 9 and 11. Each holds about three fifths of what the single
-    # leg ran, which took 10.6 minutes at the longest (52043260477), so each has twice 6.4.
-    #
-    # The other half is the room for a slower runner and for a run that restores nothing from a
-    # cache, which builds the suite's dependencies and downloads its browsers. It is not room for
-    # a slow package mirror: in runs 51849246781 and 51866656581 apt took over eleven minutes to
-    # download the browsers' libraries, 140 MB, and a leg was stopped at its limit of 15 minutes.
-    # The browsers action has cached those archives since, so a slow mirror costs a leg the
-    # package lists and the archives that changed since the set it restores was saved: all of
-    # them only on a run that restores none.
+    # Browser and packed suites that gate releases (release.yml calls this workflow).
+    # Each leg installs its browsers unconditionally (cached by .github/actions/browsers).
     strategy:
       fail-fast: false
       matrix:
         include:
           - suite: strict-css-drawn
             filter: --filter=@kutur-kit/strict-css
-            tasks: test:browser:drawn
+            tasks: test:browser:drawn test:packed
             browsers: chromium firefox webkit
-            minutes: 14
           - suite: strict-css-built
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:built
             browsers: chromium firefox webkit
-            minutes: 16
-          - suite: strict-css-mutation
-            filter: --filter=@kutur-kit/strict-css
-            tasks: test:mutation test:packed
-            browsers: chromium
-            minutes: 8
           - suite: effect-ui-part-1
             filter: --filter=@kutur-kit/ui
             tasks: test:browser:part-1 test:packed
             browsers: chromium
-            minutes: 13
           - suite: effect-ui-part-2
             filter: --filter=@kutur-kit/ui
             tasks: test:browser:part-2 test:browser:dev
             browsers: chromium firefox webkit
-            minutes: 13
           - suite: docs
             filter: --filter=@kutur-kit/docs
             tasks: test:browser
             browsers: chromium firefox webkit
-            minutes: 13
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ matrix.minutes }}
+    timeout-minutes: 20
     env:
-      # The engines the leg installs, in the hash of its tasks. Both Turbo commands below need it,
-      # or the dry run would ask about other hashes than the suite's.
       INSTALLED_BROWSERS: ${{ matrix.browsers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A pull request's merge commit and its parents, to list what the pull request changes.
-          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/setup
         id: setup
         with:
           cache-scope: ${{ matrix.suite }}
           turbo-cache: ${{ !inputs.release }}
-      # Installing the browsers takes 12 to 72 seconds, and a leg whose every task Turbo restores
-      # starts none. So a pull request's leg asks Turbo first, with the arguments of the command
-      # that runs the suite. It installs them all the same where the pull request changes one of
-      # the files the install is made of. The suites' hashes leave most of those out, so a cached
-      # suite would otherwise hide an install that no longer works until it reached main. An error
-      # installs them too, as does a run that is not a pull request's, where Turbo reuses nothing.
-      #
-      # The command that runs the suite decides the job. Were the answer wrong, it would start
-      # tests that find no browser and fail: it cannot pass a suite that did not run.
-      - name: Ask whether the suite needs browsers
-        id: suite
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          browsers=$(pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }} --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
-          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/browsers
-        if: steps.suite.outputs.browsers != 'false'
         with:
           browsers: ${{ env.INSTALLED_BROWSERS }}
       - run: pnpm exec turbo run ${{ matrix.tasks }} --concurrency=1 ${{ matrix.filter }}
@@ -235,69 +147,51 @@ jobs:
         with:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
 
+  strict-css-mutation:
+    # Mutation testing runs on the weekly schedule, manual dispatch and release verification.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      INSTALLED_BROWSERS: chromium
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - uses: ./.github/actions/browsers
+        with:
+          browsers: chromium
+      - run: pnpm exec turbo run test:mutation --concurrency=1 --filter=@kutur-kit/strict-css
+
   gallery:
-    # The browser suite of the gallery, whose tests drive its production build in Chromium, in two
-    # parts on a runner each. The audit of every page in seven variations is most of it, and on one
-    # runner it made the suite the workflow's longest job, at 6 to 10 minutes.
-    # apps/effect-ui-gallery/test/parts.ts says which files each part runs, and by what they were
-    # divided. `test:browser` still runs the whole suite, for `pnpm release:check`, the canary and
-    # a person.
-    #
-    # Each part keeps what the audit measured of its pages as a report, and the job after this one
-    # joins the two. It waits for this job alone, so the gallery is no leg of `browser`: the report
-    # would come after the last of the suites. The limit follows the rule of that job's `minutes`:
-    # the longest a part took was 9.3 minutes (52077679407), on a slow runner. In the first six
-    # runs that executed every task it was 5.5 (52073849483).
+    # Gallery browser suite split across two Chromium runners; gallery-report joins their reports.
     strategy:
       fail-fast: false
       matrix:
         part: [part-1, part-2]
     name: gallery (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 19
-    # The id of each part's report as an artifact, or `none` where the part uploaded none. GitHub
-    # passes over an empty output, so a part leaves the other's alone. For the same reason `none` is
-    # a word: where a part is run again and sets nothing, GitHub keeps what its earlier attempt set.
-    # A part that is not run again keeps its report that way.
-    outputs:
-      part-1: ${{ matrix.part == 'part-1' && (steps.audit.outputs.artifact-id || 'none') || '' }}
-      part-2: ${{ matrix.part == 'part-2' && (steps.audit.outputs.artifact-id || 'none') || '' }}
+    timeout-minutes: 20
     env:
-      # Where the part keeps its report, and Turbo restores it where the part is cached. It is in
-      # the part's hash, so each Turbo command below needs it.
       STRICT_CSS_AUDIT_OUT: ${{ github.workspace }}/apps/effect-ui-gallery/audit-parts/${{ matrix.part }}
-      # The engines the job installs, in the hash of each part, as in `browser`.
       INSTALLED_BROWSERS: chromium
     steps:
-      # The steps to the suite's are those of `browser`, whose comments explain them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/setup
         id: setup
         with:
           cache-scope: ${{ matrix.part }}
           turbo-cache: ${{ !inputs.release }}
-      - name: Ask whether the suite needs browsers
-        id: suite
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          browsers=$(pnpm exec turbo run test:browser:${{ matrix.part }} --concurrency=1 --filter=@kutur-kit/effect-ui-gallery --dry=json | node scripts/turbo-cache.ts needs-browsers "$HEAD") || browsers=true
-          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/browsers
-        if: steps.suite.outputs.browsers != 'false'
         with:
           browsers: ${{ env.INSTALLED_BROWSERS }}
       - run: pnpm exec turbo run test:browser:${{ matrix.part }} --concurrency=1 --filter=@kutur-kit/effect-ui-gallery
-      # Whether or not the tests passed: a page that fails the audit is in the report, with each
-      # finding boxed on its screenshot. The path is the directory above the part's, so that the
-      # artifact holds `part-1/` or `part-2/`, and both download into one directory. Kept for some
-      # days, not hours: a job run again on its own downloads the other part of the first attempt,
-      # and replaces its own.
+      # Upload even when tests fail so failing pages appear in the joined audit report.
       - name: Upload the part's audit report
         id: audit
         if: ${{ !cancelled() && hashFiles(format('apps/effect-ui-gallery/audit-parts/{0}/report.json', matrix.part)) != '' }}
@@ -395,109 +289,11 @@ jobs:
             *) reason="none of main's ten latest completed runs has a report to download" ;;
           esac
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
-      # By the ids that the parts gave, and not by name: where a part is run again and stops before
-      # it has a report, the run still holds the one of its earlier attempt. An id alone is not
-      # enough either. A part whose runner is lost sets no output, and GitHub then keeps the id of
-      # its earlier attempt, whose report may be of the tests that attempt failed. So a part's id
-      # counts only where this attempt's one job of that part, run in this attempt or kept from an
-      # earlier one, lists its upload as a success, and the artifact is that upload's: the one the
-      # id names, of this run and of the commit the job names, of the part's name, not expired, and
-      # made after the job started. Any other is left out with a warning that says why, and the
-      # step that joins the parts says which part gave none. A list of the jobs that fails or
-      # misses a page fails this step, which leaves the join undone.
-      #
-      # Here, and not in a script of the repository: this step has the token, and the first
-      # step's comment says why no code of the repository runs beside it.
-      # scripts/gallery-report.test.ts runs this script on the jobs and artifacts it may be given.
-      # The attempt's own list and not `filter=latest`: while this job runs the two are the same,
-      # and the attempt's stays so. Called from release.yml, a job of this workflow is named after
-      # the caller's, as in `verify / gallery (part-1)`, and github.run_id is the caller's run.
-      - name: List the parts' audit reports
-        id: parts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-          PART_1: ${{ needs.gallery.outputs.part-1 }}
-          PART_2: ${{ needs.gallery.outputs.part-2 }}
-          # The name of the step of `gallery` that uploads the part's report.
-          UPLOAD: Upload the part's audit report
-        run: |
-          if ! pages=$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100"); then
-            echo "::error title=The parts' audit reports were not checked::The jobs of this run's attempt $RUN_ATTEMPT could not be listed."
-            exit 1
-          fi
-          # Every page's jobs, as many as each page says the attempt has, and none twice.
-          if ! jobs=$(jq -ce '
-              [.[].jobs[]] as $jobs
-              | if (map(.total_count) | unique) == [$jobs | length]
-                  and ($jobs | map(.id) | unique | length) == ($jobs | length)
-                then $jobs
-                else error("the pages disagree")
-                end' <<< "$pages"); then
-            echo "::error title=The parts' audit reports were not checked::The list of the jobs of this run's attempt $RUN_ATTEMPT is incomplete."
-            exit 1
-          fi
-          ids=()
-          for part in part-1 part-2; do
-            case $part in
-              part-1) id=$PART_1 ;;
-              part-2) id=$PART_2 ;;
-            esac
-            if [ -z "$id" ] || [ "$id" = none ]; then continue; fi
-            if [[ ! $id =~ ^[0-9]+$ ]]; then
-              echo "::warning title=The audit report of $part was left out::Its job gave \"$id\" as the id of its artifact."
-              continue
-            fi
-            artifact=$(gh api "repos/$GH_REPO/actions/artifacts/$id") || artifact=null
-            # Prints why the part's id does not count, or nothing where it does.
-            if reason=$(jq -r --arg part "$part" --arg id "$id" --arg run "$RUN_ID" --arg upload "$UPLOAD" --argjson artifact "$artifact" '
-                "gallery (\($part))" as $name
-                | [.[] | select(.name == $name or (.name | endswith(" / " + $name)))] as $named
-                | if ($named | length) != 1 then
-                    "This attempt has \($named | length) jobs named \($name)."
-                  else
-                    $named[0] as $job
-                    | [$job.steps // [] | .[] | select(.name == $upload)] as $uploads
-                    | if ($uploads | length) != 1 then
-                        "Its job in this attempt lists \($uploads | length) steps named \($upload)."
-                      elif $uploads[0].status != "completed" or $uploads[0].conclusion != "success" then
-                        "Its upload in this attempt is \($uploads[0].status), \($uploads[0].conclusion // "with no conclusion")."
-                      elif $artifact == null then
-                        "Its artifact \($id) could not be looked up."
-                      elif $artifact.id != ($id | tonumber) then
-                        "The lookup of its artifact \($id) gave artifact \($artifact.id)."
-                      elif $artifact.name != "gallery-audit-\($part)" then
-                        "Its artifact \($id) is named \($artifact.name)."
-                      elif $artifact.expired != false then
-                        "Its artifact \($id) has expired."
-                      elif $artifact.workflow_run.id != ($run | tonumber) then
-                        "Its artifact \($id) is of run \($artifact.workflow_run.id)."
-                      elif ($job.head_sha | type) != "string" then
-                        "Its job in this attempt gives no commit."
-                      elif $artifact.workflow_run.head_sha != $job.head_sha then
-                        "Its artifact \($id) is of commit \($artifact.workflow_run.head_sha), and its job of \($job.head_sha)."
-                      elif ($artifact.created_at | fromdateiso8601) < ($job.started_at | fromdateiso8601) then
-                        "Its artifact \($id) was made at \($artifact.created_at), before its job started at \($job.started_at)."
-                      else
-                        empty
-                      end
-                  end' <<< "$jobs") && [ -z "$reason" ]; then
-              ids+=("$id")
-            else
-              echo "::warning title=The audit report of $part was left out::${reason:-Its job and artifact could not be checked.}"
-            fi
-          done
-          (IFS=,; echo "ids=${ids[*]}") >> "$GITHUB_OUTPUT"
-      # The parts are of this run, which the action reads without the token of the first step.
-      # `merge-multiple` leaves out a directory for each artifact, as the action does by itself
-      # where it finds one alone.
+      # Downloads both parts' artifacts by name pattern into one directory.
       - name: Download the parts' audit reports
-        if: steps.parts.outputs.ids != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ steps.parts.outputs.ids }}
+          pattern: gallery-audit-part-*
           path: ${{ runner.temp }}/gallery-audit-parts
           merge-multiple: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

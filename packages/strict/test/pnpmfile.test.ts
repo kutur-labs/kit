@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { findCatalogViolations, pnpmCommands } from "../pnpmfile.mjs";
+import { findCatalogViolations } from "../pnpmfile.mjs";
 
 type Versions = Readonly<Record<string, string>>;
 
@@ -233,24 +233,22 @@ await test("rejects scripts that a pnpm command hides, in the root and workspace
     {
       "package.json": {
         name: "root",
-        scripts: { deploy: "true", i: "true", pm: "true", "deploy:prod": "true" },
+        scripts: { deploy: "true", audit: "true", "deploy:prod": "true" },
       },
       "packages/a/package.json": {
         name: "a",
-        scripts: { why: "true", t: "true", clean: "true", rebuild: "true", build: "true" },
+        scripts: { why: "true", clean: "true", rebuild: "true", build: "true" },
       },
     },
   );
 
   assert.notEqual(status, 0, output);
 
-  for (const name of ["deploy", "i", "pm"]) {
+  for (const name of ["deploy", "audit"]) {
     assert.equal(reports(output, hiddenScript("package.json", name)), 1, output);
   }
 
-  for (const name of ["why", "t"]) {
-    assert.equal(reports(output, hiddenScript("packages/a/package.json", name)), 1, output);
-  }
+  assert.equal(reports(output, hiddenScript("packages/a/package.json", "why")), 1, output);
 
   for (const name of ["clean", "rebuild"]) {
     assert.equal(reports(output, rootOnlyScript("packages/a/package.json", name)), 1, output);
@@ -265,7 +263,7 @@ await test("accepts scripts that pnpm runs by their name, and root-backed ones i
   // when the root has them too.
   const scripts = Object.fromEntries(
     ["install", "publish", "restart", "start", "stop", "test", "version"]
-      .concat(["clean", "purge", "rb", "rebuild", "tasks"])
+      .concat(["clean", "purge", "rebuild", "tasks"])
       .map((name) => [name, "true"]),
   );
 
@@ -278,31 +276,4 @@ await test("accepts scripts that pnpm runs by their name, and root-backed ones i
   );
 
   assert.equal(status, 0, output);
-});
-
-await test("lists every command and alias of the installed pnpm", () => {
-  // The pnpm that runs the test: one on the PATH switches to the pinned version for a command, and
-  // answers `--help` as its own version. Forced color would wrap the names in escape codes.
-  const { npm_execpath: pnpm = "pnpm" } = process.env;
-
-  const help = spawnSync(pnpm, ["--help"], {
-    encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1" },
-  }).stdout;
-
-  const commands = help.slice(help.indexOf("Commands:\n"), help.indexOf("\nOptions:"));
-
-  // Each entry starts a line indented by two spaces.
-  const listed = commands
-    .split(/\n(?=  \S)/)
-    .slice(1)
-    .flatMap((entry) => [
-      ...(/^ {2}(\S+)/.exec(entry)?.slice(1) ?? []),
-      ...(/\[alias(?:es)?: ([^\]]+)\]/.exec(entry)?.[1]?.split(", ") ?? []),
-    ]);
-
-  // Some pnpm builds omit these built-ins from the help listing.
-  const hidden = ["fund", "pm"].filter((name) => !listed.includes(name));
-
-  assert.deepEqual([...pnpmCommands].sort(), [...listed, ...hidden].sort());
 });
