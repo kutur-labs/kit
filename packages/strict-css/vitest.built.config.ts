@@ -3,19 +3,33 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
+const hostOrder = [
+  "audit-popup-firefox.test.ts",
+  "audit-host-firefox.test.ts",
+  "audit-host-webkit.test.ts",
+  "audit-popup-webkit.test.ts",
+  "audit-host-chromium.test.ts",
+  "audit-popup-chromium.test.ts",
+  "audit-focus-firefox.test.ts",
+  "audit-focus-webkit.test.ts",
+  "audit-focus-chromium.test.ts",
+];
+
 // Vitest starts the files that took longest first or, where it has no timings, as on a CI runner,
 // the largest. The tests on the Playwright host take the longest, and each of their files is a few
 // lines that call audit-host.ts, audit-popup.ts or audit-focus.ts: they would start last, and the
-// other workers would wait for the slowest engine. The class is in this file because
+// other workers would wait for the slowest engine. Putting them in measured longest-first order
+// prevents the slightly larger audit-focus-* files from starting ahead of slower Firefox and
+// WebKit host and popup suites when no timings are cached. The class is in this file because
 // scripts/mutations.ts copies the config alone.
 class HostsFirst extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     const sorted = await super.sort(files);
+    const rank = ({ moduleId }: TestSpecification) => hostOrder.indexOf(path.basename(moduleId));
 
-    const isHost = ({ moduleId }: TestSpecification) =>
-      /^audit-(?:host|popup|focus)-/.test(path.basename(moduleId));
+    const hosts = sorted.filter((file) => rank(file) >= 0).sort((a, b) => rank(a) - rank(b));
 
-    return [...sorted.filter(isHost), ...sorted.filter((file) => !isHost(file))];
+    return [...hosts, ...sorted.filter((file) => rank(file) < 0)];
   }
 }
 
