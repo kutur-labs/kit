@@ -328,6 +328,41 @@ const tests = (engine: Engine) => {
           root.firstChild.focus({ preventScroll: true })`,
           findings: unseen('h2#slotted "Details"'),
         },
+        {
+          // Shadow root attached before adoption keeps its foreign prototype in the main document.
+          name: "a 1x1 heading in an adopted shadow host",
+          markup: '<iframe id="frame" style="display:none"></iframe>',
+          press: `
+          const host = window.frame.contentDocument.createElement("div");
+          const span = document.createElement("span");
+          span.style.cssText = "display:block;width:60px;height:20px";
+          span.textContent = "Details";
+          host.append(span);
+          const root = host.attachShadow({ mode: "open" });
+          root.innerHTML = '<h2 id="slotted" tabindex="-1" aria-label="Details" style="position:absolute;top:3000px;width:1px;height:1px;overflow:visible;margin:0"><slot></slot></h2>';
+          document.body.append(host);
+          root.firstChild.focus({ preventScroll: true })`,
+          findings: unseen('h2#slotted "Details"'),
+        },
+        {
+          // An adopted form keeps its foreign prototype, so named fields shadow DOM members unless
+          // unshadowed recognizes forms across realms.
+          name: "a blur beside an adopted form",
+          markup: '<iframe id="frame" style="display:none"></iframe>',
+          press: `
+          const form = window.frame.contentDocument.createElement("form");
+          form.innerHTML = '<input name="children"><input name="localName">';
+          document.body.append(form);
+          remove.blur()`,
+          findings: lost("is still on the page"),
+        },
+        {
+          // Moving the button into a visible iframe keeps isConnected true in the other document.
+          name: "a button moved to an iframe",
+          markup: '<iframe id="frame"></iframe>',
+          press: "window.frame.contentDocument.body.append(remove)",
+          findings: lost("is no longer on the page"),
+        },
       ],
     )("reports $name", ({ findings, ...fixture }) =>
       Effect.gen(function* () {
@@ -763,6 +798,56 @@ const tests = (engine: Engine) => {
         yield* draw(page, { press: "title.animate([{ opacity: 0.5 }, { opacity: 1 }], 60_000)" });
         expect(yield* refusal(page, pressed(page))).toBe(
           'Cannot check the focus. The page did not come to rest within 5 seconds after the action: h2#title "Members" is still animating',
+        );
+      }),
+    );
+
+    it.effect("refuses a page with a finite animation from another window", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, {
+          markup: '<iframe id="frame" style="display:none"></iframe>',
+          press: `
+            const effect = new window.frame.contentWindow.KeyframeEffect(
+              title,
+              [{ opacity: 0.5 }, { opacity: 1 }],
+              60_000,
+            );
+            // Keep the foreign wrapper alive so GC does not recreate it in the main realm.
+            window.foreignEffect = effect;
+            new Animation(effect, document.timeline).play();
+            let now = Math.round(performance.now());
+            performance.now = () => now;
+            onFrames(() => { now += 250; });`,
+        });
+        expect(yield* refusal(page, pressed(page))).toBe(
+          'Cannot check the focus. The page did not come to rest within 5 seconds after the action: h2#title "Members" is still animating',
+        );
+      }),
+    );
+
+    it.effect("passes a focused element with an endless animation from another window", () =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+        yield* draw(page, {
+          markup:
+            '<button id="moving">Moving</button><iframe id="frame" style="display:none"></iframe>',
+          press: `
+            window.moving.focus();
+            const effect = new window.frame.contentWindow.KeyframeEffect(
+              window.moving,
+              [{ transform: "translateX(0px)" }, { transform: "translateX(200px)" }],
+              { duration: 400, iterations: Infinity },
+            );
+            // Keep the foreign wrapper alive so GC does not recreate it in the main realm.
+            window.foreignEffect = effect;
+            new Animation(effect, document.timeline).play();
+            let now = Math.round(performance.now());
+            performance.now = () => now;
+            onFrames(() => { now += 250; });`,
+        });
+        expect(yield* Audit.focusKept(pressed(page)).pipe(Effect.provide(hosted(page)))).toEqual(
+          [],
         );
       }),
     );

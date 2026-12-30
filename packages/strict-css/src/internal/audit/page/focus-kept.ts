@@ -28,7 +28,8 @@ const isMoreThanPixel = ({ left, top, right, bottom }: Box) => right - left > 1 
 // What an element is now, which need not be why it lost the focus. In one of several open modal
 // dialogs it is not called inert for another: nothing tells which of them is on top.
 const standingOf = (node: Element) => {
-  if (!unshadowed(node).isConnected) return "is no longer on the page";
+  if (unshadowed(node).getRootNode({ composed: true }) !== document)
+    return "is no longer on the page";
 
   if (matches(node, ":disabled")) return "is disabled";
 

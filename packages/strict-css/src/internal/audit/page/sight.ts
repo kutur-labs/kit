@@ -25,6 +25,9 @@ const isSlot = (node: Element): node is HTMLSlotElement =>
 const isShadowRoot = (root: Node): root is ShadowRoot =>
   root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in root;
 
+const isKeyframeEffect = (effect: AnimationEffect | null): effect is KeyframeEffect =>
+  effect !== null && "target" in effect && "getKeyframes" in effect;
+
 // An element and those around it as the page is drawn, out through slots and shadow hosts.
 export const lineage = (node: Element): ReadonlyArray<Element> => {
   const { assignedSlot, parentElement } = unshadowed(node);
@@ -303,7 +306,7 @@ export const partsToShow = (node: Element) =>
 // What a finite animation still moves. One of a script runs on in a popup that has closed.
 const animated = () => {
   for (const animation of doc().getAnimations()) {
-    const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+    const target = isKeyframeEffect(animation.effect) ? animation.effect.target : null;
 
     if (isRunning(animation) && target && isVisible(target)) return target;
   }
@@ -330,7 +333,7 @@ export const isTurning = (node: Element) =>
     .some(
       ({ playState, effect }) =>
         playState === "running" &&
-        effect instanceof KeyframeEffect &&
+        isKeyframeEffect(effect) &&
         effect.getComputedTiming().iterations === Infinity &&
         effect.getKeyframes().some((step) => Object.keys(step).some((name) => !inPlace.test(name))),
     );

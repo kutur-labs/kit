@@ -49,12 +49,31 @@ export class Dom extends Context.Service<Dom, Page>()("@kutur-kit/strict-css/Aud
 export const style = (element: Element, pseudo?: string): CSSStyleDeclaration =>
   getComputedStyle(element, pseudo);
 
+const isNative = (
+  prototype: Node,
+  key: string,
+  target: Node,
+  expected: string | number,
+): boolean => {
+  const value: unknown = Object.getOwnPropertyDescriptor(prototype, key)?.get?.call(target);
+
+  return value === expected;
+};
+
 // The prototypes that hold the members of a node which takes them from what is in it instead.
 const shadowing = (node: Node): ReadonlyArray<Node> => {
-  if (node instanceof HTMLFormElement)
+  if (
+    isNative(Node.prototype, "nodeType", node, Node.ELEMENT_NODE) &&
+    isNative(Element.prototype, "localName", node, "form") &&
+    isNative(Element.prototype, "namespaceURI", node, "http://www.w3.org/1999/xhtml")
+  )
     return [HTMLElement.prototype, Element.prototype, Node.prototype];
 
-  return node instanceof Document ? [Document.prototype, Node.prototype] : [];
+  // happy-dom wraps Document.prototype in a per-window subclass with no own Document members.
+  return isNative(Node.prototype, "nodeType", node, Node.DOCUMENT_NODE) &&
+    Object.hasOwn(Document.prototype, "body")
+    ? [Document.prototype, Node.prototype]
+    : [];
 };
 
 /**
