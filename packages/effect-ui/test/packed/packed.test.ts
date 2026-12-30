@@ -504,9 +504,9 @@ describe("the packed package, installed outside the workspace", () => {
     expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
   });
 
-  // The preset serves a script of its own from the installed package, which takes the rules out of the
-  // document's link as the modules that add them run.
-  it("leaves no rule in the document's link once every style module runs in vite dev", async () => {
+  // The preset links the compiled sheet for SSR first paint and adopts the client style module
+  // once it runs.
+  it("adopts client style modules alongside the linked dev sheet in vite dev", async () => {
     const server = await serving("dev", rendered, "--force");
     const browser = await chromium.launch();
 
@@ -514,16 +514,12 @@ describe("the packed package, installed outside the workspace", () => {
 
     const page = await browser.newPage();
 
-    // The document has one link, so a page with none fails.
-    const left = () =>
-      page
-        .locator('link[href*="@strict-css/sheet.css"]')
-        .evaluate((link) => link instanceof HTMLLinkElement && link.sheet?.cssRules.length);
-
     await page.goto(server.url);
     await page.locator('style[data-strict-css="page.css.ts"]').waitFor({ state: "attached" });
 
-    await expect.poll(left, { message: server.output(), timeout: 10_000 }).toBe(0);
+    expect(await page.locator('link[href*="@strict-css/sheet.css"]').count(), server.output()).toBe(
+      1,
+    );
     expect(
       await page
         .getByRole("button", { name: "Save changes" })

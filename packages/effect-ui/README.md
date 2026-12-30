@@ -41,19 +41,18 @@ export default defineConfig({ plugins: [effectUi()] });
 
 `vite dev` serves a style module as a script that adds its rules, and adds the stylesheets a script imports once the script runs. For the first paint the preset adds these links to every document that passes through Vite's `transformIndexHtml`, which includes `index.html` and the pages Effect's `HtmlServerVite` renders:
 
-- One to the compiled style modules, as a build has. It holds each module that the dev server has loaded: those your client entries import and those your server imports to render the page. It is the last link in the head, as in a build. In a document that writes neither `</head>` nor `<body>`, the links come first in the head. The preset takes out the document's own `<link>` elements to that stylesheet, wherever they are and whatever their `media` or `type`.
 - One to each plain stylesheet that a `<script type="module" src="…">` of the document reaches through static imports. The `src` is a path on the dev server, from the root or relative to the document.
-
-A script the preset adds to the document then keeps the first link up to date, also where the client imports no style module. The rules of a module leave the link when the module runs in the browser. Editing or deleting a module that has not run updates the link in the open page.
+- One to `/@strict-css/sheet.css`, last in the head as in a build. It holds each style module the dev server has compiled (client and server). The preset strips the document's own `<link>` elements to that stylesheet so it is linked once.
+- The strict-css dev client module, which swaps the `<link>` in place when a style module or file it depends on is edited or deleted, even when the client entry imports no style modules.
 
 Limits:
 
-- HTML the server has already rendered keeps its classes. After an edit of a module that has not run in the browser, elements keep the rules of the classes they have until the module runs or you reload the page. When you delete such a module its rules go at once.
+- The `/@strict-css/sheet.css` link keeps rules of both server- and client-executed style modules during dev; it is not pruned per executed module. Reload to clear stale rules of classes still present in server-rendered markup after an edit.
 - Updates need Vite's HMR connection, so they stop with `server.hmr: false` or `server.ws: false`.
 - `HtmlServerVite` transforms `index.html` as the document of `/` and keeps the result until `index.html` changes. Write a client entry from the root, as `/src/entry.client.ts`, if you serve pages in subdirectories. Restart the server or save `index.html` to link a plain stylesheet you import later.
 - Stylesheets imported by an inline script, behind `import()` or a virtual module, or by a module Vite cannot transform appear once the script runs.
-- The preset recognizes the document's own link to the compiled styles by its path. It leaves a link with an origin, one inside `<noscript>` and a CSS `@import`, which then apply the same rules a second time. It reads URLs as they are written, without character references such as `&#64;` and without a `<base>` element.
-- A server that writes its own document without `transformIndexHtml` gets none of these links. Link the `href` that `virtual:strict-css` exports. That link is kept up to date once a style module runs in the page. For a page of another origin, Vite's `server.cors` must allow that origin.
+- The preset recognizes the document's own link to the compiled styles by its path. It leaves a link with an origin, one inside `<noscript>` or `<template>`, and a CSS `@import`.
+- A server that writes its own document without `transformIndexHtml` gets none of these links. Link the `href` that `virtual:strict-css` exports; `@kutur-kit/strict-css/vite` refreshes it once a style module runs in the page. For a page of another origin, Vite's `server.cors` must allow that origin.
 - With Vite's `experimental.bundledDev` a document gets none of these links.
 
 ### The page

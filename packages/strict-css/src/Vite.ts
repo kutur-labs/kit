@@ -20,7 +20,7 @@
 
 import type { Listed } from "./internal/store.ts";
 import type { Wrong } from "./internal/wrong.ts";
-import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
+import type { HtmlTagDescriptor, Plugin, ResolvedConfig, ViteDevServer } from "vite";
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -423,11 +423,52 @@ export const adopt = (id, css, classes) => {
   }
   if (style.textContent !== css) style.textContent = css;
 };
-// A style module no page imports any more takes its rules with it.
+  // A style module no page imports any more takes its rules with it.
 export const drop = (id) => {
   sheets.get(id)?.remove();
   sheets.delete(id);
 };
+const pendingLinks = new Map();
+const onSheetSettled = (event) => {
+  const next = event.currentTarget;
+  const entry = pendingLinks.get(next);
+  pendingLinks.delete(next);
+  next.removeEventListener("load", onSheetSettled);
+  next.removeEventListener("error", onSheetSettled);
+  if (entry === undefined || event.type === "error" || !entry.link.isConnected) {
+    next.remove();
+    return;
+  }
+  delete next.dataset.strictCssNext;
+  if (next.sheet !== null) next.sheet.media.mediaText = entry.media;
+  entry.link.remove();
+};
+const refreshSheet = () => {
+  for (const link of document.querySelectorAll('link[rel~="stylesheet" i][href*="@strict-css/sheet.css"]')) {
+    if (link.disabled || link.dataset.strictCssNext !== undefined) continue;
+    for (const [earlier, entry] of pendingLinks) {
+      if (entry.link === link) {
+        pendingLinks.delete(earlier);
+        earlier.removeEventListener("load", onSheetSettled);
+        earlier.removeEventListener("error", onSheetSettled);
+        earlier.remove();
+      }
+    }
+    const next = link.cloneNode(false);
+    next.nonce = link.nonce;
+    next.dataset.strictCssNext = "";
+    const media = link.sheet?.media.mediaText ?? link.media;
+    next.media = "not all";
+    next.href = \`\${link.href.replace(/[?#].*$/, "")}?t=\${performance.now()}\`;
+    pendingLinks.set(next, { link, media });
+    next.addEventListener("load", onSheetSettled);
+    next.addEventListener("error", onSheetSettled);
+    link.after(next);
+  }
+};
+if (import.meta.hot && typeof document !== "undefined") {
+  import.meta.hot.on("strict-css:sheet", refreshSheet);
+}
 adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
@@ -588,6 +629,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   let known: ReadonlyArray<Library> = [];
 
   let config: ResolvedConfig | undefined;
+  let devServer: ViteDevServer | undefined;
   let inner = false;
   let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
   let libraries: Promise<ReadonlyArray<Library>> | undefined;
@@ -596,13 +638,27 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   // module's own entries leave it when a file the module reads changes.
   const devStore = empty();
   let refusedSince = false;
-  // By edited file: the style modules made from it, until the hot update that follows is sent.
+  // By edited file: the style modules made from it, until the next edit of that file.
   const affected = new Map<string, ReadonlyArray<string>>();
   const dev = new Map<string, Promise<DevModule>>();
   const settled = new Map<string, DevModule>();
+  const seenDev = new Set<string>();
   // The style modules an edit withdrew from the store that have not run since: the next module
   // compiled runs them first, so a copy made in between meets their surfaces.
   const pending = new Set<string>();
+  let sheetDrain: Promise<void> = Promise.resolve();
+
+  const drainPending = async (): Promise<void> => {
+    while (pending.size > 0) {
+      const files = [...pending];
+
+      pending.clear();
+
+      for (const each of files) {
+        if (existsSync(each)) await compiledDev(each).catch(() => undefined);
+      }
+    }
+  };
 
   const resolved = (): ResolvedConfig => {
     if (config === undefined) throw new Error("strict-css: the plugin ran before Vite's config.");
@@ -665,6 +721,23 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         file.startsWith(each.directory) &&
         !file.slice(each.directory.length).includes("node_modules/"),
     );
+
+  // Vite treats `addWatchFile(self)` on the client as a self-import, which prevents pruning the
+  // style module when its last importer drops it.
+  const watch = (
+    context: {
+      readonly addWatchFile: (id: string) => void;
+      readonly environment: { readonly config: { readonly consumer: "client" | "server" } };
+    },
+    file: string,
+    files: ReadonlyArray<string>,
+  ): void => {
+    const isClient = context.environment.config.consumer === "client";
+
+    for (const made of files) {
+      if (!isClient || made !== file) context.addWatchFile(made);
+    }
+  };
 
   // A file under node_modules is a style module only inside a library: another package's
   // *.css.js is its own business.
@@ -750,6 +823,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
   // Dev and Vitest: a module is compiled when it is first asked for, with hashed names.
   const compiledDev = (file: string): Promise<DevModule> => {
+    seenDev.add(file);
     const held = dev.get(file);
 
     if (held !== undefined) return held;
@@ -1316,6 +1390,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     configureServer(server) {
       if (inner) return;
 
+      devServer = server;
+
       // The stylesheet of every module compiled so far, for a page rendered on the server.
       server.middlewares.use((request, response, next) => {
         if (cleaned(request.url ?? "") !== `${resolved().base}${sheetPath}`) {
@@ -1324,9 +1400,18 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
           return;
         }
 
-        response.setHeader("Content-Type", "text/css");
-        response.setHeader("Cache-Control", "no-store");
-        response.end([rootSheet, ...[...settled.values()].map((module) => module.css)].join("\n"));
+        const reply = async () => {
+          sheetDrain = sheetDrain.then(drainPending);
+          await sheetDrain;
+
+          response.setHeader("Content-Type", "text/css; charset=utf-8");
+          response.setHeader("Cache-Control", "no-store");
+          response.end(
+            [rootSheet, ...[...settled.values()].map((module) => module.css)].join("\n"),
+          );
+        };
+
+        void reply().catch(next);
       });
 
       // The audit's manifest of every module compiled so far, with hashed names as dev draws
@@ -1376,27 +1461,40 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
         return;
       }
 
+      const file = cleaned(id);
+
+      affected.delete(file);
+
       if (runtime === undefined) return;
 
-      const file = cleaned(id);
       const stale = [...settled.entries()].filter(([, module]) => module.files.includes(file));
 
       // After a refusal the runner holds modules that did not finish, of files this plugin was
       // not told: any edit runs them again.
-      if (stale.length === 0 && !dev.has(file) && !refusedSince) return;
+      if (
+        stale.length === 0 &&
+        !dev.has(file) &&
+        !pending.has(file) &&
+        !seenDev.has(file) &&
+        !refusedSince
+      ) {
+        return;
+      }
 
       refusedSince = false;
-      affected.clear();
       affected.set(
         file,
         stale.map(([each]) => each),
       );
 
       dev.delete(file);
+      settled.delete(file);
+      pending.delete(file);
 
       for (const [each] of stale) {
         dev.delete(each);
         settled.delete(each);
+        pending.delete(each);
       }
 
       // The modules that read the file run again, and what they made leaves the store: nothing
@@ -1416,7 +1514,11 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
       withdraw(devStore, again);
       withdrawSupports(again);
 
-      for (const each of again) if (isStyle(each)) pending.add(each);
+      for (const each of again) if (isStyle(each) && existsSync(each)) pending.add(each);
+
+      if (isStyle(file) && seenDev.has(file) && existsSync(file)) pending.add(file);
+
+      devServer?.environments.client.hot.send("strict-css:sheet");
     },
 
     // An edit of a file a style module imports updates that style module in the page: its rules
@@ -1424,8 +1526,10 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
     hotUpdate({ file, modules }) {
       if (inner) return undefined;
 
-      const made = (affected.get(file) ?? []).flatMap(
-        (id) => this.environment.moduleGraph.getModuleById(id) ?? [],
+      const made = (affected.get(file) ?? []).flatMap((each) =>
+        [...(this.environment.moduleGraph.getModulesByFile(each) ?? [])].filter(
+          (module) => module.id !== null && !asset.test(module.id.slice(cleaned(module.id).length)),
+        ),
       );
 
       return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
@@ -1474,7 +1578,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       const module = await compiledDev(file);
 
-      for (const made of module.files) this.addWatchFile(made);
+      watch(this, file, module.files);
 
       const stamp = JSON.stringify(
         createHash("sha256").update(module.code).digest("hex").slice(0, 12),
@@ -1498,11 +1602,12 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
 
       // The module brings its rules with it. It accepts its own update when its exports are
       // what they were, as after an edit of a token's default; otherwise its importers update.
+      // Vite empties a module's data when it is pruned.
       return {
         code: `${module.code}${adopted}if (import.meta.hot) {
   import.meta.hot.data.strictCss = ${stamp};
   import.meta.hot.accept(() => {
-    if (import.meta.hot.data.strictCss !== ${stamp}) import.meta.hot.invalidate();
+    if ((import.meta.hot.data?.strictCss ?? ${stamp}) !== ${stamp}) import.meta.hot.invalidate();
   });
   import.meta.hot.prune(() => __strictCssDrop(${JSON.stringify(path.relative(resolved().root, file))}));
 }
@@ -1523,7 +1628,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       if (isStyle(file)) {
         // Vite drops what `load` watches for a module it had not met before; said again here,
         // every file the module was made from invalidates it.
-        for (const made of settled.get(file)?.files ?? []) this.addWatchFile(made);
+        watch(this, file, settled.get(file)?.files ?? []);
 
         return undefined;
       }
