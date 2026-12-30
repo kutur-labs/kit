@@ -26,11 +26,11 @@
     "fumadocs-ui": "catalog:runtime",
     "lucide-react": "catalog:runtime",
     "react": "catalog:runtime",
-    "react-dom": "catalog:runtime",
-    "zod": "catalog:runtime"
+    "react-dom": "catalog:runtime"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:runtime",
+    "@effect/platform-node": "catalog:runtime",
     "@effect/tsgo": "catalog:tooling",
     "@effect/vitest": "catalog:testing",
     "@kutur-kit/tsconfig": "workspace:*",

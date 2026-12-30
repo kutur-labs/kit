@@ -112,13 +112,9 @@ jobs:
             filter: --filter=@kutur-kit/strict-css
             tasks: test:browser:built
             browsers: chromium firefox webkit
-          - suite: effect-ui-part-1
+          - suite: effect-ui
             filter: --filter=@kutur-kit/ui
-            tasks: test:browser:part-1 test:packed
-            browsers: chromium
-          - suite: effect-ui-part-2
-            filter: --filter=@kutur-kit/ui
-            tasks: test:browser:part-2 test:browser:dev
+            tasks: test:browser:components test:browser:dev test:packed
             browsers: chromium firefox webkit
           - suite: docs
             filter: --filter=@kutur-kit/docs

@@ -5,9 +5,9 @@ import { Effect, Schema } from "effect";
 import { expect } from "vitest";
 import { commands, server } from "vitest/browser";
 
-import * as Audit from "../../../src/Audit.ts";
-import { fileNameOf } from "../../../src/internal/audit/snapshots.ts";
-import { audited, element, isCoarse, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { fileNameOf } from "../../../../src/internal/audit/snapshots.ts";
+import { audited, element, isCoarse, render } from "../fixture.ts";
 
 // The seeded pages read no statements of a build, on either side of a diff.
 const unread = { allowUncheckedStatements: true } as const;

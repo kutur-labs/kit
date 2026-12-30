@@ -4,8 +4,8 @@ import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, isCoarse, reasons, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { audit, audited, isCoarse, reasons, render } from "../fixture.ts";
 
 layer(audited, { buildPerTest: true })("target", (it) => {
   const sized = (px: number) =>

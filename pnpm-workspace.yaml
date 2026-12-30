@@ -50,7 +50,6 @@ catalogs:
     lucide-react: 1.96.0
     react: 19.3.1
     react-dom: 19.3.1
-    zod: 4.6.7
     "@distilled.cloud/aws": 1.0.0-rc.25
     alchemy: 2.0.0-beta.88
     "@alchemy.run/cloudflare": 2.0.0-beta.88

@@ -6,8 +6,8 @@ import { Effect, Exit, Layer, Predicate, Scope } from "effect";
 import { describe, expect } from "vitest";
 import { page, server } from "vitest/browser";
 
-import * as Audit from "../../../src/Audit.ts";
-import { channel } from "../../../src/internal/audit/page/recorder.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { channel } from "../../../../src/internal/audit/page/recorder.ts";
 import {
   afterFrames,
   audit,
@@ -17,7 +17,7 @@ import {
   reducedMotion,
   render,
   unread,
-} from "./fixture.ts";
+} from "../fixture.ts";
 
 const faint = `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff"></button></div>`;
 
@@ -163,7 +163,7 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
 
       // Where the test was, as it reruns, and what the browser emulated, read in the page.
       const page = {
-        where: `test/browser/audit/host.test.ts, Vitest instance ${server.config.name}`,
+        where: `test/browser/audit/varied/host.test.ts, Vitest instance ${server.config.name}`,
         scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
         forcedColors: matchMedia("(forced-colors: active)").matches,

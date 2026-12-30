@@ -69,9 +69,9 @@ export default defineConfig({
       {
         plugins: [strictCss()],
         test: {
-          name: "audit",
+          name: "audit-varied",
           sequence: { groupOrder: 1 },
-          include: ["test/browser/audit/**/*.test.ts", "test/guide/audit/*.test.ts"],
+          include: ["test/browser/audit/varied/**/*.test.ts", "test/guide/audit/*.test.ts"],
           browser: {
             ...browser,
             instances: [
@@ -93,6 +93,22 @@ export default defineConfig({
                 name: "audit-firefox-forced-colors",
                 provider: playwright({ contextOptions: { forcedColors: "active" } }),
               },
+            ],
+          },
+        },
+      },
+      {
+        plugins: [strictCss()],
+        test: {
+          name: "audit-core",
+          sequence: { groupOrder: 1 },
+          include: ["test/browser/audit/*.test.ts"],
+          browser: {
+            ...browser,
+            instances: [
+              { browser: "chromium", name: "audit-core-chromium", provider: playwright() },
+              { browser: "firefox", name: "audit-core-firefox", provider: playwright() },
+              { browser: "webkit", name: "audit-core-webkit", provider: playwright() },
             ],
           },
         },

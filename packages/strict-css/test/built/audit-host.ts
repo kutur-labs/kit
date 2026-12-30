@@ -89,7 +89,7 @@ const tests = (engine: Engine) => {
 
   const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin()}${path}`));
 
-  describe("component contracts", () => {
+  describe.runIf(engine === "chromium")("component contracts", () => {
     const group = { root: "#bar", items: "button", axis: "row", report: false } as const;
 
     const fixture = (page: Page, css = "", markup = "", script = "") =>

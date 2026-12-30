@@ -3,8 +3,8 @@ import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
-import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, forcedColors, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { audit, audited, forcedColors, render } from "../fixture.ts";
 
 describe.runIf(forcedColors)("under forced colors", () => {
   layer(audited, { buildPerTest: true })("state", (it) => {

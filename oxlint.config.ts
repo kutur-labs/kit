@@ -1,5 +1,6 @@
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
+import effectBoundaries from "@kutur-kit/oxc/effect-boundaries";
 import effectUi from "@kutur-kit/oxc/effect-ui";
 import strictCss from "@kutur-kit/oxc/strict-css";
 import { defineConfig } from "oxlint";
@@ -66,9 +67,20 @@ export default defineConfig({
       rules: app.rules,
     },
     {
-      // The link check, the canary pins and the benches report by printing.
-      files: ["apps/docs/scripts/**", "scripts/*.ts", "integration-tests/**/*.bench.ts"],
+      // The canary pins and the benches report by printing.
+      files: ["scripts/*.ts", "integration-tests/**/*.bench.ts"],
       rules: { "effecttsgo/global-console": "off" },
+    },
+    {
+      // Docs scripts dogfood native Effect 4 with boundary rules enabled.
+      files: ["apps/docs/scripts/**/*.ts"],
+      rules: effectBoundaries.rules ?? {},
+    },
+    {
+      files: ["apps/docs/scripts/sync-package-docs.ts", "apps/docs/scripts/check-links.ts"],
+      rules: {
+        "kit/glue-only-in-boundary-files": ["error", { allow: ["runMain"] }],
+      },
     },
     {
       // Unbundled Node and Metro load every module an `effect` barrel re-exports, and esbuild
