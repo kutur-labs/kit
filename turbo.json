@@ -14,12 +14,7 @@
     "lint": {
       "outputs": [],
       "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/oxlint.config.ts",
-        "$TURBO_ROOT$/tsconfig.json",
-        "$TURBO_ROOT$/packages/oxc/src/vendor/anti-slop/**"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/oxlint.config.ts", "$TURBO_ROOT$/tsconfig.json"]
     },
     "typecheck": {
       "dependsOn": ["^build"],
@@ -107,9 +102,6 @@
     "lint:package": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pnpm-workspace.yaml", "$TURBO_ROOT$/.gitignore"],
-      "outputs": []
-    },
-    "//#lint:prose": {
       "outputs": []
     },
     "//#lint:structure": {

@@ -1,4 +1,3 @@
-import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
 import effectUi from "@kutur-kit/oxc/effect-ui";
@@ -44,7 +43,7 @@ const effectUiTypesOnly = {
 };
 
 export default defineConfig({
-  extends: [effect, antiSlop],
+  extends: [effect],
   options: { typeAware: true, maxWarnings: 0 },
   rules: {
     "no-restricted-imports": ["error", { patterns: [examples] }],
@@ -67,13 +66,8 @@ export default defineConfig({
       rules: app.rules,
     },
     {
-      // The link check, the canary pins, the benches and `kit-prose` report by printing.
-      files: [
-        "apps/docs/scripts/**",
-        "scripts/*.ts",
-        "integration-tests/**/*.bench.ts",
-        "packages/oxc/src/prose/cli.ts",
-      ],
+      // The link check, the canary pins and the benches report by printing.
+      files: ["apps/docs/scripts/**", "scripts/*.ts", "integration-tests/**/*.bench.ts"],
       rules: { "effecttsgo/global-console": "off" },
     },
     {
@@ -153,6 +147,5 @@ export default defineConfig({
     "**/coverage/**",
     "**/tmp/**",
     "**/scratchpad/**",
-    "packages/oxc/src/vendor/anti-slop/**",
   ],
 });

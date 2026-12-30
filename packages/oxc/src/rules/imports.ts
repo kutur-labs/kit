@@ -1,4 +1,6 @@
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+import { variableOf } from "./scope.ts";
 
 /**
  * What a name refers to through an import: the module and the export path inside it. After
@@ -27,6 +29,39 @@ export const importsOf = (program: ESTree.Program): Imports =>
         : [],
     ),
   );
+
+/**
+ * Like `importsOf`, but keeps value bindings only (skips `import type` declarations and
+ * `import { type X }` specifiers).
+ */
+export const valueImportsOf = (program: ESTree.Program): Imports =>
+  new Map(
+    program.body.flatMap((statement) =>
+      statement.type === "ImportDeclaration" && statement.importKind !== "type"
+        ? statement.specifiers.flatMap((specifier): ReadonlyArray<[string, Imported]> =>
+            specifier.type === "ImportSpecifier" && specifier.importKind === "type"
+              ? []
+              : [
+                  [
+                    specifier.local.name,
+                    { source: statement.source.value, path: pathOf(specifier) },
+                  ],
+                ],
+          )
+        : [],
+    ),
+  );
+
+/**
+ * Whether `node`'s root identifier resolves to an import binding rather than a shadowed local.
+ */
+export const isImportedRoot = (sourceCode: SourceCode, node: ESTree.Node): boolean => {
+  if (node.type === "MemberExpression") return isImportedRoot(sourceCode, node.object);
+
+  if (node.type !== "Identifier") return false;
+
+  return variableOf(sourceCode, node)?.defs.some((def) => def.type === "ImportBinding") === true;
+};
 
 const pathOf = (specifier: ESTree.ImportDeclarationSpecifier) => {
   if (specifier.type === "ImportNamespaceSpecifier") return "";

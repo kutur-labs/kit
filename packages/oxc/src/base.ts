@@ -19,7 +19,6 @@ const base: OxlintConfig = {
     "kit/no-silent-catch": "error",
     "kit/no-suppression-directives": ["error", { allowWithReason: true }],
     "kit/no-unsafe-html": "error",
-    "kit/no-yield-in-if": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "typescript/ban-ts-comment": [
       "error",

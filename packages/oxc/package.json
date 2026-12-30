@@ -1,15 +1,12 @@
 {
   "name": "@kutur-kit/oxc",
   "version": "0.3.0",
-  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and @kutur-kit/strict-css rules and a prose check for Markdown.",
+  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and @kutur-kit/strict-css rules.",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kutur-labs/kit.git",
     "directory": "packages/oxc"
-  },
-  "bin": {
-    "kit-prose": "./src/prose/cli.ts"
   },
   "files": [
     "src",
@@ -19,16 +16,13 @@
   "exports": {
     "./base": "./src/base.ts",
     "./effect": "./src/effect.ts",
+    "./effect-boundaries": "./src/effect-boundaries.ts",
     "./format": "./src/format.ts",
-    "./anti-slop": "./src/anti-slop.ts",
     "./app": "./src/app.ts",
     "./effect-ui": "./src/effect-ui.ts",
     "./strict-css": "./src/strict-css.ts"
   },
   "publishConfig": {
-    "bin": {
-      "kit-prose": "./dist/prose/cli.js"
-    },
     "exports": {
       "./base": {
         "types": "./dist/base.d.ts",
@@ -38,13 +32,13 @@
         "types": "./dist/effect.d.ts",
         "default": "./dist/effect.js"
       },
+      "./effect-boundaries": {
+        "types": "./dist/effect-boundaries.d.ts",
+        "default": "./dist/effect-boundaries.js"
+      },
       "./format": {
         "types": "./dist/format.d.ts",
         "default": "./dist/format.js"
-      },
-      "./anti-slop": {
-        "types": "./dist/anti-slop.d.ts",
-        "default": "./dist/anti-slop.js"
       },
       "./app": {
         "types": "./dist/app.d.ts",
@@ -69,8 +63,6 @@
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@globstar/core": "catalog:runtime",
-    "@globstar/walk": "catalog:runtime",
     "@oxlint/plugins": "catalog:runtime",
     "eslint": "catalog:runtime",
     "eslint-plugin-sonarjs": "catalog:runtime"
