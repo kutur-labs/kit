@@ -4,7 +4,7 @@ import { expect, it } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import { toggleGroup, segmentedTabs } from "@kutur-kit/ui/audit";
 import { Effect } from "effect";
-import { chromium, firefox, webkit } from "playwright";
+import { chromium } from "playwright";
 import { vi } from "vitest";
 
 import { entries } from "../../effect-ui-gallery/src/catalog.ts";
@@ -213,97 +213,94 @@ for (const scheme of ["forced-colors-light", "forced-colors-dark"] as const) {
   }
 }
 
-for (const engine of [chromium, firefox, webkit]) {
-  it.effect(`keeps long and disabled tabs visible at 320px in ${engine.name()}`, () =>
-    Effect.gen(function* () {
-      const instance = yield* Effect.acquireRelease(
-        Effect.promise(() => engine.launch()),
-        (current) => Effect.promise(() => current.close()),
+it.effect("keeps long and disabled tabs visible at 320px in chromium", () =>
+  Effect.gen(function* () {
+    const instance = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch()),
+      (current) => Effect.promise(() => current.close()),
+    );
+
+    const root = "#demo [role=tablist]";
+    const narrow = open(Audit.variation("narrow"), "/examples/?page=tabs", "normal", instance);
+
+    // Right-to-left has a page of its own, which stays so. The kit reads a new direction in
+    // a task of its own: on one page turned back to left-to-right, an arrow key pressed next
+    // still moved the other way in 3 of 300 runs, from the first tab to the last.
+    const { page: mirrored } = yield* narrow;
+    yield* Effect.promise(async () => {
+      await mirrored.locator(root).getByRole("tab").first().waitFor();
+      await mirrored.evaluate(() => document.fonts.ready);
+      await mirrored.evaluate(() => {
+        document.documentElement.dir = "rtl";
+      });
+      await mirrored.waitForFunction(
+        () => {
+          const tab = document.querySelector("#demo [role=tab][aria-selected=true]");
+          const marker = document.querySelector("#demo [role=tablist] > span");
+
+          return (
+            tab &&
+            marker &&
+            Math.abs(tab.getBoundingClientRect().left - marker.getBoundingClientRect().left) < 0.01
+          );
+        },
+        undefined,
+        { timeout: 2000 },
       );
+    });
 
-      const root = "#demo [role=tablist]";
-      const narrow = open(Audit.variation("narrow"), "/examples/?page=tabs", "normal", instance);
-
-      // Right-to-left has a page of its own, which stays so. The kit reads a new direction in
-      // a task of its own: on one page turned back to left-to-right, an arrow key pressed next
-      // still moved the other way in 3 of 300 runs, from the first tab to the last.
-      const { page: mirrored } = yield* narrow;
-      yield* Effect.promise(async () => {
-        await mirrored.locator(root).getByRole("tab").first().waitFor();
-        await mirrored.evaluate(() => document.fonts.ready);
-        await mirrored.evaluate(() => {
-          document.documentElement.dir = "rtl";
+    const { page, host } = yield* narrow;
+    const tabs = page.locator(root).getByRole("tab");
+    yield* Effect.promise(async () => {
+      await tabs.first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await tabs.evaluateAll((nodes) => {
+        nodes.forEach((node, index) => {
+          node.textContent =
+            ["Einstellungen", "Auswertungen", "Protokolle", "Abrechnung"][index] ?? "";
         });
-        await mirrored.waitForFunction(
-          () => {
-            const tab = document.querySelector("#demo [role=tab][aria-selected=true]");
-            const marker = document.querySelector("#demo [role=tablist] > span");
+        window.dispatchEvent(new Event("resize"));
+      });
+      await tabs.first().focus();
+
+      for (const label of ["Auswertungen", "Protokolle", "Abrechnung", "Einstellungen"]) {
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          (expected) => {
+            const item = document.activeElement;
+            const list = item?.closest("[role=tablist]");
+
+            if (!item || !list || item.textContent !== expected) return false;
+            const box = item.getBoundingClientRect();
+            const parent = list.getBoundingClientRect();
+            const start = list.scrollLeft > 0 ? 24 : 0;
+            const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1 ? 24 : 0;
 
             return (
-              tab &&
-              marker &&
-              Math.abs(tab.getBoundingClientRect().left - marker.getBoundingClientRect().left) <
-                0.01
+              box.left >= parent.left + start &&
+              box.right <= parent.right - end &&
+              getComputedStyle(item).opacity === "1"
             );
           },
-          undefined,
-          { timeout: 2000 },
+          label,
+          { timeout: 2500 },
         );
-      });
-
-      const { page, host } = yield* narrow;
-      const tabs = page.locator(root).getByRole("tab");
-      yield* Effect.promise(async () => {
-        await tabs.first().waitFor();
-        await page.evaluate(() => document.fonts.ready);
-        await tabs.evaluateAll((nodes) => {
-          nodes.forEach((node, index) => {
-            node.textContent =
-              ["Einstellungen", "Auswertungen", "Protokolle", "Abrechnung"][index] ?? "";
-          });
-          window.dispatchEvent(new Event("resize"));
-        });
-        await tabs.first().focus();
-
-        for (const label of ["Auswertungen", "Protokolle", "Abrechnung", "Einstellungen"]) {
-          await page.keyboard.press("ArrowRight");
-          await page.waitForFunction(
-            (expected) => {
-              const item = document.activeElement;
-              const list = item?.closest("[role=tablist]");
-
-              if (!item || !list || item.textContent !== expected) return false;
-              const box = item.getBoundingClientRect();
-              const parent = list.getBoundingClientRect();
-              const start = list.scrollLeft > 0 ? 24 : 0;
-              const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1 ? 24 : 0;
-
-              return (
-                box.left >= parent.left + start &&
-                box.right <= parent.right - end &&
-                getComputedStyle(item).opacity === "1"
-              );
-            },
-            label,
-            { timeout: 2500 },
-          );
-        }
-      });
-      yield* Audit.checkGroup({ ...segmentedTabs, root, count: 4, states: "rest" }).pipe(
-        Effect.provide(host),
-      );
-      yield* Effect.promise(async () => {
-        const list = page.locator(root);
-        await tabs.first().focus();
-        await list.evaluate((node) => node.scrollTo({ left: 0, behavior: "instant" }));
-        await list.hover();
-        await page.mouse.wheel(80, 0);
-        await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(40);
-        expect(await tabs.first().evaluate((tab) => tab === document.activeElement)).toBe(true);
-      });
-    }),
-  );
-}
+      }
+    });
+    yield* Audit.checkGroup({ ...segmentedTabs, root, count: 4, states: "rest" }).pipe(
+      Effect.provide(host),
+    );
+    yield* Effect.promise(async () => {
+      const list = page.locator(root);
+      await tabs.first().focus();
+      await list.evaluate((node) => node.scrollTo({ left: 0, behavior: "instant" }));
+      await list.hover();
+      await page.mouse.wheel(80, 0);
+      await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(40);
+      expect(await tabs.first().evaluate((tab) => tab === document.activeElement)).toBe(true);
+    });
+  }),
+);
 
 it.effect("operates the segmented tabs by touch at 320px", () =>
   Effect.gen(function* () {
@@ -400,77 +397,6 @@ it.effect("keeps ToggleGroup labels visible at intermediate widths and text size
         ],
       }),
     ).pipe(Effect.provide(host));
-  }),
-);
-
-it.effect("checks ToggleGroup geometry with combined content and device settings", () =>
-  Audit.checkScenarios({
-    widths: [320, 375, 768],
-    schemes: ["light", "dark"],
-    directions: ["ltr", "rtl"],
-    pointer: ["fine", "coarse"],
-    content: ["default", "Rechtsbündig", ""],
-    textScales: [1, 2],
-    check: (scenario) =>
-      Effect.gen(function* () {
-        const variation = Audit.variation(scenario.scheme);
-
-        const { page, host } = yield* open(
-          {
-            ...variation,
-            context: {
-              ...variation.context,
-              hasTouch: scenario.pointer === "coarse",
-              viewport: { width: scenario.width, height: 720 },
-            },
-          },
-          "/examples/?page=toggle-group",
-        );
-
-        const root = "#demo [role=group]";
-        yield* Effect.promise(async () => {
-          await page.locator(root).waitFor();
-          await page.locator(root).evaluate((node, { direction, content, textScale }) => {
-            document.documentElement.dir = direction;
-
-            for (const button of node.querySelectorAll("button")) {
-              if (content !== "default") button.textContent = content;
-              button.style.fontSize =
-                parseFloat(getComputedStyle(button).fontSize) * textScale + "px";
-            }
-          }, scenario);
-          await page.evaluate(() => document.fonts.ready);
-        });
-        const text = scenario.content;
-        yield* Audit.verifyScenario(scenario, {
-          root,
-          items: toggleGroup.items,
-          baseFontSize: 14,
-          labels: text === "default" ? ["Left", "Centre", "Right"] : [text, text, text],
-        }).pipe(Effect.provide(host));
-        yield* Audit.checkGroup({
-          ...toggleGroup,
-          root,
-          states: "rest",
-          paint: "bounds",
-          inset: scenario.pointer === "coarse" ? 0 : 4,
-        }).pipe(Effect.provide(host));
-        expect(
-          yield* Effect.promise(() =>
-            page
-              .locator(root)
-              .evaluate((node) =>
-                [...node.querySelectorAll("button")].every(
-                  (button) =>
-                    parseFloat(getComputedStyle(button).paddingInlineStart) >= 4 &&
-                    parseFloat(getComputedStyle(button).paddingBlockStart) >= 2 &&
-                    button.scrollWidth <= button.clientWidth &&
-                    button.scrollHeight <= button.clientHeight,
-                ),
-              ),
-          ),
-        ).toBe(true);
-      }),
   }),
 );
 

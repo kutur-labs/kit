@@ -68,9 +68,64 @@ const firefox = playwright({
   launchOptions: { firefoxUserPrefs: { "browser.formfill.enable": false } },
 });
 
-// Chromium runs every test, the audit's own and the README's example of it among them, once per
-// variation, as the README tells apps to run their own. Firefox and WebKit run the components'
-// tests once each, as a person with a mouse on a light page has them.
+const varied = ["audit", "contrast", "rules", "surface", "theme", "welcome"].map(
+  (name) => `test/browser/${name}.test.ts`,
+);
+
+const responsive = [
+  "alert-dialog",
+  "button",
+  "choice-rules",
+  "combobox",
+  "dialog",
+  "drawer",
+  "input",
+  "menu",
+  "menubar",
+  "open-in-sight",
+  "otp-field",
+  "popups-left-alone",
+  "tabs",
+  "toast",
+  "toggle",
+].map((name) => `test/browser/${name}.test.ts`);
+
+const reducedMotion = [
+  "accordion",
+  "alert-dialog",
+  "checkbox",
+  "collapsible",
+  "dialog",
+  "drawer",
+  "menu",
+  "meter",
+  "popover",
+  "popups-left-alone",
+  "progress",
+  "radio-group",
+  "select",
+  "switch",
+  "tabs",
+].map((name) => `test/browser/${name}.test.ts`);
+
+const variationByName = (name: string) => {
+  const found = Audit.variations.find((entry) => entry.name === name);
+
+  if (found === undefined) throw new Error(`Unknown variation: ${name}`);
+
+  const { viewport, ...contextOptions } = found.context;
+
+  return {
+    browser: "chromium" as const,
+    name,
+    viewport,
+    provider: playwright({ contextOptions }),
+  };
+};
+
+// Run the audit, contrast, rules, surface, theme and welcome suites in all seven Chromium
+// variations. Run component behavior once in light, plus narrow/touch and reduced-motion only
+// for files that branch on them. Firefox and WebKit run the cross-engine subset in light.
 export default defineConfig({
   // The plugin `effectUi()` wraps, so the tests draw compiled style modules as an app's build
   // does. The preset itself names this package as a library of the app's, which here it is not:
@@ -78,26 +133,58 @@ export default defineConfig({
   plugins: [strictCss()],
   optimizeDeps: { include: imported },
   test: {
-    // A poll waits out an exit animation, and seven Chromiums on a busy runner have taken more
-    // than the default second to end one. The bound only caps a wait: a passing poll returns at
-    // once.
+    // A poll waits out an exit animation, and parallel Chromiums on a busy runner can exceed the
+    // default second. The bound only caps a wait: a passing poll returns at once.
     expect: { poll: { timeout: 5000 } },
     projects: [
       {
         extends: true,
         test: {
-          name: "chromium",
-          include: ["test/browser/**/*.test.ts"],
+          name: "varied",
+          include: varied,
           browser: {
             ...browser,
-            instances: Audit.variations.map(
-              ({ name, context: { viewport, ...contextOptions } }) => ({
-                browser: "chromium" as const,
-                name,
-                viewport,
-                provider: playwright({ contextOptions }),
-              }),
-            ),
+            instances: Audit.variations.map((entry) => ({
+              ...variationByName(entry.name),
+              name: `varied-${entry.name}`,
+            })),
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "chromium-light",
+          include: ["test/browser/**/*.test.ts"],
+          exclude: varied,
+          browser: {
+            ...browser,
+            instances: [{ ...variationByName("light"), name: "chromium-light" }],
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "chromium-responsive",
+          include: responsive,
+          browser: {
+            ...browser,
+            instances: [
+              { ...variationByName("narrow"), name: "responsive-narrow" },
+              { ...variationByName("touch"), name: "responsive-touch" },
+            ],
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "chromium-reduced-motion",
+          include: reducedMotion,
+          browser: {
+            ...browser,
+            instances: [{ ...variationByName("reduced-motion"), name: "reduced-motion-only" }],
           },
         },
       },

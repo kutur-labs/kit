@@ -5,8 +5,8 @@ import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
-import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, forcedColors, reasons, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { audit, audited, forcedColors, reasons, render } from "../fixture.ts";
 
 layer(audited, { buildPerTest: true })("edge", (it) => {
   it.effect("passes a checkbox whose border reaches 3:1", () =>

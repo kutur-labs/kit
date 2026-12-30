@@ -5,8 +5,8 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 import { server } from "vitest/browser";
 
-import * as Audit from "../../../src/Audit.ts";
-import { afterFrames, audit, audited, element, reducedMotion, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { afterFrames, audit, audited, element, reducedMotion, render } from "../fixture.ts";
 
 layer(audited, { buildPerTest: true })("motion", (it) => {
   // A panel that scales into place, as a menu opens.

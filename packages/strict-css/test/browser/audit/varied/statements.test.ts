@@ -1,4 +1,4 @@
-import type * as Sheet from "../../../src/Sheet.ts";
+import type * as Sheet from "../../../../src/Sheet.ts";
 
 // The Statement and Nesting rules: what the build took on the author's word, held to the page. The
 // looks are a style module the plugin compiles (statements.css.ts), and the audit reads their
@@ -9,11 +9,11 @@ import { Effect, Layer } from "effect";
 import { expect } from "vitest";
 import { page as vitestPage } from "vitest/browser";
 
-import * as Audit from "../../../src/Audit.ts";
-import * as Drawing from "../../../src/Drawing.ts";
-import { ratio } from "../../../src/internal/color.ts";
-import { classOf } from "../../untyped.ts";
-import { forcedColors, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import * as Drawing from "../../../../src/Drawing.ts";
+import { ratio } from "../../../../src/internal/color.ts";
+import { classOf } from "../../../untyped.ts";
+import { forcedColors, render } from "../fixture.ts";
 import {
   box,
   check,
@@ -57,7 +57,7 @@ const checked = Audit.run({ rules: ["Statement", "Nesting"] }).pipe(
 const on = (look: Sheet.Made) => classOf(look);
 
 // A surface as the audit names it in a finding: its label and the module that made it.
-const shown = (label: string): string => `${label} in test/browser/audit/statements.css.ts`;
+const shown = (label: string): string => `${label} in test/browser/audit/varied/statements.css.ts`;
 
 // What the build reads text that names no on over: the ground and the regions of every style
 // module the dev server compiled, which other test files add to.

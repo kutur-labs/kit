@@ -4,8 +4,8 @@ import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import * as Audit from "../../../src/Audit.ts";
-import { audit, audited, element, render } from "./fixture.ts";
+import * as Audit from "../../../../src/Audit.ts";
+import { audit, audited, element, render } from "../fixture.ts";
 
 layer(audited, { buildPerTest: true })("reflow", (it) => {
   it.effect("passes wide content in an inline scroller", () =>

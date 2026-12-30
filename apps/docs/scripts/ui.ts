@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-
 import * as Drawing from "@kutur-kit/strict-css/Drawing";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -7,8 +5,34 @@ import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { field, page, surface } from "@kutur-kit/ui/looks";
 import { color, palette, size } from "@kutur-kit/ui/tokens";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 
 import { button, parts } from "@kutur-kit/ui/button.css";
+
+class MissingThemeProperty extends Data.TaggedError("MissingThemeProperty")<{
+  readonly names: ReadonlyArray<string>;
+}> {
+  override get message(): string {
+    return `Missing theme property for ${this.names.join(", ")}`;
+  }
+}
+
+const ClassesJson = Schema.fromJsonString(
+  Schema.Struct({
+    root: Schema.String,
+    primary: Schema.String,
+    secondary: Schema.String,
+    secondaryWrapped: Schema.String,
+    action: Schema.String,
+    card: Schema.String,
+    modal: Schema.String,
+    field: Schema.String,
+  }),
+);
 
 // Fumadocs reads named CSS variables. Resolve the names strict-css assigned to the
 // theme so the sidebar, search and prose follow the same palette as the controls.
@@ -51,14 +75,6 @@ const aliases = [
   [Drawing.make(Token.theme(variables, { overlay: color.scrim })), ["overlay"]],
 ] as const;
 
-const declarations = aliases.flatMap(([[className], names]) => {
-  const property = Sheet.classes().find((rule) => rule.className === className)?.property;
-
-  if (!property) throw new Error(`Missing theme property for ${names.join(", ")}`);
-
-  return names.map((name) => `--color-fd-${name}:var(${property});`);
-});
-
 // Static class strings keep the style compiler out of the React bundle.
 const defaults = {
   icon: undefined,
@@ -92,11 +108,31 @@ const classes = {
 
 const css = Sheet.css(page.root, button, wrapped, surface.card, surface.modal, field.box, theme);
 
-export async function writeUi() {
-  await writeFile(new URL("../src/styles/ui.gen.json", import.meta.url), JSON.stringify(classes));
-  // Serve this file directly. The Tailwind build lowers light-dark() inside token values.
-  await writeFile(
-    new URL("../public/ui.gen.css", import.meta.url),
-    `${css}\n:root { ${declarations.join("")} }\n`,
+export const writeUi = Effect.gen(function* () {
+  // @effect-diagnostics-next-line unstableApiUsage:off -- effect is pinned to 4.2.2 in pnpm-workspace.yaml.
+  const fs = yield* FileSystem.FileSystem;
+  // @effect-diagnostics-next-line unstableApiUsage:off -- effect is pinned to 4.2.2 in pnpm-workspace.yaml.
+  const path = yield* Path.Path;
+  const encodedClasses = yield* Schema.encodeEffect(ClassesJson)(classes);
+
+  const declarations = yield* Effect.forEach(aliases, ([[className], names]) =>
+    Effect.gen(function* () {
+      const property = Sheet.classes().find((rule) => rule.className === className)?.property;
+
+      if (property === undefined) {
+        return yield* new MissingThemeProperty({ names });
+      }
+
+      return names.map((name) => `--color-fd-${name}:var(${property});`);
+    }),
   );
-}
+
+  const classesFile = yield* path.fromFileUrl(
+    new URL("../src/styles/ui.gen.json", import.meta.url),
+  );
+  const cssFile = yield* path.fromFileUrl(new URL("../public/ui.gen.css", import.meta.url));
+
+  yield* fs.writeFileString(classesFile, encodedClasses);
+  // Serve this file directly. The Tailwind build lowers light-dark() inside token values.
+  yield* fs.writeFileString(cssFile, `${css}\n:root { ${declarations.flat().join("")} }\n`);
+});

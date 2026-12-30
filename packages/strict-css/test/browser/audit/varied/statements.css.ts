@@ -1,15 +1,15 @@
 // The looks the statement and nesting cases draw, each stating one thing the build takes on the
 // author's word. The plugin compiles this module and serves its statements to the audit.
-import * as Cond from "../../../src/Cond.ts";
-import * as Contrast from "../../../src/Contrast.ts";
-import * as Focus from "../../../src/Focus.ts";
-import * as Forced from "../../../src/Forced.ts";
-import * as Look from "../../../src/Look.ts";
-import * as Part from "../../../src/Part.ts";
-import * as Recipe from "../../../src/Recipe.ts";
-import * as Surface from "../../../src/Surface.ts";
-import * as Token from "../../../src/Token.ts";
-import * as TypeScale from "../../../src/TypeScale.ts";
+import * as Cond from "../../../../src/Cond.ts";
+import * as Contrast from "../../../../src/Contrast.ts";
+import * as Focus from "../../../../src/Focus.ts";
+import * as Forced from "../../../../src/Forced.ts";
+import * as Look from "../../../../src/Look.ts";
+import * as Part from "../../../../src/Part.ts";
+import * as Recipe from "../../../../src/Recipe.ts";
+import * as Surface from "../../../../src/Surface.ts";
+import * as Token from "../../../../src/Token.ts";
+import * as TypeScale from "../../../../src/TypeScale.ts";
 
 // Each look sets a cursor of its own, so no two draw the same classes: two looks of the same
 // classes may state different things, and the audit holds an element to what both state.

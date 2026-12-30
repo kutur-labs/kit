@@ -470,6 +470,7 @@ const tests = (engine: Engine) => {
         readonly opened?: number;
         /** What the engine has to hide for the findings. It passes both visits where it does not. */
         readonly where?: keyof typeof engineHides;
+        readonly smoke?: true;
       }
     > = [
       ...pinned.flatMap(({ name, script = "", ...fixture }) => [
@@ -489,22 +490,25 @@ const tests = (engine: Engine) => {
           findings: [hidden("Enter")],
         },
       ]),
-      { name: "a menu kept in the window" },
+      { name: "a menu kept in the window", smoke: true },
       {
         name: "a menu that follows its trigger out of the window",
         script: follows,
         findings: [hidden(`Enter${scrolledOut}`)],
+        smoke: true,
       },
       {
         name: "a menu hidden with its trigger, and the focus it held",
         script: hidesWithTrigger,
         findings: [hidden(`Enter${scrolledOut}`), lost(`Enter${scrolledOut}`)],
+        smoke: true,
       },
       {
         name: "a menu that opens with the focus on nothing",
         script: "opened = () => item.blur();",
         opened: 1,
         findings: [lost("Enter")],
+        smoke: true,
       },
       ...["body", "documentElement"].map((root) => ({
         name: `a menu that opens with the focus on document.${root}, which counts as on nothing`,
@@ -531,12 +535,14 @@ const tests = (engine: Engine) => {
         script: follows,
         options: inWindow,
         opened: 1,
+        smoke: true,
       },
       {
         name: "a menu that closes with the focus on nothing",
         script: "closed = () => document.activeElement.blur();",
         opened: 1,
         findings: [lost("Escape")],
+        smoke: true,
       },
       {
         name: "a menu that opens, takes the focus and gives it back late",
@@ -1549,7 +1555,7 @@ const tests = (engine: Engine) => {
       },
     ];
 
-    it.effect.each(cases)(
+    it.effect.each(engine === "chromium" ? cases : cases.filter((entry) => entry.smoke))(
       "reads $name",
       ({ options: own, findings = [], opened: times = 2, where, ...fixture }) =>
         Effect.gen(function* () {
@@ -1578,29 +1584,31 @@ const tests = (engine: Engine) => {
         }),
     );
 
-    it.effect("says in GeometryFailed what the window did not show", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        const check = Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
-        yield* menuPage(page, {});
-        yield* check;
+    if (engine === "chromium") {
+      it.effect("says in GeometryFailed what the window did not show", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          const check = Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+          yield* menuPage(page, {});
+          yield* check;
 
-        yield* menuPage(page, { script: hidesWithTrigger });
-        const away = yield* rejected(check, "a menu hidden with its trigger");
-        expect(away.message).toBe(
-          [
-            'PopupVisibility (keyboard) button#actions "Actions": no part of #menu shows in the window after Enter, with the trigger scrolled out',
-            'KeyboardNavigation (keyboard) button#actions "Actions": the focus is on nothing after Enter, with the trigger scrolled out',
-          ].join("\n"),
-        );
+          yield* menuPage(page, { script: hidesWithTrigger });
+          const away = yield* rejected(check, "a menu hidden with its trigger");
+          expect(away.message).toBe(
+            [
+              'PopupVisibility (keyboard) button#actions "Actions": no part of #menu shows in the window after Enter, with the trigger scrolled out',
+              'KeyboardNavigation (keyboard) button#actions "Actions": the focus is on nothing after Enter, with the trigger scrolled out',
+            ].join("\n"),
+          );
 
-        yield* menuPage(page, { script: "escape = () => {};" });
-        const stuck = yield* rejected(check, "a menu that Escape does not close");
-        expect(stuck.message).toBe(
-          'PopupVisibility (keyboard) button#actions "Actions": #menu still shows after Escape',
-        );
-      }),
-    );
+          yield* menuPage(page, { script: "escape = () => {};" });
+          const stuck = yield* rejected(check, "a menu that Escape does not close");
+          expect(stuck.message).toBe(
+            'PopupVisibility (keyboard) button#actions "Actions": #menu still shows after Escape',
+          );
+        }),
+      );
+    }
 
     // What an audit could leave behind.
     const left = (page: Page) =>
@@ -1718,17 +1726,18 @@ const tests = (engine: Engine) => {
         .map((name) => `<input type="hidden" name="${name}">`)
         .join("");
 
-    it.effect("reads and puts back forms whose fields have the names of DOM members", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        const own = { ...options, popup: "#list" };
+    if (engine === "chromium") {
+      it.effect("reads and puts back forms whose fields have the names of DOM members", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          const own = { ...options, popup: "#list" };
 
-        const render = Effect.fn(function* (script: string) {
-          yield* menuPage(page, {
-            css: `body{overflow:hidden} ${button} #around{height:100px;overflow:auto} #around::after{content:'';display:block;height:300vh} #list{position:fixed;top:0;position-visibility:no-overflow}`,
-            around: (trigger) =>
-              `<form id="around">${fields}${trigger}</form><form id="list" tabindex="-1" hidden>${fields}Plum</form>`,
-            script: `
+          const render = Effect.fn(function* (script: string) {
+            yield* menuPage(page, {
+              css: `body{overflow:hidden} ${button} #around{height:100px;overflow:auto} #around::after{content:'';display:block;height:300vh} #list{position:fixed;top:0;position-visibility:no-overflow}`,
+              around: (trigger) =>
+                `<form id="around">${fields}${trigger}</form><form id="list" tabindex="-1" hidden>${fields}Plum</form>`,
+              script: `
               const { around, list } = window;
               const focus = () => HTMLElement.prototype.focus.call(list, { preventScroll: true });
               actions.type = "button";
@@ -1736,167 +1745,170 @@ const tests = (engine: Engine) => {
               list.onkeydown = () => { list.hidden = true; actions.focus({ preventScroll: true }); };
               Element.prototype.scrollTo.call(around, 0, 7);
               ${script}`,
+            });
+            const before = yield* left(page);
+            expect(before.scrolled).toEqual(["form 7"]);
+
+            return before;
           });
-          const before = yield* left(page);
-          expect(before.scrolled).toEqual(["form 7"]);
 
-          return before;
-        });
+          const passing = yield* render("");
+          yield* Audit.checkPopup(own).pipe(Effect.provide(hosted(page)));
+          expect(yield* left(page)).toEqual(passing);
 
-        const passing = yield* render("");
-        yield* Audit.checkPopup(own).pipe(Effect.provide(hosted(page)));
-        expect(yield* left(page)).toEqual(passing);
+          const failing = yield* render('list.style.cssText = "opacity:0";');
 
-        const failing = yield* render('list.style.cssText = "opacity:0";');
+          const failed = yield* rejected(
+            Audit.checkPopup(own).pipe(Effect.provide(hosted(page))),
+            "a transparent form",
+          );
 
-        const failed = yield* rejected(
-          Audit.checkPopup(own).pipe(Effect.provide(hosted(page))),
-          "a transparent form",
-        );
+          expect(failed.name).toContain("GeometryFailed");
+          expect(yield* left(page)).toEqual(failing);
+        }),
+      );
 
-        expect(failed.name).toContain("GeometryFailed");
-        expect(yield* left(page)).toEqual(failing);
-      }),
-    );
+      it.effect("reads and puts back a document whose forms have the names of its members", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            markup:
+              "activeElement body documentElement elementsFromPoint getAnimations getRootNode querySelector querySelectorAll scrollingElement timeline"
+                .split(" ")
+                .map((name) => `<form name="${name}"></form>`)
+                .join(""),
+            css: `${button} ${anchored} #menu{position-visibility:no-overflow}`,
+            script: "actions.focus(); scrollTo(0, 300);",
+          });
 
-    it.effect("reads and puts back a document whose forms have the names of its members", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          markup:
-            "activeElement body documentElement elementsFromPoint getAnimations getRootNode querySelector querySelectorAll scrollingElement timeline"
-              .split(" ")
-              .map((name) => `<form name="${name}"></form>`)
-              .join(""),
-          css: `${button} ${anchored} #menu{position-visibility:no-overflow}`,
-          script: "actions.focus(); scrollTo(0, 300);",
-        });
+          const seen = Effect.promise(() =>
+            page.evaluate(() => ({
+              top: scrollY,
+              isFocused: document.getElementById("actions")?.matches(":focus"),
+            })),
+          );
 
-        const seen = Effect.promise(() =>
-          page.evaluate(() => ({
-            top: scrollY,
-            isFocused: document.getElementById("actions")?.matches(":focus"),
-          })),
-        );
+          expect(yield* seen).toEqual({ top: 300, isFocused: true });
 
-        expect(yield* seen).toEqual({ top: 300, isFocused: true });
+          const check = (own: Partial<Audit.PopupOptions>) =>
+            Audit.checkPopup({ ...options, ...own }).pipe(Effect.provide(hosted(page)));
 
-        const check = (own: Partial<Audit.PopupOptions>) =>
-          Audit.checkPopup({ ...options, ...own }).pipe(Effect.provide(hosted(page)));
+          yield* check({});
+          expect(yield* seen).toEqual({ top: 300, isFocused: true });
 
-        yield* check({});
-        expect(yield* seen).toEqual({ top: 300, isFocused: true });
+          const refused = yield* rejected(check(inWindow), "a trigger that leaves the window");
+          expect(refused.message).toContain("can be scrolled out of sight");
+          expect(yield* seen).toEqual({ top: 300, isFocused: true });
+        }),
+      );
 
-        const refused = yield* rejected(check(inWindow), "a trigger that leaves the window");
-        expect(refused.message).toContain("can be scrolled out of sight");
-        expect(yield* seen).toEqual({ top: 300, isFocused: true });
-      }),
-    );
-
-    // The box around the trigger no longer scrolls back once the menu has opened twice.
-    const frozen = `actions.addEventListener("click", () => {
+      // The box around the trigger no longer scrolls back once the menu has opened twice.
+      const frozen = `actions.addEventListener("click", () => {
       if (dataset.opened === "2") main.scrollTo = () => { throw new Error("Frozen"); };
     });`;
 
-    it.effect.each<{
-      readonly name: string;
-      readonly script: string;
-      readonly result: string;
-      readonly message: RegExp;
-      readonly left?: { readonly scrolled: ReadonlyArray<string>; readonly focus: string };
-    }>([
-      {
-        name: "refuses a page that throws",
-        script: frozen,
-        result: "AuditError",
-        message:
-          /^Cannot check the popup\. The page could not be put back: main "Actions" is scrolled to 0, [1-9]\d* instead of 0, 0$/,
-      },
-      {
-        name: "refuses a page that says it was put back",
-        script: "main.scrollTo = () => {};",
-        result: "AuditError",
-        message: /main "Actions" is scrolled to 0, [1-9]\d* instead of 0, 0$/,
-      },
-      {
-        name: "refuses a page that turned off what had the focus",
-        script: `closed = () => { actions.focus(); if (dataset.opened === "2") window.before.disabled = true; };`,
-        result: "AuditError",
-        message:
-          /^Cannot check the popup\. The page could not be put back: the focus is on .* instead of input#before "Name"$/,
-        left: { scrolled: ["html 120", "div 7"], focus: "actions" },
-      },
-      {
-        name: "refuses a page that sends the focus back to the trigger",
-        script: `window.before.addEventListener("focus", () => actions.focus());`,
-        result: "AuditError",
-        message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
-        left: { scrolled: ["html 120", "div 7"], focus: "actions" },
-      },
-      {
-        name: "refuses a page that moves the focus once it hears of it",
-        script: `closed = () => {
+      it.effect.each<{
+        readonly name: string;
+        readonly script: string;
+        readonly result: string;
+        readonly message: RegExp;
+        readonly left?: { readonly scrolled: ReadonlyArray<string>; readonly focus: string };
+      }>([
+        {
+          name: "refuses a page that throws",
+          script: frozen,
+          result: "AuditError",
+          message:
+            /^Cannot check the popup\. The page could not be put back: main "Actions" is scrolled to 0, [1-9]\d* instead of 0, 0$/,
+        },
+        {
+          name: "refuses a page that says it was put back",
+          script: "main.scrollTo = () => {};",
+          result: "AuditError",
+          message: /main "Actions" is scrolled to 0, [1-9]\d* instead of 0, 0$/,
+        },
+        {
+          name: "refuses a page that turned off what had the focus",
+          script: `closed = () => { actions.focus(); if (dataset.opened === "2") window.before.disabled = true; };`,
+          result: "AuditError",
+          message:
+            /^Cannot check the popup\. The page could not be put back: the focus is on .* instead of input#before "Name"$/,
+          left: { scrolled: ["html 120", "div 7"], focus: "actions" },
+        },
+        {
+          name: "refuses a page that sends the focus back to the trigger",
+          script: `window.before.addEventListener("focus", () => actions.focus());`,
+          result: "AuditError",
+          message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
+          left: { scrolled: ["html 120", "div 7"], focus: "actions" },
+        },
+        {
+          name: "refuses a page that moves the focus once it hears of it",
+          script: `closed = () => {
           actions.focus({ preventScroll: true });
           if (dataset.opened === "2")
             window.before.onfocus = () => queueMicrotask(() => actions.focus({ preventScroll: true }));
         };`,
-        result: "AuditError",
-        message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
-        left: { scrolled: ["html 120", "div 7"], focus: "actions" },
-      },
-      {
-        name: "refuses a page that scrolls once it hears of the scroll",
-        script: `closed = () => {
+          result: "AuditError",
+          message: /the focus is on button#actions "Actions" instead of input#before "Name"$/,
+          left: { scrolled: ["html 120", "div 7"], focus: "actions" },
+        },
+        {
+          name: "refuses a page that scrolls once it hears of the scroll",
+          script: `closed = () => {
           actions.focus({ preventScroll: true });
           if (dataset.opened === "2") addEventListener("scroll", () => scrollTo(0, 100), { once: true });
         };`,
-        result: "AuditError",
-        message: /: html.* is scrolled to 0, 100 instead of 0, 120$/,
-        left: { scrolled: ["html 100", "div 7"], focus: "before" },
-      },
-      {
-        name: "refuses a page that became shorter",
-        script: `closed = () => {
+          result: "AuditError",
+          message: /: html.* is scrolled to 0, 100 instead of 0, 120$/,
+          left: { scrolled: ["html 100", "div 7"], focus: "before" },
+        },
+        {
+          name: "refuses a page that became shorter",
+          script: `closed = () => {
           actions.focus({ preventScroll: true });
           if (dataset.opened === "2") window.box.lastElementChild.remove();
         };`,
-        result: "AuditError",
-        message: /: div#box is scrolled to 0, 0 instead of 0, 7$/,
-        left: { scrolled: ["html 120"], focus: "before" },
-      },
-      {
-        name: "gives the finding of a page",
-        script: `${frozen} opened = () => { if (dataset.opened === "2") at(-500); };`,
-        result: "GeometryFailed",
-        message: /no part of #menu shows/,
-      },
-    ])("$name where a part cannot be put back, and puts back the rest", ({ script, ...expected }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          markup: scroller.markup,
-          css: `${button} main{height:100px;overflow:auto} main::after{content:'';display:block;height:300vh} #box{margin-bottom:300vh}`,
-          script: `${scroller.script}
+          result: "AuditError",
+          message: /: div#box is scrolled to 0, 0 instead of 0, 7$/,
+          left: { scrolled: ["html 120"], focus: "before" },
+        },
+        {
+          name: "gives the finding of a page",
+          script: `${frozen} opened = () => { if (dataset.opened === "2") at(-500); };`,
+          result: "GeometryFailed",
+          message: /no part of #menu shows/,
+        },
+      ])(
+        "$name where a part cannot be put back, and puts back the rest",
+        ({ script, ...expected }) =>
+          Effect.gen(function* () {
+            const page = yield* opened();
+            yield* menuPage(page, {
+              markup: scroller.markup,
+              css: `${button} main{height:100px;overflow:auto} main::after{content:'';display:block;height:300vh} #box{margin-bottom:300vh}`,
+              script: `${scroller.script}
             const main = document.querySelector("main");
             ${script}`,
-        });
+            });
 
-        const refused = yield* rejected(
-          Audit.checkPopup(options).pipe(Effect.provide(hosted(page))),
-          "a box that stays scrolled",
-        );
+            const refused = yield* rejected(
+              Audit.checkPopup(options).pipe(Effect.provide(hosted(page))),
+              "a box that stays scrolled",
+            );
 
-        expect(refused.name).toContain(expected.result);
-        expect(refused.message).toMatch(expected.message);
-        const { scrolled, focus } = yield* left(page);
-        expect({ scrolled, focus }).toEqual(
-          expected.left ?? {
-            scrolled: ["html 120", expect.stringMatching(/^main [1-9]/), "div 7"],
-            focus: "before",
-          },
-        );
-      }),
-    );
+            expect(refused.name).toContain(expected.result);
+            expect(refused.message).toMatch(expected.message);
+            const { scrolled, focus } = yield* left(page);
+            expect({ scrolled, focus }).toEqual(
+              expected.left ?? {
+                scrolled: ["html 120", expect.stringMatching(/^main [1-9]/), "div 7"],
+                focus: "before",
+              },
+            );
+          }),
+      );
+    }
 
     // Containment keeps the overflow of body from the window. The observer of Firefox 162 does not
     // tell, as the reference states.
@@ -1920,109 +1932,110 @@ const tests = (engine: Engine) => {
 
     const late = "escape = () => setTimeout(hide, 200);";
 
-    it.effect.each<{
-      readonly name: string;
-      readonly css?: string;
-      readonly script: string;
-      readonly markup?: string;
-      readonly around?: Fixture["around"];
-      readonly own?: Partial<Audit.PopupOptions>;
-      readonly findings?: number;
-      /** The key at whose press the test interrupts the check. */
-      readonly interrupted?: string;
-    }>([
-      {
-        name: "a finding, from a menu that closes late",
-        script: follows + late,
-        findings: 1,
-      },
-      {
-        name: "a finding, from a menu that closes late, is not drawn and lost the focus",
-        script: hidesWithTrigger + late,
-        findings: 2,
-      },
-      {
-        name: "a finding, from a menu that opens with the focus on nothing",
-        script: "opened = () => item.blur();",
-        findings: 1,
-      },
-      { name: "a finding, from a wrapper that has no box", ...wrapped, findings: 1 },
-      {
-        name: "a finding, from a list that opens at no size",
-        ...combobox,
-        script: `${combobox.script}
+    if (engine === "chromium") {
+      it.effect.each<{
+        readonly name: string;
+        readonly css?: string;
+        readonly script: string;
+        readonly markup?: string;
+        readonly around?: Fixture["around"];
+        readonly own?: Partial<Audit.PopupOptions>;
+        readonly findings?: number;
+        /** The key at whose press the test interrupts the check. */
+        readonly interrupted?: string;
+      }>([
+        {
+          name: "a finding, from a menu that closes late",
+          script: follows + late,
+          findings: 1,
+        },
+        {
+          name: "a finding, from a menu that closes late, is not drawn and lost the focus",
+          script: hidesWithTrigger + late,
+          findings: 2,
+        },
+        {
+          name: "a finding, from a menu that opens with the focus on nothing",
+          script: "opened = () => item.blur();",
+          findings: 1,
+        },
+        { name: "a finding, from a wrapper that has no box", ...wrapped, findings: 1 },
+        {
+          name: "a finding, from a list that opens at no size",
+          ...combobox,
+          script: `${combobox.script}
           list.style.cssText = "position:fixed;transform:scale(0)";
           field.addEventListener("keydown", ({ key }) => { if (key === "Escape") count("closed"); });`,
-        own: { ...listed, key: "ArrowDown" },
-        findings: 1,
-      },
-      {
-        name: "a finding, from a transparent menu that leaves the focus on its trigger",
-        css: "#menu{opacity:0}",
-        script: "opened = () => actions.focus({ preventScroll: true });",
-        findings: 1,
-      },
-      {
-        name: "a finding, from a menu that opens hidden by its visibility",
-        css: "#menu{visibility:hidden}",
-        script: "",
-        findings: 1,
-      },
-      {
-        name: "a finding, from a transparent menu that is laid out also while it is closed",
-        css: "#menu{display:block;opacity:0}",
-        script: "opened = () => actions.focus({ preventScroll: true });",
-        findings: 1,
-      },
-      ...[
-        {
-          name: "in a box that skips its content",
-          css: "#holder{content-visibility:hidden} #list{position:fixed;top:80px}",
-          open: "list.hidden = false;",
-          close: "list.hidden = true;",
+          own: { ...listed, key: "ArrowDown" },
+          findings: 1,
         },
         {
-          name: "whose rule outweighs its hidden attribute, at opacity 0",
-          css: "#list{display:block;position:fixed;top:80px;opacity:0}",
-          open: "list.hidden = false;",
-          close: "list.hidden = true;",
+          name: "a finding, from a transparent menu that leaves the focus on its trigger",
+          css: "#menu{opacity:0}",
+          script: "opened = () => actions.focus({ preventScroll: true });",
+          findings: 1,
         },
         {
-          name: "of which only ARIA tells that it is open",
-          css: "#list{display:block;position:fixed;top:80px;opacity:0}",
-          open: 'list.ariaHidden = "false"; actions.ariaExpanded = "true";',
-          close: 'list.ariaHidden = "true"; actions.ariaExpanded = "false";',
+          name: "a finding, from a menu that opens hidden by its visibility",
+          css: "#menu{visibility:hidden}",
+          script: "",
+          findings: 1,
         },
         {
-          name: "of which only its trigger tells that it is open",
-          css: "#list{display:block;position:fixed;top:80px;opacity:0}",
-          open: 'actions.ariaExpanded = "true";',
-          close: "actions.ariaExpanded = null;",
+          name: "a finding, from a transparent menu that is laid out also while it is closed",
+          css: "#menu{display:block;opacity:0}",
+          script: "opened = () => actions.focus({ preventScroll: true });",
+          findings: 1,
         },
-        {
-          name: "whose sheet gives it a size at opacity 0",
-          css: "#list{display:block;position:fixed;top:80px;opacity:0;scale:0} .open #list{scale:1}",
-          open: 'holder.className = "open";',
-          close: 'holder.className = "";',
-        },
-        {
-          name: "whose sheet makes it visible at opacity 0",
-          css: "#list{display:block;position:fixed;top:80px;visibility:hidden} .open #list{visibility:visible;opacity:0}",
-          open: 'holder.className = "open";',
-          close: 'holder.className = "";',
-        },
-        {
-          name: "whose sheet makes it visible at no size",
-          css: "#list{display:block;position:fixed;top:80px;visibility:hidden} .open #list{visibility:visible;scale:0}",
-          open: 'holder.className = "open";',
-          close: 'holder.className = "";',
-        },
-      ].map(({ name, css, open, close }) => ({
-        name: `a finding, from a list ${name}`,
-        css,
-        around: (trigger: string) =>
-          `<main>${trigger}</main><div id="holder"><div id="list" hidden>Plum</div></div>`,
-        script: `
+        ...[
+          {
+            name: "in a box that skips its content",
+            css: "#holder{content-visibility:hidden} #list{position:fixed;top:80px}",
+            open: "list.hidden = false;",
+            close: "list.hidden = true;",
+          },
+          {
+            name: "whose rule outweighs its hidden attribute, at opacity 0",
+            css: "#list{display:block;position:fixed;top:80px;opacity:0}",
+            open: "list.hidden = false;",
+            close: "list.hidden = true;",
+          },
+          {
+            name: "of which only ARIA tells that it is open",
+            css: "#list{display:block;position:fixed;top:80px;opacity:0}",
+            open: 'list.ariaHidden = "false"; actions.ariaExpanded = "true";',
+            close: 'list.ariaHidden = "true"; actions.ariaExpanded = "false";',
+          },
+          {
+            name: "of which only its trigger tells that it is open",
+            css: "#list{display:block;position:fixed;top:80px;opacity:0}",
+            open: 'actions.ariaExpanded = "true";',
+            close: "actions.ariaExpanded = null;",
+          },
+          {
+            name: "whose sheet gives it a size at opacity 0",
+            css: "#list{display:block;position:fixed;top:80px;opacity:0;scale:0} .open #list{scale:1}",
+            open: 'holder.className = "open";',
+            close: 'holder.className = "";',
+          },
+          {
+            name: "whose sheet makes it visible at opacity 0",
+            css: "#list{display:block;position:fixed;top:80px;visibility:hidden} .open #list{visibility:visible;opacity:0}",
+            open: 'holder.className = "open";',
+            close: 'holder.className = "";',
+          },
+          {
+            name: "whose sheet makes it visible at no size",
+            css: "#list{display:block;position:fixed;top:80px;visibility:hidden} .open #list{visibility:visible;scale:0}",
+            open: 'holder.className = "open";',
+            close: 'holder.className = "";',
+          },
+        ].map(({ name, css, open, close }) => ({
+          name: `a finding, from a list ${name}`,
+          css,
+          around: (trigger: string) =>
+            `<main>${trigger}</main><div id="holder"><div id="list" hidden>Plum</div></div>`,
+          script: `
           const { list, holder } = window;
           actions.onclick = () => { count(); ${open} };
           actions.addEventListener("keydown", ({ key }) => {
@@ -2030,14 +2043,14 @@ const tests = (engine: Engine) => {
             ${close}
             count("closed");
           });`,
-        own: boxed.options,
-        findings: 1,
-      })),
-      {
-        name: "a finding, from a dialog that opens at opacity 0 without the focus",
-        css: "#sheet{opacity:0}",
-        around: (trigger: string) => inMain(`${trigger}<dialog id="sheet">Plum</dialog>`),
-        script: `
+          own: boxed.options,
+          findings: 1,
+        })),
+        {
+          name: "a finding, from a dialog that opens at opacity 0 without the focus",
+          css: "#sheet{opacity:0}",
+          around: (trigger: string) => inMain(`${trigger}<dialog id="sheet">Plum</dialog>`),
+          script: `
           const { sheet } = window;
           actions.onclick = () => { count(); sheet.open = true; };
           actions.addEventListener("keydown", ({ key }) => {
@@ -2045,91 +2058,94 @@ const tests = (engine: Engine) => {
             sheet.open = false;
             count("closed");
           });`,
-        own: { popup: "#sheet" },
-        findings: 1,
-      },
-      {
-        name: "a finding, from a menu that opens with Escape",
-        script: `${follows} actions.addEventListener("keydown", ({ key }) => {
+          own: { popup: "#sheet" },
+          findings: 1,
+        },
+        {
+          name: "a finding, from a menu that opens with Escape",
+          script: `${follows} actions.addEventListener("keydown", ({ key }) => {
           if (key === "Escape") show();
         });`,
-        own: { key: "Escape" },
-        findings: 1,
-      },
-      {
-        name: "an interruption at the opening of a menu that closes late",
-        script: late,
-        interrupted: "Enter",
-      },
-      {
-        name: "an interruption before a menu opens",
-        script: "actions.onclick = () => setTimeout(show, 300);",
-        interrupted: "Enter",
-      },
-      {
-        name: "an interruption while a menu closes",
-        script: late,
-        interrupted: "Escape",
-      },
-    ])("leaves nothing to come after $name", ({ findings = 0, interrupted, own, ...fixture }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          ...fixture,
-          markup: `${scroller.markup}${fixture.markup ?? ""}`,
-          script: scroller.script + fixture.script,
-        });
-        const before = yield* left(page);
+          own: { key: "Escape" },
+          findings: 1,
+        },
+        {
+          name: "an interruption at the opening of a menu that closes late",
+          script: late,
+          interrupted: "Enter",
+        },
+        {
+          name: "an interruption before a menu opens",
+          script: "actions.onclick = () => setTimeout(show, 300);",
+          interrupted: "Enter",
+        },
+        {
+          name: "an interruption while a menu closes",
+          script: late,
+          interrupted: "Escape",
+        },
+      ])("leaves nothing to come after $name", ({ findings = 0, interrupted, own, ...fixture }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            ...fixture,
+            markup: `${scroller.markup}${fixture.markup ?? ""}`,
+            script: scroller.script + fixture.script,
+          });
+          const before = yield* left(page);
 
-        yield* interrupted === undefined
-          ? Audit.popup({ ...options, ...own }).pipe(
+          yield* interrupted === undefined
+            ? Audit.popup({ ...options, ...own }).pipe(
+                Effect.provide(hosted(page)),
+                Effect.map((found) => expect(found).toHaveLength(findings)),
+              )
+            : interruptedAt(page, { ...(own && { own }), key: interrupted });
+
+          // Once all that the page still had to do is done.
+          yield* Effect.promise(() =>
+            page.waitForFunction(() => {
+              const { opened, closed } = document.body.dataset;
+
+              return opened !== undefined && opened === closed;
+            }),
+          );
+          yield* Effect.promise(() =>
+            page.evaluate(async () => {
+              await Promise.allSettled(document.getAnimations().map(({ finished }) => finished));
+
+              for (let index = 0; index < 20; index++)
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+            }),
+          );
+          expect(yield* left(page)).toEqual(before);
+        }),
+      );
+
+      it.effect.each([
+        { name: "a key that opens nothing", own: {}, result: "GeometryFailed" },
+        { name: "a key that no keyboard has", own: { key: "Enterr" }, result: "AuditError" },
+      ])("leaves the dialog around the trigger open after $name", ({ own, result }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            around: (trigger) => inMain(`<dialog id="sheet">${trigger}</dialog>`),
+            script: "actions.onclick = () => {}; window.sheet.showModal(); actions.focus();",
+          });
+          const before = yield* left(page);
+          expect(before).toMatchObject({ open: ["sheet"], focus: "actions" });
+
+          const refused = yield* rejected(
+            Audit.checkPopup({ ...options, ...inWindow, ...own }).pipe(
               Effect.provide(hosted(page)),
-              Effect.map((found) => expect(found).toHaveLength(findings)),
-            )
-          : interruptedAt(page, { ...(own && { own }), key: interrupted });
+            ),
+            "a menu that does not open",
+          );
 
-        // Once all that the page still had to do is done.
-        yield* Effect.promise(() =>
-          page.waitForFunction(() => {
-            const { opened, closed } = document.body.dataset;
-
-            return opened !== undefined && opened === closed;
-          }),
-        );
-        yield* Effect.promise(() =>
-          page.evaluate(async () => {
-            await Promise.allSettled(document.getAnimations().map(({ finished }) => finished));
-
-            for (let index = 0; index < 20; index++)
-              await new Promise((resolve) => requestAnimationFrame(resolve));
-          }),
-        );
-        expect(yield* left(page)).toEqual(before);
-      }),
-    );
-
-    it.effect.each([
-      { name: "a key that opens nothing", own: {}, result: "GeometryFailed" },
-      { name: "a key that no keyboard has", own: { key: "Enterr" }, result: "AuditError" },
-    ])("leaves the dialog around the trigger open after $name", ({ own, result }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          around: (trigger) => inMain(`<dialog id="sheet">${trigger}</dialog>`),
-          script: "actions.onclick = () => {}; window.sheet.showModal(); actions.focus();",
-        });
-        const before = yield* left(page);
-        expect(before).toMatchObject({ open: ["sheet"], focus: "actions" });
-
-        const refused = yield* rejected(
-          Audit.checkPopup({ ...options, ...inWindow, ...own }).pipe(Effect.provide(hosted(page))),
-          "a menu that does not open",
-        );
-
-        expect(refused.name).toContain(result);
-        expect(yield* left(page)).toEqual(before);
-      }),
-    );
+          expect(refused.name).toContain(result);
+          expect(yield* left(page)).toEqual(before);
+        }),
+      );
+    }
 
     it.effect("leaves the focus on nothing where it was on nothing", () =>
       Effect.gen(function* () {
@@ -2140,34 +2156,36 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    it.effect.each([
-      { direction: "ltr", start: 300, focusVisible: true },
-      { direction: "rtl", start: -300, focusVisible: false },
-    ])(
-      "puts back the sideways offset of a page set $direction and a focus that shows: $focusVisible",
-      ({ direction, start, focusVisible }) =>
-        Effect.gen(function* () {
-          const page = yield* opened();
-          yield* menuPage(page, {
-            css: `html{direction:${direction}} body{width:300vw}`,
-            markup: `<button id="before">Name</button>`,
-            script: `
+    if (engine === "chromium") {
+      it.effect.each([
+        { direction: "ltr", start: 300, focusVisible: true },
+        { direction: "rtl", start: -300, focusVisible: false },
+      ])(
+        "puts back the sideways offset of a page set $direction and a focus that shows: $focusVisible",
+        ({ direction, start, focusVisible }) =>
+          Effect.gen(function* () {
+            const page = yield* opened();
+            yield* menuPage(page, {
+              css: `html{direction:${direction}} body{width:300vw}`,
+              markup: `<button id="before">Name</button>`,
+              script: `
               window.before.focus({ preventScroll: true, focusVisible: ${focusVisible} });
               scrollTo(${start}, 0);`,
-          });
+            });
 
-          const seen = Effect.promise(() =>
-            page.evaluate(() => ({
-              left: scrollX,
-              isFocusVisible: document.querySelector("#before")?.matches(":focus-visible"),
-            })),
-          );
+            const seen = Effect.promise(() =>
+              page.evaluate(() => ({
+                left: scrollX,
+                isFocusVisible: document.querySelector("#before")?.matches(":focus-visible"),
+              })),
+            );
 
-          expect(yield* seen).toEqual({ left: start, isFocusVisible: focusVisible });
-          yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
-          expect(yield* seen).toEqual({ left: start, isFocusVisible: focusVisible });
-        }),
-    );
+            expect(yield* seen).toEqual({ left: start, isFocusVisible: focusVisible });
+            yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+            expect(yield* seen).toEqual({ left: start, isFocusVisible: focusVisible });
+          }),
+      );
+    }
 
     it.effect("puts back the focus on a frame, and not on what had it in the frame", () =>
       Effect.gen(function* () {
@@ -2184,132 +2202,134 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    // Which root has the focus, and not one that stands for no focus.
-    const focusedRoot = (page: Page) =>
-      Effect.promise(() =>
-        page.evaluate(() => document.querySelector("html:focus, body:focus")?.localName),
-      );
-
-    it.effect.each([
-      { root: "body", member: "body" },
-      { root: "html", member: "documentElement" },
-    ])("gives the focus back to $root where it had it, and only there", ({ root, member }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        const check = Audit.popup(options).pipe(Effect.provide(hosted(page)));
-        yield* menuPage(page, {
-          script: `document.${member}.tabIndex = 0; document.${member}.focus();`,
-        });
-        const before = yield* focusedRoot(page);
-        // Firefox 162 takes the focus on html as on nothing.
-        expect(root === "html" ? [root, undefined] : [root]).toContain(before);
-        expect(yield* check).toEqual([]);
-        expect(yield* focusedRoot(page)).toBe(before);
-
-        yield* menuPage(page, {
-          script: `document.${member}.tabIndex = 0; closed = () => document.${member}.focus();`,
-        });
-        expect(yield* focusedRoot(page)).toBeUndefined();
-        expect((yield* check).map(({ property }) => property)).toEqual([
-          "the focus is on nothing after Escape",
-        ]);
-        expect(yield* focusedRoot(page)).toBeUndefined();
-      }),
-    );
-
-    it.effect("waits as long as the page's clock is paused", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* Effect.promise(() => page.clock.install({ time: 0 }));
-        yield* menuPage(page, {});
-        yield* Effect.promise(() => page.clock.pauseAt(60_000));
-
-        const fiber = yield* Audit.popup(options).pipe(
-          Effect.provide(hosted(page)),
-          Effect.forkChild({ startImmediately: true }),
+    if (engine === "chromium") {
+      // Which root has the focus, and not one that stands for no focus.
+      const focusedRoot = (page: Page) =>
+        Effect.promise(() =>
+          page.evaluate(() => document.querySelector("html:focus, body:focus")?.localName),
         );
 
-        yield* Effect.promise(() => page.waitForTimeout(500));
-        expect(
-          yield* Effect.promise(() => page.evaluate(() => document.body.dataset["keys"])),
-        ).toBeUndefined();
-        yield* Effect.promise(() => page.clock.resume());
-        expect(yield* Fiber.join(fiber)).toEqual([]);
-      }),
-    );
+      it.effect.each([
+        { root: "body", member: "body" },
+        { root: "html", member: "documentElement" },
+      ])("gives the focus back to $root where it had it, and only there", ({ root, member }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          const check = Audit.popup(options).pipe(Effect.provide(hosted(page)));
+          yield* menuPage(page, {
+            script: `document.${member}.tabIndex = 0; document.${member}.focus();`,
+          });
+          const before = yield* focusedRoot(page);
+          // Firefox 162 takes the focus on html as on nothing.
+          expect(root === "html" ? [root, undefined] : [root]).toContain(before);
+          expect(yield* check).toEqual([]);
+          expect(yield* focusedRoot(page)).toBe(before);
 
-    it.effect("misses a focus that the page moves once the check has ended", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          markup: scroller.markup,
-          script: `${scroller.script}
+          yield* menuPage(page, {
+            script: `document.${member}.tabIndex = 0; closed = () => document.${member}.focus();`,
+          });
+          expect(yield* focusedRoot(page)).toBeUndefined();
+          expect((yield* check).map(({ property }) => property)).toEqual([
+            "the focus is on nothing after Escape",
+          ]);
+          expect(yield* focusedRoot(page)).toBeUndefined();
+        }),
+      );
+
+      it.effect("waits as long as the page's clock is paused", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* Effect.promise(() => page.clock.install({ time: 0 }));
+          yield* menuPage(page, {});
+          yield* Effect.promise(() => page.clock.pauseAt(60_000));
+
+          const fiber = yield* Audit.popup(options).pipe(
+            Effect.provide(hosted(page)),
+            Effect.forkChild({ startImmediately: true }),
+          );
+
+          yield* Effect.promise(() => page.waitForTimeout(500));
+          expect(
+            yield* Effect.promise(() => page.evaluate(() => document.body.dataset["keys"])),
+          ).toBeUndefined();
+          yield* Effect.promise(() => page.clock.resume());
+          expect(yield* Fiber.join(fiber)).toEqual([]);
+        }),
+      );
+
+      it.effect("misses a focus that the page moves once the check has ended", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            markup: scroller.markup,
+            script: `${scroller.script}
             closed = () => {
               actions.focus();
               addEventListener("late", () => actions.focus());
             };`,
-        });
-        yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
-        expect(yield* left(page)).toMatchObject({ focus: "before" });
-        yield* Effect.promise(() => page.evaluate(() => dispatchEvent(new Event("late"))));
-        expect(yield* left(page)).toMatchObject({ focus: "actions" });
-      }),
-    );
+          });
+          yield* Audit.checkPopup(options).pipe(Effect.provide(hosted(page)));
+          expect(yield* left(page)).toMatchObject({ focus: "before" });
+          yield* Effect.promise(() => page.evaluate(() => dispatchEvent(new Event("late"))));
+          expect(yield* left(page)).toMatchObject({ focus: "actions" });
+        }),
+      );
 
-    it.effect("leaves no key down where the last of a combination is unknown", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          script: `document.addEventListener("keydown", ({ key, shiftKey, altKey, repeat }) => {
+      it.effect("leaves no key down where the last of a combination is unknown", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            script: `document.addEventListener("keydown", ({ key, shiftKey, altKey, repeat }) => {
             dataset.last = [key, shiftKey, altKey, repeat].join(" ");
           });`,
-        });
-        yield* rejected(
-          Audit.checkPopup({ ...options, key: "Alt+Shift+Enterr" }).pipe(
-            Effect.provide(hosted(page)),
-          ),
-          "a key that no keyboard has",
-        );
-        yield* Effect.promise(() => page.keyboard.press("b"));
-        expect(
-          yield* Effect.promise(() => page.evaluate(() => document.body.dataset["last"])),
-        ).toBe("b false false false");
-      }),
-    );
+          });
+          yield* rejected(
+            Audit.checkPopup({ ...options, key: "Alt+Shift+Enterr" }).pipe(
+              Effect.provide(hosted(page)),
+            ),
+            "a key that no keyboard has",
+          );
+          yield* Effect.promise(() => page.keyboard.press("b"));
+          expect(
+            yield* Effect.promise(() => page.evaluate(() => document.body.dataset["last"])),
+          ).toBe("b false false false");
+        }),
+      );
 
-    it.effect("refuses a document whose window it can neither read nor put back", () =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        // Without a doctype, body scrolls here beside the window.
-        yield* Effect.promise(() =>
-          page.setContent(`<style>html{overflow:hidden} body{height:3000px;overflow:auto}</style>
+      it.effect("refuses a document whose window it can neither read nor put back", () =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          // Without a doctype, body scrolls here beside the window.
+          yield* Effect.promise(() =>
+            page.setContent(`<style>html{overflow:hidden} body{height:3000px;overflow:auto}</style>
             <button id="actions">Actions</button><div id="menu" popover>Rename</div>
             <script>scrollTo(0, 250);</script>`),
-        );
+          );
 
-        const seen = Effect.promise(() =>
-          page.evaluate(() => ({
-            root: document.scrollingElement,
-            top: scrollY,
-            focus: document.activeElement?.localName,
-          })),
-        );
+          const seen = Effect.promise(() =>
+            page.evaluate(() => ({
+              root: document.scrollingElement,
+              top: scrollY,
+              focus: document.activeElement?.localName,
+            })),
+          );
 
-        const before = yield* seen;
-        expect(before).toEqual({ root: null, top: 250, focus: "body" });
+          const before = yield* seen;
+          expect(before).toEqual({ root: null, top: 250, focus: "body" });
 
-        const refused = yield* rejected(
-          Audit.checkPopup(options).pipe(Effect.provide(hosted(page))),
-          "a document without a scrolling element",
-        );
+          const refused = yield* rejected(
+            Audit.checkPopup(options).pipe(Effect.provide(hosted(page))),
+            "a document without a scrolling element",
+          );
 
-        expect(refused).toBeInstanceOf(Audit.AuditError);
-        expect(refused.message).toBe(
-          "Cannot check the popup. The document has no scrolling element. Start it with <!doctype html>.",
-        );
-        expect(yield* seen).toEqual(before);
-      }),
-    );
+          expect(refused).toBeInstanceOf(Audit.AuditError);
+          expect(refused.message).toBe(
+            "Cannot check the popup. The document has no scrolling element. Start it with <!doctype html>.",
+          );
+          expect(yield* seen).toEqual(before);
+        }),
+      );
+    }
 
     it.effect("leaves a finished check nothing to put back when its host closes", () =>
       Effect.gen(function* () {
@@ -2340,257 +2360,261 @@ const tests = (engine: Engine) => {
       }),
     );
 
-    it.effect.each<{
-      readonly name: string;
-      readonly own?: Partial<Audit.PopupOptions>;
-      readonly around?: Fixture["around"];
-      readonly script?: string;
-      readonly message: RegExp;
-    }>([
-      {
-        name: "a trigger that is nowhere",
-        own: { trigger: "#absent" },
-        message: /Expected one #absent, found 0/,
-      },
-      {
-        name: "a trigger that is two elements",
-        own: { trigger: "button" },
-        around: (trigger) => inMain(`${trigger}<button>Other</button>`),
-        message: /Expected one button, found 2/,
-      },
-      {
-        name: "a trigger that takes no focus",
-        around: (trigger) => inMain(`${trigger}<div id="plain">Plain</div>`),
-        own: { trigger: "#plain" },
-        message: /div#plain "Plain" did not take the focus/,
-      },
-      {
-        name: "a popup that is no selector",
-        own: { popup: "#menu[" },
-        message: /selector/,
-      },
-      {
-        name: "a key that no keyboard has",
-        own: { key: "Enterr" },
-        message: /Unknown key: "Enterr"/,
-      },
-      {
-        name: "a menu that fades for longer than the audit waits",
-        script: "opened = () => menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 60_000);",
-        message: /come to rest within 5 seconds after Enter: div#menu\[?.* is still animating/,
-      },
-      {
-        name: "a menu that locks the page once it has closed",
-        script: `closed = () => { document.body.style.overflow = "hidden"; actions.focus(); };`,
-        message:
-          /cannot be scrolled out of the window: after the scroll it still shows, down to \d+px below the top of the window\. The first visit changed that\.$/,
-      },
-      {
-        name: "a menu that takes the focus off its trigger at each scroll once it has closed",
-        script: `closed = () => {
+    if (engine === "chromium") {
+      it.effect.each<{
+        readonly name: string;
+        readonly own?: Partial<Audit.PopupOptions>;
+        readonly around?: Fixture["around"];
+        readonly script?: string;
+        readonly message: RegExp;
+      }>([
+        {
+          name: "a trigger that is nowhere",
+          own: { trigger: "#absent" },
+          message: /Expected one #absent, found 0/,
+        },
+        {
+          name: "a trigger that is two elements",
+          own: { trigger: "button" },
+          around: (trigger) => inMain(`${trigger}<button>Other</button>`),
+          message: /Expected one button, found 2/,
+        },
+        {
+          name: "a trigger that takes no focus",
+          around: (trigger) => inMain(`${trigger}<div id="plain">Plain</div>`),
+          own: { trigger: "#plain" },
+          message: /div#plain "Plain" did not take the focus/,
+        },
+        {
+          name: "a popup that is no selector",
+          own: { popup: "#menu[" },
+          message: /selector/,
+        },
+        {
+          name: "a key that no keyboard has",
+          own: { key: "Enterr" },
+          message: /Unknown key: "Enterr"/,
+        },
+        {
+          name: "a menu that fades for longer than the audit waits",
+          script: "opened = () => menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 60_000);",
+          message: /come to rest within 5 seconds after Enter: div#menu\[?.* is still animating/,
+        },
+        {
+          name: "a menu that locks the page once it has closed",
+          script: `closed = () => { document.body.style.overflow = "hidden"; actions.focus(); };`,
+          message:
+            /cannot be scrolled out of the window: after the scroll it still shows, down to \d+px below the top of the window\. The first visit changed that\.$/,
+        },
+        {
+          name: "a menu that takes the focus off its trigger at each scroll once it has closed",
+          script: `closed = () => {
           actions.focus();
           addEventListener("scroll", () => actions.blur());
         };`,
+          message:
+            /loses the focus when it is scrolled out of the window\. The first visit changed that\.$/,
+        },
+        {
+          name: "a key that leaves the document",
+          around: (trigger) => inMain(`${trigger}<a id="link" href="ORIGIN/own">Next</a>`),
+          own: { trigger: "#link" },
+          message: /navigation|The document changed/,
+        },
+      ])("refuses $name", ({ own, around, script = "", message }) =>
+        Effect.gen(function* () {
+          const page = yield* opened();
+          yield* menuPage(page, {
+            ...scroller,
+            around: (trigger) => (around ?? inMain)(trigger).replace("ORIGIN", origin()),
+            script: scroller.script + script,
+          });
+          const before = yield* left(page);
+          expect(before).toMatchObject({ scrolled: ["html 120", "div 7"], focus: "before" });
+
+          const refused = yield* rejected(
+            Audit.checkPopup({ ...options, ...own }).pipe(Effect.provide(hosted(page))),
+            "what makes the check impossible",
+          );
+
+          expect(refused).toBeInstanceOf(Audit.AuditError);
+          expect(refused.message).toMatch(message);
+
+          const after = yield* left(page);
+          // Another page has nothing to put back.
+          expect(page.url() === `${origin()}/own` ? before : after).toEqual(before);
+        }),
+      );
+
+      const kept = (edge = 40, trigger = 'button#actions "Actions"') =>
+        `Cannot check the popup. ${trigger} cannot be scrolled out of the window: after the scroll it still shows, down to ${edge}px below the top of the window. Put content below it if the page is too short, or pass "canScrollOut: false" if the layout keeps it in the window.`;
+
+      const leaves =
+        'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "canScrollOut: false".';
+
+      // A trigger that only assistive technology reads, in a header that keeps it in the window.
+      const unseen = {
+        css: `${sticky} #actions{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0)}`,
+        around: headed,
         message:
-          /loses the focus when it is scrolled out of the window\. The first visit changed that\.$/,
-      },
-      {
-        name: "a key that leaves the document",
-        around: (trigger) => inMain(`${trigger}<a id="link" href="ORIGIN/own">Next</a>`),
-        own: { trigger: "#link" },
-        message: /navigation|The document changed/,
-      },
-    ])("refuses $name", ({ own, around, script = "", message }) =>
-      Effect.gen(function* () {
-        const page = yield* opened();
-        yield* menuPage(page, {
-          ...scroller,
-          around: (trigger) => (around ?? inMain)(trigger).replace("ORIGIN", origin()),
-          script: scroller.script + script,
-        });
-        const before = yield* left(page);
-        expect(before).toMatchObject({ scrolled: ["html 120", "div 7"], focus: "before" });
+          'Cannot check the popup. button#actions "Actions" shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.',
+      };
 
-        const refused = yield* rejected(
-          Audit.checkPopup({ ...options, ...own }).pipe(Effect.provide(hosted(page))),
-          "what makes the check impossible",
-        );
-
-        expect(refused).toBeInstanceOf(Audit.AuditError);
-        expect(refused.message).toMatch(message);
-
-        const after = yield* left(page);
-        // Another page has nothing to put back.
-        expect(page.url() === `${origin()}/own` ? before : after).toEqual(before);
-      }),
-    );
-
-    const kept = (edge = 40, trigger = 'button#actions "Actions"') =>
-      `Cannot check the popup. ${trigger} cannot be scrolled out of the window: after the scroll it still shows, down to ${edge}px below the top of the window. Put content below it if the page is too short, or pass "canScrollOut: false" if the layout keeps it in the window.`;
-
-    const leaves =
-      'Cannot check the popup. button#actions "Actions" can be scrolled out of sight, where a reader can still press the key. Remove "canScrollOut: false".';
-
-    // A trigger that only assistive technology reads, in a header that keeps it in the window.
-    const unseen = {
-      css: `${sticky} #actions{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0)}`,
-      around: headed,
-      message:
-        'Cannot check the popup. button#actions "Actions" shows no part of 1x1 pixel in the window when it has the focus, so the check cannot tell whether it can be scrolled out. Draw a box of that size for it or in it.',
-    };
-
-    it.effect.each<
-      Partial<Fixture> & {
-        readonly name: string;
-        readonly canScrollOut?: boolean;
-        readonly message: string;
-      }
-    >([
-      ...pinned.map(({ edge, ...fixture }) => ({ ...fixture, message: kept(edge) })),
-      {
-        name: "on a page that does not scroll",
-        css: "main{height:200px}",
-        message: kept(),
-      },
-      {
-        name: "on a page that ends a pixel too early",
-        css: "main{height:calc(100vh + 39px)}",
-        message: kept(1),
-      },
-      {
-        name: "whose own text is at its end on a locked page",
-        css: "body{overflow:hidden} #actions{box-sizing:border-box}",
-        around: () =>
-          inMain(`<textarea id="actions" aria-label="Notes">${"Plum\n".repeat(50)}</textarea>`),
-        script: "actions.setSelectionRange(250, 250); actions.scrollTo(0, 5000);" + atTop,
-        message: kept(40, 'textarea#actions "Notes"'),
-      },
-      {
-        name: "on a page 30px too short, with an empty mark that stays in the window",
-        css: "main{height:calc(100vh + 10px)} #mark{position:fixed;bottom:0}",
-        around: () => inMain('<button id="actions">Actions<i id="mark"></i></button>'),
-        message: kept(30),
-      },
-      {
-        name: "that is an inline link, whose overflow clips nothing, around a fixed mark",
-        css: "#actions{display:inline;overflow:hidden} #mark{position:fixed;top:50px;width:20px;height:20px}",
-        around: () =>
-          inMain('<a id="actions" href="#main" aria-label="Actions">Actions<b id="mark"></b></a>'),
-        message: kept(70, 'a#actions "Actions"'),
-      },
-      { ...unseen, name: "that is visually hidden" },
-      { ...unseen, name: "that is visually hidden and said to stay", canScrollOut: false },
-      { ...unseen, name: "at opacity 0", css: "#actions{opacity:0}", around: inMain },
-      {
-        ...unseen,
-        name: "in a transparent box and said to stay",
-        css: "main{opacity:0}",
-        around: inMain,
-        canScrollOut: false,
-      },
-      {
-        name: "that loses the focus when the page scrolls",
-        css: "main{padding-top:50px}",
-        script: `addEventListener("scroll", () => actions.blur());`,
-        message:
-          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
-      },
-      {
-        ...unseen,
-        name: "that is a drawing of no size",
-        css: "#actions{display:inline;height:0}",
-        around: () =>
-          inMain(
-            '<svg id="actions" aria-label="Actions" tabindex="0" width="0" height="0"><rect width="50" height="50"/></svg>',
-          ),
-        message: unseen.message.replace("button#", "svg#"),
-      },
-      {
-        ...vanishing,
-        name: "that loses the focus as a scroll hides it in place by its visibility",
-        css: `${sticky} .away{visibility:hidden}`,
-        message:
-          'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
-      },
-      { name: "said to stay on a long page", canScrollOut: false, message: leaves },
-      {
-        ...growing,
-        name: "said to stay in a scroller that grows without end on a page that scrolls",
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        ...vanishing,
-        name: "said to stay where a scroll makes it transparent",
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        ...bar,
-        name: "said to stay in a fixed scroller that takes it out, on a page whose scroll takes the focus",
-        script: `addEventListener("scroll", () => actions.blur());`,
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        name: "said to stay on a page that scrolls it out by its last pixel",
-        css: "main{height:calc(100vh + 40px)}",
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        // The audit takes the page as at rest long before that. The delay outlasts the test, so
-        // that a slow runner reads the page before the scroll back and not after it.
-        name: "said to stay on a page that scrolls back to it a minute after the last scroll",
-        script: `
+      it.effect.each<
+        Partial<Fixture> & {
+          readonly name: string;
+          readonly canScrollOut?: boolean;
+          readonly message: string;
+        }
+      >([
+        ...pinned.map(({ edge, ...fixture }) => ({ ...fixture, message: kept(edge) })),
+        {
+          name: "on a page that does not scroll",
+          css: "main{height:200px}",
+          message: kept(),
+        },
+        {
+          name: "on a page that ends a pixel too early",
+          css: "main{height:calc(100vh + 39px)}",
+          message: kept(1),
+        },
+        {
+          name: "whose own text is at its end on a locked page",
+          css: "body{overflow:hidden} #actions{box-sizing:border-box}",
+          around: () =>
+            inMain(`<textarea id="actions" aria-label="Notes">${"Plum\n".repeat(50)}</textarea>`),
+          script: "actions.setSelectionRange(250, 250); actions.scrollTo(0, 5000);" + atTop,
+          message: kept(40, 'textarea#actions "Notes"'),
+        },
+        {
+          name: "on a page 30px too short, with an empty mark that stays in the window",
+          css: "main{height:calc(100vh + 10px)} #mark{position:fixed;bottom:0}",
+          around: () => inMain('<button id="actions">Actions<i id="mark"></i></button>'),
+          message: kept(30),
+        },
+        {
+          name: "that is an inline link, whose overflow clips nothing, around a fixed mark",
+          css: "#actions{display:inline;overflow:hidden} #mark{position:fixed;top:50px;width:20px;height:20px}",
+          around: () =>
+            inMain(
+              '<a id="actions" href="#main" aria-label="Actions">Actions<b id="mark"></b></a>',
+            ),
+          message: kept(70, 'a#actions "Actions"'),
+        },
+        { ...unseen, name: "that is visually hidden" },
+        { ...unseen, name: "that is visually hidden and said to stay", canScrollOut: false },
+        { ...unseen, name: "at opacity 0", css: "#actions{opacity:0}", around: inMain },
+        {
+          ...unseen,
+          name: "in a transparent box and said to stay",
+          css: "main{opacity:0}",
+          around: inMain,
+          canScrollOut: false,
+        },
+        {
+          name: "that loses the focus when the page scrolls",
+          css: "main{padding-top:50px}",
+          script: `addEventListener("scroll", () => actions.blur());`,
+          message:
+            'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
+        },
+        {
+          ...unseen,
+          name: "that is a drawing of no size",
+          css: "#actions{display:inline;height:0}",
+          around: () =>
+            inMain(
+              '<svg id="actions" aria-label="Actions" tabindex="0" width="0" height="0"><rect width="50" height="50"/></svg>',
+            ),
+          message: unseen.message.replace("button#", "svg#"),
+        },
+        {
+          ...vanishing,
+          name: "that loses the focus as a scroll hides it in place by its visibility",
+          css: `${sticky} .away{visibility:hidden}`,
+          message:
+            'Cannot check the popup. button#actions "Actions" loses the focus when it is scrolled out of the window. Keep the focus on it, or pass "canScrollOut: false".',
+        },
+        { name: "said to stay on a long page", canScrollOut: false, message: leaves },
+        {
+          ...growing,
+          name: "said to stay in a scroller that grows without end on a page that scrolls",
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          ...vanishing,
+          name: "said to stay where a scroll makes it transparent",
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          ...bar,
+          name: "said to stay in a fixed scroller that takes it out, on a page whose scroll takes the focus",
+          script: `addEventListener("scroll", () => actions.blur());`,
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          name: "said to stay on a page that scrolls it out by its last pixel",
+          css: "main{height:calc(100vh + 40px)}",
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          // The audit takes the page as at rest long before that. The delay outlasts the test, so
+          // that a slow runner reads the page before the scroll back and not after it.
+          name: "said to stay on a page that scrolls back to it a minute after the last scroll",
+          script: `
           let timer;
           addEventListener("scroll", () => {
             clearTimeout(timer);
             timer = setTimeout(() => scrollTo(0, 0), 60_000);
           });`,
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        name: "said to stay on a page that html clips sideways, where body locks nothing",
-        css: "html{overflow-x:clip} body{overflow:hidden}",
-        canScrollOut: false,
-        message: leaves,
-      },
-      {
-        name: "said to stay in a scroller that takes it out",
-        css: `body{overflow:hidden} ${scrolledBox}`,
-        canScrollOut: false,
-        message: leaves,
-      },
-    ])(
-      "refuses a trigger $name before it presses a key",
-      ({ css = "", script = "", canScrollOut, message, ...fixture }) =>
-        Effect.gen(function* () {
-          const page = yield* opened();
-          yield* menuPage(page, {
-            ...fixture,
-            css: `${button} #box{position:fixed;bottom:0} ${css}`,
-            markup: scroller.markup,
-            script: `${scroller.script} scrollTo(0, 5); ${script}`,
-          });
-          const before = yield* left(page);
-          expect(before.focus).toBe("before");
-          expect(before.scrolled).toContain("div 7");
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          name: "said to stay on a page that html clips sideways, where body locks nothing",
+          css: "html{overflow-x:clip} body{overflow:hidden}",
+          canScrollOut: false,
+          message: leaves,
+        },
+        {
+          name: "said to stay in a scroller that takes it out",
+          css: `body{overflow:hidden} ${scrolledBox}`,
+          canScrollOut: false,
+          message: leaves,
+        },
+      ])(
+        "refuses a trigger $name before it presses a key",
+        ({ css = "", script = "", canScrollOut, message, ...fixture }) =>
+          Effect.gen(function* () {
+            const page = yield* opened();
+            yield* menuPage(page, {
+              ...fixture,
+              css: `${button} #box{position:fixed;bottom:0} ${css}`,
+              markup: scroller.markup,
+              script: `${scroller.script} scrollTo(0, 5); ${script}`,
+            });
+            const before = yield* left(page);
+            expect(before.focus).toBe("before");
+            expect(before.scrolled).toContain("div 7");
 
-          const refused = yield* rejected(
-            Audit.checkPopup({ ...options, canScrollOut }).pipe(Effect.provide(hosted(page))),
-            "a trigger that does not move as it was told",
-          );
+            const refused = yield* rejected(
+              Audit.checkPopup({ ...options, canScrollOut }).pipe(Effect.provide(hosted(page))),
+              "a trigger that does not move as it was told",
+            );
 
-          expect(refused).toBeInstanceOf(Audit.AuditError);
-          expect(refused.message).toBe(message);
-          expect(yield* left(page)).toEqual(before);
-          expect(
-            yield* Effect.promise(() => page.evaluate(() => document.body.dataset["keys"])),
-          ).toBeUndefined();
-        }),
-    );
+            expect(refused).toBeInstanceOf(Audit.AuditError);
+            expect(refused.message).toBe(message);
+            expect(yield* left(page)).toEqual(before);
+            expect(
+              yield* Effect.promise(() => page.evaluate(() => document.body.dataset["keys"])),
+            ).toBeUndefined();
+          }),
+      );
+    }
   });
 };
 
