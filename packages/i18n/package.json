@@ -1,0 +1,135 @@
+{
+  "name": "@kutur-kit/i18n",
+  "version": "0.0.0",
+  "description": "Effect-first internationalization with symbolic message ASTs, strict CLDR plurals, rich inline slots, MessageFormat 2 interchange, Effect UI bindings, localized routes, Vite locale splitting and testing contracts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/i18n"
+  },
+  "bin": {
+    "kit-i18n": "./dist/bin.js"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Catalog": "./src/Catalog.ts",
+    "./I18nError": "./src/I18nError.ts",
+    "./Locale": "./src/Locale.ts",
+    "./MessageFormat": "./src/MessageFormat.ts",
+    "./Param": "./src/Param.ts",
+    "./Slot": "./src/Slot.ts",
+    "./Translator": "./src/Translator.ts",
+    "./effect-ui": "./src/effect-ui/index.ts",
+    "./effect-ui/I18nHead": "./src/effect-ui/I18nHead.ts",
+    "./effect-ui/I18nUi": "./src/effect-ui/I18nUi.ts",
+    "./effect-ui/LocalizedRoute": "./src/effect-ui/LocalizedRoute.ts",
+    "./effect-ui/Render": "./src/effect-ui/Render.ts",
+    "./testing": "./src/testing/index.ts",
+    "./vite": "./src/Vite.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./Catalog": {
+        "types": "./dist/Catalog.d.ts",
+        "default": "./dist/Catalog.js"
+      },
+      "./I18nError": {
+        "types": "./dist/I18nError.d.ts",
+        "default": "./dist/I18nError.js"
+      },
+      "./Locale": {
+        "types": "./dist/Locale.d.ts",
+        "default": "./dist/Locale.js"
+      },
+      "./MessageFormat": {
+        "types": "./dist/MessageFormat.d.ts",
+        "default": "./dist/MessageFormat.js"
+      },
+      "./Param": {
+        "types": "./dist/Param.d.ts",
+        "default": "./dist/Param.js"
+      },
+      "./Slot": {
+        "types": "./dist/Slot.d.ts",
+        "default": "./dist/Slot.js"
+      },
+      "./Translator": {
+        "types": "./dist/Translator.d.ts",
+        "default": "./dist/Translator.js"
+      },
+      "./effect-ui": {
+        "types": "./dist/effect-ui/index.d.ts",
+        "default": "./dist/effect-ui/index.js"
+      },
+      "./effect-ui/I18nHead": {
+        "types": "./dist/effect-ui/I18nHead.d.ts",
+        "default": "./dist/effect-ui/I18nHead.js"
+      },
+      "./effect-ui/I18nUi": {
+        "types": "./dist/effect-ui/I18nUi.d.ts",
+        "default": "./dist/effect-ui/I18nUi.js"
+      },
+      "./effect-ui/LocalizedRoute": {
+        "types": "./dist/effect-ui/LocalizedRoute.d.ts",
+        "default": "./dist/effect-ui/LocalizedRoute.js"
+      },
+      "./effect-ui/Render": {
+        "types": "./dist/effect-ui/Render.d.ts",
+        "default": "./dist/effect-ui/Render.js"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "default": "./dist/testing/index.js"
+      },
+      "./vite": {
+        "types": "./dist/Vite.d.ts",
+        "default": "./dist/Vite.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.ts",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:runtime",
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@types/node": "catalog:tooling",
+    "effect": "catalog:runtime",
+    "happy-dom": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@effect/platform-node": "catalog:peers",
+    "effect": "catalog:peers",
+    "vite": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@effect/platform-node": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

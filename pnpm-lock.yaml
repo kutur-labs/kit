@@ -842,6 +842,42 @@ importers:
         specifier: catalog:testing
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/i18n:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: catalog:runtime
+        version: 4.2.2(effect@4.2.2)
+      '@effect/tsgo':
+        specifier: catalog:tooling
+        version: 0.80.0
+      '@effect/vitest':
+        specifier: catalog:testing
+        version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
+      '@kutur-kit/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: catalog:tooling
+        version: 26.6.12
+      effect:
+        specifier: catalog:runtime
+        version: 4.2.2
+      happy-dom:
+        specifier: catalog:testing
+        version: 21.0.4
+      publint:
+        specifier: catalog:tooling
+        version: 0.3.25
+      tsrs:
+        specifier: catalog:tooling
+        version: 7.1.0
+      vite:
+        specifier: catalog:tooling
+        version: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: catalog:testing
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/oxc:
     dependencies:
       '@oxlint/plugins':

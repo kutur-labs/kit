@@ -35,6 +35,7 @@ const packages = [
   { name: "assets", group: "libraries" },
   { name: "audit", group: "libraries" },
   { name: "effect-ui", group: "libraries" },
+  { name: "i18n", group: "libraries" },
   { name: "strict-css", group: "libraries" },
   { name: "oxc", group: "tools" },
   { name: "strict", group: "tools" },
