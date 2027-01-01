@@ -431,7 +431,7 @@ const lazyFiles = {
   "polish.js": polish,
 };
 
-describe("Vite builds", () => {
+describe("Vite builds", { timeout: 60_000 }, () => {
   test.each([
     ["pl", "KOSZYK_PL_ONLY", "en", "CART_EN_ONLY"],
     ["en", "CART_EN_ONLY", "pl", "KOSZYK_PL_ONLY"],

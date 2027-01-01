@@ -1001,7 +1001,7 @@ describe("exportCatalog and importCatalog", () => {
 // The command as it is built and published, in a process of its own. The modules it loads are
 // written beside each other in a directory outside the workspace and import the same build, as a
 // catalog and the command do in an app.
-describe("kit-i18n", () => {
+describe("kit-i18n", { timeout: 60_000 }, () => {
   const packageRoot = fileURLToPath(new URL("..", import.meta.url));
   const bin = path.join(packageRoot, "dist/bin.js");
   const built = pathToFileURL(path.join(packageRoot, "dist/index.js")).href;

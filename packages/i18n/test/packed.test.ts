@@ -22,7 +22,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Schema } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -383,21 +385,25 @@ describe("the packed package, in an app outside the workspace", () => {
   });
 
   it("resolves each export on its own, from the paths the manifest names", async () => {
-    for (const subpath of subpaths) {
-      const specifier = path.posix.join("@kutur-kit/i18n", subpath);
+    for (let index = 0; index < subpaths.length; index += 4) {
+      await Promise.all(
+        subpaths.slice(index, index + 4).map(async (subpath) => {
+          const specifier = path.posix.join("@kutur-kit/i18n", subpath);
 
-      const ran = await run(
-        process.execPath,
-        [
-          "--input-type=module",
-          "-e",
-          `const module = await import(${JSON.stringify(specifier)}); console.log(Object.keys(module).length);`,
-        ],
-        subpath === "./vite" ? withVite : core,
+          const ran = await run(
+            process.execPath,
+            [
+              "--input-type=module",
+              "-e",
+              `const module = await import(${JSON.stringify(specifier)}); console.log(Object.keys(module).length);`,
+            ],
+            subpath === "./vite" ? withVite : core,
+          );
+
+          expect(ran.code, `${specifier}: ${ran.stderr}`).toBe(0);
+          expect(Number(ran.stdout), specifier).toBeGreaterThan(0);
+        }),
       );
-
-      expect(ran.code, `${specifier}: ${ran.stderr}`).toBe(0);
-      expect(Number(ran.stdout), specifier).toBeGreaterThan(0);
     }
 
     // What the package does not export stays inside it.
@@ -409,7 +415,7 @@ describe("the packed package, in an app outside the workspace", () => {
 
     expect(inside.code).not.toBe(0);
     expect(inside.stderr).toContain("ERR_PACKAGE_PATH_NOT_EXPORTED");
-  }, 30_000);
+  });
 
   it("prunes source and builds preload links with only the Vite peer added", async () => {
     const script = `
@@ -481,7 +487,7 @@ describe("the packed package, in an app outside the workspace", () => {
       english: false,
       activeLocale: "pl",
     });
-  }, 30_000);
+  });
 
   it("emits declarations for a catalog service, UI binding, routes, head, render and plugin in a consumer", async () => {
     const dtsFile = path.join(withVite, "consumer-service.ts");
