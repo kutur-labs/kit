@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/oxc",
   "version": "0.4.0",
-  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui and @kutur-kit/strict-css rules.",
+  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect, effect/ui, @kutur-kit/strict-css and @kutur-kit/i18n rules.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,6 +20,7 @@
     "./format": "./src/format.ts",
     "./app": "./src/app.ts",
     "./effect-ui": "./src/effect-ui.ts",
+    "./i18n": "./src/i18n.ts",
     "./strict-css": "./src/strict-css.ts"
   },
   "publishConfig": {
@@ -47,6 +48,10 @@
       "./effect-ui": {
         "types": "./dist/effect-ui.d.ts",
         "default": "./dist/effect-ui.js"
+      },
+      "./i18n": {
+        "types": "./dist/i18n.d.ts",
+        "default": "./dist/i18n.js"
       },
       "./strict-css": {
         "types": "./dist/strict-css.d.ts",

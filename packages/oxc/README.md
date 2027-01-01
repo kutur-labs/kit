@@ -1,6 +1,6 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect, Effect boundary, effect/ui and `@kutur-kit/strict-css` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect, Effect boundary, effect/ui, `@kutur-kit/i18n` and `@kutur-kit/strict-css` rules.
 
 | Export               | Required tools                   |
 | -------------------- | -------------------------------- |
@@ -10,6 +10,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect, Effect boundary, 
 | `/format`            | `oxfmt`                          |
 | `/app`               | `oxlint`                         |
 | `/effect-ui`         | `oxlint`                         |
+| `/i18n`              | `oxlint`                         |
 | `/strict-css`        | `oxlint`                         |
 
 Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs). The package is tested with Node 26.15.1.
@@ -115,6 +116,31 @@ The rules recognise the components and `Cond` by their imports, named, aliased o
 - `kit/effect-ui-raw-part` reads the direct form, `dialog.popup(h.div)` in the `view` the component is given. It does not follow a part kept in a variable, or a parts object given to a helper as a parameter. A context menu's `trigger` is an area of the page and takes any element.
 - `kit/effect-ui-hover-gate` takes `Cond.and(Cond.hover, Cond.hoverable)`, the same around another call of `Cond`, as `Cond.and(Cond.within(row, Cond.hover), Cond.hoverable)`, and a branch nested under `[Cond.hoverable]`. A mark reads its condition in one literal, so for a hover inside `Cond.within`, `Cond.beside` or `Cond.has` the sentence puts `Cond.hoverable` around the call.
 - `kit/effect-ui-internal-import` reads a module named with a literal in an import, a re-export, `import()`, `require`, `import.meta.glob`, `import.meta.resolve`, `new URL(…, import.meta.url)` and a mock. It does not read a specifier computed at run time.
+
+### @kutur-kit/i18n
+
+`/i18n` is for an app that takes its text from `@kutur-kit/i18n`:
+
+| Rule                                 | Reports                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/i18n-no-raw-intl`               | A formatter of the global `Intl`, such as `new Intl.NumberFormat("pl")`, and `toLocaleDateString`, `toLocaleTimeString` and `toLocaleString` on any value. They do not take the translator's locale. Use `Translator.format.*` or a `Param.*` parameter.                                                              |
+| `kit/i18n-no-dynamic-catalog-spread` | A spread or a computed key in an object given to `catalog`, `message`, `defineCatalog`, `localeTranslations`, `assembleCatalog` or `localizedModule`, or to a call on the builder inside a message, such as `m.plural(count, { ...base })`. A key in brackets that is a string or a number, such as `["=0"]`, passes. |
+
+```ts
+import effect from "@kutur-kit/oxc/effect";
+import i18n from "@kutur-kit/oxc/i18n";
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  extends: [effect, i18n],
+  options: { typeAware: true, maxWarnings: 0 },
+});
+```
+
+Both rules read each file on its own and no types:
+
+- `kit/i18n-no-raw-intl` reports `toLocaleString` with no argument, `undefined` or a locale written as text, such as `"pl"` or `["pl", "en"]`. Empty arrays and other first arguments pass, since a class can define its own `toLocaleString`. It checks `Intl` on `globalThis`, `window` and `self`, and follows single-definition `const` aliases and destructured constructors such as `const { NumberFormat } = Intl`.
+- `kit/i18n-no-dynamic-catalog-spread` recognises the constructors by their imports, through a `const`, on computed string-literal members, on split `Catalog.Service()` calls and on services made with `Catalog.Service` in the same file. It also reports spreads in arrays passed to `m.match`. To check services imported from another file, list their exported names in the rule options: `"kit/i18n-no-dynamic-catalog-spread": ["error", { services: ["AppI18n"] }]`. It does not read an object kept in a variable.
 
 ### Suppression comments
 
