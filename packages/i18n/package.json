@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/i18n",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Effect-first internationalization with symbolic message ASTs, strict CLDR plurals, rich inline slots, MessageFormat 2 interchange, Effect UI bindings, localized routes, Vite locale splitting and testing contracts.",
   "license": "MIT",
   "repository": {
